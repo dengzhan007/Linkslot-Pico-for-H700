@@ -2817,3 +2817,9 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Do not infer that the selected descriptor is 0 or 1 merely because both route to R-TWI0. The nine-entry table and index mapping are pinned by regression tests; the runtime index remains unknown.
 - Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 
+
+
+## 2026-11-28 Latest CI checkpoint
+
+- H700 audit run #1864 passed Linux host-tools and Windows PowerShell after the external I2C selector-boundary documentation update: [run #1864](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149798312).
+- Linkslot feasibility run #1090 remains active at 48/101 steps, currently in the H700 CPU Performance QuickRow fail-closed app test; no final result is claimed: [run #1090](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592306).
