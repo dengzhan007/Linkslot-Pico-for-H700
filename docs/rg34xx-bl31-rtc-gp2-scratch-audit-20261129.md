@@ -82,3 +82,8 @@ Reviewed public lineage sources at CrealityTech/sonic_pad_os commit 7f37a7fbf4ad
 - The AXP2601 battery-gauge reference implementation in YuzukiHD/TinyVision uses the same address as an SOC/charge-curve cache on some sun50iw10 builds, but the inspected driver does not write 0x0e. The public RG34XX compatibility data identifies AXP2202, not AXP2601.
 
 Result: no writer of 0x0e has been found in the reviewed public RG34XX/Allwinner Linux, ARISC or U-Boot source lineage. The remaining possibilities include code omitted from the public source tree, a different earlier boot stage, or another runtime component. No one source can be named as the owner yet.
+## Non-AXP2202 reset fallback
+
+The shared reset helper 0x48001d34 uses the AXP2202 PMIC register-0x27 path when the PMU ID matches AXP2202. Otherwise it calls 0x480072c4, a SoC watchdog reset helper, then executes WFI. The watchdog helper writes base 0x030090a0: WDT_CFG at 0x030090b4 = 1, WDT_MODE at 0x030090b8 = 0x11, and WDT_CTRL at 0x030090b0 = 0x14af. The H616/H700-family DTS maps 0x030090a0 as the watchdog block; BaseOS's register inventory labels the same offsets `wdt_cfg`, `wdt_mode` and `wdt_ctrl`.
+
+This fallback is not an AXP2101 PMIC operation. The earlier AXP2101 register-0x10 comparison is not applicable to helper 0x480072c4. For the RG34XX target, the parent FDT identifies AXP2202, so the PMIC reset path is expected; the watchdog fallback remains the firmware's non-AXP2202 contingency. No watchdog MMIO write or reset was performed.
