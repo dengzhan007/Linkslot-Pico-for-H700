@@ -3034,3 +3034,12 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 
 - Initial H700 audit #1911 (run `46161924958`) and compile/storage check #704 (run `46161924923`) failed because a new safety assertion banned the token `fdisk` globally, while the existing collector already uses `fdisk -l` strictly as a read-only partition listing fallback. The collector itself did not invoke a write mode.
 - Corrected the test to allow only the existing `fdisk -l` invocation and reject other fdisk invocation forms. Test-only correction commit: `7c38492bb686aa8b14457c1eb910003d426b41ca`. Await its rerun before considering the change green.
+
+
+## Final CI reconciliation for read-only boot partition metadata probe
+
+- Collector commit `4649c1fce86e5620a8a08aecf1dff1dcc7274698`: H700 boot audit #1910 (run `46161920006`) passed both jobs; AArch32/AArch64 compile/storage check #703 (run `46161919965`) passed both jobs.
+- Safety-test revision `2c064873ca7053a9a1bdea78c881a62fea2a2cc7` failed H700 #1911 (run `46161924958`) and compile/storage #704 (run `46161924923`) because the test banned all `fdisk` tokens, including the collector's pre-existing read-only `fdisk -l` fallback. This was a test assertion defect, not a collector write or hardware action.
+- Corrected safety-test commit `7c38492bb686aa8b14457c1eb910003d426b41ca` permits only the existing `fdisk -l` form and rejects other fdisk invocation forms. H700 #1914 (run `46162046094`) and AArch32/AArch64 compile/storage #705 (run `46162046080`) both passed.
+- Documentation-only commits also passed: H700 #1915 (run `46162069067`) and #1916 (run `46162074380`). Historical #1912/#1913 failures used the same pre-correction test and are retained as failures.
+- Next report still required to read `boot-partition-metadata.txt` and PSCI config lines from the updated collector; until then the boot partition format and exact kernel image location remain unknown.
