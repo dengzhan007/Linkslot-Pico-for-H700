@@ -93,7 +93,7 @@ This section supersedes the earlier statement that the runtime global at `0x4801
 1. At `0x48001dbc`, BL31 loads its FDT parser context pointer from `[0x4803cbc0]`.
 2. At `0x48001dd0`, it forms a pointer to the embedded string `pmu0` at `0x480163ee`; the call at `0x48001de0` resolves that alias.
 3. At `0x48001df0`, it forms destination pointer `0x4801b684`; at `0x48001df4`, it forms a pointer to the embedded property name `reg` at `0x48016417`; the call at `0x48001dfc` invokes the property-copy helper at `0x48000e60`.
-4. The helper obtains the property bytes through `0x48000974`, converts each big-endian 32-bit cell through `0x48000508` (`REV W0`), and writes cells indirectly through the supplied output pointer (store at `0x48000ebc`). Thus the PMU node's `reg` property populates the runtime global at `0x4801b684`; it is not an unexplained external byte.
+4. The helper obtains the property bytes through `0x48000974`, converts each big-endian 32-bit cell through `0x48000508` (`REV W0`), and writes cells indirectly through the supplied output pointer (store at `0x48000ec0`). Thus the PMU node's `reg` property populates the runtime global at `0x4801b684`; it is not an unexplained external byte.
 
 ### Parent TWI controller dataflow
 
