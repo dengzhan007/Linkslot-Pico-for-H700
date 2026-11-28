@@ -85,9 +85,9 @@ def main() -> int:
     assert module.decode_bl_target(0x48001D98, module.WORDS[0x48001D98]) == 0x48001094
     assert module.WORDS[0x48001DA4] == 0xD503207F  # WFI in PM-controller fallback
     # The final EL3 handoff checks CurrentEL and branches to the reset/exception path at EL3.
-    assert module.WORDS[0x480015F14] == 0xF81F0FE0
-    assert module.WORDS[0x480015F28] == 0x54FFD960
-    assert module.WORDS[0x480015A54] == 0xD50041BF
+    assert module.WORDS[0x48015F14] == 0xF81F0FE0
+    assert module.WORDS[0x48015F28] == 0x54FFD960
+    assert module.WORDS[0x48015A54] == 0xD50041BF
     assert module.SUSPEND_LEVEL_TABLE == 0x48017D70
     assert module.SUSPEND_LEVEL_CALLBACKS == (
         0x48008B84, 0x48008AB8, 0x48008A00
