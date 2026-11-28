@@ -95,3 +95,15 @@ A further source cross-check narrows the likely meaning of the two register addr
 - The matched BL31 audit currently proves only that its vendor helper performs operations involving 0xf0 and a read-modify-write of 0x27 on a selected branch. It does not yet prove that the 0x27 RMW sets bit 0, that the 0xf0 operation writes the BSP's expected mode marker, or that the PMIC completes power-off. The next static step is to decode and pin the actual instruction window inside the matched transfer helper and its callers, including data bytes and branch predicates, then compare them with the public BSP helpers. No PMIC access or runtime execution is permitted.
 
 Current confidence: 0x27 is a strong soft-poweroff candidate because the target PMU address/controller are already resolved and the X-Powers datasheet defines bit 0 as Soft PWROFF. The actual bit value written by the captured BL31 remains to be proven. 0xf0 remains an unresolved mode/PMIC register with conflicting public names.
+
+## Superseding 0xf0 clarification from the matched BL31 branch
+
+The earlier note that 0xf0 remained wholly unresolved is now narrowed by a stronger target-specific correlation:
+
+- The matched stock BL31 writes exactly 0x08 to PMU register 0xf0 in its special branch, then sets register 0x27 bit 1.
+- Allwinner AXP2202 U-Boot source (itlhd/u-boot-2018 commit 3cb41e264f0d7a75829b5e81fd8f3ca796fa657c) names 0xf0 DATA_BUFFER3; get_sys_mode() checks bit 3 and maps it to SUNXI_CHARGING_FLAG (0x61).
+- The same U-Boot source maps that charging flag to AXP_BOOT_SOURCE_CHARGER in its power manager. This makes the matched BL31's 0xf0=0x08 write a strong charging-mode marker, not an arbitrary register write.
+- The X-Powers AXP717 datasheet defines register 0x27 bit 1 as restart and bit 0 as Soft PWROFF. The matched BL31 sets bit 1 in the special VBUS/battery branch and bit 0 in its normal/fallback AXP2202 branch.
+- The alternate SyterKit register header's 0xf0 EFUS_OP_CFG label and the absence of 0xf0 in the reviewed AXP717 datasheet remain a reason not to generalize this semantic to every AXP717-family silicon revision. For this RG34XX AXP2202 BSP/BL31 lineage, however, the Allwinner AXP2202 driver is the directly relevant source.
+
+See the appended 2026-11-29 section in docs/rg34xx-bl31-psci-power-ops-audit-20261128.md for instruction addresses, chip-ID branches, status-register predicate, regression pins and the implementation disposition.
