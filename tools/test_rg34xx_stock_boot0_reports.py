@@ -199,6 +199,21 @@ def main() -> int:
     assert struct.unpack_from("<I", spl2, 0x59A0)[0] == 0xA9BA7BFD  # shared device callback body
     print("PASS: SPL2 callback table relocates by +0x30000 into its own AArch64 code; labels are FEL/MMC1/MMC2/MMC2_2")
     print("LIMIT: callback mapping is resolved, but no direct [x18+264] assignment is present; selector provenance remains open")
+    # Pin the remaining visible x18 aliases and the clear/copy boundaries.
+    # The 0x54d0c alias only stores the DRAM-init result at x18+32.
+    # The 0x53900/0x5392c pair saves/restores the x18 register in a global CPU context.
+    for offset, expected_word in (
+        (0x4D0C, 0xAA1203F4),  # mov x20, x18
+        (0x4D14, 0xF9001280),  # str x0, [x20, #32], not #264
+        (0x3900, 0xA9064801),  # save x18 register in global context
+        (0x392C, 0xA9464801),  # restore x18 register
+        (0x5C64, 0xD2802702),  # clear length 0x138
+        (0x5C78, 0x91050273),  # clear starts at x18+0x140; excludes x18+0x108
+        (0x51AC, 0xAA1203E1),  # pass x18 as copy source
+        (0x51D0, 0x9400068E),  # copy out to backing buffer
+    ):
+        assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
+    print("PASS: x18 alias/save/copy checks preserve the unresolved selector field at offset 0x108")
     # The x18 context is stack-derived; 0x54a88 is a WFI loop, not a call.
     # SPL2 is linked at VMA 0x50000, so these offsets are VMA - 0x50000.
     for offset, expected_word in (
