@@ -1593,6 +1593,15 @@ def main() -> int:
                 "charging_flag_decode": "DATA_BUFFER3 bit 3",
                 "charger_boot_reason": "power_manage.c maps SUNXI_CHARGING_FLAG to AXP_BOOT_SOURCE_CHARGER when boot source is unknown/IRQ-low"
             },
+            "transfer_helper": {
+                "entry": "0x48001094",
+                "arguments": {"w0": "operation (1=write, otherwise read)", "w1": "slave address", "w2": "PMIC register", "x3": "one-byte data pointer"},
+                "controller_context_global": "0x4801b300",
+                "controller_setup_cleanup_helper": "0x48000fb0",
+                "success_return": "0",
+                "error_returns": ["0xf8", "0xff", "0xfe", "0xfd", "0xfc", "0xfb", "0xfa", "0xf9", "0x28"],
+                "caller_status_check": "PSCI PMIC callsites consume the stack data byte after the call and do not branch on the helper return in w0"
+            },
             "limits": [
                 "The explicit battery-present plus VBUS-good condition is decoded from PMU status register 0x00; the register 0x41 cleanup/readback edge path is not fully characterized.",
                 "The 0x27 bit-1 path requests restart, not the bit-0 soft-poweroff operation.",
@@ -2317,6 +2326,7 @@ def main() -> int:
         "- Slot 7 system_reset references `Sunxi System Reset` messages and calls helper `0x48001ec8`; slot 6 system_off calls helper `0x48001ed8`.",
         "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
         "- The exact matched TOC1 DTB resolves PMU `reg=0x34` for `x-powers,axp2202`; its parent node is `twi5` with `reg` cells `[0,0x07081400,0,0x400]`. The controller base is therefore `0x07081400` (R-TWI0), and the low-level helper loads that base from `0x4801b300`. This is static FDT/dataflow evidence, not a live TWI transaction.",
+        "- PMIC transfer helper `0x48001094` takes operation in w0 (1=write, otherwise read), slave address in w1, register in w2 and a one-byte buffer pointer in x3; it uses the FDT-derived controller context at `0x4801b300` and returns status in w0 (0 success, nonzero error codes). The inspected PSCI PMIC callsites do not branch on that return before consuming the data buffer, so transaction success/error propagation is not established by the caller path.",
         "- AXP2202 variant detection reads PMU chip-ID register `0x03` (variant-A ID `0x01`) and extended-ID register `0x0e` (variant-B ID `0x02`). The system-off helper checks PMU status register `0x00`; its explicit nonzero charging branch is battery-present bit 3 plus VBUS-good bit 5.",
         "- In that special branch the matched BL31 writes `0x08` to register `0xf0` (Allwinner AXP2202 BSP calls this DATA_BUFFER3 / SUNXI_CHARGING_FLAG), then sets bit 1 of register `0x27` and executes WFI. Allwinner U-Boot maps the charging flag to charger boot reason. This is a charger-mode restart path, not the ordinary soft-poweroff bit.",
         "- The normal/fallback AXP2202 branches set bit 0 of register `0x27`; the X-Powers AXP717 datasheet defines bit 0 as Soft PWROFF. The battery-present/no-VBUS register-0x41 cleanup/readback edge path remains partly unresolved, and WFI return/fallback is not runtime-proven.",
