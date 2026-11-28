@@ -830,7 +830,11 @@ def main() -> int:
         raise RuntimeError("cannot load matched TOC1 FDT parser")
     twi_module = importlib.util.module_from_spec(twi_spec)
     twi_spec.loader.exec_module(twi_module)
-    pmu_bus = twi_module.derive_pmu_bus_config(args.dtb.read_bytes())
+    dtb_raw = args.dtb.read_bytes()
+    dtb_digest = hashlib.sha256(dtb_raw).hexdigest()
+    if len(dtb_raw) != twi_module.DTB_SIZE or dtb_digest != twi_module.DTB_SHA256:
+        raise RuntimeError("original TOC1 DTB identity mismatch; refusing PMU/TWI provenance audit")
+    pmu_bus = twi_module.derive_pmu_bus_config(dtb_raw)
     if pmu_bus["pmu_slave_address"] != 0x34:
         raise RuntimeError("TOC1 pmu0/reg no longer resolves to PMU address 0x34")
     if pmu_bus["controller_base"] != 0x07081400 or pmu_bus["controller_device_type"] != "twi5":
@@ -1505,6 +1509,31 @@ def main() -> int:
     report = {
         "schema": "rg34xx-bl31-psci-cpu-on-static-audit-v1",
         "monitor": {"bytes": len(raw), "sha256": digest, "base": "0x48000000"},
+        "pmu_twi_config": {
+            "dtb": {"bytes": len(dtb_raw), "sha256": dtb_digest},
+            "pmu0_alias": pmu_bus["pmu_path"],
+            "pmu_compatible": pmu_bus["pmu_compatible"],
+            "pmu_reg_cells": pmu_bus["pmu_reg_cells"],
+            "pmu_slave_address": "0x%02x" % pmu_bus["pmu_slave_address"],
+            "pmu_slave_address_global": "0x4801b684",
+            "controller_path": pmu_bus["controller_path"],
+            "controller_device_type": pmu_bus["controller_device_type"],
+            "controller_reg_cells": pmu_bus["controller_reg_cells"],
+            "controller_base": "0x%08x" % pmu_bus["controller_base"],
+            "controller_size": "0x%x" % pmu_bus["controller_size"],
+            "controller_base_staging_global": "0x4801b68c",
+            "controller_pointer_global": "0x4801b300",
+            "provenance": {
+                "pmu_alias_lookup_call": "0x48001de0",
+                "pmu_reg_property_copy_call": "0x48001dfc",
+                "pmu_reg_destination": "0x4801b684",
+                "parent_node_lookup_call": "0x48001e1c",
+                "controller_reg_property_copy_call": "0x48001e3c",
+                "controller_base_cell_store": "0x48001e48",
+                "controller_pointer_publish_call": "0x48001e50",
+                "low_level_controller_pointer_load": "0x48000fb4"
+            }
+        },
         "platform_ops": {
             "table_address": "0x480165f8",
             "table_bytes": len(table) * 8,
@@ -2220,6 +2249,8 @@ def main() -> int:
         "- Slots 0–5 are selected by dispatcher loads at table offsets +0x00, +0x08, +0x10, +0x18, +0x20 and +0x28; their load/call sites are pinned in the JSON report.",
         "- Slot 1 affinst_on reaches CPU_ON helper `0x48002d78`; slot 3 affinst_suspend saves CCU state through `0x48001790`; slot 5 affinst_suspend_finish restores via `0x480018d8` and tail-branches to slot 4 affinst_on_finish.",
         "- Slot 7 system_reset references `Sunxi System Reset` messages and calls helper `0x48001ec8`; slot 6 system_off calls helper `0x48001ed8`.",
+        "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
+        "- The exact matched TOC1 DTB resolves PMU `reg=0x34` for `x-powers,axp2202`; its parent node is `twi5` with `reg` cells `[0,0x07081400,0,0x400]`. The controller base is therefore `0x07081400` (R-TWI0), and the low-level helper loads that base from `0x4801b300`. This is static FDT/dataflow evidence, not a live TWI transaction.",
         "- SYSTEM_SUSPEND loads slot 8 at byte offset +0x40 (PC `0x4800971c`), calls it indirectly (PC `0x48009744`), receives `0x02010000`, then enters transition `0x48008d98`.",
         "- Transition `0x48008d98` iterates affinity levels from start to end through callback map `0x48017d70`; the three wrappers `0x48008b84/0x48008ab8/0x48008a00` dispatch platform slot 3 `affinst_suspend`.",
         "- For system state `0x02010000`, slot 3's CCU-save branch returns `-4`; caller checks that sentinel and invokes power-entry target `0x48001a04` at `0x48009774`.",
