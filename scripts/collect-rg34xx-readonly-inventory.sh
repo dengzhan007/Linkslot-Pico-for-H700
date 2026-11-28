@@ -596,14 +596,14 @@ fi
         case "$config" in
             *.gz)
                 if command -v gzip >/dev/null 2>&1; then
-                    gzip -dc "$config" 2>/dev/null | grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG)[A-Z0-9_]* is not set)' || true
+                    gzip -dc "$config" 2>/dev/null | grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]* is not set)' || true
                     CONFIG_CAPTURED=1
                 else
                     echo "NOT_AVAILABLE: gzip utility; config not decoded"
                 fi
                 ;;
             *)
-                grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG)[A-Z0-9_]* is not set)' "$config" || true
+                grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]* is not set)' "$config" || true
                 CONFIG_CAPTURED=1
                 ;;
         esac
@@ -657,6 +657,32 @@ fi
     else
         echo "NOT_PRESENT: /proc/kallsyms"
     fi
+
+    echo
+    echo "== PMIC / AXP kernel symbol names (addresses discarded; no symbol execution) =="
+    if [ -r /proc/kallsyms ]; then
+        awk '$3 ~ /(axp|pm_power_off|pm_power_off_prepare|sys_off|power_off|poweroff|shutdown)/ { print $3 }' /proc/kallsyms | sort -u
+    else
+        echo "NOT_PRESENT: /proc/kallsyms"
+    fi
+
+    echo
+    echo "== PMIC driver sysfs binding and child devices (metadata only) =="
+    for path in /sys/bus/i2c/drivers/axp20x-i2c                 /sys/bus/i2c/drivers/axp20x                 /sys/bus/platform/drivers/axp*                 /sys/bus/i2c/devices/5-0034; do
+        [ -e "$path" ] || [ -L "$path" ] || continue
+        echo "-- $path --"
+        if [ -d "$path" ]; then
+            ls -la "$path" 2>&1 || true
+        fi
+        if [ -r "$path/uevent" ]; then
+            echo "[uevent]"
+            cat "$path/uevent" 2>&1 || true
+        fi
+        if [ -L "$path/driver" ] && command -v readlink >/dev/null 2>&1; then
+            echo "[driver]"
+            readlink -f "$path/driver" 2>&1 || true
+        fi
+    done
 } > "$OUTDIR/kernel-driver-provenance.txt"
 
 # Capture read-only CPU performance and power telemetry. These are Linux
