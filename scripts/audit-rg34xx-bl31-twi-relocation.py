@@ -241,7 +241,7 @@ def audit(monitor,dtb,baseos_source):
     }
 
 def render(r):
-    f=r["fdt_selector"]; x=r["relocation"]; c=r["selected_controller"]
+    f=r["fdt_selector"]; x=r["relocation"]; c=r["selected_controller"]; p=r["pmu_bus_config"]
     lines=[
       "# RG34XX BL31 RTC TWI selector provenance and SRAM relocation","",
       f"Status: **static selector dataflow resolves index {c['selector']} to {c['name']} at {c['controller_base']}; no PMIC transaction is claimed.**","",
@@ -251,6 +251,8 @@ def render(r):
       "## FDT-derived selector","",
       f"- /aliases/pmu0: {f['pmu_path']} ({f['pmu_compatible']}).",
       f"- Parent controller: {f['controller_path']}, device_type={f['controller_device_type']}.",
+      f"- PMU node reg property: {p['pmu_reg_cells']} -> slave address {p['pmu_slave_address']}.",
+      f"- Parent TWI reg property: {p['controller_reg_cells']} -> base {p['controller_base_from_fdt']}, size {p['controller_size_from_fdt']}.",
       f"- BL31 converts the final digit of the twi-prefixed device_type to selector {c['selector']} and stores it at {f['external_selector_address']}.","",
       "## Copy/relocation","",
       f"- Standby image: {x['source_start']}..{x['source_end']} ({x['bytes']} bytes) -> SRAM 0x20000.",
