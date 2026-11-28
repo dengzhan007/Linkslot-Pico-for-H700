@@ -635,6 +635,7 @@ DISASSEMBLY_WINDOWS = (
     ("rtc_gp_data2_init_marker_48014030", 0x48014030, 0x80),
     ("system_reset_power_controller_helper", 0x48001ec8, 0x20),
     ("generic_pmu_poweroff_fallback_480072c4", 0x480072c4, 0x200),
+    ("generic_pmu_twi_helper_480071dc", 0x480071dc, 0x180),
     ("el3_reset_handoff", 0x48015f14, 0x150),
     ("legacy_slot0_standby_dispatch", 0x48009680, 0x20),
     ("legacy_slot2_off_dispatch", 0x480080f0, 0x40),
