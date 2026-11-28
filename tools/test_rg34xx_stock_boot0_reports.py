@@ -168,6 +168,32 @@ def main() -> int:
     ):
         assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
     print("PASS: SPL2 I2C selector is an index into nine 0x48-byte descriptors; entries 0/1 map to R-TWI0")
+    # The x18 context is stack-derived; 0x54a88 is a WFI loop, not a call.
+    # SPL2 is linked at VMA 0x50000, so these offsets are VMA - 0x50000.
+    for offset, expected_word in (
+        (0x4A88, 0xD503207F),  # WFI at VMA 0x54a88
+        (0x4A8C, 0x17FFFFFF),  # branch back to WFI
+        (0x4AD8, 0x58000340),  # load stack top literal 0x52a00
+        (0x4ADC, 0x927CEC1F),  # align SP down to 16 bytes
+        (0x4AE0, 0x910003E0),  # mov x0, sp
+        (0x4AE4, 0x9400045B),  # bl 0x55c50: stack/context base adjustment
+        (0x4AE8, 0x9100001F),  # mov sp, x0
+        (0x4AEC, 0xAA0003F2),  # mov x18, x0
+        (0x4AF0, 0x9400045C),  # bl 0x55c60: initialize context sub-buffer
+        (0x5C50, 0x928426E1),  # mov x1, #-8504
+        (0x5C54, 0x8B010000),  # add x0, x0, x1
+        (0x5C58, 0x927CEC00),  # align adjusted context base
+        (0x5C5C, 0xD65F03C0),  # ret
+        (0x5C80, 0xF9008A53),  # store context+0x140 at [x18+272]
+        (0x51A4, 0xA9BE7BFD),  # 0x551a4 context-copy routine
+        (0x51BC, 0xA9110253),  # set [x18+272] and [x18+280]
+        (0x51C8, 0xF9003253),  # set [x18+96]
+        (0x51D0, 0x9400068E),  # copy 0x138 bytes from x18 to backing buffer
+    ):
+        assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
+    print("PASS: x18 context is formed from aligned SP via 0x55c50/0x55c60; 0x54a88 is a WFI loop")
+    print("LIMIT: no proven assignment to [x18+264]; I2C descriptor selector provenance remains unresolved")
+
     # The SPL2 DRAM init routine walks a fixed three-entry candidate table.
     # Candidate table VMA 0x5a7f4 maps to component offset 0xa7f4 at load VMA 0x50000.
     expected_candidates = (
