@@ -72,6 +72,11 @@ WORDS = {
     0x48001d78: 0x97fffcc7, 0x48001d98: 0x97fffcbf,
     0x48001da4: 0xd503207f, 0x48015f14: 0xf81f0fe0,
     0x48015f28: 0x54ffd960, 0x48015a54: 0xd50041bf,
+    # Runtime TWI slave-address byte is an external/BSS global, read by the PM paths.
+    0x48001c64: 0xd00000d3, 0x48001c6c: 0x395a1261,
+    0x48001ce8: 0x911a1273, 0x48001cfc: 0x39400261,
+    0x480017d8: 0xd2820000, 0x480017dc: 0xf2a06000,
+    0x480017e0: 0xb9400001, 0x480017e8: 0xb9068001,
     # Legacy plat_pm_ops_t member dispatches.
     0x48009684: 0xf947e021, 0x48009688: 0xf9400021,
     0x48009690: 0xd63f0020,
@@ -542,6 +547,8 @@ DISASSEMBLY_WINDOWS = (
     ("ops_slot_8_raw", 0x48002544, 0x100),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
+    ("system_off_twi_slave_address_global", 0x48001c50, 0x90),
+    ("bl31_global_twi_address_setup", 0x48001790, 0x90),
     ("system_off_power_controller_helper", 0x48001ed8, 0x210),
     ("system_reset_power_controller_helper", 0x48001ec8, 0x20),
     ("el3_reset_handoff", 0x48015f14, 0x150),
@@ -791,6 +798,8 @@ def main() -> int:
     if table != EXPECTED_TABLE:
         raise RuntimeError("platform ops table changed: %s" %
                            [hex(value) for value in table])
+    if 0x4801b684 - BASE < len(raw):
+        raise RuntimeError("TWI slave-address global unexpectedly overlaps monitor payload")
     if len(table) != len(OPS_MEMBER_NAMES):
         raise RuntimeError("legacy PSCI platform-ops member count changed")
     if table[8] != 0x48002544:
