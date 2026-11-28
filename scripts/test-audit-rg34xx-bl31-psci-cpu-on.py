@@ -27,7 +27,7 @@ def main() -> int:
     assert module.WORDS[0x48001CBC] == 0x52800020
     assert module.WORDS[0x48001CC0] == 0x97FFFCF5
     assert module.WORDS[0x48001CD4] == 0x97FFFCF0
-    assert module.WORDS[0x48001CD8] == 0x38C0BFA0
+    assert module.WORDS[0x48001CD8] == 0x39C0BFA0
     assert module.WORDS[0x48001CDC] == 0x36F80100
     assert module.WORDS[0x48001CF4] == 0x52800154
     assert module.WORDS[0x48001CF8] == 0x97FFFCE7
