@@ -66,3 +66,9 @@ Therefore the RTC GP2 value 0x0e selects the SYSTEM_RESET helper from within SYS
 ## Register identity cross-check
 
 The H616 reference manual identifies the RTC block at base 0x07000000 and defines GP_DATA_REGN at offset 0x0100 + N*0x0004 for N=0..15. Therefore offset 0x0108 is GP_DATA2. Mainline H616 DTS maps the RTC block at 0x07000000; the SenkOS RG34XX DTS identifies the board as allwinner,sun50i-h700 and inherits the RG35XX Plus/H616 family DTS. BaseOS independently labels 0x07000108 as rtc_gp2. This is a register-map/source cross-check, not a live hardware read.
+## Follow-up CI and constant-propagation verification
+
+- The expanded RTC windows and SYSTEM_RESET call-site pins passed in audit run #207 (46167517794); the structured RTC branch report passed in #210 (46167613256).
+- The resume-marker constant sequence is now pinned in the host audit. Run #211 (46167807233) validated the script word additions and #212 (46167819035) validated the JSON report changes.
+- Runs #213 (46167830080) and #214 (46167917285) failed because the test initially expected the 0x88000001 store at 0x4800c6ec. The disassembly shows the actual store at 0x4800c6e8 (with MOV at 0x4800c6e0 and MOVK at 0x4800c6e4); the test and report site were corrected, and run #215 (46167927540) passed.
+- The #215 artifact confirms the resume sequence 0xff000004 -> 0xff000003 -> 0xff000002 -> 0xff000001 -> 0xff000000 and the 0x88000001 error marker. No decoded store of 0x0e was found.
