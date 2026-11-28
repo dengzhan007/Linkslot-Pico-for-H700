@@ -122,3 +122,36 @@ This closes the previous address/controller-identity uncertainty at the static s
 - Artifact `rg34xx-bl31-static-audit` (ID `15268631793`) contains the generated `psci-cpu-on-report.json`, `PSCI-CPU-ON.md`, `twi-selector-relocation-report.json`, and `TWI-SELECTOR-RELOCATION.md`. The generated PSCI JSON reports PMU address `0x34`, controller base `0x07081400`, parent size `0x400`, and the expected runtime globals `0x4801b684`, `0x4801b68c`, and `0x4801b300`.
 - Earlier runs #165–#178 failed while authoring the new regression assertions (instruction offset mismatches, indirect-store offset, embedded NUL literal, and synthetic FDT string offset). These failures remain in Actions history; only #179 is counted as the successful validation of the completed code/test pair.
 - This CI result is host-side static verification only. It does not claim a live R-TWI0 transfer, PMIC register effect, power-off, reset, or hardware qualification.
+
+
+## Comparative reference: NextUI / TrimUI Brick AXP2202 power-off hook (not a drop-in)
+
+A comparison was made against the public NextUI poweroff_next implementation at LoveRetro/NextUI/workspace/tg5040/poweroff_next/poweroff_next.c (main, blob 181a0c0aec948e4f4dff1b88deee121ecbffe619) and the separate Helaas/nextui-brick-poweroff-hook project. This is useful as a behavioral reference, but it targets the TrimUI Brick / TG5040 environment, not the RG34XX.
+
+### What matches
+
+- Both the matched RG34XX TOC1 DTB and the independent KNULLI RG34XX board DTS identify /aliases/pmu0 as /soc@03000000/twi@0x07081400/pmu, with compatible = "x-powers,axp2202" and PMU address 0x34.
+- KNULLI's RG34XX DTS identifies the parent as device_type = "twi5", reg = <0x0 0x07081400 0x0 0x400>, status = "okay". This independently corroborates the controller base and region from the original TOC1 DTB.
+- The NextUI C implementation uses PMIC address 0x34 and writes the following register groups: 0x40..0x44 = 0x00, 0x48..0x4c = 0xff, 0x22 = 0x0a, then 0x27 = 0x01. The associated hook project describes this as its AXP717/AXP2202 safe-minimal shutdown sequence.
+
+### What does not match / remains unproven
+
+- NextUI hard-codes /dev/i2c-6. That is a TrimUI Brick software adapter number. The RG34XX DTB gives the controller node and physical MMIO base, not the Linux i2c-N adapter number. A DTS node called twi5 is not sufficient proof that this RG34XX kernel exposes it as /dev/i2c-5 or /dev/i2c-6; adapter numbering depends on the exact kernel driver and enabled adapter registration. Do not copy /dev/i2c-6 into Linkslot.
+- The NextUI source's register sequence is not the same as the BL31 vendor control flow audited here. The BL31 path performs FDT discovery, controller setup, reads the RTC-domain word at 0x07000108, conditionally changes it from 0x0e to 0x02, and enters its own vendor TWI/controller helper path involving PMIC registers 0xf0 and 0x27. It must not be collapsed into or replaced by the NextUI sequence.
+- The NextUI hook's claims about AXP717 datasheet compatibility and safe semantics are claims made by that project, not primary silicon-vendor documentation and not proof of the RG34XX board's electrical/power behavior.
+- The source implementation's I2C_SLAVE_FORCE fallback and userspace raw writes bypass the normal PMIC driver's ownership model. That is an additional reason not to transplant it into a new platform layer without an explicit bus-arbitration and shutdown-ownership design.
+
+### Linkslot disposition
+
+1. Reuse the conceptual ordering from NextUI only: quiesce user processes and storage first; PMIC power transition last; then allow the platform/kernel shutdown handoff.
+2. Do not reuse its fixed bus number, direct /dev/i2c-6 access, I2C_SLAVE_FORCE, register batch, or module binary.
+3. Prefer a single platform-owned PMIC shutdown interface with explicit ownership over the bus. Linkslot should not race the kernel AXP PMIC driver or another firmware layer.
+4. Before choosing a Linux adapter API, inspect the exact RG34XX kernel's I2C adapter registration code or a read-only runtime inventory of /sys/class/i2c-dev, /sys/bus/i2c/devices, and adapter names. Do not perform a bus scan or read/write PMIC registers as part of that inventory.
+5. Keep the BL31 sequence as a reference for the existing vendor firmware's SYSTEM_OFF/SYSTEM_RESET semantics, not as an approved payload to reproduce in Linkslot.
+
+Sources reviewed:
+- KNULLI RG34XX board DTS: knulli-cfw/knulli-linux/package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts (branch knulli-main, blob 4c5b7c804ffc1ddf847071285ce4960dd12b9750).
+- NextUI poweroff_next.c: LoveRetro/NextUI/workspace/tg5040/poweroff_next/poweroff_next.c (branch main, blob 181a0c0aec948e4f4dff1b88deee121ecbffe619).
+- NextUI/TrimUI Brick hook technical guide: Helaas/nextui-brick-poweroff-hook/README_Technical.md.
+
+No hardware bus enumeration, bus scan, PMIC read/write, or poweroff test was performed.
