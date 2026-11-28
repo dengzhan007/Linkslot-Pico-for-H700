@@ -31,7 +31,7 @@ def main() -> int:
     assert module.WORDS[0x48001DF0] == 0x911A12A3
     assert module.WORDS[0x48001DF4] == 0x91105C42
     assert module.WORDS[0x48000E6C] == 0xAA0303F3
-    assert module.WORDS[0x48000EBC] == 0xB8217A60
+    assert module.WORDS[0x48000EC0] == 0xB8217A60
     assert module.WORDS[0x4800050C] == 0x5AC00800
     assert module.WORDS[0x48001E2C] == 0x9100C3A3
     assert module.WORDS[0x48001E30] == 0x91105C42
