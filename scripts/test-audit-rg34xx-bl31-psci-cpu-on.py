@@ -15,6 +15,27 @@ spec.loader.exec_module(module)
 def main() -> int:
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
+    # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
+    pmu_calls = {
+        0x48001DE0: 0x48000B98, 0x48001DFC: 0x48000E60,
+        0x48001E0C: 0x48000B98, 0x48001E1C: 0x48000CB8,
+        0x48001E3C: 0x48000F18, 0x48001E50: 0x48001024,
+        0x48001ED0: 0x48001DB8, 0x48001F08: 0x48001DB8,
+        0x480020E4: 0x48001DB8,
+    }
+    for pc, target in pmu_calls.items():
+        assert module.decode_bl_target(pc, module.WORDS[pc]) == target
+    # PMU reg output pointer is 0x4801b684; parent controller reg's second cell is staged at +0x68c.
+    assert module.WORDS[0x48001DF0] == 0x911A12A3
+    assert module.WORDS[0x48001DF4] == 0x91105C42
+    assert module.WORDS[0x48000E6C] == 0xAA0303F3
+    assert module.WORDS[0x48000EBC] == 0xB8217A60
+    assert module.WORDS[0x4800050C] == 0x5AC00800
+    assert module.WORDS[0x48001E38] == 0x52800084
+    assert module.WORDS[0x48001E44] == 0xB94037A0
+    assert module.WORDS[0x48001E48] == 0xB9068E80
+    assert module.WORDS[0x4800102C] == 0xF9018020
+    assert module.WORDS[0x48000FB4] == 0xF9418000
 
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
@@ -810,7 +831,10 @@ def main() -> int:
     assert window_map["system_off_callback_and_pm_sequence"][0] == 0x480025A0
     assert window_map["system_reset_callback_and_pm_sequence"][0] == 0x48002574
     assert window_map["system_off_twi_slave_address_global"][0] == 0x48001C50
-    assert window_map["bl31_global_twi_address_setup"][0] == 0x48001790
+    assert window_map["pmu0_reg_and_parent_twi_reg_discovery"][0] == 0x48001DB8
+    assert window_map["fdt_reg_property_copy_helpers"][0] == 0x48000E60
+    assert window_map["twi_controller_context_publish_and_load"][0] == 0x48000FB0
+    assert window_map["ccu_save_helper_48001790"][0] == 0x48001790
     assert window_map["system_off_power_controller_helper"][0] == 0x48001ED8
     assert window_map["system_reset_power_controller_helper"][0] == 0x48001EC8
     assert window_map["el3_reset_handoff"][0] == 0x48015F14
