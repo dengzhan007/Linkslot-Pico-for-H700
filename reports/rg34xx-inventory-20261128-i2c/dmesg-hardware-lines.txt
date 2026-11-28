@@ -1,0 +1,140 @@
+[    0.717467] usb_serial_number:20080411
+[    0.725661] input: axp2202-pek as /devices/platform/soc/twi5/i2c-5/5-0034/axp2101-pek.0/input/input0
+[    0.730791] sunxi-rtc rtc: rtc core: registered sunxi-rtc as rtc1
+[    0.730846] sunxi-rtc rtc: RTC enabled
+[    0.731624] sunxi cedar version 0.1
+[    0.732113] VE: sunxi ve debug register driver failed!
+[    0.735649] axp2202_usb_power: axp2202-acin device is not configed, not use vbus-det
+[    0.748197] axp2202_battery: radio:93
+[    0.748497] axp2202_battery: 
+[    0.772496] Bluetooth: HCI UART driver ver 2.3
+[    0.772505] Bluetooth: HCI UART protocol H4 registered
+[    0.772511] Bluetooth: HCI UART protocol LL registered
+[    0.772517] Bluetooth: HCI UART protocol Three-wire (H5) registered
+[    0.777296] sun50iw9p1-pinctrl pio: expect_func as:uart0_jtag, but muxsel(3) is func:jtag
+[    0.777314] sun50iw9p1-pinctrl pio: expect_func as:uart0_jtag, but muxsel(3) is func:jtag
+[    0.777329] sun50iw9p1-pinctrl pio: expect_func as:uart0_jtag, but muxsel(3) is func:uart0
+[    0.777344] sun50iw9p1-pinctrl pio: expect_func as:uart0_jtag, but muxsel(3) is func:jtag
+[    0.777359] sun50iw9p1-pinctrl pio: expect_func as:uart0_jtag, but muxsel(3) is func:uart0
+[    0.777374] sun50iw9p1-pinctrl pio: expect_func as:uart0_jtag, but muxsel(3) is func:jtag
+[    0.777740] sunxi-mmc sdc0: SD/MMC/SDIO Host Controller Driver(v3.35 2019-12-11 14:29)
+[    0.777807] sunxi-mmc sdc0: ***ctl-spec-caps*** 608
+[    0.777981] sunxi-mmc sdc0: No vmmc regulator found
+[    0.777988] sunxi-mmc sdc0: No vqmmc regulator found
+[    0.777995] sunxi-mmc sdc0: No vdmmc regulator found
+[    0.778002] sunxi-mmc sdc0: No vd33sw regulator found
+[    0.778009] sunxi-mmc sdc0: No vd18sw regulator found
+[    0.778016] sunxi-mmc sdc0: No vq33sw regulator found
+[    0.778022] sunxi-mmc sdc0: No vq18sw regulator found
+[    0.778502] sunxi-mmc sdc0: set host busy
+[    0.778574] mmc:failed to get gpios
+[    0.778798] sunxi-mmc sdc0: sdc set ios:clk 0Hz bm PP pm UP vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.803724] sunxi-mmc sdc0: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.833730] sunxi-mmc sdc0: detmode:alway in(non removable)
+[    0.833755] sunxi-mmc sdc0: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.834984] sunxi-mmc sdc2: SD/MMC/SDIO Host Controller Driver(v3.35 2019-12-11 14:29)
+[    0.835045] sunxi-mmc sdc2: ***ctl-spec-caps*** 608
+[    0.835285] sunxi-mmc sdc2: No vmmc regulator found
+[    0.835292] sunxi-mmc sdc2: No vdmmc regulator found
+[    0.835299] sunxi-mmc sdc2: No vd33sw regulator found
+[    0.835306] sunxi-mmc sdc2: No vd18sw regulator found
+[    0.835313] sunxi-mmc sdc2: No vq33sw regulator found
+[    0.835320] sunxi-mmc sdc2: No vq18sw regulator found
+[    0.835774] sunxi-mmc sdc2: set host busy
+[    0.835836] sunxi-mmc sdc2: Got CD GPIO
+[    0.836177] sunxi-mmc sdc2: sdc set ios:clk 0Hz bm PP pm UP vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.836204] sunxi-mmc sdc0: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.838212] mmc0: mmc_sd_init_card() debug
+[    0.838224] sunxi-mmc sdc0: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.840664] sunxi-mmc sdc0: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.863781] sunxi-mmc sdc2: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.871241] mmc0: host does not support reading read-only switch, assuming write-enable
+[    0.872983] sunxi-mmc sdc0: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing SD-HS(SDR25) dt B
+[    0.873047] sunxi-mmc sdc0: sdc set ios:clk 50000000Hz bm PP pm ON vdd 21 width 1 timing SD-HS(SDR25) dt B
+[    0.873190] sunxi-mmc sdc0: sdc set ios:clk 50000000Hz bm PP pm ON vdd 21 width 4 timing SD-HS(SDR25) dt B
+[    0.873276] mmc0: new high speed SDHC card at address 1234
+[    0.874204] mmcblk0: mmc0:1234 SA16G 14.5 GiB 
+[    0.879448]  mmcblk0: p1 p2 p3 p4 p5 p6 p7
+[    0.903849] sunxi-mmc sdc2: detmode:gpio polling
+[    0.904430] sunxi-mmc sdc1: SD/MMC/SDIO Host Controller Driver(v3.35 2019-12-11 14:29)
+[    0.904498] sunxi-mmc sdc1: ***ctl-spec-caps*** 8
+[    0.904659] sunxi-mmc sdc1: No vmmc regulator found
+[    0.904666] sunxi-mmc sdc1: No vqmmc regulator found
+[    0.904673] sunxi-mmc sdc1: No vdmmc regulator found
+[    0.904680] sunxi-mmc sdc1: No vd33sw regulator found
+[    0.904687] sunxi-mmc sdc1: No vd18sw regulator found
+[    0.904694] sunxi-mmc sdc1: No vq33sw regulator found
+[    0.904701] sunxi-mmc sdc1: No vq18sw regulator found
+[    0.904962] sunxi-mmc sdc2: sdc set ios:clk 0Hz bm PP pm OFF vdd 0 width 1 timing LEGACY(SDR12) dt B
+[    0.905386] sunxi-mmc sdc1: set host busy
+[    0.905469] mmc:failed to get gpios
+[    0.905686] sunxi-mmc sdc1: sdc set ios:clk 0Hz bm PP pm UP vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.943770] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    0.973781] sunxi-mmc sdc1: detmode:manually by software
+[    0.981065] optee: probing for conduit method from DT.
+[    0.981076] optee: api uid mismatch
+[    1.015629] boot_hdmi=false
+[    1.029396] sunxi-thermal 5070400.thermal_sensor: avcc is not calibrated
+[    1.093512] [sound  402][CODEC-HDMI sunxi_codec_dev_probe] register codec-hdmi success
+[    1.095012] sunxi-snd-mach soc@03000000:codec_mach: sunxi-snd-codec <-> soc@03000000:codec_plat mapping ok
+[    1.096119] sunxi-snd-mach soc@03000000:ahub_dam_mach: snd-soc-dummy-dai <-> 5097000.ahub_dam_plat mapping ok
+[    1.097229] sunxi-snd-mach soc@03000000:ahub1_mach: soc@03000000:hdmi_codec <-> soc@03000000:ahub1_plat mapping ok
+[    1.098927] axp2202-dcdc4: disabling
+[    1.101325] EXT4-fs (mmcblk0p5): couldn't mount as ext3 due to feature incompatibilities
+[    1.111972] EXT4-fs (mmcblk0p5): mounted filesystem with ordered data mode. Opts: (null)
+[    1.113286] Freeing unused kernel memory: 2688K
+[    1.285042] EXT4-fs (mmcblk0p5): re-mounted. Opts: data=ordered,nobarrier,noauto_da_alloc
+[    1.466434] sunxi ehci1-controller don't init wakeup source
+[    1.466471] [sunxi-ehci1]: probe, pdev->name: 5200000.ehci1-controller, sunxi_ehci: 0xffffff800919a568, 0x:ffffff8009cfd000, irq_no:163
+[    1.466658] sunxi-ehci 5200000.ehci1-controller: SW USB2.0 'Enhanced' Host Controller (EHCI) Driver
+[    1.466679] sunxi-ehci 5200000.ehci1-controller: new USB bus registered, assigned bus number 2
+[    1.474882] sunxi-ehci 5200000.ehci1-controller: irq 355, io mem 0x57650f64
+[    1.499119] mali gpu: No memory group manager is configured
+[    1.513748] sunxi-ehci 5200000.ehci1-controller: USB 0.0 started, EHCI 1.00
+[    1.515926] sunxi ohci1-controller don't init wakeup source
+[    1.516007] [sunxi-ohci1]: probe, pdev->name: 5200000.ohci1-controller, sunxi_ohci: 0xffffff8009199828
+[    1.516135] sunxi-ohci 5200000.ohci1-controller: SW USB2.0 'Open' Host Controller (OHCI) Driver
+[    1.516154] sunxi-ohci 5200000.ohci1-controller: new USB bus registered, assigned bus number 3
+[    1.516214] sunxi-ohci 5200000.ohci1-controller: irq 356, io mem 0x5a590af7
+[    1.590209] sunxi ohci2-controller don't init wakeup source
+[    1.590278] [sunxi-ohci2]: probe, pdev->name: 5310000.ohci2-controller, sunxi_ohci: 0xffffff8009199b78
+[    1.590394] sunxi-ohci 5310000.ohci2-controller: SW USB2.0 'Open' Host Controller (OHCI) Driver
+[    1.590412] sunxi-ohci 5310000.ohci2-controller: new USB bus registered, assigned bus number 4
+[    1.590463] sunxi-ohci 5310000.ohci2-controller: irq 357, io mem 0x5ec6da2c
+[    1.601216] EXT4-fs (mmcblk0p6): mounted filesystem with ordered data mode. Opts: (null)
+[    1.660797] sunxi ehci3-controller don't init wakeup source
+[    1.660806] [sunxi-ehci3]: probe, pdev->name: 5311000.ehci3-controller, sunxi_ehci: 0xffffff800919ac08, 0x:ffffff8009f31000, irq_no:166
+[    1.660940] sunxi-ehci 5311000.ehci3-controller: SW USB2.0 'Enhanced' Host Controller (EHCI) Driver
+[    1.660961] sunxi-ehci 5311000.ehci3-controller: new USB bus registered, assigned bus number 5
+[    1.661251] sunxi-ehci 5311000.ehci3-controller: irq 358, io mem 0x62fba96c
+[    1.693762] sunxi-ehci 5311000.ehci3-controller: USB 0.0 started, EHCI 1.00
+[    1.696176] sunxi ohci3-controller don't init wakeup source
+[    1.696257] [sunxi-ohci3]: probe, pdev->name: 5311000.ohci3-controller, sunxi_ohci: 0xffffff8009199ec8
+[    1.696373] sunxi-ohci 5311000.ohci3-controller: SW USB2.0 'Open' Host Controller (OHCI) Driver
+[    1.696390] sunxi-ohci 5311000.ohci3-controller: new USB bus registered, assigned bus number 6
+[    1.696439] sunxi-ohci 5311000.ohci3-controller: irq 313, io mem 0x6517c389
+[    1.778830] FAT-fs (mmcblk0p7): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    1.973143] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    1.975667] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    1.977048] sunxi-mmc sdc1: smc 2 p1 err, cmd 5, RE !!
+[    1.977131] sunxi-mmc sdc1: no support for card's volts
+[    1.977138] mmc2: error -22 whilst initialising SDIO card
+[    1.977148] sunxi-mmc sdc1: sdc set ios:clk 0Hz bm PP pm OFF vdd 0 width 1 timing LEGACY(SDR12) dt B
+[    2.254469] misc sunxi-wlan: start scan device on bus_index: 1
+[    2.254836] sunxi-mmc sdc1: sdc set ios:clk 0Hz bm PP pm UP vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    2.283809] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    2.407596] sunxi-wlan soc@03000000:wlan: bus_index: 1
+[    2.409162] sunxi-wlan soc@03000000:wlan: check wlan wlan_power voltage: 3300000
+[    2.422749] sunxi-mmc sdc1: smc 2 p1 err, cmd 52, RTO !!
+[    2.423575] sunxi-mmc sdc1: smc 2 p1 err, cmd 52, RTO !!
+[    2.423593] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    2.426126] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    2.427518] sunxi-mmc sdc1: card claims to support voltages below defined range
+[    2.456295] sunxi-mmc sdc1: sdc set ios:clk 0Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    2.483810] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 1 timing LEGACY(SDR12) dt B
+[    2.494914] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 4 timing LEGACY(SDR12) dt B
+[    2.495716] sunxi-mmc sdc1: sdc set ios:clk 400000Hz bm PP pm ON vdd 21 width 4 timing UHS-DDR50 dt B
+[    2.495789] sunxi-mmc sdc1: sdc set ios:clk 50000000Hz bm PP pm ON vdd 21 width 4 timing UHS-DDR50 dt B
+[    2.496483] mmc2: new ultra high speed DDR50 SDIO card at address 0001
+[    5.994631] axp2202_usb_power: current limit not set: usb adapter type
+[   17.789516] sunxi-bt soc@03000000:bt: set block: 0
