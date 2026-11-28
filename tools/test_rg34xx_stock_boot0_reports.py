@@ -168,6 +168,37 @@ def main() -> int:
     ):
         assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
     print("PASS: SPL2 I2C selector is an index into nine 0x48-byte descriptors; entries 0/1 map to R-TWI0")
+    # Callback pointers and name pointers in this SPL2 table use the same +0x30000
+    # relocation delta already proven by the I2C descriptor function pointers.
+    callback_records = [
+        struct.unpack_from("<QQQ", spl2, 0xB6F8 + index * 0x18)
+        for index in range(4)
+    ]
+    assert callback_records == [
+        (0x2ADAD, 12, 0x20288),
+        (0x2B281, 1, 0x25C40),
+        (0x2B27C, 2, 0x25C40),
+        (0x2B275, 3, 0x25C40),
+    ], callback_records
+    for pointer, expected_name in (
+        (0x2ADAD, b"FEL\\0"),
+        (0x2B281, b"MMC1\\0"),
+        (0x2B27C, b"MMC2\\0"),
+        (0x2B275, b"MMC2_2\\0"),
+    ):
+        string_offset = pointer + 0x30000 - 0x50000
+        assert spl2[string_offset:string_offset + len(expected_name)] == expected_name
+    assert callback_records[0][2] + 0x30000 == 0x50288
+    assert callback_records[1][2] + 0x30000 == 0x55C40
+    assert struct.unpack_from("<I", spl2, 0x288)[0] == 0xF0000040  # callback 0x50288
+    assert struct.unpack_from("<I", spl2, 0x29C)[0] == 0x940011EB  # BL 0x54a48
+    assert struct.unpack_from("<I", spl2, 0x4A80)[0] == 0xD51EC040  # MSR RMR_EL3
+    assert struct.unpack_from("<I", spl2, 0x4A88)[0] == 0xD503207F  # WFI reset loop
+    assert struct.unpack_from("<I", spl2, 0x5C40)[0] == 0xD2800804  # callback 0x55c40
+    assert struct.unpack_from("<I", spl2, 0x5C4C)[0] == 0x17FFFF55  # tail branch to 0x559a0
+    assert struct.unpack_from("<I", spl2, 0x59A0)[0] == 0xA9BA7BFD  # shared device callback body
+    print("PASS: SPL2 callback table relocates by +0x30000 into its own AArch64 code; labels are FEL/MMC1/MMC2/MMC2_2")
+    print("LIMIT: callback mapping is resolved, but no direct [x18+264] assignment is present; selector provenance remains open")
     # The x18 context is stack-derived; 0x54a88 is a WFI loop, not a call.
     # SPL2 is linked at VMA 0x50000, so these offsets are VMA - 0x50000.
     for offset, expected_word in (
