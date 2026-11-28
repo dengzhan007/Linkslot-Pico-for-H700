@@ -42,6 +42,20 @@ def main() -> int:
     assert module.WORDS[0x4800102C] == 0xF9018020
     assert module.WORDS[0x48000FB4] == 0xF9418000
 
+    # PMIC TWI helper ABI: w0=operation, w1=slave, w2=register, x3=data byte pointer.
+    assert module.WORDS[0x48001098] == 0x53001C25
+    assert module.WORDS[0x4800109C] == 0x2A0003E6
+    assert module.WORDS[0x480010A0] == 0x53001C47
+    assert module.WORDS[0x48001194] == 0x710004DF
+    assert module.WORDS[0x48001198] == 0x540001C1
+    assert module.WORDS[0x4800119C] == 0x39400061
+    assert module.WORDS[0x480011A0] == 0xB9000801
+    assert module.WORDS[0x48001298] == 0x52800004
+    assert module.decode_bl_target(0x480012BC, module.WORDS[0x480012BC]) == 0x48000FB0
+    assert module.WORDS[0x480012C0] == 0x2A0403E0
+    assert module.WORDS[0x480012C4] == 0xA8C17BFD
+    assert module.WORDS[0x480012C8] == 0xD65F03C0
+
     # Matched AXP2202 SYSTEM_OFF: special charger branch writes DATA_BUFFER3=0x08,
     # then sets OFF_CTL bit 1 (restart) and executes WFI.
     assert module.WORDS[0x48001F44] == 0x52800100
