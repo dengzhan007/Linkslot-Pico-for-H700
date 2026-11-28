@@ -88,6 +88,18 @@ def main() -> int:
     assert module.WORDS[0x48015F14] == 0xF81F0FE0
     assert module.WORDS[0x48015F28] == 0x54FFD960
     assert module.WORDS[0x48015A54] == 0xD50041BF
+    # The TWI slave-address byte is read from 0x4801b684, outside the matched
+    # monitor payload extent; no value may be inferred from the 0x03001000 read.
+    assert module.BASE + module.SIZE == 0x4801A2D0
+    assert 0x4801B684 >= module.BASE + module.SIZE
+    assert module.WORDS[0x48001C64] == 0xD00000D3  # ADRP x19, 0x1b000
+    assert module.WORDS[0x48001C6C] == 0x395A1261  # LDRB from global +1668
+    assert module.WORDS[0x48001CE8] == 0x911A1273  # ADD x19, x19, #0x684
+    assert module.WORDS[0x48001CFC] == 0x39400261  # LDRB [x19]
+    assert module.WORDS[0x480017D8] == 0xD2820000  # address 0x03001000
+    assert module.WORDS[0x480017DC] == 0xF2A06000
+    assert module.WORDS[0x480017E0] == 0xB9400001  # read controller/global source word
+    assert module.WORDS[0x480017E8] == 0xB9068001  # store to global +1664, not +1668
     assert module.SUSPEND_LEVEL_TABLE == 0x48017D70
     assert module.SUSPEND_LEVEL_CALLBACKS == (
         0x48008B84, 0x48008AB8, 0x48008A00
@@ -797,6 +809,8 @@ def main() -> int:
     assert window_map["system_suspend_helper_48011920_complete"][1] >= 0x220
     assert window_map["system_off_callback_and_pm_sequence"][0] == 0x480025A0
     assert window_map["system_reset_callback_and_pm_sequence"][0] == 0x48002574
+    assert window_map["system_off_twi_slave_address_global"][0] == 0x48001C50
+    assert window_map["bl31_global_twi_address_setup"][0] == 0x48001790
     assert window_map["system_off_power_controller_helper"][0] == 0x48001ED8
     assert window_map["system_reset_power_controller_helper"][0] == 0x48001EC8
     assert window_map["el3_reset_handoff"][0] == 0x48015F14
