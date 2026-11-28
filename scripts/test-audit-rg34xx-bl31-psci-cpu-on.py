@@ -46,6 +46,16 @@ def main() -> int:
     assert module.WORDS[0x48001D1C] == 0x53001E94
     assert module.WORDS[0x48001D20] == 0x35FFFEF4
     assert module.WORDS[0x48001D24] == 0x17FFFFD6
+    # RTC scratch value 0x0e dispatches the shared SYSTEM_RESET PMIC helper.
+    assert module.WORDS[0x48001ED4] == 0x97FFFF98
+    assert module.WORDS[0x48001EF4] == 0x7100383F
+    assert module.WORDS[0x48001EF8] == 0x54000081
+    assert module.WORDS[0x48001EFC] == 0x52800041
+    assert module.WORDS[0x48001F00] == 0xB9000001
+    assert module.WORDS[0x48001F04] == 0x97FFFF8C
+    assert module.WORDS[0x48001D64] == 0x97FFFFBB
+    assert module.WORDS[0x48001D8C] == 0x321F0000
+    assert module.WORDS[0x48001DA4] == 0xD503207F
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
     # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
