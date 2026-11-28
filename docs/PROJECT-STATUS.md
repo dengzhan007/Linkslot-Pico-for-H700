@@ -2900,3 +2900,13 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - H700 boot audit run #1882 (run ID 46154891694) completed success for the status update commit. The later BL31 power-ops report was committed in #1881 and also passed.
 - Detailed power-ops findings: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md. The result remains static evidence only: it does not prove the BL31 TWI global slave address equals AXP2202 0x34, nor does it qualify a safe power-off/reset sequence for Linkslot.
 - Safety gates unchanged: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false; no payload execution, physical I/O, MMIO/SMC, TWI transaction, PMIC write, DRAM content access, TF/Boot0/TOC1 write or firmware flashing.
+
+
+## 2026-11-28 BL31 TWI address-global provenance follow-up
+
+- Follow-up static cross-reference found the slave-address byte consumed by both BL31 power callbacks at 0x4801b684 (monitor base + 0x1b684). The monitor payload ends at 0x4801a2d0, so this byte lies outside the captured image and its runtime value cannot be recovered from the image bytes.
+- The nearby 0x1790 initialization reads 0x03001000 and stores a 32-bit value at 0x4801b680 (+1664). It does not populate the address byte at 0x4801b684 (+1668); do not treat this unrelated read as the TWI slave address.
+- The monitor listing reads the address byte at 0x1c6c and through the alias formed at 0x1ce8/loaded at 0x1cfc. No direct store to this global was found in the reviewed listing. Its external initialization owner remains unresolved.
+- Added regression checks in scripts/audit-rg34xx-bl31-psci-cpu-on.py and scripts/test-audit-rg34xx-bl31-psci-cpu-on.py to pin the BSS/payload boundary and distinguish the adjacent +1664 store from the +1668 address byte. Detailed evidence: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md.
+- Previous corrected PSCI baseline run #161 (46155087485) passed. New address-global regression commits 505f009286ff and 7d83f9b329e7, plus the follow-up audit document commit e7d881fae0b1, are newer; their Actions outcomes must be checked independently.
+- Safety gates unchanged: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false; no payload execution, physical I/O, MMIO/SMC, TWI transaction, PMIC write, DRAM content access, TF/Boot0/TOC1 write or firmware flashing.
