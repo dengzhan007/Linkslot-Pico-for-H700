@@ -1547,6 +1547,51 @@ def main() -> int:
                 "low_level_controller_pointer_load": "0x48000fb4"
             }
         },
+        "pmu_poweroff_behavior": {
+            "pmu_id_detection": {
+                "chip_id_register": "0x03",
+                "chip_id_global": "0x4801b690",
+                "axp2202_variant_a_id": "0x01",
+                "extended_id_register": "0x0e",
+                "extended_id_global": "0x4801b688",
+                "axp2202_variant_b_extended_id": "0x02"
+            },
+            "battery_vbus_status": {
+                "status_register": "0x00",
+                "battery_present_bit": 3,
+                "vbus_good_bit": 5,
+                "explicit_nonzero_case": "battery present and VBUS good",
+                "other_path": "battery present without VBUS takes register 0x41 bit-7 clear/readback path; edge/error return behavior remains separately qualified"
+            },
+            "charging_restart_branch": {
+                "condition": "AXP2202 variant A/B and helper 0x48001c50 returns nonzero",
+                "write_register": "0xf0",
+                "write_value": "0x08",
+                "write_register_0x27_bit": 1,
+                "write_sites": ["0x48001f44", "0x48001f48", "0x48001f84"],
+                "wfi_pc": "0x48001f94",
+                "interpretation": "Allwinner AXP2202 BSP maps DATA_BUFFER3 bit 3 to SUNXI_CHARGING_FLAG; U-Boot maps this flag to charger boot reason"
+            },
+            "normal_soft_poweroff": {
+                "condition": "AXP2202 variant A/B normal/fallback branch",
+                "register": "0x27",
+                "bit": 0,
+                "set_bit_sites": ["0x48002060", "0x480020a4"],
+                "interpretation": "X-Powers AXP717 datasheet defines bit 0 as Soft PWROFF"
+            },
+            "source_semantics": {
+                "allwinner_axp2202_driver": "itlhd/u-boot-2018@3cb41e264f0d7a75829b5e81fd8f3ca796fa657c",
+                "charging_flag": "SUNXI_CHARGING_FLAG=0x61",
+                "charging_flag_decode": "DATA_BUFFER3 bit 3",
+                "charger_boot_reason": "power_manage.c maps SUNXI_CHARGING_FLAG to AXP_BOOT_SOURCE_CHARGER when boot source is unknown/IRQ-low"
+            },
+            "limits": [
+                "The explicit battery-present plus VBUS-good condition is decoded from PMU status register 0x00; the register 0x41 cleanup/readback edge path is not fully characterized.",
+                "The 0x27 bit-1 path requests restart, not the bit-0 soft-poweroff operation.",
+                "WFI returning and the subsequent fallback branch are static control-flow possibilities, not measured runtime behavior.",
+                "No PMIC transaction or physical power transition was performed or observed."
+            ]
+        },
         "platform_ops": {
             "table_address": "0x480165f8",
             "table_bytes": len(table) * 8,
@@ -2264,6 +2309,9 @@ def main() -> int:
         "- Slot 7 system_reset references `Sunxi System Reset` messages and calls helper `0x48001ec8`; slot 6 system_off calls helper `0x48001ed8`.",
         "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
         "- The exact matched TOC1 DTB resolves PMU `reg=0x34` for `x-powers,axp2202`; its parent node is `twi5` with `reg` cells `[0,0x07081400,0,0x400]`. The controller base is therefore `0x07081400` (R-TWI0), and the low-level helper loads that base from `0x4801b300`. This is static FDT/dataflow evidence, not a live TWI transaction.",
+        "- AXP2202 variant detection reads PMU chip-ID register `0x03` (variant-A ID `0x01`) and extended-ID register `0x0e` (variant-B ID `0x02`). The system-off helper checks PMU status register `0x00`; its explicit nonzero charging branch is battery-present bit 3 plus VBUS-good bit 5.",
+        "- In that special branch the matched BL31 writes `0x08` to register `0xf0` (Allwinner AXP2202 BSP calls this DATA_BUFFER3 / SUNXI_CHARGING_FLAG), then sets bit 1 of register `0x27` and executes WFI. Allwinner U-Boot maps the charging flag to charger boot reason. This is a charger-mode restart path, not the ordinary soft-poweroff bit.",
+        "- The normal/fallback AXP2202 branches set bit 0 of register `0x27`; the X-Powers AXP717 datasheet defines bit 0 as Soft PWROFF. The battery-present/no-VBUS register-0x41 cleanup/readback edge path remains partly unresolved, and WFI return/fallback is not runtime-proven.",
         "- SYSTEM_SUSPEND loads slot 8 at byte offset +0x40 (PC `0x4800971c`), calls it indirectly (PC `0x48009744`), receives `0x02010000`, then enters transition `0x48008d98`.",
         "- Transition `0x48008d98` iterates affinity levels from start to end through callback map `0x48017d70`; the three wrappers `0x48008b84/0x48008ab8/0x48008a00` dispatch platform slot 3 `affinst_suspend`.",
         "- For system state `0x02010000`, slot 3's CCU-save branch returns `-4`; caller checks that sentinel and invokes power-entry target `0x48001a04` at `0x48009774`.",
