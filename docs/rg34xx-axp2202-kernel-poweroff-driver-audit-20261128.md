@@ -259,3 +259,16 @@ The public BaseOS RG34XX metadata was cross-checked beyond the abbreviated surve
 - BaseOS `experiments/h700-boot-speed/evidence/fast-boot-emulation.log` blob `5e9e51786198d61dc4ce88dbd607c4c71fafc557` reports a software-emulated RG34XX stock boot path: kernel jump with 17461256-byte kernel at `0x40080000`, initramfs 2606324 bytes copied to `0x42000000`, boot package at byte offset 16793600. This supports the candidate stock boot flow only; these addresses are not a validated RAM ownership map, not proof of DRAM size, and not linker/heap/stack values for Linkslot BL33.
 
 The build-matrix original p4 hash matches the earlier prepared-manifest p4 hash exactly, strengthening the provenance chain inside this public BaseOS artifact set. It still does not establish that the user's currently installed p4 has that hash. No package/archive was downloaded, unpacked, or inspected at the p4-byte level. The exact kernel SHA is a candidate identity for a future explicitly authorized offline artifact comparison; it does not establish exact Anbernic source availability, the global Linux `pm_power_off` pointer at runtime, BL31 PSCI behavior, or BL33 memory safety.
+
+
+## 2026-11-29 SenkOS and upstream TF-A SYSTEM_OFF compatibility boundary
+
+SenkOS commit 802be0c07939ab4f729f901d3c275101754e9e34 has an explicit non-SP RG34XX DTS, but its H700 reference hardware documentation identifies AXP717. Its TF-A patch 0001-allwinner-h616-psci-system-suspend.patch adds an SRAM-stub-based PSCI SYSTEM_SUSPEND path (DRAM self-refresh + WFI + resume); the new PSCI ops table retains .system_off = sunxi_system_off. It is therefore a suspend implementation, not a new power-off implementation. The LPDDR3/LPDDR4 stub-selection architecture is a useful BL31 reference, but suspend/super-standby is outside this project's initial product scope.
+
+The public upstream TF-A comparison is especially important:
+
+- plat/allwinner/common/sunxi_native_pm.c, blob 28abd3c67ed4d3d19ad81d015627f241e4b57385, defines sunxi_system_off() as GIC CPU-interface disable -> sunxi_power_down() -> CPU power-off for other CPUs and self if control returns.
+- plat/allwinner/sun50i_h616/sunxi_power.c, blob 8ae16bbce900d1073262ad41006baaace3093912, recognises PMIC enum values AXP305, AXP313 and AXP717 in sunxi_power_down(); it has no AXP2101 case.
+- SenkOS's H700 recipe and hardware documentation are AXP717-oriented. The user's uploaded RG34XX inventory identifies AXP2101. Thus SenkOS's board DTS lineage and suspend design are relevant, but its PMIC-specific shutdown behavior cannot be transplanted or used as proof of the stock target's power-off path.
+
+Assessment: PSCI SYSTEM_OFF remains the correct standard interface to investigate at the non-secure/secure boundary, but successful SMC dispatch does not prove physical power removal. We need exact stock BL31 evidence for AXP2101 handling (or a vendor-specific alternative) before qualifying shutdown. The upstream code's lack of AXP2101 support is a compatibility gap to resolve, not proof that the stock device cannot shut down; its vendor BL31 may contain additional support. No PMIC register access, I2C, MMIO or SMC was performed, and no register sequence should be copied into userspace.
