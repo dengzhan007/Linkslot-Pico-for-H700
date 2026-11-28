@@ -3019,3 +3019,12 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Partition inventory identifies `mmcblk0p4` as `PARTNAME=boot` (64 MiB, start LBA 303104) and `mmcblk0p2` as `boot-resource` (32 MiB); neither is mounted in this capture. Next static task: read-only identify their filesystem/container format and locate the exact kernel image/System.map for offline analysis. Do not inspect live kernel memory or use `/dev/mem`.
 - CI: H700 boot audit #1906 (run `46160886926`, commit `572ab1ed7693`) and #1907 (run `46160891608`, commit `a623682d2e30`) both passed host-tools and Windows PowerShell. AArch32/AArch64 compile check #702 passed both jobs.
 - Safety gates remain closed: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload, I²C device open, bus scan, PMIC register access, MMIO/SMC, DRAM content access, TF/Boot0/TOC1 write, or firmware flash.
+
+
+## 2026-11-28 collector extension for exact kernel artifact discovery
+
+- New target report `reports/rg34xx-inventory-20261128-2341-pmic/` established both AXP MFD and PSCI candidate symbols in the actual 4.9.170 kernel. The same report identifies p2 `boot-resource` (32 MiB) and p4 `boot` (64 MiB), neither mounted.
+- The symbol filter also matches unrelated Mali GPU power-management symbols. Source cross-check confirms `sunxi_pm_callback_power_off` is a Mali GPU callback and `set_pm_poweroff` is a GPU sysfs tuning setter; `axp20x_device_shutdown` in the public AXP2101 MFD lineage only disables the PMIC IRQ. Do not count these as system poweroff owners. The actual candidate remains `axp20x_power_off` versus `psci_sys_poweroff`, with exact global `pm_power_off` owner unresolved.
+- Collector now adds `boot-partition-metadata.txt`, probing only sysfs metadata and `blkid -p -o export` for p2/p4; no mounting, partition payload reads, or writes. Filtered kernel config now also captures ARM PSCI config entries. Collector commit `4649c1fce86e5620a8a08aecf1dff1dcc7274698`; safety-test commit `2c064873ca7053a9a1bdea78c881a62fea2a2cc7`.
+- CI #1910 (run `46161920006`) / #703 (run `46161919965`) and #1911 (run `46161924958`) / #704 (run `46161924923`) were running when this entry was authored; pending results must be reconciled before marking these changes green.
+- Next input: rerun `scripts/run-rg34xx-inventory.ps1` and upload the report. We need only `boot-partition-metadata.txt` and the updated PSCI config lines from `kernel-driver-provenance.txt`; do not run any PMIC, MMIO, or firmware test.
