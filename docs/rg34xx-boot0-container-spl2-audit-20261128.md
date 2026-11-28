@@ -337,3 +337,21 @@ A regression was added to `tools/test_rg34xx_stock_boot0_reports.py` to pin all 
 **Updated disposition:** callback ownership and execution state are now resolved as SPL2 AArch64 code. The callbacks enumerate FEL and MMC device paths; they do not establish the I2C descriptor selector. Next work is to audit the pre-enumeration context setup and all structure-copy/alias paths for a write into context offset `0x108` (`[x18+264]`), and to trace any selector-bearing value passed through the MMC/device initialization helpers. Do not infer a descriptor index from the fact that descriptor entries 0 and 1 both route to R-TWI0.
 
 All evidence remains read-only artifact inspection and static disassembly. No payload execution, physical I/O, MMIO/SMC, PMIC/TWI transaction or write, DRAM content access, TF/Boot0/TOC1 write, or firmware flashing was performed or authorized.
+
+
+## 17. x18 alias and initialization-boundary audit
+
+The callback mapping now allows a more targeted review of the context field consumed by the I2C helpers. The complete captured SPL2 AArch64 listing was re-scanned for direct x18 references and the visible register aliases.
+
+- The only visible general-register alias of the context base in the relevant initialization path is at `0x54d0c`: `x20 = x18`. The subsequent store at `0x54d14` writes the DRAM-init return value to `[x20+32]`; it is not an offset-264 write.
+- The `0x53900` / `0x5392c` pair saves and restores the x18 register value in a separate global CPU-context save block beginning at `0x600290`. The store is `[global_context+96]`, not a write through the x18 context pointer.
+- At `0x551ac`, x18 is passed as the source pointer to the copy helper. The destination is the backing region at `0x4fcffec0`, and the copy length is `0x138`; this copies data out of the x18 context and does not initialize the source context.
+- The `0x55c60` initializer clears `0x138` bytes beginning at `x18+0x140`. The I2C selector field is at `x18+0x108`, which lies before that clear range. Therefore this observed memset does not establish a zero/default value for the selector.
+- Across the full captured AArch64 disassembly, direct stores through x18 target offsets 0, 48, 96, 124, 148, 272, 280, 284 and 288 (including pair stores); none targets offset 264. The I2C helper family reads `[x18+264]` to index the nine-entry descriptor table.
+- The MMC callback path reaches the MMC/device initialization body at `0x559a0` and device routine `0x58e04`. The visible x18 alias/save/copy paths above do not assign the selector. This does not rule out a deeper indirect pointer alias or initialization performed outside the captured SPL2 component.
+
+**Updated disposition:** the selector field at offset `0x108` remains genuinely unresolved. Do not assume it is zero merely because the context is stack-derived, and do not infer it from descriptor-table entries 0/1. The next audit should identify the stack/temporary-memory initialization owner and inspect any indirect stores/copies into the x18 allocation before the first I2C transaction. Keep all hardware execution and writes disabled.
+
+A regression now pins the known x18 alias, CPU-context save/restore, memset range, and copy-out boundaries in `tools/test_rg34xx_stock_boot0_reports.py`.
+
+All work remains static inspection of the captured binary. No target execution, physical I/O, MMIO/SMC, PMIC/TWI operation, DRAM content access, media write, or firmware flashing was performed or authorized.
