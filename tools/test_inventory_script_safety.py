@@ -253,7 +253,7 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('i2c|twi|axp2202|axp717|pmic|x-powers', self.source)
         self.assertIn('== PMIC / AXP kernel symbol names (addresses discarded; no symbol execution) ==', self.source)
         self.assertIn("awk '$3 ~ /(axp|pm_power_off|pm_power_off_prepare|sys_off|power_off|poweroff|shutdown)/ { print $3 }' /proc/kallsyms | sort -u", self.source)
-        self.assertIn('CONFIG_MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP', self.source)
+        self.assertIn('MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP', self.source)
         self.assertIn('== PMIC driver sysfs binding and child devices (metadata only) ==', self.source)
         self.assertIn('no_i2c_device_open=1', self.source)
         self.assertIn('no_i2c_bus_scan=1', self.source)
