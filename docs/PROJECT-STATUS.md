@@ -3157,3 +3157,11 @@ This source comparison does not alter the existing gates: H700_MEMORY_LAYOUT_APP
 
 
 - Version check: SenkOS pins TF-A 2.12 LTS for H700. The upstream TF-A `v2.12.0` H616 `sunxi_power.c` was independently inspected and has the same compatible search set (AXP806 / AXP313A / AXP717; no AXP2202) and AXP717 register-0x27 bit-0 power-down path. The binding gap therefore exists in the exact TF-A major/minor baseline selected by SenkOS, not only in a newer snapshot. See the detailed audit for blob SHA and limits.
+
+
+## 2026-11-29 qualification: upstream AXP binding gap vs matched stock BL31
+
+- The upstream TF-A 2.12/H616 compatible-string gap (`x-powers,axp717` recognized, `x-powers,axp2202` not recognized) is relevant to a future upstream-derived BL31 port, but it must not be used to claim that the captured stock RG34XX BL31 skips PMIC power-off.
+- The project's matched stock BL31 audit already resolves the vendor `SYSTEM_OFF` TWI path through the exact original TOC1 FDT: `/aliases/pmu0` -> `x-powers,axp2202`, address `0x34`; parent `twi5` / R-TWI0 base `0x07081400`, size `0x400`. The captured vendor callback includes transfers involving registers `0xf0` and `0x27`.
+- This is a vendor-specific BL31 implementation, not the generic upstream `sunxi_power_down()` path. It closes the PMU target/controller identity gap at the static dataflow level. It does not prove register semantics, transaction success, selected branch, or physical power removal. No runtime call or bus transaction is authorized.
+- Detailed qualification: [rg34xx-senkos-pmic-binding-audit-20261129.md](rg34xx-senkos-pmic-binding-audit-20261129.md) and [rg34xx-bl31-psci-power-ops-audit-20261128.md](rg34xx-bl31-psci-power-ops-audit-20261128.md).
