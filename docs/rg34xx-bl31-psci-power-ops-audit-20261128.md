@@ -216,3 +216,21 @@ The previous 0x90-byte window for helper 0x48001c50 stopped before its return pa
 Thus the special charging-restart path is entered for an AXP2202 ID when a battery is present and VBUS is already good, or when VBUS becomes good during the bounded retry path. It is not entered merely because a battery is present. The helper's 0x41 cleanup/readback and 10-iteration retry are now statically decoded and regression-pinned.
 
 Important error-path limitation: the underlying TWI transfer helper returns status codes, but the inspected callsites do not branch on those return values before consuming the stack data byte. Therefore the logical branch is decoded for successful reads/writes; behavior after a failed TWI transfer remains uncertain. This does not establish a real hardware failure and was not tested by issuing any transaction.
+### Target PMIC identity resolved: parent PMIC is AXP2202
+
+The earlier AXP2101 concern came from reading the power-key child compatible in isolation. Rechecking the exact RG34XX inventory report `reports/rg34xx-inventory-20261128-2356-bootfmt/live-fdt.json` shows:
+
+- `pmic_nodes` contains parent compatible `x-powers,axp2202` at `/soc@03000000/twi@0x07081400/pmu`.
+- `input_devices.pmic_power_keys` separately contains child compatible `x-powers,axp2101-pek`. This child driver name does not reclassify the parent PMIC as AXP2101.
+- The AXP2202 parent matches the PMIC node used by the BL31 FDT discovery path. Public U-Boot source `CrealityTech/sonic_pad_os@7f37a7fbf4ad59907034715e3d967b9177de1cd4`, `lichee/brandy-2.0/u-boot-2018/drivers/sunxi_power/pmu_axp2202.c`, checks chip ID register 0x03 for 0x01 and extended ID register 0x0e for 0x02. Those are the same values checked by the BL31 AXP2202-specific branch.
+- The corresponding `pmu_axp2202.h` defines `AXP2202_OFF_CTL` at 0x27 and `AXP2202_DATA_BUFFER3` at 0xf0; `pmu_axp2202_set_power_off()` sets OFF_CTL bit 0. This corroborates the register selection for the target's AXP2202 branch.
+
+Thus the AXP2202-specific BL31 branch is the high-confidence expected path for RG34XX, based on exact parent FDT compatible plus matching public AXP2202 ID constants. This remains source/FDT inference, not a live PMIC ID read.
+
+### Generic fallback 0x480072c4 is a separate PMIC-family path
+
+The newly added `generic_pmu_poweroff_fallback_480072c4` window shows a separate non-AXP2202 path. It reads/updates PMIC register 0x10, sets bit 0, and executes WFI. That register/bit selection is consistent with the AXP2101 datasheet's REG10 bit 0 Soft PWROFF definition; the same AXP2101 datasheet defines REG27 as IRQLEVEL/OFFLEVEL/ONLEVEL timing, not the AXP2202 OFF_CTL register.
+
+This explains the earlier apparent register-map conflict: BL31 contains multiple PMIC-family implementations. For the RG34XX target, the FDT identifies AXP2202, so the 0x27/0xf0 branch is expected; the 0x10 generic fallback is not the default expected path. The generic fallback remains useful as a safety cross-check if the PMU ID globals fail to match the AXP2202 branch.
+
+The generic fallback's low-level helper at 0x480071dc is now included in the static disassembly window for ABI verification. No live PMIC ID read or TWI transaction was performed.
