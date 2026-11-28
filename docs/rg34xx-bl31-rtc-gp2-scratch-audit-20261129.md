@@ -1,0 +1,56 @@
+# RG34XX BL31 RTC scratch / GP2 audit — 2026-11-29
+
+## Executive result
+
+The matched stock BL31's PSCI SYSTEM_OFF callback reads AON address 0x07000108. If the value is exactly 0x0e, it writes 0x02 to the same address and calls a separate PMIC restart helper before continuing through the ordinary system-off path if WFI returns. This branch sets AXP2202 register 0x27 bit 1 (restart) and does not write the 0xf0=0x08 charging marker used by the separate battery/VBUS charger-mode branch.
+
+The address is not exclusive to this callback. The full-image decoded MMIO scan and expanded disassembly windows show multiple BL31 suspend/resume/state-marker writers. The exact source of the value 0x0e is not identified.
+
+## SYSTEM_OFF special branch
+
+- Callback reads 32-bit value at 0x07000108 (instruction 0x48001eec).
+- If the value is 0x0e, it writes 0x02 back (the sequence begins at 0x48001ef4) and calls helper 0x48001d34 (call at 0x48001f04).
+- Helper 0x48001d34 checks AXP2202 variant IDs (primary chip ID 0x01 or extended ID 0x02), invokes the battery/VBUS status helper, then performs a read-modify-write of PMIC register 0x27 setting bit 1 and executes WFI. It does not set register 0xf0 to 0x08 in this path.
+- X-Powers AXP717 documentation defines register 0x27 bit 1 as restart behavior and bit 0 as Soft PWROFF. Therefore this RTC-marker branch is a restart request, distinct from the normal AXP2202 soft-poweroff branch and distinct from the charger-marker restart branch.
+- WFI return is a static control-flow possibility; no runtime restart was attempted or observed.
+
+## Other decoded BL31 accesses to 0x07000108
+
+The full-image CPU/MMIO candidate scan and new disassembly windows identify these additional accesses:
+
+| Instruction address | Operation | Value / source |
+|---|---|---|
+| 0x48001eec | read | SYSTEM_OFF condition check |
+| 0x4800c438 | write | 0x11000000 |
+| 0x4800c46c | write | 0x11000001 |
+| 0x4800c644 | write | dynamic w0 argument; caller value not yet traced |
+| 0x4800c650 | write | 0xff000003 |
+| 0x4800c668 | write | 0xff000002 |
+| 0x4800c68c | write | 0xff000001 |
+| 0x480122a0 | write | 0x22000000 |
+| 0x48014040 | write | 0x0000000f |
+
+The 0x4800c41c routine writes a sequence of 0x11xxxxxx progress markers while calling power/resume helpers. The 0x4800c630 routine stores a caller-provided value and then writes 0xff000003 / 0xff000002 / 0xff000001 markers, with a conditional error marker. The 0x48012280 and 0x48014030 windows show additional state initialization paths. These are firmware state markers, but their full semantic mapping is not established here.
+
+No decoded immediate store of 0x0e to 0x07000108 appears in this BL31 access set. One dynamic store at 0x4800c644 could carry a caller-supplied value, so the result does not prove that the BL31 never writes 0x0e.
+
+## Public software cross-references (not target ownership proof)
+
+- The BaseOS source file src/baseos-regs.c labels 0x07000108 as rtc_gp2.
+- Allwinner Linux 4.9 header drivers/media/rc/sunxi-ir-rx.h defines RTC_108 as 0x07000108. This shows another software subsystem can refer to the same AON address, but the matching implementation was not present in the inspected source tree; do not infer that IR wrote 0x0e on RG34XX.
+- AXP2601 battery-gauge BSPs also use 0x07000108 as AXP2601_FLAGE_REG on some sun50iw10 builds. The inspected YuzukiHD/TinyVision driver uses it as an SOC/charge-curve cache and writes values with flag bits plus SOC; it did not show a write of 0x0e. AXP2601_IRQ_LOWSOC_EN=0x0e is an IRQ-enable constant in a header, not proof that the RTC scratch value 0x0e came from that driver.
+- The target RG34XX inventory currently identifies the AXP2202 PMIC path; no AXP2601 runtime node/driver ownership has been established for this device.
+
+## Engineering disposition
+
+1. Do not assign a product meaning to RTC value 0x0e yet. It may be an external boot/kernel marker or a dynamic suspend/resume state value; current evidence does not identify its writer.
+2. Do not clear, repurpose or write RTC GP2 from Linkslot.
+3. Keep the stock BL31's RTC-marker restart branch intact during initial bring-up. Do not conflate it with the explicit charger-mode branch that writes 0xf0=0x08.
+4. Next static step: trace the caller/dataflow feeding w0 at 0x4800c644 and search the exact target Linux/bootloader lineage for writes of 0x0e to RTC GP2. No p4 reads or hardware actions are needed.
+
+## Evidence and safety
+
+- Matched monitor SHA-256: 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31.
+- Full-image CPU/MMIO scan and expanded RTC windows are emitted by the BL31 static audit CI workflow; runs #204 (46167196017) and #205 (46167205435) passed.
+- Static source/metadata analysis only. No RTC/MMIO/SMC/PMIC/I2C access, no payload execution, no p4 read, no TF/Boot0/TOC1 write, no firmware flashing and no hardware application.
+- Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
