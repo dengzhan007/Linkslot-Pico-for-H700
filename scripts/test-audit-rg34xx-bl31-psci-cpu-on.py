@@ -69,9 +69,9 @@ def main() -> int:
     assert module.WORDS[0x4800C68C] == 0xB9000261
     assert module.WORDS[0x4800C6A0] == 0x52BFE000
     assert module.WORDS[0x4800C6A4] == 0xB9000260
-    assert module.WORDS[0x4800C6E4] == 0x52800020
-    assert module.WORDS[0x4800C6E8] == 0x72B10000
-    assert module.WORDS[0x4800C6EC] == 0xB9000280
+    assert module.WORDS[0x4800C6E0] == 0x52800020
+    assert module.WORDS[0x4800C6E4] == 0x72B10000
+    assert module.WORDS[0x4800C6E8] == 0xB9000280
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
     # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
