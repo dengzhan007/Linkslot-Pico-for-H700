@@ -3154,3 +3154,6 @@ This source comparison does not alter the existing gates: H700_MEMORY_LAYOUT_APP
 - SenkOS's TF-A SYSTEM_SUSPEND patch retains `.system_off = sunxi_system_off`; its charger plug-in shutdown patch is a U-Boot SPL policy and does not prove stock Linux/BL31 poweroff behavior. Suspend remains outside Linkslot's first-release scope.
 - Detailed source chain, blob identities and safe engineering disposition: [rg34xx-senkos-pmic-binding-audit-20261129.md](rg34xx-senkos-pmic-binding-audit-20261129.md).
 - No firmware archive/p4 read, extraction, payload execution, DRAM/MMIO/SMC/PMIC/I2C access, storage write, flashing or hardware application. Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
+
+
+- Version check: SenkOS pins TF-A 2.12 LTS for H700. The upstream TF-A `v2.12.0` H616 `sunxi_power.c` was independently inspected and has the same compatible search set (AXP806 / AXP313A / AXP717; no AXP2202) and AXP717 register-0x27 bit-0 power-down path. The binding gap therefore exists in the exact TF-A major/minor baseline selected by SenkOS, not only in a newer snapshot. See the detailed audit for blob SHA and limits.
