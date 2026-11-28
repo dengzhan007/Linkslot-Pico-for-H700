@@ -64,8 +64,8 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn("& $pythonExe @pythonArgs $SidCellInspector $cpuPowerRuntime", source)
         self.assertIn('sid-cell-report.json', source)
         forbidden = re.compile(
-            r"^\s*&\s*adb\b.*\bshell\s+(?:reboot|poweroff|fw_setenv|"
-            r"flashcp|flash_erase|nandwrite|sunxi-fel)\b",
+            r"^\\s*&\\s*adb\\b.*\\bshell\\s+(?:reboot|poweroff|fw_setenv|"
+            r"flashcp|flash_erase|nandwrite|sunxi-fel)\\b",
             re.IGNORECASE,
         )
         offenders = [line for line in source.splitlines() if forbidden.search(line)]
@@ -155,7 +155,7 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('CPU_CLK_SUMMARY="/sys/kernel/debug/clk/clk_summary"', self.source)
         self.assertIn('while IFS= read -r line; do', self.source)
         self.assertIn('*pll_cpu*|*pll_periph0*|*cpux*|*cpu*)', self.source)
-        self.assertIn("printf '%s\n' \"$line\"", self.source)
+        self.assertIn("printf '%s\\n' \"$line\"", self.source)
         self.assertIn('done < "$CPU_CLK_SUMMARY"', self.source)
         self.assertIn('NOT_READABLE_OR_ABSENT: CPUX clk_summary focus', self.source)
 
