@@ -193,3 +193,14 @@ The helper also contains a battery-present/no-VBUS path that clears and reads ba
 Source identities: itlhd/u-boot-2018 commit 3cb41e264f0d7a75829b5e81fd8f3ca796fa657c; AXP2202 driver blob a563b3992e9d3f9b94c20cf535b663633db19474; spare_head.h blob 2794539342c6c7ac8fcaced4dbed81e205c086c4; power_manage.c blob db4d4310458718f3a1f1a901667dbb9ae31c9b42; X-Powers AXP717 datasheet section 6.15.2.26.
 
 Safety: static analysis only. No firmware writes, no p4 read, no payload execution, no MMIO/SMC/PMIC/I2C access, no hardware application.
+### PMIC TWI transfer-helper ABI and error propagation
+
+The complete 0x48001094 helper window was added to the matched-BL31 disassembly and pinned by the host audit:
+
+- Entry 0x48001094 saves the operation argument from w0, slave address from w1, register address from w2, and retains x3 as the one-byte data pointer. At 0x48001194 it compares the saved operation with 1; the write path loads the byte from [x3] and writes it to the controller data register, while the alternate path performs a read and stores the received byte through x3. Therefore the observed call convention is w0=1 for write, otherwise read; w1=slave; w2=register; x3=data byte pointer.
+- It initializes/cleans up the R-TWI controller through 0x48000fb0 and uses the FDT-derived controller context global 0x4801b300. The PMIC slave address remains the separately resolved global 0x4801b684 (0x34).
+- The helper returns w4 as w0. Its success path returns 0; several controller-state/timeout branches return nonzero values (0xf8, 0xff, 0xfe, 0xfd, 0xfc, 0xfb, 0xfa, 0xf9, or 0x28). These are recorded as nonzero return codes, not assigned undocumented semantic labels.
+- At the inspected PSCI PMIC callsites, the caller does not branch on w0 after the helper call; it immediately loads the stack data byte and continues. Thus the code constructs explicit read/write transactions, but the PMIC callback does not visibly propagate/check the transfer helper's status before consuming the buffer or proceeding to the next operation. This reduces confidence in error handling if a transfer fails; it does not prove that any transfer fails in practice.
+- The expanded disassembly window and regression pins are part of scripts/audit-rg34xx-bl31-psci-cpu-on.py and scripts/test-audit-rg34xx-bl31-psci-cpu-on.py. CI run #186 validated the full helper window; the next run after the additional instruction pins will validate the exact ABI words.
+
+Engineering implication: keep PSCI SYSTEM_OFF as the request interface and do not implement a second userspace PMIC path. The stock callback's charging/restart policy is statically understood, but its TWI error handling remains a firmware reliability question. No hardware transaction was used to test it.
