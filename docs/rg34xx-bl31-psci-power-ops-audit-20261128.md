@@ -155,3 +155,41 @@ Sources reviewed:
 - NextUI/TrimUI Brick hook technical guide: Helaas/nextui-brick-poweroff-hook/README_Technical.md.
 
 No hardware bus enumeration, bus scan, PMIC read/write, or poweroff test was performed.
+
+## 2026-11-29: AXP2202 charging-restart vs soft-poweroff branch decoded
+
+### Exact matched BL31 control flow
+
+The previous report established the PMU target and controller, but described register 0x27 operations too generically. The CI artifact's matched disassembly (monitor SHA-256 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31) now pins the branch-specific operations:
+
+- PMIC identity path reads register 0x03 into the primary ID global 0x4801b690 and register 0x0e into the extended-ID global 0x4801b688. The Allwinner AXP2202 driver identifies variant A as chip-ID 0x01 and variant B as extended-ID 0x02.
+- The helper at 0x48001c50 reads PMU status register 0x00. The X-Powers AXP717 datasheet defines bit 3 as battery-present and bit 5 as VBUS-good. When both are set, the helper explicitly returns nonzero. If battery is present but VBUS is not good, it takes a separate register 0x41 bit-7 cleanup/readback path; register 0x41 bit 7 is VBUS Insert IRQ enable. That edge/error path remains separately qualified.
+- For an AXP2202 ID (variant A or B), when that helper returns nonzero, the BL31 writes value 0x08 to PMIC register 0xf0, then reads register 0x27, ORs bit 1, writes it back, and executes WFI. The relevant instruction sites are 0x48001f44/0x48001f48 (value 8 and register 0xf0), 0x48001f84 (ORR bit 1), and 0x48001f94 (WFI).
+- The normal/fallback AXP2202 branch reads register 0x27 and ORs bit 0 before writing it back. The two bit-0 set sites are 0x48002060 and 0x480020a4.
+
+### Independent register semantics
+
+- The X-Powers AXP717 datasheet, section 6.15.2.26, defines register 0x27 bit 1 as Restart the System / POWOFF-POWON reset behavior and bit 0 as Soft PWROFF. Thus the BL31's special branch is a restart request, not the ordinary soft-poweroff bit.
+- Allwinner AXP2202 U-Boot source defines register 0xf0 as DATA_BUFFER3. Its get_sys_mode() maps DATA_BUFFER3 bit 3 to SUNXI_CHARGING_FLAG (0x61), and include/spare_head.h defines that flag. The matched BL31's value 0x08 sets exactly that bit.
+- Allwinner U-Boot power_manage.c maps SUNXI_CHARGING_FLAG to AXP_BOOT_SOURCE_CHARGER when the recorded boot source is unknown or IRQ-low; when a battery is present it enters charger mode. This independently explains the 0xf0 marker plus register-0x27 bit-1 restart sequence as a charger-mode restart path.
+- The same Allwinner AXP2202 driver implements normal power-off by clearing DATA_BUFFER3, then reading register 0x27, setting bit 0 and writing it back. This matches the BL31's normal/fallback bit-0 path.
+
+### Revised interpretation and limits
+
+The captured vendor BL31 therefore has two distinct AXP2202 shutdown outcomes:
+
+1. Explicit battery-present + VBUS-good condition: write the charging marker (0xf0=0x08), request restart (0x27 bit 1), then WFI. On the next boot, Allwinner U-Boot recognizes the charging marker and selects charger boot reason. This is not standby/suspend.
+2. Normal/fallback AXP2202 branch: set 0x27 bit 0, the datasheet's Soft PWROFF request.
+
+The helper also contains a battery-present/no-VBUS path that clears and reads back register 0x41 bit 7; exact nonzero/error behavior in that branch is not yet fully characterized. WFI return and the subsequent fallback branch are static control-flow possibilities, not measured behavior. The register semantics are cross-checked against public AXP2202 BSP and AXP717 documentation, not against a live PMIC. No SMC, I2C, MMIO or PMIC transaction was performed, and no physical power transition was observed.
+
+### Implementation disposition
+
+- For the first Linkslot bring-up on the stock BL31, retain PSCI SYSTEM_OFF as the only shutdown request and let the matched vendor BL31 preserve its charging/restart policy.
+- Do not add userspace I2C, direct AXP2202 register writes, or a second PMIC poweroff path.
+- If product requirements later demand forced power-off while VBUS is present, treat that as a separate explicit product decision; do not silently bypass the vendor charger-mode behavior.
+- The audit script now pins the exact 0xf0=0x08, 0x27 bit-1, WFI and bit-0 set instructions; host regression tests assert those words. The next CI run must validate the new assertions against the exact matched monitor.
+
+Source identities: itlhd/u-boot-2018 commit 3cb41e264f0d7a75829b5e81fd8f3ca796fa657c; AXP2202 driver blob a563b3992e9d3f9b94c20cf535b663633db19474; spare_head.h blob 2794539342c6c7ac8fcaced4dbed81e205c086c4; power_manage.c blob db4d4310458718f3a1f1a901667dbb9ae31c9b42; X-Powers AXP717 datasheet section 6.15.2.26.
+
+Safety: static analysis only. No firmware writes, no p4 read, no payload execution, no MMIO/SMC/PMIC/I2C access, no hardware application.
