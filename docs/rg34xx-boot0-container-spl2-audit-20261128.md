@@ -280,3 +280,22 @@ This was read-only parsing, hashing, string extraction and static ARM/AArch64 di
 
 The selector provenance is more specific than a generic unassigned global: the SPL2 path sets \`x18\` from the return value of an external call at VMA \`0x4f7d4\` (call site \`0x54a88\`), then passes that context to another external helper at \`0x4f3e8\`. Both addresses are outside the captured SPL2 component linked at \`0x50000\`. The field \`[x18 + 264]\` is read by the bus helpers but no direct assignment to that field appears in the captured SPL2 code. The external helper/context initialization is therefore the remaining selector-provenance boundary; do not infer the selected descriptor from the table alone.
 
+
+
+## 14. Correction: SPL2 x18 context construction and I2C selector provenance
+
+A re-review of the retained static disassembly artifact from H700 audit run #1848 (artifact SHA-256 `19259d1d08778b14872de090c1ee18b0507d3940457c0433c962bf4e408cc26a`) corrects the earlier selector-provenance paragraph at the end of this report.
+
+- The earlier claim that SPL2 sets `x18` from an external call at VMA `0x4f7d4` with call site `0x54a88`, then passes it to `0x4f3e8`, is **withdrawn**. In the SPL2 AArch64 disassembly linked at VMA `0x50000`, `0x54a88` is `WFI` and `0x54a8c` branches back to it. It is not a call site.
+- The actual visible context setup begins at `0x54ad8`: load stack-top literal `0x52a00`, align SP to 16 bytes, pass SP to `0x55c50`, restore SP from its return value, then assign that result to `x18` at `0x54aec`. The call at `0x54af0` enters `0x55c60`.
+- `0x55c50` subtracts `8504 (0x2138)` from the supplied SP and aligns the result down to 16 bytes. Thus the observed `x18` base is locally stack-derived, not returned by the previously alleged external helper.
+- `0x55c60` computes `x18 + 0x140`, clears `0x138` bytes at that sub-buffer through the local fill helper, and stores the resulting pointer at `[x18 + 272]`.
+- `0x551a4` stores `0x4fd00000` and `0x100000` at `[x18 + 272]` / `[x18 + 280]`, stores `0x4fcffe c0` at `[x18 + 96]`, then copies `0x138` bytes from the context at `x18` to that backing buffer. These observed stores do not assign `[x18 + 264]`.
+- The I2C transaction helpers at `0x57738` onward still load the selector from `[x18 + 264]` and use it to index the nine-entry descriptor table. In the reviewed SPL2 disassembly, no direct store to `[x18 + 264]` was found. This does **not** prove that the value is never initialized indirectly or by code outside the captured component; its initialization and runtime value remain unresolved.
+- The distinct store at `0x5a118` writes `0x40000000` to `[x19 + 264]`, where that function's `x19` is the global table base `0x60000368`; it is not a write to the I2C context field `[x18 + 264]`.
+
+A regression was added to `tools/test_rg34xx_stock_boot0_reports.py` to pin the WFI loop, stack-derived `x18` setup, local context helper, and observed context-field stores. It explicitly preserves the unresolved selector boundary rather than assigning a speculative descriptor index.
+
+**Updated disposition:** the context base is now understood as stack-derived. The I2C descriptor selector's provenance is still open. Remove the previously cited `0x4f7d4 / 0x54a88 / 0x4f3e8` chain from future reasoning. Next static work must identify any indirect initialization of context offset 264, including callers and memory-copy sources, before inferring which I2C descriptor is selected.
+
+All evidence remains read-only static disassembly. No target execution, PMIC/TWI transaction, MMIO/SMC, DRAM content access, media write, or firmware flashing was performed or authorized.
