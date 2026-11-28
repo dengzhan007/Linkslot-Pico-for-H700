@@ -1584,7 +1584,11 @@ def main() -> int:
                 "battery_present_bit": 3,
                 "vbus_good_bit": 5,
                 "explicit_nonzero_case": "battery present and VBUS good",
-                "other_path": "battery present without VBUS takes register 0x41 bit-7 clear/readback path; edge/error return behavior remains separately qualified"
+                "battery_absent_behavior": "returns 0 when status register 0x00 bit 3 is clear",
+                "no_vbus_path": "read register 0x41, clear bit 7, write and read back; if bit 7 clears return 0; if it remains set, read register 0x0a and poll status register 0x00 up to 10 times for VBUS-good bit 5; return 1 if VBUS becomes good, otherwise 0",
+                "vbus_irq_register_bit7": "VBUS Insert IRQ enable",
+                "vbus_poll_count": 10,
+                "vbus_poll_aux_register": "0x0a"
             },
             "charging_restart_branch": {
                 "condition": "AXP2202 variant A/B and helper 0x48001c50 returns nonzero",
@@ -2342,7 +2346,7 @@ def main() -> int:
         "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
         "- The exact matched TOC1 DTB resolves PMU `reg=0x34` for `x-powers,axp2202`; its parent node is `twi5` with `reg` cells `[0,0x07081400,0,0x400]`. The controller base is therefore `0x07081400` (R-TWI0), and the low-level helper loads that base from `0x4801b300`. This is static FDT/dataflow evidence, not a live TWI transaction.",
         "- PMIC transfer helper `0x48001094` takes operation in w0 (1=write, otherwise read), slave address in w1, register in w2 and a one-byte buffer pointer in x3; it uses the FDT-derived controller context at `0x4801b300` and returns status in w0 (0 success, nonzero error codes). The inspected PSCI PMIC callsites do not branch on that return before consuming the data buffer, so transaction success/error propagation is not established by the caller path.",
-        "- AXP2202 variant detection reads PMU chip-ID register `0x03` (variant-A ID `0x01`) and extended-ID register `0x0e` (variant-B ID `0x02`). The system-off helper checks PMU status register `0x00`; its explicit nonzero charging branch is battery-present bit 3 plus VBUS-good bit 5.",
+        "- AXP2202 variant detection reads PMU chip-ID register `0x03` (variant-A ID `0x01`) and extended-ID register `0x0e` (variant-B ID `0x02`). The system-off helper checks PMU status register `0x00`; battery-present bit 3 plus VBUS-good bit 5 returns the charger branch immediately. If battery is present but VBUS is not good, it clears bit 7 of register `0x41` (VBUS Insert IRQ enable), reads it back, and when bit 7 remains set polls register `0x00` up to 10 times (with an auxiliary read of register `0x0a`) for VBUS-good bit 5. It returns to normal shutdown if VBUS does not become good.",
         "- In that special branch the matched BL31 writes `0x08` to register `0xf0` (Allwinner AXP2202 BSP calls this DATA_BUFFER3 / SUNXI_CHARGING_FLAG), then sets bit 1 of register `0x27` and executes WFI. Allwinner U-Boot maps the charging flag to charger boot reason. This is a charger-mode restart path, not the ordinary soft-poweroff bit.",
         "- The normal/fallback AXP2202 branches set bit 0 of register `0x27`; the X-Powers AXP717 datasheet defines bit 0 as Soft PWROFF. The battery-present/no-VBUS register-0x41 cleanup/readback edge path remains partly unresolved, and WFI return/fallback is not runtime-proven.",
         "- SYSTEM_SUSPEND loads slot 8 at byte offset +0x40 (PC `0x4800971c`), calls it indirectly (PC `0x48009744`), receives `0x02010000`, then enters transition `0x48008d98`.",
