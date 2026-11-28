@@ -171,3 +171,15 @@ Safety gates remain closed: no payload execution, PMIC access, MMIO/SMC, DRAM co
 - Corrected safety-test commit `7c38492bb686aa8b14457c1eb910003d426b41ca` permits only the existing `fdisk -l` form and rejects other fdisk invocation forms. H700 #1914 (run `46162046094`) and AArch32/AArch64 compile/storage #705 (run `46162046080`) both passed.
 - Documentation-only commits also passed: H700 #1915 (run `46162069067`) and #1916 (run `46162074380`). Historical #1912/#1913 failures used the same pre-correction test and are retained as failures.
 - Next report still required to read `boot-partition-metadata.txt` and PSCI config lines from the updated collector; until then the boot partition format and exact kernel image location remain unknown.
+
+
+## 2026-11-29 follow-up: PSCI firmware config enabled; boot partition format evidence
+
+The 2026-11-28 23:56 report at `reports/rg34xx-inventory-20261128-2356-bootfmt/` adds the missing metadata view and the expanded kernel config:
+
+- Target config explicitly reports `CONFIG_ARM_PSCI_FW=y`; the filtered kallsyms list contains `psci_sys_poweroff`, `axp20x_power_off`, and the global `pm_power_off` symbol. This is stronger than the previous report: PSCI firmware support is configured into the running kernel and the PSCI system-poweroff function name is present. It is still not a runtime callback-owner proof. The report contains no addresses and no live `pm_power_off` pointer value; PSCI conduit initialization and successful SYSTEM_OFF method availability are not independently established by this evidence.
+- The same report confirms the AXP2101 MFD / AXP2202 PMIC configuration and runtime binding from the prior capture. Thus both candidate code families are present in the target build; do not choose one based on config or binding alone.
+- Partition metadata: p2 `boot-resource` is 32 MiB VFAT (`LABEL="Volumn"`); p4 `boot` is 64 MiB and has no filesystem signature recognized by `blkid -p`. This supports treating p4 as a non-filesystem boot-data region for planning, but does **not** prove a specific container, 32 KiB payload, payload offset, or load address. The probe only checks recognized signatures at bounded locations; it is not a full-partition content scan.
+- The TOC1 manifest contains only U-Boot (1 MiB), monitor (107216 B), DTBO (2336 B), and DTB (144384 B). It does not expose the Linux 4.9.170 kernel image or System.map. The report's Linux memblock snapshot is post-boot evidence only and cannot be promoted into a BL33 memory map.
+- Collector safety wording must be precise: `blkid -p` is read-only but reads a bounded amount of media at the partition start. This capture had no mount, write, p4 payload extraction, or full-partition read. Do not claim zero partition-byte reads, and do not repeat the probe if zero-media-read is required.
+- Exact poweroff ownership remains open. Next route is offline recovery of the exact target kernel artifact/System.map (or exact vendor source) and static tracing of PSCI registration versus AXP MFD probe registration. No custom kernel probe, live-memory read, raw I2C, PMIC access, MMIO/SMC, or payload execution.
