@@ -579,7 +579,7 @@ DISASSEMBLY_WINDOWS = (
     ("pmu0_reg_and_parent_twi_reg_discovery", 0x48001db8, 0x100),
     ("fdt_reg_property_copy_helpers", 0x48000e60, 0x120),
     ("twi_controller_context_publish_and_load", 0x48000fb0, 0x90),
-    ("pmic_twi_transfer_helper_48001094", 0x48001094, 0x180),
+    ("pmic_twi_transfer_helper_48001094", 0x48001094, 0x240),
     ("ccu_save_helper_48001790", 0x48001790, 0x100),
     ("system_off_power_controller_helper", 0x48001ed8, 0x210),
     ("system_reset_power_controller_helper", 0x48001ec8, 0x20),
