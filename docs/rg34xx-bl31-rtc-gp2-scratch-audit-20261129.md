@@ -2,7 +2,7 @@
 
 ## Executive result
 
-The matched stock BL31's PSCI SYSTEM_OFF callback reads AON address 0x07000108. If the value is exactly 0x0e, it writes 0x02 to the same address and calls a separate PMIC restart helper before continuing through the ordinary system-off path if WFI returns. This branch sets AXP2202 register 0x27 bit 1 (restart) and does not write the 0xf0=0x08 charging marker used by the separate battery/VBUS charger-mode branch.
+The matched stock BL31's PSCI SYSTEM_OFF callback reads AON address 0x07000108. If the value is exactly 0x0e, it writes 0x02 to the same address and calls the shared PMIC SYSTEM_RESET helper before continuing through the ordinary system-off path if WFI returns. This branch sets AXP2202 register 0x27 bit 1 (restart) and does not write the 0xf0=0x08 charging marker used by the separate battery/VBUS charger-mode branch.
 
 The address is not exclusive to this callback. The full-image decoded MMIO scan and expanded disassembly windows show multiple BL31 suspend/resume/state-marker writers. The exact source of the value 0x0e is not identified.
 
@@ -23,16 +23,18 @@ The full-image CPU/MMIO candidate scan and new disassembly windows identify thes
 | 0x48001eec | read | SYSTEM_OFF condition check |
 | 0x4800c438 | write | 0x11000000 |
 | 0x4800c46c | write | 0x11000001 |
-| 0x4800c644 | write | dynamic w0 argument; caller value not yet traced |
+| 0x4800c644 | write | 0xff000004 (constant propagated from preceding MOV instructions) |
 | 0x4800c650 | write | 0xff000003 |
 | 0x4800c668 | write | 0xff000002 |
 | 0x4800c68c | write | 0xff000001 |
+| 0x4800c6a4 | write | 0xff000000 |
+| 0x4800c6ec | write | 0x88000001 (error marker) |
 | 0x480122a0 | write | 0x22000000 |
 | 0x48014040 | write | 0x0000000f |
 
 The 0x4800c41c routine writes a sequence of 0x11xxxxxx progress markers while calling power/resume helpers. The 0x4800c630 routine stores a caller-provided value and then writes 0xff000003 / 0xff000002 / 0xff000001 markers, with a conditional error marker. The 0x48012280 and 0x48014030 windows show additional state initialization paths. These are firmware state markers, but their full semantic mapping is not established here.
 
-No decoded immediate store of 0x0e to 0x07000108 appears in this BL31 access set. One dynamic store at 0x4800c644 could carry a caller-supplied value, so the result does not prove that the BL31 never writes 0x0e.
+No store of 0x0e to 0x07000108 appears in the decoded BL31 access set. The apparent dynamic store at 0x4800c644 is resolved by preceding MOV instructions to the constant 0xff000004; the resume path then writes 0xff000003, 0xff000002, 0xff000001 and 0xff000000, with 0x88000001 as an error marker. No dynamic caller-supplied write remains among these identified accesses. This still does not identify an external Linux/bootloader writer of 0x0e.
 
 ## Public software cross-references (not target ownership proof)
 
@@ -43,10 +45,10 @@ No decoded immediate store of 0x0e to 0x07000108 appears in this BL31 access set
 
 ## Engineering disposition
 
-1. Do not assign a product meaning to RTC value 0x0e yet. It may be an external boot/kernel marker or a dynamic suspend/resume state value; current evidence does not identify its writer.
+1. Do not assign a product meaning to RTC value 0x0e yet. It is not emitted by the decoded fixed BL31 marker sequences; an external boot/kernel writer remains the leading unresolved source.
 2. Do not clear, repurpose or write RTC GP2 from Linkslot.
 3. Keep the stock BL31's RTC-marker restart branch intact during initial bring-up. Do not conflate it with the explicit charger-mode branch that writes 0xf0=0x08.
-4. Next static step: trace the caller/dataflow feeding w0 at 0x4800c644 and search the exact target Linux/bootloader lineage for writes of 0x0e to RTC GP2. No p4 reads or hardware actions are needed.
+4. Next static step: search the exact target Linux/bootloader lineage for writes of 0x0e to RTC GP2 and trace the SYSTEM_RESET caller context. No p4 reads or hardware actions are needed.
 
 ## Evidence and safety
 
