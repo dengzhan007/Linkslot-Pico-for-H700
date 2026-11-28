@@ -2910,3 +2910,10 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Added regression checks in scripts/audit-rg34xx-bl31-psci-cpu-on.py and scripts/test-audit-rg34xx-bl31-psci-cpu-on.py to pin the BSS/payload boundary and distinguish the adjacent +1664 store from the +1668 address byte. Detailed evidence: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md.
 - Previous corrected PSCI baseline run #161 (46155087485) passed. New address-global regression commits 505f009286ff and 7d83f9b329e7, plus the follow-up audit document commit e7d881fae0b1, are newer; their Actions outcomes must be checked independently.
 - Safety gates unchanged: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false; no payload execution, physical I/O, MMIO/SMC, TWI transaction, PMIC write, DRAM content access, TF/Boot0/TOC1 write or firmware flashing.
+
+
+## 2026-11-28 BL31 TWI address-global regression CI completed
+
+- BL31 static audit #162 (run ID 46155364222, commit 505f009286ff) and #163 (run ID 46155401797, commit 7d83f9b329e7) both completed successfully. The new regression pins the global read path at 0x4801b684, the monitor payload end at 0x4801a2d0, and the distinct adjacent store at 0x4801b680.
+- H700 boot audit #1884 (run ID 46155442106, commit e7d881fae0b1) completed success; #1885 (run ID 46155477860, commit dc58153be311) completed success on both host-tools and Windows PowerShell.
+- Current PSCI power-ops conclusion: callback control flow and the TWI address-global location are established, but the global's runtime value/owner remains unresolved because it lies outside the captured monitor payload and has no direct store in the reviewed BL31 disassembly. Do not label the target AXP2202 or assume address 0x34 based on this path.
