@@ -197,3 +197,33 @@ The 23:56 target report includes a parsed env-report.json for the existing p3 en
 - Public KNULLI H700 documentation describes the boot image as containing kernel, ramdisk, and bootargs, and notes that Anbernic's RG34XX kernel/u-boot source is unpublished; this supports the boot-image interpretation but is not a substitute for exact RG34XX binary evidence. Its sample partition offsets belong to a different H700 layout and must not be transplanted to this RG34XX target.
 - This narrows the exact-kernel artifact search: p4 is the leading candidate container consumed by bootm, while the TOC1 package separately contains U-Boot, monitor, DTBO, and DTB only. The p4 internal format, kernel offset, 32 KiB payload hypothesis, and load/entry ABI remain unverified.
 - No p4 bytes were read or extracted as part of this analysis. Do not mount or read p4 under the current scope. A future p4 extraction would require explicit scope authorization; until then, continue with source recovery and metadata-only work.
+
+
+## 2026-11-29 stronger PSCI ownership inference from raw FDT and init ordering
+
+### New target DTB evidence
+
+The published raw FDT binaries were parsed offline (the summarized live-fdt.json does not enumerate every root-level node):
+
+- Live FDT SHA-256 (published/redacted): 5128d62ff44a94df871e2f5a84d9a24e8ce2d6c24c57cf4883041d1cb7b19b37.
+- TOC1 embedded DTB SHA-256: c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1.
+- Both contain /psci, compatible arm,psci-1.0, method smc. CPU0-CPU3 each declare enable-method=psci.
+- The target kernel config has CONFIG_ARM_PSCI_FW=y; target symbol names include psci_sys_poweroff, axp20x_power_off, axp20x_pm_power_off, and pm_power_off. The target also reports all four CPUs online.
+
+This confirms the DT describes a PSCI v1.0 SMC conduit and the kernel includes PSCI support. It is materially stronger than symbol presence alone. It still does not expose the live function-pointer value.
+
+### Public Allwinner 4.9 source-order cross-check
+
+Inspected the exact previously cited source lineage, CrealityTech/sonic_pad_os commit 7f37a7fbf4ad59907034715e3d967b9177de1cd4:
+
+1. lichee/linux-4.9/arch/arm64/kernel/setup.c calls psci_dt_init() from setup_arch before cpu_read_bootcpu_ops() and smp_init_cpus().
+2. lichee/linux-4.9/drivers/firmware/psci.c: psci_0_2_set_functions() assigns pm_power_off = psci_sys_poweroff after successful PSCI probing.
+3. lichee/linux-4.9/drivers/mfd/axp2101.c: axp20x_device_probe() sets its PMIC owner pointer, but only assigns pm_power_off = axp20x_power_off when !pm_power_off.
+
+Therefore, if the target follows this source-lineage behavior, the valid /psci node and SMC conduit let PSCI claim the global hook during setup_arch; the later AXP2101 I2C/MFD probe sees a non-NULL pointer and leaves PSCI in control. The target's AXP poweroff function can still appear in kallsyms even when it is not the active callback.
+
+### Assessment and confidence boundary
+
+**PSCI is strongly favored as the owner of the target Linux pm_power_off hook.** This is a high-confidence inference from target DTB + config + symbols + SMP state and the matching Allwinner 4.9 init ordering. It is not yet an exact target binary proof: Anbernic's vendor kernel may contain downstream changes or a later unconditional callback assignment. Keep the formal status as source-order-inferred / exact-pointer-unverified until exact 4.9.170 kernel image or source is recovered.
+
+Engineering disposition: no raw AXP I2C shutdown path; preserve kernel-managed PSCI shutdown in stock Linux. For standalone Linkslot, PSCI SYSTEM_OFF is the leading platform poweroff candidate, subject to the separate BL31/SMC ABI and memory ownership gates. No SMC execution or hardware test is authorized by this static finding.
