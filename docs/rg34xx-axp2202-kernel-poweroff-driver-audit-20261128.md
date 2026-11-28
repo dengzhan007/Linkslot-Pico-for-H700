@@ -248,3 +248,14 @@ A metadata-only search found an exact-SKU public artifact route in `pvaibhav/Bas
 - BaseOS's all-target survey reports RG34XX boot-image kernel size 17461256 bytes and abbreviated fingerprint `39cf8c3eb9a75ff0` (64-bit survey digest, not SHA-256), with a 4.9.170 Linux banner. Treat this only as a candidate comparison key.
 
 This is a concrete route to an exact-SKU stock-derived binary, but not proof that this archived image matches the currently installed firmware or that the public Allwinner source lineage is the exact Anbernic source. No archive was downloaded or unpacked; no p4 bytes were read, mounted, extracted, or executed. The current restriction on p4 inspection remains in force. If scope is later expanded, first verify the archive SHA-256, then compare the candidate p4 partition hash to an authorized reference; only after explicit authorization may its bytes be inspected offline. No hardware, MMIO, I2C, PMIC, or SMC operation is part of this path.
+
+
+## 2026-11-29 exact kernel hash and emulated stock boot trace
+
+The public BaseOS RG34XX metadata was cross-checked beyond the abbreviated survey digest:
+
+- BaseOS `experiments/h700-kernel-gzip/evidence/build-matrix.json` blob `dcd83e5eb66b4ff673922464492a5324bad27e3f` records RG34XX kernel SHA-256 `39cf8c3eb9a75ff0eda51b4074cd65860c5aa5386093bcaf69339819421d84b7`, size 17461256 bytes, original p4 boot-partition SHA-256 `bc53333953f5f6e0962705e08f626f809d6afad88fcd714e2af96416b7f1afdf`, boot package offset 16793600, package size 1310720, and boot image size 9766912 bytes.
+- BaseOS `src/h700-speaker-amp/profiles.json` blob `16d9dfb7110c6ae5010d5c1bc63f82a63343ee51` independently repeats the full kernel SHA-256 and records config SHA-256 `227791d28d252d19c1dc94f8315d2e32af66ea8d88b56fb6a22940c583589afd`. The previously cited `39cf8c3eb9a75ff0` is merely its 64-bit prefix.
+- BaseOS `experiments/h700-boot-speed/evidence/fast-boot-emulation.log` blob `5e9e51786198d61dc4ce88dbd607c4c71fafc557` reports a software-emulated RG34XX stock boot path: kernel jump with 17461256-byte kernel at `0x40080000`, initramfs 2606324 bytes copied to `0x42000000`, boot package at byte offset 16793600. This supports the candidate stock boot flow only; these addresses are not a validated RAM ownership map, not proof of DRAM size, and not linker/heap/stack values for Linkslot BL33.
+
+The build-matrix original p4 hash matches the earlier prepared-manifest p4 hash exactly, strengthening the provenance chain inside this public BaseOS artifact set. It still does not establish that the user's currently installed p4 has that hash. No package/archive was downloaded, unpacked, or inspected at the p4-byte level. The exact kernel SHA is a candidate identity for a future explicitly authorized offline artifact comparison; it does not establish exact Anbernic source availability, the global Linux `pm_power_off` pointer at runtime, BL31 PSCI behavior, or BL33 memory safety.
