@@ -2808,3 +2808,12 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 
 - H700 audit run #1860 passed both Linux host-tools and Windows PowerShell jobs with the nine-entry SPL2 I2C descriptor-table assertions: [run #1860](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592319).
 - Linkslot LK/Rust feasibility run #1090 is still in progress during LLVM cross-link tool installation; no completion result is claimed: [run #1090](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592306).
+
+
+## 2026-11-28 I2C selector provenance boundary
+
+- SPL2 sets \`x18\` from external call return value at VMA \`0x4f7d4\` (call site \`0x54a88\`) and passes that context to external helper \`0x4f3e8\`. These callees are outside the captured SPL2 component linked at \`0x50000\`.
+- The PMIC I2C helper reads \`[x18 + 264]\` as a descriptor index; no direct assignment to that field appears in the captured SPL2 code. The external context constructor/helper is the remaining selector-provenance boundary.
+- Do not infer that the selected descriptor is 0 or 1 merely because both route to R-TWI0. The nine-entry table and index mapping are pinned by regression tests; the runtime index remains unknown.
+- Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
+
