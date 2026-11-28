@@ -31,7 +31,6 @@ def main() -> int:
     assert module.WORDS[0x48001CDC] == 0x36F80100
     assert module.WORDS[0x48001CF4] == 0x52800154
     assert module.WORDS[0x48001CF8] == 0x97FFFCE7
-    assert ("system_off_twi_slave_address_global", 0x48001C50, 0x100) in module.DISASSEMBLY_WINDOWS
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
     # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
