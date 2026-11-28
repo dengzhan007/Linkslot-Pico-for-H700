@@ -65,3 +65,20 @@ SenkOS's H700 machine include pins `PREFERRED_VERSION_trusted-firmware-a = "2.12
 This removes a possible version ambiguity: the binding gap is present in the TF-A 2.12 baseline selected by SenkOS, not merely in a newer TF-A snapshot. SenkOS's own RG34XX DTB inheritance changes the PMIC compatible to AXP717, which is why that baseline can recognize it.
 
 This remains a conditional comparison against public source. It does not identify the proprietary stock RG34XX BL31 binary or establish which DTB pointer it receives at runtime.
+
+
+## Critical qualification: the captured stock BL31 has a vendor-specific PMIC path
+
+The upstream compatible-string gap above must **not** be used to conclude that the captured stock RG34XX BL31 skips PMIC power-off. The project's separate matched BL31 instruction-level audit is more target-specific and supersedes that broad implication:
+
+- Captured monitor identity: runtime base `0x48000000`, length 107,216 bytes, SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`.
+- Its PSCI `SYSTEM_OFF` callback has a vendor-specific path through FDT discovery and a TWI transfer helper; the PMU slave address is populated from the `/aliases/pmu0` node's `reg` property.
+- The exact matched TOC1 DTB resolves `pmu0` to `/soc@03000000/twi@0x07081400/pmu`, compatible `x-powers,axp2202`, `reg = 0x34`; the parent controller is `twi5`, base `0x07081400`, size `0x400`.
+- The matched BL31's `SYSTEM_OFF` path therefore statically resolves its TWI target to the RG34XX's AXP2202 node at address `0x34` on R-TWI0. The captured disassembly includes PM-controller transfers involving registers `0xf0` and `0x27`; the latter is read/modified/written on a selected branch.
+- The vendor BL31 is not the unmodified public TF-A H616 `sunxi_power_down()` implementation analyzed above. Its custom FDT/TWI path is direct evidence that it does not rely solely on the upstream AXP717-compatible detector described in this document.
+
+The remaining unknowns are narrower: register semantics and bit-level meaning on this board, branch conditions, successful transfer/PMIC acceptance, whether the final branch actually removes board power, and any timeout/fallback behavior. Static target/transaction construction is not proof of a completed electrical power transition.
+
+Source of the matched vendor evidence: `docs/rg34xx-bl31-psci-power-ops-audit-20261128.md`, including the superseding PMU-address/R-TWI0 derivation and CI #179 (run `46158494710`). Do not transplant this vendor sequence into Linkslot or userspace; it remains an observed firmware implementation, not an approved new implementation.
+
+**Revised disposition:** the upstream TF-A AXP2202-compatible-string gap is a portability issue for a future upstream-derived BL31 build. It is not evidence of a defect in the captured stock RG34XX BL31. For the existing stock boot chain, prioritize understanding the matched vendor callback's branch and register semantics, while retaining the no-SMC/no-I2C/no-MMIO test boundary.
