@@ -1,0 +1,72 @@
+# RG34XX BL31 PSCI System-Off / System-Reset Audit — 2026-11-28
+
+## Scope and identity
+
+This is a read-only static audit of the matched RG34XX BL31 monitor image used by `scripts/audit-rg34xx-bl31-psci-cpu-on.py`:
+
+- Runtime base: `0x48000000`
+- Image length: `107216` bytes
+- SHA-256: `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`
+- Platform-ops table: `0x480165f8`
+
+The nine table entries are already pinned by the PSCI audit tool. Their member order is retained as:
+`affinst_standby`, `affinst_on`, `affinst_off`, `affinst_suspend`, `affinst_on_finish`, `affinst_suspend_finish`, `system_off`, `system_reset`, and `get_sys_suspend_power_state`.
+
+The two callbacks in scope are therefore slot 6 at `0x480025a0` and slot 7 at `0x48002574`.
+
+## SYSTEM_OFF callback — slot 6
+
+At `0x480025a0`, the callback calls `0x48001ed8` and then `0x48015f14`.
+
+The `0x48001ed8` helper begins by forming address `0x07000108`, reading its 32-bit value, and conditionally changing the value from `0x0e` to `0x02`, followed by a call to `0x48001d34`. The role/name of this RTC-domain scratch register is not assigned by this audit; the literal address and conditional transition are the observed facts.
+
+The same helper then evaluates vendor global mode fields and performs a PM-controller transaction sequence through the low-level transfer helper at `0x48001094`. Visible calls include transfers involving register `0xf0` and register `0x27`; the latter is read, modified, and written on the selected path. The transfer's slave-address byte is loaded from a vendor global at `0x1b000 + 1668`, rather than being an immediate constant at the call site. The helper contains a `WFI` after one of its power-controller branches and additional mode-dependent branches.
+
+The `0x48001094` routine accesses the vendor TWI controller context and implements the transaction/wait path. The callback is therefore not a pure PSCI bookkeeping stub: it invokes an RTC-domain state transition and a vendor TWI/PM-controller sequence before entering the common low-level handoff.
+
+**Important boundary:** this static trace does not prove the runtime value of the global slave-address byte, that it equals the target PMIC address `0x34`, that the controller is the RG34XX R-TWI0 instance, or that the observed register `0x27` / `0xf0` operations are AXP2202 writes. Do not merge these BL31 transactions with the separate Boot0 AXP2202/DRAM_VCC audit without proving the address and bus context.
+
+## SYSTEM_RESET callback — slot 7
+
+At `0x48002574`, the callback emits the `Sunxi System Reset` diagnostic, calls `0x48001ec8`, executes `WFI`, emits the `Sunxi System Reset: operation not handled` diagnostic if execution continues, then calls `0x48015f14`.
+
+The helper at `0x48001ec8` calls `0x48001db8` and `0x48001d34`. The latter includes a vendor TWI transaction against register `0x27` using the same global slave-address byte. This makes the reset callback's preparation path dependent on the vendor PM-controller/TWI layer; it is not yet proven to be a direct PMIC reset-pin or AXP2202 reset-register sequence.
+
+The common handoff helper at `0x48015f14` checks `CurrentEL`. Its EL3 branch enters the exception/context-save path at `0x48015a54`; the non-EL3 path emits diagnostic state and loops. This is a terminal fallback/diagnostic path in the captured image, not evidence by itself that a hardware reset was successfully asserted.
+
+## What is and is not established
+
+Established by instruction-level static evidence:
+
+1. The matched platform-ops table maps slot 6 to the vendor SYSTEM_OFF callback and slot 7 to SYSTEM_RESET.
+2. SYSTEM_OFF calls the `0x1ed8` helper, which conditionally updates `0x07000108` and invokes vendor TWI/PM-controller transfers including register `0x27` and `0xf0`.
+3. SYSTEM_RESET calls the `0x1ec8` helper, which reaches `0x1db8` and `0x1d34`, then enters a WFI/diagnostic fallback sequence.
+4. Both paths ultimately reach the common `0x15f14` low-level handoff when their preceding path returns.
+
+Not established:
+
+- The runtime TWI controller base/instance and slave-address value used by these callbacks.
+- Whether the PM-controller target is AXP2202 at address `0x34`.
+- The semantic meaning of every register `0x27` / `0xf0` bit on the RG34XX board.
+- Whether a WFI return indicates a failed power transition, a wake event, or another platform-specific condition.
+- Whether the final EL3 diagnostic path performs an external reset; the captured instructions establish exception/context handling, not a reset assertion.
+- Any safe-to-reuse implementation sequence for Linkslot's own power-off/reboot path.
+
+## Project implications
+
+- Keep the current Linkslot M1 path preflight-only and do not transplant the vendor BL31 power-off/reset sequence.
+- Before implementing a native power-off or reboot path, resolve the TWI controller context, global slave-address source, target PMIC identity, register semantics, and return/fallback behavior against the exact RG34XX target lineage.
+- Treat vendor SYSTEM_OFF and SYSTEM_RESET as distinct paths. Do not assume that both are simple calls to a common PMIC command.
+- Keep the independent Boot0 DRAM Profile A PMIC audit separate. A post-DRAM BL31 power-management transaction is not evidence of the pre-DRAM DCDC3 initialization sequence.
+
+## Regression coverage
+
+`scripts/audit-rg34xx-bl31-psci-cpu-on.py` now pins the SYSTEM_OFF/SYSTEM_RESET callback instructions, their helper call targets, the observed RTC-domain conditional store, the TWI helper callsites, and the common EL3 handoff. The corresponding host test checks the decoded BL targets and emitted disassembly windows.
+
+All work was performed against the captured monitor binary and disassembly. No target code was executed; no MMIO/SMC, TWI transaction, PMIC write, DRAM content access, TF/Boot0/TOC1 write, or firmware flashing was performed or authorized.
+
+Safety gates remain:
+- `H700_MEMORY_LAYOUT_APPROVED=false`
+- `hardware_applied=0`
+- `candidate_eligible=false`
+- `hardware_qualified=false`
