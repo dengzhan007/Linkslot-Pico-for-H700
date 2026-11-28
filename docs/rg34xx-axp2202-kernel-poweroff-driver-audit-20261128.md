@@ -141,3 +141,18 @@ The report identifies partition 4 as `PARTNAME=boot`, 64 MiB, start LBA 303104; 
 - Earlier AArch32/AArch64 compile check #702 passed both compile-freestanding-objects and storage-host-regression.
 
 Safety gates remain closed: no payload execution, PMIC access, MMIO/SMC, DRAM content access, TF/Boot0/TOC1 write, or firmware flashing.
+
+
+## Follow-up refinement: avoid interpreting broad kallsyms matches as system poweroff callbacks
+
+- Public Allwinner Linux 4.9 Mali source confirms `sunxi_pm_callback_power_off` is the Mali GPU platform's device power-off callback.
+- Public Mali kbase core source documents `set_pm_poweroff` as the sysfs store handler for GPU idle power-off timer parameters (`gpu_poweroff_time`, shader ticks, GPU ticks), not the global Linux `pm_power_off` callback.
+- In the public AXP2101 MFD lineage, `axp20x_device_shutdown()` disables the PMIC IRQ and returns; it is not the global final poweroff callback. The global callback candidate is the separate `axp20x_power_off()`.
+- These classifications are source-lineage corroboration, not exact target call-graph proof. Keep the exact-target owner unresolved.
+
+## Next read-only collection refinement
+
+- Collector commit `4649c1fce86e5620a8a08aecf1dff1dcc7274698` adds `boot-partition-metadata.txt`: sysfs metadata plus `blkid -p -o export` against only the named `boot-resource` and `boot` partitions. It does not mount partitions, read their payload contents, or write them.
+- The same collector's filtered config view now includes ARM PSCI configuration symbols.
+- Safety-test commit `2c064873ca7053a9a1bdea78c881a62fea2a2cc7` guards the metadata-only behavior. CI #1910 / #703 and #1911 / #704 were still running when this note was written; do not count them green until both workflows finish.
+- Once the updated report is uploaded, identify whether boot partition 4 or boot-resource partition 2 contains a kernel image/container. Only then decide whether a bounded read-only extraction is useful for offline disassembly. No mounting, partition writes, kernel memory reads, or PMIC operations.
