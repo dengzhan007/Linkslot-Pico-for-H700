@@ -2846,3 +2846,12 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Detailed correction: `docs/rg34xx-boot0-container-spl2-audit-20261128.md`, section 14. Do not use the withdrawn `0x4f7d4 / 0x54a88 / 0x4f3e8` explanation.
 - Next: trace indirect writes/copy sources for context offset 264 and the caller's initialization path. In parallel, continue BL31 PSCI ops-table recovery and reset PMIC/RTC/WDT call tracing. Keep PSCI_SYSTEM_OFF unproven.
 - Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no target execution, physical I/O, MMIO/SMC, PMIC/TWI writes, DRAM content access, TF/Boot0/TOC1 writes, or firmware flashing.
+
+
+## 2026-11-28 x18-context regression CI checkpoint
+
+- H700 audit run #1868 passed both Linux host-tools and Windows PowerShell on the new `x18` stack-context regression commit `09f7c86b0e02`; the Linux host-tools job reports 110 unit tests passed. Runs #1869, #1870 and #1871 also completed successfully after the audit/status documentation corrections.
+- Linkslot feasibility run #1091 is still **in progress** on commit `09f7c86b0e02`; its dedicated step 35 (`Test RG34XX stock Boot0 DRAM.ext extraction`) and later cross-build stages have not yet reported completion. Do not mark #1091 green until the run concludes.
+- The new regression pins that `0x54a88` is WFI, and that `x18` is derived from aligned SP through `0x55c50` / `0x55c60`. It guards against reintroducing the withdrawn external-call explanation. It does not prove the runtime value of `[x18 + 264]`.
+- Next static lead: inspect the callback enumeration reached from `0x54fd4`; it walks 24-byte records and invokes the callback loaded from `[x28 + 16]` at `0x550ec`. Determine whether one of those callback paths indirectly initializes context offset 264. Callback address mapping and execution-state interpretation must be proven before assigning meaning to the low VMA pointers.
+- Safety gates unchanged: no target execution, no PMIC/TWI transaction or write, no MMIO/SMC, no DRAM content access, no media writes, and no firmware flashing.
