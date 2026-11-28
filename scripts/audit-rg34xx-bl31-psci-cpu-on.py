@@ -835,6 +835,8 @@ def main() -> int:
     if len(dtb_raw) != twi_module.DTB_SIZE or dtb_digest != twi_module.DTB_SHA256:
         raise RuntimeError("original TOC1 DTB identity mismatch; refusing PMU/TWI provenance audit")
     pmu_bus = twi_module.derive_pmu_bus_config(dtb_raw)
+    if raw[0x163ee:0x163f3] != b"pmu0\\0" or raw[0x16417:0x1641b] != b"reg\\0":
+        raise RuntimeError("matched BL31 PMU alias/reg property keys changed")
     if pmu_bus["pmu_slave_address"] != 0x34:
         raise RuntimeError("TOC1 pmu0/reg no longer resolves to PMU address 0x34")
     if pmu_bus["controller_base"] != 0x07081400 or pmu_bus["controller_device_type"] != "twi5":
@@ -853,8 +855,10 @@ def main() -> int:
 
     pmu_reg_calls = {
         0x48001de0: 0x48000b98, 0x48001dfc: 0x48000e60,
-        0x48001e0c: 0x48000b98, 0x48001e1c: 0x48000cb8,
-        0x48001e3c: 0x48000f18, 0x48001e50: 0x48001024,
+        0x48000e74: 0x48000974, 0x48001e0c: 0x48000b98,
+        0x48001e1c: 0x48000cb8, 0x48001e3c: 0x48000f18,
+        0x48000f30: 0x48000974, 0x48000f64: 0x48000508,
+        0x48001e50: 0x48001024,
         0x48001ed0: 0x48001db8, 0x48001f08: 0x48001db8,
         0x480020e4: 0x48001db8,
     }
