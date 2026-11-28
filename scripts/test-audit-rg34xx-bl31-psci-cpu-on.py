@@ -15,6 +15,10 @@ spec.loader.exec_module(module)
 def main() -> int:
     assert ("pmic_twi_transfer_helper_48001094", 0x48001094, 0x240) in module.DISASSEMBLY_WINDOWS
     assert ("system_off_twi_slave_address_global", 0x48001C50, 0x160) in module.DISASSEMBLY_WINDOWS
+    assert ("rtc_gp_data2_suspend_marker_4800c41c", 0x4800C41C, 0x80) in module.DISASSEMBLY_WINDOWS
+    assert ("rtc_gp_data2_resume_marker_4800c630", 0x4800C630, 0x100) in module.DISASSEMBLY_WINDOWS
+    assert ("rtc_gp_data2_state_marker_48012280", 0x48012280, 0x80) in module.DISASSEMBLY_WINDOWS
+    assert ("rtc_gp_data2_init_marker_48014030", 0x48014030, 0x80) in module.DISASSEMBLY_WINDOWS
     # PMU status helper: battery-present/VBUS-good checks and VBUS IRQ-enable cleanup.
     assert module.WORDS[0x48001C70] == 0x97FFFD09
     assert module.WORDS[0x48001C74] == 0x3940BFA0
