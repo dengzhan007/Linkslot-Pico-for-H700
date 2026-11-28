@@ -64,8 +64,8 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn("& $pythonExe @pythonArgs $SidCellInspector $cpuPowerRuntime", source)
         self.assertIn('sid-cell-report.json', source)
         forbidden = re.compile(
-            r"^\\s*&\\s*adb\\b.*\\bshell\\s+(?:reboot|poweroff|fw_setenv|"
-            r"flashcp|flash_erase|nandwrite|sunxi-fel)\\b",
+            r"^\s*&\s*adb\b.*\bshell\s+(?:reboot|poweroff|fw_setenv|"
+            r"flashcp|flash_erase|nandwrite|sunxi-fel)\b",
             re.IGNORECASE,
         )
         offenders = [line for line in source.splitlines() if forbidden.search(line)]
@@ -155,7 +155,7 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('CPU_CLK_SUMMARY="/sys/kernel/debug/clk/clk_summary"', self.source)
         self.assertIn('while IFS= read -r line; do', self.source)
         self.assertIn('*pll_cpu*|*pll_periph0*|*cpux*|*cpu*)', self.source)
-        self.assertIn("printf '%s\\n' \"$line\"", self.source)
+        self.assertIn("printf '%s\n' \"$line\"", self.source)
         self.assertIn('done < "$CPU_CLK_SUMMARY"', self.source)
         self.assertIn('NOT_READABLE_OR_ABSENT: CPUX clk_summary focus', self.source)
 
@@ -254,11 +254,11 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('no_i2c_device_open=1', self.source)
         self.assertIn('no_i2c_bus_scan=1', self.source)
         self.assertIn('no_pmic_register_read_or_write=1', self.source)
-        self.assertNotRegex(self.source, r'(?i)\\b(?:i2cdetect|i2cget|i2cset)\\b')
-        self.assertNotRegex(self.source, r'(?i)\\bI2C_SLAVE(?:_FORCE)?\\b')
-        self.assertNotRegex(self.source, r'>\\s*/sys/(?:class/i2c-dev|bus/i2c)/')
+        self.assertNotRegex(self.source, r'(?i)\b(?:i2cdetect|i2cget|i2cset)\b')
+        self.assertNotRegex(self.source, r'(?i)\bI2C_SLAVE(?:_FORCE)?\b')
+        self.assertNotRegex(self.source, r'>\s*/sys/(?:class/i2c-dev|bus/i2c)/')
         self.assertNotIn('cat /dev/i2c-', self.source)
-        self.assertNotRegex(self.source, r'(?m)^\\s*(?:dd|cat|od)\\s+[^\\n]*if=/dev/i2c-')
+        self.assertNotRegex(self.source, r'(?m)^\s*(?:dd|cat|od)\s+[^\n]*if=/dev/i2c-')
 
     def test_root_argument_is_recorded_even_when_disk_is_explicit(self):
         root_parse = self.source.index('for arg in $(cat /proc/cmdline')
