@@ -2938,3 +2938,16 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Generated artifact ID 15268631793 includes psci-cpu-on-report.json and twi-selector-relocation-report.json. Readback confirms the PSCI report's pmu_twi_config: PMU reg 0x34, compatible x-powers,axp2202, parent controller twi5 at 0x07081400, region size 0x400; staging globals 0x4801b684 / 0x4801b68c / 0x4801b300 match the audited instruction flow.
 - Earlier attempts #165–#178 failed due newly authored regression mismatches (instruction offsets, indirect-store offset, embedded NUL literal, and synthetic FDT property-name offset). They remain recorded as failures; #179 is the first complete green validation of this extension.
 - This closes the static PSCI TWI address/controller identity question, not the hardware behavior question. No live TWI transaction, PMIC write, MMIO/SMC, payload execution, DRAM content access, TF/Boot0/TOC1 write or firmware flashing. Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
+
+
+## 2026-11-28 NextUI AXP2202 shutdown comparison (reference only)
+
+- Compared the target's matched TOC1 FDT and BL31 SYSTEM_OFF/SYSTEM_RESET flow with NextUI's public poweroff_next.c (LoveRetro/NextUI, TG5040/TrimUI Brick) and the separate NextUI PowerOff Hook project.
+- The target RG34XX FDT and KNULLI's independent RG34XX board DTS agree: pmu0 -> /soc@03000000/twi@0x07081400/pmu, x-powers,axp2202, slave address 0x34; parent node twi5, base 0x07081400, region 0x400.
+- NextUI's TrimUI Brick code uses /dev/i2c-6 and writes 0x40..0x44=0x00, 0x48..0x4c=0xff, 0x22=0x0a, then 0x27=0x01. This is a useful behavioral reference, not a proven RG34XX sequence.
+- Do not copy /dev/i2c-6: the target FDT identifies a physical controller and node label, not its Linux i2c-N adapter number. Resolve that only from the exact target kernel's adapter-registration implementation or a read-only sysfs adapter inventory; no bus scan is needed.
+- NextUI's raw userspace writes/I2C_SLAVE_FORCE and its register batch are not equivalent to BL31's vendor path. BL31 reads RTC-domain address 0x07000108, conditionally changes 0x0e to 0x02, then follows its own TWI path involving PMIC registers 0xf0 and 0x27. Do not merge the sequences or port either without a separately reviewed ownership design.
+- Linkslot direction: keep shutdown ordering (quiesce processes/storage -> platform PMIC transition -> kernel/firmware handoff) as a conceptual reference, but implement one platform-owned PMIC shutdown interface and avoid racing the kernel PMIC driver.
+- Detailed comparison: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md. Source identifiers and blob SHAs are recorded there.
+- Next audit task: resolve the RG34XX Linux adapter number and PMIC driver ownership from exact target kernel sources / read-only sysfs metadata. No live bus scan or PMIC access.
+- No hardware bus enumeration, PMIC read/write, payload execution, MMIO/SMC, DRAM content access, TF/Boot0/TOC1 write or firmware flashing. Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
