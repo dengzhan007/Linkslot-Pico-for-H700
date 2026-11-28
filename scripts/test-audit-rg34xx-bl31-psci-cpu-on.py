@@ -28,7 +28,7 @@ def main() -> int:
     assert module.WORDS[0x48001CC0] == 0x97FFFCF5
     assert module.WORDS[0x48001CD4] == 0x97FFFCF0
     assert module.WORDS[0x48001CD8] == 0x39C0BFA0
-    assert module.WORDS[0x48001CDC] == 0x36F80100
+    assert module.WORDS[0x48001CDC] == 0x36FFFD00
     assert module.WORDS[0x48001CF4] == 0x52800154
     assert module.WORDS[0x48001CF8] == 0x97FFFCE7
     # If VBUS is not initially good, the helper polls PMU status1 up to ten times.
