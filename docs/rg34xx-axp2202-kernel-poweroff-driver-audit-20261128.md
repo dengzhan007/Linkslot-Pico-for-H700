@@ -148,7 +148,7 @@ Safety gates remain closed: no payload execution, PMIC access, MMIO/SMC, DRAM co
 - Public Allwinner Linux 4.9 Mali source confirms `sunxi_pm_callback_power_off` is the Mali GPU platform's device power-off callback.
 - Public Mali kbase core source documents `set_pm_poweroff` as the sysfs store handler for GPU idle power-off timer parameters (`gpu_poweroff_time`, shader ticks, GPU ticks), not the global Linux `pm_power_off` callback.
 - In the public AXP2101 MFD lineage, `axp20x_device_shutdown()` disables the PMIC IRQ and returns; it is not the global final poweroff callback. The global callback candidate is the separate `axp20x_power_off()`.
-- These classifications are source-lineage corroboration, not exact target call-graph proof. Keep the exact-target owner unresolved.
+- At this historical audit stage, these classifications were source-lineage corroboration, not exact target call-graph proof. The 2026-11-29 raw-FDT and init-order evidence later upgrades PSCI to strongly favored, while exact target pointer proof remains open.
 
 ## Next read-only collection refinement
 
@@ -170,7 +170,7 @@ Safety gates remain closed: no payload execution, PMIC access, MMIO/SMC, DRAM co
 - Safety-test revision `2c064873ca7053a9a1bdea78c881a62fea2a2cc7` failed H700 #1911 (run `46161924958`) and compile/storage #704 (run `46161924923`) because the test banned all `fdisk` tokens, including the collector's pre-existing read-only `fdisk -l` fallback. This was a test assertion defect, not a collector write or hardware action.
 - Corrected safety-test commit `7c38492bb686aa8b14457c1eb910003d426b41ca` permits only the existing `fdisk -l` form and rejects other fdisk invocation forms. H700 #1914 (run `46162046094`) and AArch32/AArch64 compile/storage #705 (run `46162046080`) both passed.
 - Documentation-only commits also passed: H700 #1915 (run `46162069067`) and #1916 (run `46162074380`). Historical #1912/#1913 failures used the same pre-correction test and are retained as failures.
-- Next report still required to read `boot-partition-metadata.txt` and PSCI config lines from the updated collector; until then the boot partition format and exact kernel image location remain unknown.
+- Historical pre-23:56 note; superseded by the report at `reports/rg34xx-inventory-20261128-2356-bootfmt/`, which supplies p2/p4 metadata and `CONFIG_ARM_PSCI_FW=y`.
 
 
 ## 2026-11-29 follow-up: PSCI firmware config enabled; boot partition format evidence
@@ -182,7 +182,7 @@ The 2026-11-28 23:56 report at `reports/rg34xx-inventory-20261128-2356-bootfmt/`
 - Partition metadata: p2 `boot-resource` is 32 MiB VFAT (`LABEL="Volumn"`); p4 `boot` is 64 MiB and has no filesystem signature recognized by `blkid -p`. This supports treating p4 as a non-filesystem boot-data region for planning, but does **not** prove a specific container, 32 KiB payload, payload offset, or load address. The probe only checks recognized signatures at bounded locations; it is not a full-partition content scan.
 - The TOC1 manifest contains only U-Boot (1 MiB), monitor (107216 B), DTBO (2336 B), and DTB (144384 B). It does not expose the Linux 4.9.170 kernel image or System.map. The report's Linux memblock snapshot is post-boot evidence only and cannot be promoted into a BL33 memory map.
 - Collector safety wording must be precise: `blkid -p` is read-only but reads a bounded amount of media at the partition start. This capture had no mount, write, p4 payload extraction, or full-partition read. Do not claim zero partition-byte reads, and do not repeat the probe if zero-media-read is required.
-- Exact poweroff ownership remains open. Next route is offline recovery of the exact target kernel artifact/System.map (or exact vendor source) and static tracing of PSCI registration versus AXP MFD probe registration. No custom kernel probe, live-memory read, raw I2C, PMIC access, MMIO/SMC, or payload execution.
+- At the 23:56 report-only stage, exact poweroff ownership remained open. The 2026-11-29 raw-FDT and source-order review now strongly favors PSCI; exact target binary/source recovery is still required for a definitive call-graph proof. No custom kernel probe, live-memory read, raw I2C, PMIC access, MMIO/SMC, or payload execution.
 
 
 ## 2026-11-29 boot image path lead from the CRC-validated U-Boot environment
