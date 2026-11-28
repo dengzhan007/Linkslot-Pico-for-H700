@@ -64,6 +64,30 @@ def main() -> int:
         "system_reset", "get_sys_suspend_power_state"
     )
     assert module.WORDS[0x48002544] == 0x52A04020
+    # SYSTEM_OFF (slot 6) and SYSTEM_RESET (slot 7) callback call chains.
+    assert module.EXPECTED_TABLE[6:8] == [0x480025A0, 0x48002574]
+    assert module.decode_bl_target(0x480025A8, module.WORDS[0x480025A8]) == 0x48001ED8
+    assert module.decode_bl_target(0x480025AC, module.WORDS[0x480025AC]) == 0x48015F14
+    assert module.decode_bl_target(0x48002588, module.WORDS[0x48002588]) == 0x48001EC8
+    assert module.decode_bl_target(0x4800259C, module.WORDS[0x4800259C]) == 0x48015F14
+    # System-off helper's RTC scratch transition: 0x07000108 value 0x0e -> 0x02.
+    assert module.WORDS[0x48001ED8] == 0xD2802100
+    assert module.WORDS[0x48001EE0] == 0xF2A0E000
+    assert module.WORDS[0x48001EEC] == 0xB9400001
+    assert module.WORDS[0x48001EFC] == 0x52800041
+    assert module.WORDS[0x48001F00] == 0xB9000001
+    assert module.decode_bl_target(0x48001F04, module.WORDS[0x48001F04]) == 0x48001D34
+    # Both callbacks reach the vendor TWI transfer helper for PM-controller register 0x27.
+    assert module.decode_bl_target(0x48001F5C, module.WORDS[0x48001F5C]) == 0x48001094
+    assert module.decode_bl_target(0x48001F70, module.WORDS[0x48001F70]) == 0x48001094
+    assert module.decode_bl_target(0x48001F90, module.WORDS[0x48001F90]) == 0x48001094
+    assert module.decode_bl_target(0x48001D74, module.WORDS[0x48001D74]) == 0x48001094
+    assert module.decode_bl_target(0x48001D98, module.WORDS[0x48001D98]) == 0x48001094
+    assert module.WORDS[0x48001DA4] == 0xD503207F  # WFI in PM-controller fallback
+    # The final EL3 handoff checks CurrentEL and branches to the reset/exception path at EL3.
+    assert module.WORDS[0x480015F14] == 0xF81F0FE0
+    assert module.WORDS[0x480015F28] == 0x54FFD960
+    assert module.WORDS[0x480015A54] == 0xD50041BF
     assert module.SUSPEND_LEVEL_TABLE == 0x48017D70
     assert module.SUSPEND_LEVEL_CALLBACKS == (
         0x48008B84, 0x48008AB8, 0x48008A00
@@ -771,6 +795,11 @@ def main() -> int:
     assert window_map["retention_restore_lower_helper_48011360"][1] >= 0x1D0
     assert window_map["system_suspend_helper_48011920_complete"][0] == 0x48011920
     assert window_map["system_suspend_helper_48011920_complete"][1] >= 0x220
+    assert window_map["system_off_callback_and_pm_sequence"][0] == 0x480025A0
+    assert window_map["system_reset_callback_and_pm_sequence"][0] == 0x48002574
+    assert window_map["system_off_power_controller_helper"][0] == 0x48001ED8
+    assert window_map["system_reset_power_controller_helper"][0] == 0x48001EC8
+    assert window_map["el3_reset_handoff"][0] == 0x48015F14
     assert "ops_slot_3_raw" in window_map
     assert window_map["ops_slot_3_raw"][0] <= 0x48002998 < window_map["ops_slot_3_raw"][0] + window_map["ops_slot_3_raw"][1]
     assert window_map["ops_slot_5_raw"][0] <= 0x48002858 < window_map["ops_slot_5_raw"][0] + window_map["ops_slot_5_raw"][1]
