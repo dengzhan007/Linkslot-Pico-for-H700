@@ -1599,7 +1599,7 @@ def main() -> int:
                 "controller_context_global": "0x4801b300",
                 "controller_setup_cleanup_helper": "0x48000fb0",
                 "success_return": "0",
-                "error_returns": ["0xf8", "0xff", "0xfe", "0xfd", "0xfc", "0xfb", "0xfa", "0xf9", "0x28"],
+                "nonzero_return_codes": ["0xf8", "0xff", "0xfe", "0xfd", "0xfc", "0xfb", "0xfa", "0xf9", "0x28"],
                 "caller_status_check": "PSCI PMIC callsites consume the stack data byte after the call and do not branch on the helper return in w0"
             },
             "limits": [
