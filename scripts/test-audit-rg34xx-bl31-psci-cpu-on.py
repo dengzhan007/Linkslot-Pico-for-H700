@@ -56,6 +56,22 @@ def main() -> int:
     assert module.WORDS[0x48001D64] == 0x97FFFFBB
     assert module.WORDS[0x48001D8C] == 0x321F0000
     assert module.WORDS[0x48001DA4] == 0xD503207F
+    # The apparent RTC GP2 store at 0x4800c644 is constant-propagated to 0xff000004.
+    assert module.WORDS[0x4800C61C] == 0x52800080
+    assert module.WORDS[0x4800C620] == 0x72BFE000
+    assert module.WORDS[0x4800C644] == 0xB9000280
+    assert module.WORDS[0x4800C64C] == 0x320827E0
+    assert module.WORDS[0x4800C650] == 0xB9000280
+    assert module.WORDS[0x4800C660] == 0x52800040
+    assert module.WORDS[0x4800C664] == 0x72BFE000
+    assert module.WORDS[0x4800C668] == 0xB9000280
+    assert module.WORDS[0x4800C678] == 0x320823E1
+    assert module.WORDS[0x4800C68C] == 0xB9000261
+    assert module.WORDS[0x4800C6A0] == 0x52BFE000
+    assert module.WORDS[0x4800C6A4] == 0xB9000260
+    assert module.WORDS[0x4800C6E4] == 0x52800020
+    assert module.WORDS[0x4800C6E8] == 0x72B10000
+    assert module.WORDS[0x4800C6EC] == 0xB9000280
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
     # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
