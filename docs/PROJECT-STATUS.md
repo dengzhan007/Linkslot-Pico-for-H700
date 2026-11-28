@@ -2802,3 +2802,9 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Regression assertions for the nine-entry table, selector load and table lookup were added to \`tools/test_rg34xx_stock_boot0_reports.py\`. H700 audit run #1860 and Linkslot feasibility run #1090 are queued: [H700 #1860](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592319), [Linkslot #1090](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592306).
 - Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 
+
+
+## 2026-11-28 I2C descriptor regression CI update
+
+- H700 audit run #1860 passed both Linux host-tools and Windows PowerShell jobs with the nine-entry SPL2 I2C descriptor-table assertions: [run #1860](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592319).
+- Linkslot LK/Rust feasibility run #1090 is still in progress during LLVM cross-link tool installation; no completion result is claimed: [run #1090](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592306).
