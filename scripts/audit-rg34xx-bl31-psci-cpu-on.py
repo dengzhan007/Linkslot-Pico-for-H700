@@ -1649,6 +1649,23 @@ def main() -> int:
                 "No PMIC transaction or physical power transition was performed or observed."
             ]
         },
+        "rtc_scratch_restart_branch": {
+            "address": "0x07000108",
+            "system_off_read_pc": "0x48001eec",
+            "match_value": "0x0e",
+            "compare_pc": "0x48001ef4",
+            "replacement_value": "0x02",
+            "write_pc": "0x48001f00",
+            "helper_call_pc": "0x48001f04",
+            "helper_target": "0x48001d34",
+            "same_helper_system_reset_call_pc": "0x48001ed4",
+            "reset_helper_axp2202_action": "call status helper 0x48001c50, set PMIC register 0x27 bit 1, then WFI at 0x48001da4",
+            "charging_marker_0xf0_written": false,
+            "other_bl31_write_sites": ["0x4800c438", "0x4800c46c", "0x4800c644", "0x4800c650", "0x4800c668", "0x4800c68c", "0x480122a0", "0x48014040"],
+            "other_bl31_write_values": ["0x11000000", "0x11000001", "dynamic w0", "0xff000003", "0xff000002", "0xff000001", "0x22000000", "0x0000000f"],
+            "dynamic_store_source": "w0 at 0x4800c644 has not been traced to its caller",
+            "value_0x0e_origin": "unresolved; no immediate 0x0e store appears in the decoded BL31 access set"
+        },
         "platform_ops": {
             "table_address": "0x480165f8",
             "table_bytes": len(table) * 8,
