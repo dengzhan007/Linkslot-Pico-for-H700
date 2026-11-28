@@ -28,7 +28,7 @@ The full-image CPU/MMIO candidate scan and new disassembly windows identify thes
 | 0x4800c668 | write | 0xff000002 |
 | 0x4800c68c | write | 0xff000001 |
 | 0x4800c6a4 | write | 0xff000000 |
-| 0x4800c6ec | write | 0x88000001 (error marker) |
+| 0x4800c6e8 | write | 0x88000001 (error marker) |
 | 0x480122a0 | write | 0x22000000 |
 | 0x48014040 | write | 0x0000000f |
 
