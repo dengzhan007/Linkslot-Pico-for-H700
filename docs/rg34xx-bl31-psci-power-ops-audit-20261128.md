@@ -204,3 +204,15 @@ The complete 0x48001094 helper window was added to the matched-BL31 disassembly 
 - The expanded disassembly window and regression pins are part of scripts/audit-rg34xx-bl31-psci-cpu-on.py and scripts/test-audit-rg34xx-bl31-psci-cpu-on.py. CI run #186 validated the full helper window; the next run after the additional instruction pins will validate the exact ABI words.
 
 Engineering implication: keep PSCI SYSTEM_OFF as the request interface and do not implement a second userspace PMIC path. The stock callback's charging/restart policy is statically understood, but its TWI error handling remains a firmware reliability question. No hardware transaction was used to test it.
+### Full battery/VBUS decision helper now decoded
+
+The previous 0x90-byte window for helper 0x48001c50 stopped before its return path. The window is now expanded to 0x160 bytes and pins the complete control flow through 0x48001d30:
+
+1. Read PMU status register 0x00. If bit 3 (battery present) is clear, return 0.
+2. If battery-present bit 3 is set and VBUS-good bit 5 is set, return 1 immediately.
+3. If a battery is present but VBUS is not good, read register 0x41, clear bit 7, write it back, and read it again. The AXP717 datasheet identifies register 0x41 bit 7 as VBUS Insert IRQ enable. If the readback shows bit 7 cleared, return 0.
+4. If bit 7 remains set, the helper reads register 0x0a (its purpose is not assigned here) and polls status register 0x00 up to 10 times. If VBUS-good bit 5 becomes set, return 1; if it never becomes set, return 0.
+
+Thus the special charging-restart path is entered for an AXP2202 ID when a battery is present and VBUS is already good, or when VBUS becomes good during the bounded retry path. It is not entered merely because a battery is present. The helper's 0x41 cleanup/readback and 10-iteration retry are now statically decoded and regression-pinned.
+
+Important error-path limitation: the underlying TWI transfer helper returns status codes, but the inspected callsites do not branch on those return values before consuming the stack data byte. Therefore the logical branch is decoded for successful reads/writes; behavior after a failed TWI transfer remains uncertain. This does not establish a real hardware failure and was not tested by issuing any transaction.
