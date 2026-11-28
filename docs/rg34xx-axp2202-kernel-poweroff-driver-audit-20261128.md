@@ -183,3 +183,17 @@ The 2026-11-28 23:56 report at `reports/rg34xx-inventory-20261128-2356-bootfmt/`
 - The TOC1 manifest contains only U-Boot (1 MiB), monitor (107216 B), DTBO (2336 B), and DTB (144384 B). It does not expose the Linux 4.9.170 kernel image or System.map. The report's Linux memblock snapshot is post-boot evidence only and cannot be promoted into a BL33 memory map.
 - Collector safety wording must be precise: `blkid -p` is read-only but reads a bounded amount of media at the partition start. This capture had no mount, write, p4 payload extraction, or full-partition read. Do not claim zero partition-byte reads, and do not repeat the probe if zero-media-read is required.
 - Exact poweroff ownership remains open. Next route is offline recovery of the exact target kernel artifact/System.map (or exact vendor source) and static tracing of PSCI registration versus AXP MFD probe registration. No custom kernel probe, live-memory read, raw I2C, PMIC access, MMIO/SMC, or payload execution.
+
+
+## 2026-11-29 boot image path lead from the CRC-validated U-Boot environment
+
+The 23:56 target report includes a parsed env-report.json for the existing p3 environment capture:
+
+- Environment format candidate: Allwinner/U-Boot CRC32 + NUL-separated variables; CRC matches 0xe3b6e401 over 131068 data bytes at offset 4; 25 variables.
+- Stored boot_normal: 'sunxi_flash read 45000000 boot;bootm 45000000'.
+- Stored boot_recovery: 'sunxi_flash read 45000000 recovery;bootm 45000000'.
+- GPT/sysfs identify boot as p4, 64 MiB, start LBA 303104. If this captured boot_normal is executed, it reads the named p4 partition to RAM address 0x45000000 and calls bootm. This is a strong target-specific boot-image path lead.
+- However, the stored bootcmd is 'run setargs_nand boot_normal', whereas the actual Linux command line has root=/dev/mmcblk0p5. The environment parser itself warns that CRC validity does not prove this copy was selected or that board startup code did not alter the active command. Therefore treat the command as a stored configuration candidate, not a proven live boot trace.
+- Public KNULLI H700 documentation describes the boot image as containing kernel, ramdisk, and bootargs, and notes that Anbernic's RG34XX kernel/u-boot source is unpublished; this supports the boot-image interpretation but is not a substitute for exact RG34XX binary evidence. Its sample partition offsets belong to a different H700 layout and must not be transplanted to this RG34XX target.
+- This narrows the exact-kernel artifact search: p4 is the leading candidate container consumed by bootm, while the TOC1 package separately contains U-Boot, monitor, DTBO, and DTB only. The p4 internal format, kernel offset, 32 KiB payload hypothesis, and load/entry ABI remain unverified.
+- No p4 bytes were read or extracted as part of this analysis. Do not mount or read p4 under the current scope. A future p4 extraction would require explicit scope authorization; until then, continue with source recovery and metadata-only work.
