@@ -2961,3 +2961,14 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Added tools/test_inventory_script_safety.py coverage to pin the metadata-only contract and reject bus-scan/raw-PMIC operations. H700 boot audit #1894 and AArch32/AArch64 compile check #696 were triggered by the collector change; outcomes are pending at this status revision.
 - After the updated read-only report is uploaded to reports, use it to identify the adapter number and bound PMIC driver before making any Linkslot shutdown API decision.
 - No hardware bus scan or PMIC access was performed. Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
+
+
+## 2026-11-28 I2C inventory regression CI reconciliation
+
+- Collector revision 0fbf60ac5856 passed H700 boot audit #1894 (run ID 46159457416) and AArch32/AArch64 compile check #696 (run ID 46159457418).
+- Metadata-only safety test revision ebf930c74435 passed H700 boot audit #1895 (run ID 46159467732) and compile check #697 (run ID 46159467735).
+- Status-doc commit 231b31f20959 passed H700 boot audit #1896 (run ID 46159486065).
+- An intermediate test-only edit c0d92e7da3fb caused #1897 and #698 to fail because a global regex-escape replacement changed an existing printf newline assertion. The collector itself passed shell syntax; the failure was in test source editing. The test file was restored from the prior known-good version and only the new I2C regexes were corrected.
+- Corrected test revision 502265a72a56 passed H700 boot audit #1898 (run ID 46159568363), including Linux host-tools and Windows PowerShell unit tests and wrapper syntax. The corresponding AArch32/AArch64 compile check #699 (run ID 46159568362) also passed all freestanding AArch64, ARM-state AArch32, Thumb-2 AArch32 and storage-host regression jobs.
+- Current collector change is therefore CI-validated as shell-syntax safe and metadata-only by host tests. It still requires a fresh report from the actual RG34XX to identify the Linux I2C adapter number and bound PMIC driver; no runtime claim is made from host CI.
+- Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false. No I2C bus scan, PMIC register access, MMIO/SMC, payload execution, DRAM content access, TF/Boot0/TOC1 write or firmware flashing occurred.
