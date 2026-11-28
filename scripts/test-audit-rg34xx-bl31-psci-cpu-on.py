@@ -31,6 +31,17 @@ def main() -> int:
     assert module.WORDS[0x48001CDC] == 0x36F80100
     assert module.WORDS[0x48001CF4] == 0x52800154
     assert module.WORDS[0x48001CF8] == 0x97FFFCE7
+    # If VBUS is not initially good, the helper polls PMU status1 up to ten times.
+    assert module.WORDS[0x48001D00] == 0x9100BFA3
+    assert module.WORDS[0x48001D04] == 0x52800002
+    assert module.WORDS[0x48001D08] == 0x52800000
+    assert module.WORDS[0x48001D0C] == 0x97FFFCE2
+    assert module.WORDS[0x48001D10] == 0x3940BFA0
+    assert module.WORDS[0x48001D14] == 0x372FFBA0
+    assert module.WORDS[0x48001D18] == 0x51000694
+    assert module.WORDS[0x48001D1C] == 0x53001E94
+    assert module.WORDS[0x48001D20] == 0x35FFFEF4
+    assert module.WORDS[0x48001D24] == 0x17FFFFD6
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
     # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
