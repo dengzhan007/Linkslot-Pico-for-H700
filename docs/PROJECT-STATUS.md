@@ -2791,3 +2791,14 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Earlier #1849–#1851 failures were from the first test assertion omitting a conditional branch instruction in the profile lookup byte sequence. The expected bytes were corrected; #1852/#1853 are the successful reruns.
 - Linkslot LK/Rust feasibility #1089 completed successfully: 102/102 cross-compile and static verification steps passed; artifact `linkslot-lk-rust-feasibility-46148779578` is available: [run #1089](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46148779578).
 
+
+
+## 2026-11-28 SPL2 I2C selector table refinement
+
+- The PMIC I2C transaction helper loads a 32-bit selector from \`[x18 + 264]\`; it is an index, not a pointer.
+- The lookup function at \`0x57670\` indexes a nine-entry table at VMA \`0x5b6b0\`, with \`0x48\`-byte entries. An out-of-range index falls back to entry 0.
+- Descriptor entries 0 and 1 carry controller index 2, which maps to MMIO base \`0x07081400\` (RG34XX R-TWI0 / FDT \`twi5\`). Entry 2 carries controller index 0; remaining descriptors are mostly empty.
+- The runtime value/provenance of \`[x18 + 264]\` is still unresolved. Do not claim the selected descriptor is definitely entry 0 or 1, even though those two descriptors route to R-TWI0.
+- Regression assertions for the nine-entry table, selector load and table lookup were added to \`tools/test_rg34xx_stock_boot0_reports.py\`. H700 audit run #1860 and Linkslot feasibility run #1090 are queued: [H700 #1860](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592319), [Linkslot #1090](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46149592306).
+- Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
+
