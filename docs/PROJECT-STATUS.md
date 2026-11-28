@@ -2951,3 +2951,13 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Detailed comparison: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md. Source identifiers and blob SHAs are recorded there.
 - Next audit task: resolve the RG34XX Linux adapter number and PMIC driver ownership from exact target kernel sources / read-only sysfs metadata. No live bus scan or PMIC access.
 - No hardware bus enumeration, PMIC read/write, payload execution, MMIO/SMC, DRAM content access, TF/Boot0/TOC1 write or firmware flashing. Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
+
+
+## 2026-11-28 read-only Linux I2C adapter/PMIC ownership capture added
+
+- The uploaded RG34XX runtime inventory establishes the exact stock kernel as Linux 4.9.170, but the existing report did not capture /sys/class/i2c-dev or /sys/bus/i2c/devices adapter metadata. It therefore cannot resolve whether the target's physical twi5 controller appears as /dev/i2c-N or how the AXP2202 client is bound.
+- Extended scripts/collect-rg34xx-readonly-inventory.sh to emit i2c-pmic-runtime.txt. It captures only kernel config text, sysfs adapter/client names, dev numbers, uevent/modalias, driver/of_node symlink targets, /dev/i2c-* names/permissions, and filtered dmesg lines.
+- It does not open /dev/i2c-N, scan the bus, access PMIC registers, invoke ioctl/I2C_SLAVE, write sysfs, mount debugfs, or perform MMIO/SMC. The existing disk/Boot0/TOC1 collector behavior is unchanged.
+- Added tools/test_inventory_script_safety.py coverage to pin the metadata-only contract and reject bus-scan/raw-PMIC operations. H700 boot audit #1894 and AArch32/AArch64 compile check #696 were triggered by the collector change; outcomes are pending at this status revision.
+- After the updated read-only report is uploaded to reports, use it to identify the adapter number and bound PMIC driver before making any Linkslot shutdown API decision.
+- No hardware bus scan or PMIC access was performed. Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
