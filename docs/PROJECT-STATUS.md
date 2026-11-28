@@ -3143,3 +3143,14 @@ Reviewed SenkOS commit HookedBehemoth/SenkOS@802be0c07939ab4f729f901d3c275101754
 - SenkOS's SYSTEM_SUSPEND and super-standby work is not in our first-release scope (the product direction avoids standby due power draw); use it only as an architectural reference for BL31/DRAM ownership and matched stub selection. No hardware, PMIC, MMIO, I2C, SMC or suspend operation was performed.
 
 This source comparison does not alter the existing gates: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
+
+
+## 2026-11-29 correction: RG34XX AXP2202 / SenkOS AXP717 binding audit
+
+- Corrected the prior shorthand that described the target as an AXP2101 PMIC mismatch. The target's Linux config/child-driver names include AXP2101, but its runtime PMIC client and stock DT binding identify AXP2202 (`x-powers,axp2202`). The existing AXP2202/AXP717 crosswalk supports the legacy BSP naming relationship; do not treat this as evidence of different physical silicon.
+- Resolved SenkOS's actual non-SP RG34XX DTS inheritance: RG34XX DTS -> RG35XX Plus DTS -> RG35XX 2024 DTS. The base DTS presents the PMIC as `x-powers,axp717` at `0x34`. SenkOS therefore does not demonstrate that stock RG34XX's `x-powers,axp2202` string is accepted by its BL31.
+- Upstream TF-A H616 PMIC detection at pinned commit `87cc230066271910096e025cf07376dba6c361d8` recognizes AXP806, AXP313A and AXP717 compatible strings, but not `x-powers,axp2202`. Its `sunxi_power_down()` sends the AXP717 soft-off request via register 0x27 bit 0 only when AXP717 was detected; unknown PMIC means it returns without a PMIC power-down request.
+- Conditional consequence: if the stock RG34XX BL31 uses this unmodified detector and receives the stock AXP2202 FDT string, PSCI SYSTEM_OFF may shut down CPUs but skip physical PMIC power-off. This is not a claim about the exact vendor BL31; its identity and PMIC match logic remain unresolved.
+- SenkOS's TF-A SYSTEM_SUSPEND patch retains `.system_off = sunxi_system_off`; its charger plug-in shutdown patch is a U-Boot SPL policy and does not prove stock Linux/BL31 poweroff behavior. Suspend remains outside Linkslot's first-release scope.
+- Detailed source chain, blob identities and safe engineering disposition: [rg34xx-senkos-pmic-binding-audit-20261129.md](rg34xx-senkos-pmic-binding-audit-20261129.md).
+- No firmware archive/p4 read, extraction, payload execution, DRAM/MMIO/SMC/PMIC/I2C access, storage write, flashing or hardware application. Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
