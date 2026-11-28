@@ -2889,3 +2889,14 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Detailed audit: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md. Regression coverage was added to scripts/audit-rg34xx-bl31-psci-cpu-on.py and scripts/test-audit-rg34xx-bl31-psci-cpu-on.py.
 - CI reconciliation: runs #154/#155 failed because the first audit/test revision used misaligned instruction offsets for the TWI helper callsites; #156/#157/#158 also failed while correcting the same offset mismatch. The disassembly offsets have now been rechecked against the captured monitor binary; the corrected source/test pair is commit fd810b03b02e, with BL31 audit run #159 pending at the time of this status update. Do not count the earlier failed runs as passes.
 - Safety gates unchanged: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false. No payload execution, physical I/O, MMIO/SMC, TWI transaction, PMIC write, DRAM content access, TF/Boot0/TOC1 write or firmware flashing.
+
+
+## 2026-11-28 BL31 PSCI audit regression closed
+
+- Corrected the BL31 PSCI callsite regression after reviewing the actual matched monitor binary byte offsets. The two register-0x27 TWI calls in helper 0x1d34 are at 0x1d78 and 0x1d98 (not the previously assumed offsets); the system-off helper callsites remain 0x1f5c, 0x1f70 and 0x1f90.
+- Corrected the runtime-address notation for the common EL3 handoff from the malformed 0x480015f14/0x480015f28/0x480015a54 to 0x48015f14/0x48015f28/0x48015a54.
+- The corrected audit/test pair is commit 4e8b7e2c04e7b13d2c54300240f758810a1eeba0. BL31 static audit run #161 (run ID 46155087485) is **completed / success**; all recorded audit/test/upload steps passed, including both the PSCI verifier test and matched BL31 callback audit. Artifacts: BL31 static audit ID 15266734717 (141,007 bytes), Boot0 read-only source capture ID 15266924372 (170,173 bytes).
+- Earlier runs #154–#160 failed due successive test-authoring offset/notation mismatches; those are superseded by #161 and must remain visible as failed historical runs, not reclassified as successes.
+- H700 boot audit run #1882 (run ID 46154891694) completed success for the status update commit. The later BL31 power-ops report was committed in #1881 and also passed.
+- Detailed power-ops findings: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md. The result remains static evidence only: it does not prove the BL31 TWI global slave address equals AXP2202 0x34, nor does it qualify a safe power-off/reset sequence for Linkslot.
+- Safety gates unchanged: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false; no payload execution, physical I/O, MMIO/SMC, TWI transaction, PMIC write, DRAM content access, TF/Boot0/TOC1 write or firmware flashing.
