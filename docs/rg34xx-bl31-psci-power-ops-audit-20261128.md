@@ -227,10 +227,14 @@ The earlier AXP2101 concern came from reading the power-key child compatible in 
 
 Thus the AXP2202-specific BL31 branch is the high-confidence expected path for RG34XX, based on exact parent FDT compatible plus matching public AXP2202 ID constants. This remains source/FDT inference, not a live PMIC ID read.
 
-### Generic fallback 0x480072c4 is a separate PMIC-family path
+### Non-AXP2202 fallback is a SoC watchdog reset, not a PMIC path
 
-The newly added `generic_pmu_poweroff_fallback_480072c4` window shows a separate non-AXP2202 path. It reads/updates PMIC register 0x10, sets bit 0, and executes WFI. That register/bit selection is consistent with the AXP2101 datasheet's REG10 bit 0 Soft PWROFF definition; the same AXP2101 datasheet defines REG27 as IRQLEVEL/OFFLEVEL/ONLEVEL timing, not the AXP2202 OFF_CTL register.
+The matched BL31's `0x480072c4` helper is only eight instructions long. It writes the H700 watchdog block at base 0x030090a0:
 
-This explains the earlier apparent register-map conflict: BL31 contains multiple PMIC-family implementations. For the RG34XX target, the FDT identifies AXP2202, so the 0x27/0xf0 branch is expected; the 0x10 generic fallback is not the default expected path. The generic fallback remains useful as a safety cross-check if the PMU ID globals fail to match the AXP2202 branch.
+- 0x030090b4 (WDT_CFG) = 0x00000001
+- 0x030090b8 (WDT_MODE) = 0x00000011
+- 0x030090b0 (WDT_CTRL) = 0x000014af
 
-The generic fallback's low-level helper at 0x480071dc is now included in the static disassembly window for ABI verification. No live PMIC ID read or TWI transaction was performed.
+The H616/H700-family DTS maps 0x030090a0 as the watchdog block; the BaseOS register inventory independently names these offsets `wdt_cfg`, `wdt_mode` and `wdt_ctrl`. The reset helper 0x48001d34 calls 0x480072c4 at 0x48001da0 when the PMU ID does not match AXP2202, then executes WFI at 0x48001da4. This is a SoC watchdog reset fallback, not a PMIC soft-poweroff routine and not an AXP2101 register-0x10 path.
+
+The adjacent function at 0x480071dc is a separate MMIO read-modify-write helper; it is not called by 0x480072c4 and has been removed from the PMIC audit windows. No watchdog or PMIC hardware action was performed.
