@@ -113,3 +113,12 @@ The source DTB used by the matched inventory has length 144,384 bytes and SHA-25
 **Updated conclusion:** the matched BL31 SYSTEM_OFF/SYSTEM_RESET TWI path statically resolves to PMU slave address `0x34` (AXP2202 per the matched FDT) on controller base `0x07081400` (R-TWI0 per the matched FDT's `twi5` node). The code stages the PMU address at `0x4801b684`, the parent controller base at `0x4801b68c`, and the controller pointer at `0x4801b300`. The adjacent `0x4801b680` write from the `0x48001790` CCU-save helper is a separate snapshot word and is not the PMU address initializer.
 
 This closes the previous address/controller-identity uncertainty at the static source level. It does **not** establish live bus electrical behavior, successful transaction completion, register `0x27`/`0xf0` semantics, or that this vendor sequence is safe to transplant into Linkslot. No live TWI operation or hardware write was performed.
+
+
+## CI confirmation for the FDT-derived PMU/TWI chain
+
+- RG34XX BL31 static memory audit #179 (run ID `46158494710`, source commit `8a360eed29c2`) completed **success**.
+- The run passed the matched BL31 PSCI audit, the PSCI host regression test, the RTC soft-entry TWI descriptor audit, the TWI selector/relocation host test, and the exact original TOC1 FDT/relocation audit.
+- Artifact `rg34xx-bl31-static-audit` (ID `15268631793`) contains the generated `psci-cpu-on-report.json`, `PSCI-CPU-ON.md`, `twi-selector-relocation-report.json`, and `TWI-SELECTOR-RELOCATION.md`. The generated PSCI JSON reports PMU address `0x34`, controller base `0x07081400`, parent size `0x400`, and the expected runtime globals `0x4801b684`, `0x4801b68c`, and `0x4801b300`.
+- Earlier runs #165–#178 failed while authoring the new regression assertions (instruction offset mismatches, indirect-store offset, embedded NUL literal, and synthetic FDT string offset). These failures remain in Actions history; only #179 is counted as the successful validation of the completed code/test pair.
+- This CI result is host-side static verification only. It does not claim a live R-TWI0 transfer, PMIC register effect, power-off, reset, or hardware qualification.
