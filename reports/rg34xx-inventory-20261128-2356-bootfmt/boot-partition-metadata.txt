@@ -1,0 +1,29 @@
+collector=rg34xx-boot-partition-format-readonly-v1
+access=sysfs metadata and blkid read-only probe only
+no_partition_mount=1
+no_partition_write=1
+
+-- /dev/mmcblk0p2 --
+MAJOR=179
+MINOR=2
+DEVNAME=mmcblk0p2
+DEVTYPE=partition
+PARTN=2
+PARTNAME=boot-resource
+start=204800
+size=65536
+ro=0
+[blkid -p -o export]
+/dev/mmcblk0p2: LABEL="Volumn" TYPE="vfat"
+
+-- /dev/mmcblk0p4 --
+MAJOR=179
+MINOR=4
+DEVNAME=mmcblk0p4
+DEVTYPE=partition
+PARTN=4
+PARTNAME=boot
+start=303104
+size=131072
+ro=0
+[blkid -p -o export]

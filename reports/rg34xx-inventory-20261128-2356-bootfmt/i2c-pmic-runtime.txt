@@ -1,0 +1,98 @@
+collector=rg34xx-i2c-pmic-runtime-readonly-v1
+captured_at=Sat Nov 28 15:56:23 UTC 2026
+kernel=Linux rg34xx 4.9.170 #19 SMP PREEMPT Tue May 26 13:58:08 CST 2026 aarch64 Linux
+access=read-only sysfs/procfs and existing dmesg text
+no_i2c_device_open=1
+no_i2c_bus_scan=1
+no_pmic_register_read_or_write=1
+no_mmio_or_smc=1
+
+== relevant kernel configuration ==
+-- /proc/config.gz --
+CONFIG_I2C=y
+CONFIG_I2C_CHARDEV=y
+CONFIG_I2C_SUNXI=y
+
+== I2C character-device adapters (metadata only) ==
+-- /sys/class/i2c-dev/i2c-3 --
+[name]
+SUNXI TWI(0x0000000005002c00)
+[dev]
+89:3
+[uevent]
+MAJOR=89
+MINOR=3
+DEVNAME=i2c-3
+[device]
+/sys/devices/platform/soc/twi3/i2c-3
+[device/of_node]
+/sys/firmware/devicetree/base/soc@03000000/twi@0x05002c00
+-- /sys/class/i2c-dev/i2c-5 --
+[name]
+SUNXI TWI(0x0000000007081400)
+[dev]
+89:5
+[uevent]
+MAJOR=89
+MINOR=5
+DEVNAME=i2c-5
+[device]
+/sys/devices/platform/soc/twi5/i2c-5
+[device/of_node]
+/sys/firmware/devicetree/base/soc@03000000/twi@0x07081400
+
+== I2C core adapters and PMIC client binding (metadata only) ==
+-- /sys/bus/i2c/devices/i2c-3 --
+[name]
+SUNXI TWI(0x0000000005002c00)
+[uevent]
+OF_NAME=twi
+OF_FULLNAME=/soc@03000000/twi@0x05002c00
+OF_TYPE=twi3
+OF_COMPATIBLE_0=allwinner,sun50i-twi
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=twi3
+[of_node]
+/sys/firmware/devicetree/base/soc@03000000/twi@0x05002c00
+-- /sys/bus/i2c/devices/i2c-5 --
+[name]
+SUNXI TWI(0x0000000007081400)
+[uevent]
+OF_NAME=twi
+OF_FULLNAME=/soc@03000000/twi@0x07081400
+OF_TYPE=twi5
+OF_COMPATIBLE_0=allwinner,sun50i-twi
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=twi5
+[of_node]
+/sys/firmware/devicetree/base/soc@03000000/twi@0x07081400
+-- /sys/bus/i2c/devices/5-0034 --
+[name]
+axp2202
+[modalias]
+i2c:axp2202
+[uevent]
+DRIVER=axp20x-i2c
+OF_NAME=pmu
+OF_FULLNAME=/soc@03000000/twi@0x07081400/pmu
+OF_COMPATIBLE_0=x-powers,axp2202
+OF_COMPATIBLE_N=1
+OF_ALIAS_0=pmu0
+MODALIAS=i2c:axp2202
+[of_node]
+/sys/firmware/devicetree/base/soc@03000000/twi@0x07081400/pmu
+[driver]
+/sys/bus/i2c/drivers/axp20x-i2c
+
+== I2C device nodes (names and permissions only; never opened) ==
+crw-------    1 root     root       89,   3 Jan  1  1970 /dev/i2c-3
+crw-------    1 root     root       89,   5 Jan  1  1970 /dev/i2c-5
+
+== I2C/TWI/PMIC kernel log lines ==
+[    0.776361] input: axp2202-pek as /devices/platform/soc/twi5/i2c-5/5-0034/axp2101-pek.0/input/input0
+[    0.781909] i2c /dev entries driver
+[    0.786394] axp2202_usb_power: axp2202-acin device is not configed, not use vbus-det
+[    0.798985] axp2202_battery: radio:100
+[    0.799289] axp2202_battery: 
+[    1.108903] axp2202-dcdc4: disabling
+[   20.954416] axp2202_usb_power: current limit not set: usb adapter type
