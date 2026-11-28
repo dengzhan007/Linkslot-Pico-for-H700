@@ -935,6 +935,7 @@ def main() -> int:
     assert window_map["system_off_power_controller_helper"][0] == 0x48001ED8
     assert window_map["system_reset_power_controller_helper"][0] == 0x48001EC8
     assert window_map["generic_pmu_poweroff_fallback_480072c4"] == (0x480072C4, 0x200)
+    assert window_map["generic_pmu_twi_helper_480071dc"] == (0x480071DC, 0x180)
     assert window_map["el3_reset_handoff"][0] == 0x48015F14
     assert "ops_slot_3_raw" in window_map
     assert window_map["ops_slot_3_raw"][0] <= 0x48002998 < window_map["ops_slot_3_raw"][0] + window_map["ops_slot_3_raw"][1]
