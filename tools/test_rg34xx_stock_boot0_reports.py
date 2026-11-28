@@ -181,13 +181,13 @@ def main() -> int:
         (0x2B275, 3, 0x25C40),
     ], callback_records
     for pointer, expected_name in (
-        (0x2ADAD, b"FEL\\0"),
-        (0x2B281, b"MMC1\\0"),
-        (0x2B27C, b"MMC2\\0"),
-        (0x2B275, b"MMC2_2\\0"),
+        (0x2ADAD, b"FEL\0"),
+        (0x2B281, b"MMC1\0"),
+        (0x2B27C, b"MMC2\0"),
+        (0x2B275, b"MMC2_2\0"),
     ):
         string_offset = pointer + 0x30000 - 0x50000
-        assert spl2[string_offset:string_offset + len(expected_name)] == expected_name
+        assert spl2[string_offset:string_offset + len(expected_name)] == expected_name, (hex(pointer), expected_name, spl2[string_offset:string_offset + len(expected_name)])
     assert callback_records[0][2] + 0x30000 == 0x50288
     assert callback_records[1][2] + 0x30000 == 0x55C40
     assert struct.unpack_from("<I", spl2, 0x288)[0] == 0xF0000040  # callback 0x50288
