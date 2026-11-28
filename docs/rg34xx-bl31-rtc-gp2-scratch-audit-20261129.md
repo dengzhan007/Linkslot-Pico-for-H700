@@ -54,3 +54,10 @@ No decoded immediate store of 0x0e to 0x07000108 appears in this BL31 access set
 - Full-image CPU/MMIO scan and expanded RTC windows are emitted by the BL31 static audit CI workflow; runs #204 (46167196017) and #205 (46167205435) passed.
 - Static source/metadata analysis only. No RTC/MMIO/SMC/PMIC/I2C access, no payload execution, no p4 read, no TF/Boot0/TOC1 write, no firmware flashing and no hardware application.
 - Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
+## Clarification: the helper is shared with SYSTEM_RESET
+
+Cross-reading the adjacent callback window shows that helper 0x48001d34 is also called directly by the SYSTEM_RESET callback at 0x48001ed4. The SYSTEM_OFF RTC-marker path calls the same helper at 0x48001f04 after changing RTC GP2 from 0x0e to 0x02.
+
+On the AXP2202 path, helper 0x48001d34 calls the battery/VBUS status helper 0x48001c50, then reads register 0x27, sets bit 1, writes it back and executes WFI at 0x48001da4. It does not test the status helper's return value and does not write DATA_BUFFER3 / register 0xf0. This is the shared PMIC system-reset sequence, not the separate charger-mode restart sequence.
+
+Therefore the RTC GP2 value 0x0e selects the SYSTEM_RESET helper from within SYSTEM_OFF; the writer and semantic meaning of 0x0e remain unresolved.
