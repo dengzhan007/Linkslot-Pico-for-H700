@@ -70,3 +70,15 @@ Safety gates remain:
 - `hardware_applied=0`
 - `candidate_eligible=false`
 - `hardware_qualified=false`
+
+
+## Follow-up: TWI slave-address source remains outside the matched monitor payload
+
+A follow-up cross-reference audit narrowed the unknown global used by both power callbacks:
+
+- The byte passed as the TWI slave address is loaded from `0x4801b684` (linked base `0x48000000` plus `0x1b684`). The code reads it at `0x1c6c` as `[x19+1668]`; a second path forms `x19 = 0x4801b684` at `0x1ce8` and reads `[x19]` at `0x1cfc`.
+- The matched monitor payload ends at `0x4801a2d0` (base plus 107216 bytes). Therefore `0x4801b684` lies outside the captured payload extent and is not backed by a byte in the monitor image. Its runtime value is not recoverable from this payload's file bytes alone.
+- A nearby initialization routine at `0x1790` reads `0x03001000` at `0x17d8–0x17e0` and stores the resulting word to `[0x1b000+1664]` at `0x17e8`. That is the adjacent global at `0x4801b680`, not the slave-address byte at `0x4801b684`. The four-byte store does not cover +1668; do not use this read as the missing slave-address value.
+- The captured AArch64 disassembly shows the slave-address byte being read, but no direct store to the corresponding global is present in the reviewed monitor listing. It may be populated by an external initialization path or a different memory owner; that source is unresolved.
+
+**Updated disposition:** we now know exactly which runtime global supplies the TWI address, and we know it is outside the matched monitor payload. We still do not know its value, and therefore cannot identify the target device or equate these transactions to AXP2202 at 0x34. The audit tool now asserts the payload boundary and pins the relevant read/store instructions. Keep the PM-controller identity unresolved.
