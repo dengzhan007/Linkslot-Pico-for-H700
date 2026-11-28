@@ -70,3 +70,17 @@ No payload execution, I²C device open, bus scan, PMIC register read/write, MMIO
 - `hardware_applied=0`
 - `candidate_eligible=false`
 - `hardware_qualified=false`
+
+
+## Additional critical finding: AXP PMIC and PSCI can compete for the same legacy kernel power-off hook
+
+A second source-lineage check shows why simply finding an AXP callback is not enough:
+
+- ARM64 Linux 4.9 code in Android common has `machine_power_off()` call `pm_power_off()` after shutting down secondary CPUs. Reference: https://android.googlesource.com/kernel/common/+/ec6671589a07d9b27ff5832138ff435b3a3c9b09/arch/arm64/kernel/process.c
+- The PSCI driver has a `psci_sys_poweroff()` function that invokes PSCI `SYSTEM_OFF`, and its initialization path assigns it to `pm_power_off` in the inspected kernel source lineage. Reference: https://code.googlesource.com/linux/torvalds/linux/+/68ff4a3ccda9f98c74f23c70c8c7c581f9eee931/drivers/firmware/psci/psci.c
+- The inspected Allwinner AXP MFD 4.9 source assigns `axp20x_power_off` only under `if (!pm_power_off)`. Thus AXP and PSCI are potential competing providers of one legacy function pointer. Which one actually owns the target's final poweroff depends on exact target source, init ordering, and any vendor overrides.
+- If PSCI owns the pointer, Linux terminal poweroff can invoke BL31 PSCI SYSTEM_OFF (the callback already statically audited in this project). If AXP MFD owns it, the kernel may instead write the PMIC OFF control register directly. Neither branch is yet proven for RG34XX.
+
+This is now the highest-value blocker. The next report's filtered `/proc/kallsyms` can show whether both candidate functions exist, but symbol names alone cannot reveal the runtime value of the `pm_power_off` function pointer. A read-only capture of the pointer value is not available through ordinary sysfs/procfs, and we should not add a custom kernel probe or runtime instrumentation. Exact target kernel binary extraction/disassembly or source recovery is the preferred route.
+
+Do not infer that the existence of BL31's PSCI SYSTEM_OFF callback means Linux calls it; nor infer that the AXP driver binding means its poweroff callback won registration.
