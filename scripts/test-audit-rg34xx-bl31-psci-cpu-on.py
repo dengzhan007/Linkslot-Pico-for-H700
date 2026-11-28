@@ -56,6 +56,17 @@ def main() -> int:
     assert module.WORDS[0x48001D64] == 0x97FFFFBB
     assert module.WORDS[0x48001D8C] == 0x321F0000
     assert module.WORDS[0x48001DA4] == 0xD503207F
+    # Non-AXP2202 reset fallback programs the H700 SoC watchdog.
+    assert module.WORDS[0x48001DA0] == 0x94001549
+    assert module.WORDS[0x480072C4] == 0xD2921400
+    assert module.WORDS[0x480072C8] == 0x52800021
+    assert module.WORDS[0x480072CC] == 0xF2A06000
+    assert module.WORDS[0x480072D0] == 0xB9001401
+    assert module.WORDS[0x480072D4] == 0x52800221
+    assert module.WORDS[0x480072D8] == 0xB9001801
+    assert module.WORDS[0x480072DC] == 0x528295E1
+    assert module.WORDS[0x480072E0] == 0xB9001001
+    assert module.WORDS[0x480072E4] == 0xD65F03C0
     # The apparent RTC GP2 store at 0x4800c644 is constant-propagated to 0xff000004.
     assert module.WORDS[0x4800C61C] == 0x52800080
     assert module.WORDS[0x4800C620] == 0x72BFE000
@@ -934,8 +945,7 @@ def main() -> int:
     assert window_map["ccu_save_helper_48001790"][0] == 0x48001790
     assert window_map["system_off_power_controller_helper"][0] == 0x48001ED8
     assert window_map["system_reset_power_controller_helper"][0] == 0x48001EC8
-    assert window_map["generic_pmu_poweroff_fallback_480072c4"] == (0x480072C4, 0x200)
-    assert window_map["generic_pmu_twi_helper_480071dc"] == (0x480071DC, 0x180)
+    assert window_map["soc_watchdog_reset_fallback_480072c4"] == (0x480072C4, 0x20)
     assert window_map["el3_reset_handoff"][0] == 0x48015F14
     assert "ops_slot_3_raw" in window_map
     assert window_map["ops_slot_3_raw"][0] <= 0x48002998 < window_map["ops_slot_3_raw"][0] + window_map["ops_slot_3_raw"][1]
