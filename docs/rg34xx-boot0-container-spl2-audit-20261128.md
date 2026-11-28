@@ -314,3 +314,26 @@ The callback enumeration was traced in the retained read-only SPL2 AArch64 disas
 **Disposition:** callback enumeration is now structurally understood, but it does not close selector provenance. Do not identify callback 0x20288 or 0x25c40 with a U-Boot routine solely from the address overlap. Next static work is to resolve the callback address space/loader mapping and execution state, identify the actual target code, then audit its reachable stores and aliases for a write/copy into the x18 context field at offset 264. Keep the selector unresolved until that proof exists.
 
 All work was read-only artifact inspection and disassembly. No payload was executed, no hardware or MMIO/SMC was accessed, and no PMIC/TWI, DRAM, TF, Boot0 or TOC1 writes were performed.
+
+
+## 16. SPL2 callback pointers resolve through the component relocation delta
+
+This section supersedes the unresolved target-address mapping in section 15 and corrects the provisional monitor-address comparison made during the follow-up review.
+
+- The callback table at VMA `0x5b6f8` contains four 24-byte records. Their fields are:
+  - name pointer `0x2adad`, ID 12, callback pointer `0x20288`;
+  - name pointer `0x2b281`, ID 1, callback pointer `0x25c40`;
+  - name pointer `0x2b27c`, ID 2, callback pointer `0x25c40`;
+  - name pointer `0x2b275`, ID 3, callback pointer `0x25c40`.
+- The name pointers resolve under the same `+0x30000` relocation delta as the callback pointers: `0x5adad` = `FEL`, `0x5b281` = `MMC1`, `0x5b27c` = `MMC2`, and `0x5b275` = `MMC2_2`.
+- The callback pointers likewise resolve into the captured SPL2 AArch64 component linked at VMA `0x50000`: `0x20288 + 0x30000 = 0x50288`; `0x25c40 + 0x30000 = 0x55c40`. This is independently corroborated by the I2C descriptor table: its stored read/write pointers `0x27d30` / `0x27c20` resolve to valid SPL2 functions `0x57d30` / `0x57c20` using the same delta. The earlier claim that the callback targets were outside the SPL2 component is therefore withdrawn.
+- Callback `0x50288` is a valid SPL2 function entry. It loads two words from global `0x5b588`, calls `0x54a48`, and returns zero if that call returns. The callee writes the pair back to `0x5b588`, prepares a reset trampoline, writes `RMR_EL3 = 2`, then enters the `WFI` loop at `0x54a88`. Its record label is `FEL`; this is a reset-management/FEL path, not evidence of I2C selector initialization.
+- Callback `0x55c40` is a four-instruction wrapper that sets `x4=64`, `w3=0`, `x2=0`, then tail-branches to `0x559a0`. That shared body consumes the record ID and device structure, performs object lookup/allocation and enters the device initialization path (including `0x58e04`). Its three records are explicitly labelled `MMC1`, `MMC2`, and `MMC2_2`.
+- Neither callback entry directly stores to `[x18+264]`. A complete direct-reference inventory of the captured SPL2 AArch64 listing shows loads from `[x18+264]` in the I2C selector helpers, but no direct store to that field anywhere in the listing. This does not exclude an indirect write through a pointer alias or an unobserved initialization source; selector provenance and runtime value remain unresolved.
+- The provisional comparison against monitor disassembly at an artificially assigned VMA of `0x20000` is not a valid runtime mapping. The pinned TOC1 provenance fixture records the monitor destination as `0x48000000`; the apparent same-numbered monitor instructions at offsets `0x288` and `0x5c40` must not be treated as callback targets. The valid explanation is the SPL2-local `+0x30000` relocation mapping above.
+
+A regression was added to `tools/test_rg34xx_stock_boot0_reports.py` to pin all four callback records, their labels, the `+0x30000` target mapping, and key instructions at `0x50288`, `0x54a48`, `0x55c40`, and `0x559a0`.
+
+**Updated disposition:** callback ownership and execution state are now resolved as SPL2 AArch64 code. The callbacks enumerate FEL and MMC device paths; they do not establish the I2C descriptor selector. Next work is to audit the pre-enumeration context setup and all structure-copy/alias paths for a write into context offset `0x108` (`[x18+264]`), and to trace any selector-bearing value passed through the MMC/device initialization helpers. Do not infer a descriptor index from the fact that descriptor entries 0 and 1 both route to R-TWI0.
+
+All evidence remains read-only artifact inspection and static disassembly. No payload execution, physical I/O, MMIO/SMC, PMIC/TWI transaction or write, DRAM content access, TF/Boot0/TOC1 write, or firmware flashing was performed or authorized.
