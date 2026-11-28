@@ -41,6 +41,26 @@ def main() -> int:
     assert module.WORDS[0x4800102C] == 0xF9018020
     assert module.WORDS[0x48000FB4] == 0xF9418000
 
+    # Matched AXP2202 SYSTEM_OFF: special charger branch writes DATA_BUFFER3=0x08,
+    # then sets OFF_CTL bit 1 (restart) and executes WFI.
+    assert module.WORDS[0x48001F44] == 0x52800100
+    assert module.WORDS[0x48001F48] == 0x128001E2
+    assert module.WORDS[0x48001F50] == 0x52800020
+    assert module.WORDS[0x48001F68] == 0x528004E2
+    assert module.WORDS[0x48001F6C] == 0x52800000
+    assert module.WORDS[0x48001F80] == 0x528004E2
+    assert module.WORDS[0x48001F84] == 0x321F0000
+    assert module.WORDS[0x48001F8C] == 0x52800020
+    assert module.WORDS[0x48001F94] == 0xD503207F
+    # AXP2202 normal/fallback shutdown branches set OFF_CTL bit 0 (soft poweroff).
+    assert module.WORDS[0x48002040] == 0x528004E2
+    assert module.WORDS[0x48002044] == 0x52800000
+    assert module.WORDS[0x48002060] == 0x32000000
+    assert module.WORDS[0x48002088] == 0x528004E2
+    assert module.WORDS[0x4800208C] == 0x52800000
+    assert module.WORDS[0x480020A4] == 0x32000000
+    assert module.WORDS[0x480020B0] == 0x52800020
+
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
     expected_banks = {
