@@ -276,3 +276,7 @@ This was read-only parsing, hashing, string extraction and static ARM/AArch64 di
 - \`hardware_applied=0\`
 - \`candidate_eligible=false\`
 - \`hardware_qualified=false\`
+
+
+The selector provenance is more specific than a generic unassigned global: the SPL2 path sets \`x18\` from the return value of an external call at VMA \`0x4f7d4\` (call site \`0x54a88\`), then passes that context to another external helper at \`0x4f3e8\`. Both addresses are outside the captured SPL2 component linked at \`0x50000\`. The field \`[x18 + 264]\` is read by the bus helpers but no direct assignment to that field appears in the captured SPL2 code. The external helper/context initialization is therefore the remaining selector-provenance boundary; do not infer the selected descriptor from the table alone.
+
