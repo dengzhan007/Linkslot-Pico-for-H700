@@ -14,6 +14,7 @@ spec.loader.exec_module(module)
 
 def main() -> int:
     assert ("pmic_twi_transfer_helper_48001094", 0x48001094, 0x240) in module.DISASSEMBLY_WINDOWS
+    assert ("system_off_twi_slave_address_global", 0x48001C50, 0x100) in module.DISASSEMBLY_WINDOWS
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
     # PSCI SYSTEM_OFF/RESET lazily resolve PMU and parent-controller reg properties from TOC1 FDT.
