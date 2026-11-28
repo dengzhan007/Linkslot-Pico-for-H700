@@ -96,6 +96,34 @@ capture_proc "partitions.txt" "/proc/partitions"
 capture_proc "mounts.txt" "/proc/mounts"
 capture_proc "interrupts.txt" "/proc/interrupts"
 
+# Identify the boot and boot-resource partition formats without mounting them
+# or reading their payload contents. blkid -p probes metadata read-only.
+{
+    echo "collector=rg34xx-boot-partition-format-readonly-v1"
+    echo "access=sysfs metadata and blkid read-only probe only"
+    echo "no_partition_mount=1"
+    echo "no_partition_write=1"
+    for part in "${BASE}p2" "${BASE}p4"; do
+        sys="/sys/class/block/$part"
+        dev="/dev/$part"
+        [ -r "$sys/uevent" ] || continue
+        echo
+        echo "-- $dev --"
+        cat "$sys/uevent" 2>&1 || true
+        for field in start size ro; do
+            [ -r "$sys/$field" ] || continue
+            printf '%s=' "$field"
+            cat "$sys/$field" 2>&1 || true
+        done
+        if command -v blkid >/dev/null 2>&1 && [ -b "$dev" ]; then
+            echo "[blkid -p -o export]"
+            blkid -p -o export "$dev" 2>&1 || true
+        else
+            echo "blkid_unavailable_or_partition_node_missing=1"
+        fi
+    done
+} > "$OUTDIR/boot-partition-metadata.txt"
+
 # Resolve Linux I2C adapter numbering and PMIC-driver ownership without
 # opening /dev/i2c-N, scanning the bus, or reading/writing PMIC registers.
 # Only sysfs metadata, kernel config text, and filtered existing dmesg lines
@@ -596,14 +624,14 @@ fi
         case "$config" in
             *.gz)
                 if command -v gzip >/dev/null 2>&1; then
-                    gzip -dc "$config" 2>/dev/null | grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]* is not set)' || true
+                    gzip -dc "$config" 2>/dev/null | grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|ARM_PSCI|PSCI|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|ARM_PSCI|PSCI|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]* is not set)' || true
                     CONFIG_CAPTURED=1
                 else
                     echo "NOT_AVAILABLE: gzip utility; config not decoded"
                 fi
                 ;;
             *)
-                grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]* is not set)' "$config" || true
+                grep -E '^(CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|ARM_PSCI|PSCI|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]*=|# CONFIG_(CPU_FREQ|CPUFREQ|PM_OPP|NVMEM|SUN50I|REGULATOR|BUILDID|KALLSYMS|IKCONFIG|ARM_PSCI|PSCI|MFD_AXP|REGULATOR_AXP|INPUT_AXP|BATTERY_AXP|POWER_SUPPLY_AXP|AXP)[A-Z0-9_]* is not set)' "$config" || true
                 CONFIG_CAPTURED=1
                 ;;
         esac
