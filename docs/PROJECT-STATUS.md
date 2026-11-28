@@ -3028,3 +3028,9 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - Collector now adds `boot-partition-metadata.txt`, probing only sysfs metadata and `blkid -p -o export` for p2/p4; no mounting, partition payload reads, or writes. Filtered kernel config now also captures ARM PSCI config entries. Collector commit `4649c1fce86e5620a8a08aecf1dff1dcc7274698`; safety-test commit `2c064873ca7053a9a1bdea78c881a62fea2a2cc7`.
 - CI #1910 (run `46161920006`) / #703 (run `46161919965`) and #1911 (run `46161924958`) / #704 (run `46161924923`) were running when this entry was authored; pending results must be reconciled before marking these changes green.
 - Next input: rerun `scripts/run-rg34xx-inventory.ps1` and upload the report. We need only `boot-partition-metadata.txt` and the updated PSCI config lines from `kernel-driver-provenance.txt`; do not run any PMIC, MMIO, or firmware test.
+
+
+## CI correction for boot partition metadata test
+
+- Initial H700 audit #1911 (run `46161924958`) and compile/storage check #704 (run `46161924923`) failed because a new safety assertion banned the token `fdisk` globally, while the existing collector already uses `fdisk -l` strictly as a read-only partition listing fallback. The collector itself did not invoke a write mode.
+- Corrected the test to allow only the existing `fdisk -l` invocation and reject other fdisk invocation forms. Test-only correction commit: `7c38492bb686aa8b14457c1eb910003d426b41ca`. Await its rerun before considering the change green.
