@@ -582,7 +582,7 @@ DISASSEMBLY_WINDOWS = (
     ("ops_slot_8_raw", 0x48002544, 0x100),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
-    ("system_off_twi_slave_address_global", 0x48001c50, 0x90),
+    ("system_off_twi_slave_address_global", 0x48001c50, 0x100),
     ("pmu0_reg_and_parent_twi_reg_discovery", 0x48001db8, 0x100),
     ("fdt_reg_property_copy_helpers", 0x48000e60, 0x120),
     ("twi_controller_context_publish_and_load", 0x48000fb0, 0x90),
