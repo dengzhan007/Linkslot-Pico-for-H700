@@ -9,8 +9,8 @@ if SPEC is None or SPEC.loader is None: raise RuntimeError("cannot import audit 
 M=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(M)
 
 def synthetic_dtb():
-    strings=b"pmu0\0device_type\0compatible\0"
-    offsets={"pmu0":0,"device_type":5,"compatible":17}
+    strings=b"pmu0\0device_type\0compatible\0reg\0"
+    offsets={"pmu0":0,"device_type":5,"compatible":17,"reg":27}
     s=bytearray()
     def token(x): s.extend(struct.pack(">I",x))
     def begin(name):
@@ -36,6 +36,11 @@ def main():
     assert f["controller_path"]=="/soc@03000000/twi@0x07081400"
     assert f["pmu_compatible"]=="x-powers,axp2202"
     assert f["controller_device_type"]=="twi5" and f["selector"]==5
+    bus=M.derive_pmu_bus_config(dtb)
+    assert bus["pmu_slave_address"]==0x34
+    assert bus["controller_base"]==0x07081400 and bus["controller_size"]==0x400
+    assert bus["pmu_reg_cells"]==["0x34"]
+    assert bus["controller_reg_cells"]==["0x0","0x7081400","0x0","0x400"]
     assert M.adrp(0xB0000001,0x48013AC8)==(1,0x48014000)
     assert M.add_imm(0x9118A021,0x48013AD4)==(1,1,0x628)
     assert M.bl_target(0x97FFFB7E,0x48002998)==0x48001790
