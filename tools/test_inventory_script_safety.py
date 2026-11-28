@@ -243,6 +243,23 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertNotRegex(self.source, r'(?m)^\s*(?:gpio_request|gpiod_get|devm_gpio_request)')
         self.assertNotIn('getevent -lt', self.source)
 
+    def test_i2c_pmic_runtime_inventory_is_metadata_only(self):
+        self.assertIn('> "$OUTDIR/i2c-pmic-runtime.txt"', self.source)
+        self.assertIn('/sys/class/i2c-dev/i2c-*', self.source)
+        self.assertIn('/sys/bus/i2c/devices/i2c-*', self.source)
+        self.assertIn('/sys/bus/i2c/devices/*-0034', self.source)
+        self.assertIn('device/of_node device/driver', self.source)
+        self.assertIn('== I2C device nodes (names and permissions only; never opened) ==', self.source)
+        self.assertIn('i2c|twi|axp2202|axp717|pmic|x-powers', self.source)
+        self.assertIn('no_i2c_device_open=1', self.source)
+        self.assertIn('no_i2c_bus_scan=1', self.source)
+        self.assertIn('no_pmic_register_read_or_write=1', self.source)
+        self.assertNotRegex(self.source, r'(?i)\\b(?:i2cdetect|i2cget|i2cset)\\b')
+        self.assertNotRegex(self.source, r'(?i)\\bI2C_SLAVE(?:_FORCE)?\\b')
+        self.assertNotRegex(self.source, r'>\\s*/sys/(?:class/i2c-dev|bus/i2c)/')
+        self.assertNotIn('cat /dev/i2c-', self.source)
+        self.assertNotRegex(self.source, r'(?m)^\\s*(?:dd|cat|od)\\s+[^\\n]*if=/dev/i2c-')
+
     def test_root_argument_is_recorded_even_when_disk_is_explicit(self):
         root_parse = self.source.index('for arg in $(cat /proc/cmdline')
         disk_guard = self.source.index('if [ -z "$DISK" ]; then')
