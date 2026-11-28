@@ -1683,6 +1683,18 @@ def main() -> int:
             "dynamic_store_analysis": "0x4800c644 is a constant store: preceding MOV instructions set w0=0xff000004; no dynamic caller-supplied store is identified",
             "value_0x0e_origin": "unresolved; no immediate 0x0e store appears in the decoded BL31 access set"
         },
+        "non_axp2202_reset_fallback": {
+            "helper": "0x480072c4",
+            "call_pc_from_reset_helper": "0x48001da0",
+            "caller_wfi_pc": "0x48001da4",
+            "target": "Allwinner SoC watchdog block at 0x030090a0",
+            "writes": [
+                {"pc": "0x480072d0", "address": "0x030090b4", "name": "WDT_CFG", "value": "0x00000001"},
+                {"pc": "0x480072d8", "address": "0x030090b8", "name": "WDT_MODE", "value": "0x00000011"},
+                {"pc": "0x480072e0", "address": "0x030090b0", "name": "WDT_CTRL", "value": "0x000014af"}
+            ],
+            "role": "non-AXP2202 reset fallback; watchdog reset path, not PMIC soft-poweroff"
+        },
         "platform_ops": {
             "table_address": "0x480165f8",
             "table_bytes": len(table) * 8,
@@ -2405,6 +2417,7 @@ def main() -> int:
         "- In that special branch the matched BL31 writes `0x08` to register `0xf0` (Allwinner AXP2202 BSP calls this DATA_BUFFER3 / SUNXI_CHARGING_FLAG), then sets bit 1 of register `0x27` and executes WFI. Allwinner U-Boot maps the charging flag to charger boot reason. This is a charger-mode restart path, not the ordinary soft-poweroff bit.",
         "- The normal/fallback AXP2202 branches set bit 0 of register `0x27`; the X-Powers AXP717 datasheet defines bit 0 as Soft PWROFF. The battery-present/no-VBUS register-0x41 cleanup and 10-iteration VBUS retry are statically decoded; WFI return/fallback is not runtime-proven, and TWI helper return status is not checked by the PSCI callsites.",
         "- A separate SYSTEM_OFF branch reads AON RTC address `0x07000108`; if it equals `0x0e`, it writes `0x02` and calls the same PMIC reset helper used by SYSTEM_RESET. The AXP2202 helper sets register `0x27` bit 1 and WFI, without writing the `0xf0=0x08` charger marker. Other BL31 routines write state markers to this address; the writer of `0x0e` is unresolved.",
+        "- If the PMU ID does not match AXP2202, the shared reset helper calls `0x480072c4`, which programs the SoC watchdog at `0x030090a0` (CFG=1, MODE=0x11, CTRL=0x14af); the caller then executes WFI. This is a watchdog reset fallback, not a PMIC poweroff path.",
         "- SYSTEM_SUSPEND loads slot 8 at byte offset +0x40 (PC `0x4800971c`), calls it indirectly (PC `0x48009744`), receives `0x02010000`, then enters transition `0x48008d98`.",
         "- Transition `0x48008d98` iterates affinity levels from start to end through callback map `0x48017d70`; the three wrappers `0x48008b84/0x48008ab8/0x48008a00` dispatch platform slot 3 `affinst_suspend`.",
         "- For system state `0x02010000`, slot 3's CCU-save branch returns `-4`; caller checks that sentinel and invokes power-entry target `0x48001a04` at `0x48009774`.",
