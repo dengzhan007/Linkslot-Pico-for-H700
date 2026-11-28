@@ -63,3 +63,6 @@ Cross-reading the adjacent callback window shows that helper 0x48001d34 is also 
 On the AXP2202 path, helper 0x48001d34 calls the battery/VBUS status helper 0x48001c50, then reads register 0x27, sets bit 1, writes it back and executes WFI at 0x48001da4. It does not test the status helper's return value and does not write DATA_BUFFER3 / register 0xf0. This is the shared PMIC system-reset sequence, not the separate charger-mode restart sequence.
 
 Therefore the RTC GP2 value 0x0e selects the SYSTEM_RESET helper from within SYSTEM_OFF; the writer and semantic meaning of 0x0e remain unresolved.
+## Register identity cross-check
+
+The H616 reference manual identifies the RTC block at base 0x07000000 and defines GP_DATA_REGN at offset 0x0100 + N*0x0004 for N=0..15. Therefore offset 0x0108 is GP_DATA2. Mainline H616 DTS maps the RTC block at 0x07000000; the SenkOS RG34XX DTS identifies the board as allwinner,sun50i-h700 and inherits the RG35XX Plus/H616 family DTS. BaseOS independently labels 0x07000108 as rtc_gp2. This is a register-map/source cross-check, not a live hardware read.
