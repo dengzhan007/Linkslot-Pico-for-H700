@@ -14,6 +14,23 @@ spec.loader.exec_module(module)
 
 def main() -> int:
     assert ("pmic_twi_transfer_helper_48001094", 0x48001094, 0x240) in module.DISASSEMBLY_WINDOWS
+    assert ("system_off_twi_slave_address_global", 0x48001C50, 0x160) in module.DISASSEMBLY_WINDOWS
+    # PMU status helper: battery-present/VBUS-good checks and VBUS IRQ-enable cleanup.
+    assert module.WORDS[0x48001C70] == 0x97FFFD09
+    assert module.WORDS[0x48001C74] == 0x3940BFA0
+    assert module.WORDS[0x48001C78] == 0x37180060
+    assert module.WORDS[0x48001C84] == 0x36280060
+    assert module.WORDS[0x48001C98] == 0x52800822
+    assert module.WORDS[0x48001C9C] == 0x52800000
+    assert module.WORDS[0x48001CA0] == 0x97FFFCFD
+    assert module.WORDS[0x48001CB4] == 0x12001800
+    assert module.WORDS[0x48001CBC] == 0x52800020
+    assert module.WORDS[0x48001CC0] == 0x97FFFCF5
+    assert module.WORDS[0x48001CD4] == 0x97FFFCF0
+    assert module.WORDS[0x48001CD8] == 0x38C0BFA0
+    assert module.WORDS[0x48001CDC] == 0x36F80100
+    assert module.WORDS[0x48001CF4] == 0x52800154
+    assert module.WORDS[0x48001CF8] == 0x97FFFCE7
     assert ("system_off_twi_slave_address_global", 0x48001C50, 0x100) in module.DISASSEMBLY_WINDOWS
     assert module.decode_bl_target(0x48009dec, 0x97ffe2f4) == 0x480029bc
     assert module.decode_bl_target(0x4800255c, 0x94000207) == 0x48002d78
