@@ -2,6 +2,7 @@
 """Validate matched RG34XX BL31 PSCI CPU_ON and emit power-ops disassembly."""
 from __future__ import annotations
 import argparse
+import importlib.util
 import hashlib
 import json
 import struct
@@ -72,11 +73,29 @@ WORDS = {
     0x48001d78: 0x97fffcc7, 0x48001d98: 0x97fffcbf,
     0x48001da4: 0xd503207f, 0x48015f14: 0xf81f0fe0,
     0x48015f28: 0x54ffd960, 0x48015a54: 0xd50041bf,
-    # Runtime TWI slave-address byte is an external/BSS global, read by the PM paths.
+    # The PMU reg property is copied indirectly into the runtime TWI address global. 0x1b680 is a separate CCU snapshot word.
     0x48001c64: 0xd00000d3, 0x48001c6c: 0x395a1261,
     0x48001ce8: 0x911a1273, 0x48001cfc: 0x39400261,
     0x480017d8: 0xd2820000, 0x480017dc: 0xf2a06000,
     0x480017e0: 0xb9400001, 0x480017e8: 0xb9068001,
+    # SYSTEM_OFF/RESET: resolve pmu0 -> reg into 0x4801b684 and parent reg into 0x4801b68c.
+    0x48001dbc: 0xf00001c0, 0x48001dcc: 0xf945e013,
+    0x48001dd0: 0x910fba81, 0x48001de0: 0x97fffb6e,
+    0x48001df0: 0x911a12a3, 0x48001df4: 0x91105c42,
+    0x48001dfc: 0x97fffc19, 0x48001e00: 0x910fba81,
+    0x48001e0c: 0x97fffb63, 0x48001e1c: 0x97fffba7,
+    0x48001e2c: 0x91105c42, 0x48001e34: 0xaa1303e0,
+    0x48001e38: 0x52800084, 0x48001e3c: 0x97fffc37,
+    0x48001e44: 0xb94037a0, 0x48001e48: 0xb9068e80,
+    0x48001e4c: 0xb9468e80, 0x48001e50: 0x97fffc75,
+    0x48000e6c: 0xaa0303f3, 0x48000e74: 0x97fffec0,
+    0x48000ebc: 0xb8217a60, 0x48000f24: 0xaa0303f4,
+    0x48000f30: 0x97fffe91, 0x48000f64: 0x97fffd69,
+    0x48000f68: 0xb8217a80, 0x4800050c: 0x5ac00800,
+    0x48001024: 0xd00000c1, 0x4800102c: 0xf9018020,
+    0x48000fb0: 0xf00000c0, 0x48000fb4: 0xf9418000,
+    0x48001ed0: 0x97ffffba, 0x48001f08: 0x97ffffac,
+    0x480020e4: 0x97ffff35,
     # Legacy plat_pm_ops_t member dispatches.
     0x48009684: 0xf947e021, 0x48009688: 0xf9400021,
     0x48009690: 0xd63f0020,
@@ -548,7 +567,10 @@ DISASSEMBLY_WINDOWS = (
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
     ("system_off_twi_slave_address_global", 0x48001c50, 0x90),
-    ("bl31_global_twi_address_setup", 0x48001790, 0x90),
+    ("pmu0_reg_and_parent_twi_reg_discovery", 0x48001db8, 0x100),
+    ("fdt_reg_property_copy_helpers", 0x48000e60, 0x120),
+    ("twi_controller_context_publish_and_load", 0x48000fb0, 0x90),
+    ("ccu_save_helper_48001790", 0x48001790, 0x100),
     ("system_off_power_controller_helper", 0x48001ed8, 0x210),
     ("system_reset_power_controller_helper", 0x48001ec8, 0x20),
     ("el3_reset_handoff", 0x48015f14, 0x150),
@@ -776,6 +798,7 @@ def render_disassembly(raw: bytes) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--monitor", type=Path, required=True)
+    parser.add_argument("--dtb", type=Path, required=True)
     parser.add_argument("--baseos-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -800,6 +823,20 @@ def main() -> int:
                            [hex(value) for value in table])
     if 0x4801b684 - BASE < len(raw):
         raise RuntimeError("TWI slave-address global unexpectedly overlaps monitor payload")
+
+    twi_script = Path(__file__).with_name("audit-rg34xx-bl31-twi-relocation.py")
+    twi_spec = importlib.util.spec_from_file_location("rg34xx_twi_relocation", twi_script)
+    if twi_spec is None or twi_spec.loader is None:
+        raise RuntimeError("cannot load matched TOC1 FDT parser")
+    twi_module = importlib.util.module_from_spec(twi_spec)
+    twi_spec.loader.exec_module(twi_module)
+    pmu_bus = twi_module.derive_pmu_bus_config(args.dtb.read_bytes())
+    if pmu_bus["pmu_slave_address"] != 0x34:
+        raise RuntimeError("TOC1 pmu0/reg no longer resolves to PMU address 0x34")
+    if pmu_bus["controller_base"] != 0x07081400 or pmu_bus["controller_device_type"] != "twi5":
+        raise RuntimeError("TOC1 pmu0 parent no longer resolves to R-TWI0 at 0x07081400")
+    if pmu_bus["pmu_path"] != "/soc@03000000/twi@0x07081400/pmu":
+        raise RuntimeError("TOC1 pmu0 alias path changed")
     if len(table) != len(OPS_MEMBER_NAMES):
         raise RuntimeError("legacy PSCI platform-ops member count changed")
     if table[8] != 0x48002544:
@@ -810,6 +847,16 @@ def main() -> int:
     if suspend_level_table != list(SUSPEND_LEVEL_CALLBACKS):
         raise RuntimeError("PSCI suspend affinity-level callback map changed")
 
+    pmu_reg_calls = {
+        0x48001de0: 0x48000b98, 0x48001dfc: 0x48000e60,
+        0x48001e0c: 0x48000b98, 0x48001e1c: 0x48000cb8,
+        0x48001e3c: 0x48000f18, 0x48001e50: 0x48001024,
+        0x48001ed0: 0x48001db8, 0x48001f08: 0x48001db8,
+        0x480020e4: 0x48001db8,
+    }
+    for call_pc, target in pmu_reg_calls.items():
+        if decode_bl_target(call_pc, read_word(raw, call_pc)) != target:
+            raise RuntimeError("PSCI PMU FDT discovery call changed at 0x%08x" % call_pc)
     if decode_bl_target(0x48009dec, read_word(raw, 0x48009dec)) != 0x480029bc:
         raise RuntimeError("platform ops registration call changed")
     suspend_dispatch_words = {
