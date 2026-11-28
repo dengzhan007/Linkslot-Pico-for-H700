@@ -2834,3 +2834,15 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - **Next static work, in priority order:** (1) recover the external SPL2 context-construction path feeding `x18` at the call around VMA `0x54a88`, then prove the origin/range of `[x18 + 264]` before assigning an I2C descriptor; (2) recover BL31 PSCI platform-ops table initialization and actual System Off/Reset callback values; (3) trace the reset routine's PMIC/RTC/WDT dependencies. Keep the selector value unknown and PSCI_SYSTEM_OFF unproven until those call paths are closed.
 - H700 audit #1866's disassembly step was skipped, so the next dedicated disassembly run must be intentionally triggered with a commit message containing `disassemble` only when a new static disassembly artifact is required. It remains static analysis of captured stock binaries; it does not execute any target payload.
 - Safety gates remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`. No payload execution, physical I/O, MMIO/SMC, PMIC/TWI writes, DRAM content access, TF/Boot0/TOC1 writes, or firmware flashing is authorized.
+
+
+## 2026-11-28 SPL2 I2C selector provenance correction
+
+- Re-reviewed the retained H700 audit #1848 static disassembly artifact. **Supersedes the earlier statement** that `x18` came from external `0x4f7d4` / `0x4f3e8` calls at/around `0x54a88`: `0x54a88` is a WFI instruction and `0x54a8c` loops back to it.
+- The actual visible context setup is local: `0x54ad8` loads stack top `0x52a00`, aligns SP, calls `0x55c50`, assigns the returned stack-derived address to `x18` at `0x54aec`, then calls `0x55c60`. The helper subtracts `0x2138` and aligns the result.
+- `0x55c60` initializes the sub-buffer at context offset `0x140`; `0x551a4` writes context offsets 272, 280 and 96, then copies 0x138 bytes from the context to backing memory. None of these observed direct stores assigns `[x18 + 264]`.
+- I2C helpers still read `[x18 + 264]` as a descriptor index. No direct store to that field was found in the reviewed SPL2 disassembly; indirect initialization or initialization outside this captured component remains possible. Runtime selector value is still unknown.
+- Added regression assertions in `tools/test_rg34xx_stock_boot0_reports.py` for the WFI loop and stack-derived `x18` setup. The new test is awaiting the CI run triggered by this change; no result is claimed yet.
+- Detailed correction: `docs/rg34xx-boot0-container-spl2-audit-20261128.md`, section 14. Do not use the withdrawn `0x4f7d4 / 0x54a88 / 0x4f3e8` explanation.
+- Next: trace indirect writes/copy sources for context offset 264 and the caller's initialization path. In parallel, continue BL31 PSCI ops-table recovery and reset PMIC/RTC/WDT call tracing. Keep PSCI_SYSTEM_OFF unproven.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no target execution, physical I/O, MMIO/SMC, PMIC/TWI writes, DRAM content access, TF/Boot0/TOC1 writes, or firmware flashing.
