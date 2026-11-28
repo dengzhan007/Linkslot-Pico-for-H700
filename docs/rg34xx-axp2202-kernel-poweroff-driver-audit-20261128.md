@@ -156,3 +156,9 @@ Safety gates remain closed: no payload execution, PMIC access, MMIO/SMC, DRAM co
 - The same collector's filtered config view now includes ARM PSCI configuration symbols.
 - Safety-test commit `2c064873ca7053a9a1bdea78c881a62fea2a2cc7` guards the metadata-only behavior. CI #1910 / #703 and #1911 / #704 were still running when this note was written; do not count them green until both workflows finish.
 - Once the updated report is uploaded, identify whether boot partition 4 or boot-resource partition 2 contains a kernel image/container. Only then decide whether a bounded read-only extraction is useful for offline disassembly. No mounting, partition writes, kernel memory reads, or PMIC operations.
+
+
+## CI correction for boot partition metadata test
+
+- Initial H700 audit #1911 (run `46161924958`) and compile/storage check #704 (run `46161924923`) failed because a new safety assertion banned the token `fdisk` globally, while the existing collector already uses `fdisk -l` strictly as a read-only partition listing fallback. The collector itself did not invoke a write mode.
+- Corrected the test to allow only the existing `fdisk -l` invocation and reject other fdisk invocation forms. Test-only correction commit: `7c38492bb686aa8b14457c1eb910003d426b41ca`. Await its rerun before considering the change green.
