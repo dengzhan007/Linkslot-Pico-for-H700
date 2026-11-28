@@ -72,3 +72,13 @@ The H616 reference manual identifies the RTC block at base 0x07000000 and define
 - The resume-marker constant sequence is now pinned in the host audit. Run #211 (46167807233) validated the script word additions and #212 (46167819035) validated the JSON report changes.
 - Runs #213 (46167830080) and #214 (46167917285) failed because the test initially expected the 0x88000001 store at 0x4800c6ec. The disassembly shows the actual store at 0x4800c6e8 (with MOV at 0x4800c6e0 and MOVK at 0x4800c6e4); the test and report site were corrected, and run #215 (46167927540) passed.
 - The #215 artifact confirms the resume sequence 0xff000004 -> 0xff000003 -> 0xff000002 -> 0xff000001 -> 0xff000000 and the 0x88000001 error marker. No decoded store of 0x0e was found.
+## Public target-lineage search for the 0x0e writer
+
+Reviewed public lineage sources at CrealityTech/sonic_pad_os commit 7f37a7fbf4ad59907034715e3d967b9177de1cd4:
+
+- The Linux 4.9 tree contains the `RTC_108 0x07000108` definition in `drivers/media/rc/sunxi-ir-rx.h`, but the corresponding IR receiver implementation is not present in that tree. No writer of 0x0e was found there.
+- The ARISC AXP2202 PMU driver (`lichee/arisc/ar100s/driver/pmu/pmu_axp2202.c`), U-Boot AXP2202 PMU/BMU drivers (`lichee/brandy-2.0/u-boot-2018/drivers/sunxi_power/pmu_axp2202.c` and `bmu_axp2202.c`), and AXP2202 DTS include do not reference 0x07000108, 0x7000108 or RTC GP_DATA2.
+- The BaseOS `src/baseos-regs.c` labels 0x07000108 as `rtc_gp2` in its register inventory; this is not evidence of a writer.
+- The AXP2601 battery-gauge reference implementation in YuzukiHD/TinyVision uses the same address as an SOC/charge-curve cache on some sun50iw10 builds, but the inspected driver does not write 0x0e. The public RG34XX compatibility data identifies AXP2202, not AXP2601.
+
+Result: no writer of 0x0e has been found in the reviewed public RG34XX/Allwinner Linux, ARISC or U-Boot source lineage. The remaining possibilities include code omitted from the public source tree, a different earlier boot stage, or another runtime component. No one source can be named as the owner yet.
