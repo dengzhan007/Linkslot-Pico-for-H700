@@ -10,7 +10,7 @@ M=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(M)
 
 def synthetic_dtb():
     strings=b"pmu0\0device_type\0compatible\0reg\0"
-    offsets={"pmu0":0,"device_type":5,"compatible":17,"reg":27}
+    offsets={"pmu0":0,"device_type":5,"compatible":17,"reg":28}
     s=bytearray()
     def token(x): s.extend(struct.pack(">I",x))
     def begin(name):
