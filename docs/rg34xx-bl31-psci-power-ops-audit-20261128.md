@@ -82,3 +82,34 @@ A follow-up cross-reference audit narrowed the unknown global used by both power
 - The captured AArch64 disassembly shows the slave-address byte being read, but no direct store to the corresponding global is present in the reviewed monitor listing. It may be populated by an external initialization path or a different memory owner; that source is unresolved.
 
 **Updated disposition:** we now know exactly which runtime global supplies the TWI address, and we know it is outside the matched monitor payload. We still do not know its value, and therefore cannot identify the target device or equate these transactions to AXP2202 at 0x34. The audit tool now asserts the payload boundary and pins the relevant read/store instructions. Keep the PM-controller identity unresolved.
+
+
+## Superseding follow-up: PMU address and R-TWI0 base are derived from original TOC1 FDT
+
+This section supersedes the earlier statement that the runtime global at `0x4801b684` had no identified initializer. A full instruction-level trace found an indirect FDT-property copy path in the common helper at `0x48001db8`.
+
+### PMU slave-address dataflow
+
+1. At `0x48001dbc`, BL31 loads its FDT parser context pointer from `[0x4803cbc0]`.
+2. At `0x48001dd0`, it forms a pointer to the embedded string `pmu0` at `0x480163ee`; the call at `0x48001de0` resolves that alias.
+3. At `0x48001df0`, it forms destination pointer `0x4801b684`; at `0x48001df4`, it forms a pointer to the embedded property name `reg` at `0x48016417`; the call at `0x48001dfc` invokes the property-copy helper at `0x48000e60`.
+4. The helper obtains the property bytes through `0x48000974`, converts each big-endian 32-bit cell through `0x48000508` (`REV W0`), and writes cells indirectly through the supplied output pointer (store at `0x48000ebc`). Thus the PMU node's `reg` property populates the runtime global at `0x4801b684`; it is not an unexplained external byte.
+
+### Parent TWI controller dataflow
+
+The same `0x48001db8` helper resolves `pmu0` again, obtains its parent node through `0x48000cb8`, and reads the parent's `reg` property through `0x48000f18`. The code requests four cells (`0x48001e38`, `w4=4`), loads the second cell at `0x48001e44`, and stores it to `0x4801b68c` at `0x48001e48`. The call at `0x48001e50` publishes that base through helper `0x48001024` into the pointer global `0x4801b300`; the low-level TWI helper later loads that pointer at `0x48000fb4`.
+
+The common FDT discovery helper is called from both power paths: SYSTEM_RESET reaches it at `0x48001ed0`; SYSTEM_OFF reaches it at `0x48001f08` and again at `0x480020e4`.
+
+### Exact matched TOC1 DTB values
+
+The source DTB used by the matched inventory has length 144,384 bytes and SHA-256 `c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1`.
+
+- `/aliases/pmu0` resolves to `/soc@03000000/twi@0x07081400/pmu`.
+- PMU node compatible is `x-powers,axp2202`; its `reg` property is one big-endian cell, `0x34`.
+- The parent controller node is `/soc@03000000/twi@0x07081400`, with `device_type = "twi5"`.
+- The parent `reg` property is four cells: `[0x0, 0x07081400, 0x0, 0x400]`. The second cell is the controller base `0x07081400`; the fourth is the region size `0x400`.
+
+**Updated conclusion:** the matched BL31 SYSTEM_OFF/SYSTEM_RESET TWI path statically resolves to PMU slave address `0x34` (AXP2202 per the matched FDT) on controller base `0x07081400` (R-TWI0 per the matched FDT's `twi5` node). The code stages the PMU address at `0x4801b684`, the parent controller base at `0x4801b68c`, and the controller pointer at `0x4801b300`. The adjacent `0x4801b680` write from the `0x48001790` CCU-save helper is a separate snapshot word and is not the PMU address initializer.
+
+This closes the previous address/controller-identity uncertainty at the static source level. It does **not** establish live bus electrical behavior, successful transaction completion, register `0x27`/`0xf0` semantics, or that this vendor sequence is safe to transplant into Linkslot. No live TWI operation or hardware write was performed.
