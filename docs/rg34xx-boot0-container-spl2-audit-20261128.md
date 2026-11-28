@@ -299,3 +299,18 @@ A regression was added to `tools/test_rg34xx_stock_boot0_reports.py` to pin the 
 **Updated disposition:** the context base is now understood as stack-derived. The I2C descriptor selector's provenance is still open. Remove the previously cited `0x4f7d4 / 0x54a88 / 0x4f3e8` chain from future reasoning. Next static work must identify any indirect initialization of context offset 264, including callers and memory-copy sources, before inferring which I2C descriptor is selected.
 
 All evidence remains read-only static disassembly. No target execution, PMIC/TWI transaction, MMIO/SMC, DRAM content access, media write, or firmware flashing was performed or authorized.
+
+
+## 15. SPL2 callback registry reached from 0x54fd4
+
+The callback enumeration was traced in the retained read-only SPL2 AArch64 disassembly (candidate VMA 0x50000; artifact from H700 audit run #1848, artifact SHA-256 19259d1d08778b14872de090c1ee18b0507d3940457c0433c962bf4e408cc26a).
+
+- Function 0x54fd4 constructs a callback-record range beginning at 0x5b6f8 and ending at 0x5b758. Its loop advances x28 by 0x18 bytes, so the captured range contains four 24-byte records.
+- Each record is consumed as fields at +0, +8 and +16. The +8 values observed are 12, 1, 2 and 3. The +16 callback pointers are 0x20288 for the first record and 0x25c40 for the remaining three records. The +0 values are 0x2adad, 0x2b281, 0x2b27c and 0x2b275; their semantic type is not yet established.
+- At 0x550e8 the code loads the callback pointer from [x28+16], then at 0x550ec executes BLR x2. The call arguments are x0=SP+0x90 and x1=SP+0x68; the return value is checked at 0x550f0/0x550f4. A zero return continues through the local completion path; a nonzero result is propagated into the loop's error handling.
+- The callback target addresses are outside the captured SPL2 component's 0x50000-linked code range. The same numeric addresses occur in the separately extracted U-Boot ARMv7 payload disassembly, but that is a different payload/instruction-set context. This numeric overlap is not sufficient to establish that those U-Boot routines are the targets called by the AArch64 BLR, nor to assign their semantics. The target mapping, execution state and component ownership remain unresolved.
+- The callback invocation receives a temporary record/context at SP+0x90 and a second structure at SP+0x68; the call site does not pass x18 directly. This narrows the immediate dataflow but does not rule out an indirect write through globals, a copied context pointer, or a separate context reference. No assignment to [x18+264] is proven by this trace.
+
+**Disposition:** callback enumeration is now structurally understood, but it does not close selector provenance. Do not identify callback 0x20288 or 0x25c40 with a U-Boot routine solely from the address overlap. Next static work is to resolve the callback address space/loader mapping and execution state, identify the actual target code, then audit its reachable stores and aliases for a write/copy into the x18 context field at offset 264. Keep the selector unresolved until that proof exists.
+
+All work was read-only artifact inspection and disassembly. No payload was executed, no hardware or MMIO/SMC was accessed, and no PMIC/TWI, DRAM, TF, Boot0 or TOC1 writes were performed.
