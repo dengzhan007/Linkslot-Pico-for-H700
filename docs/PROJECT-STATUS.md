@@ -2917,3 +2917,16 @@ Detailed evidence: \`docs/rg34xx-boot0-container-spl2-audit-20261128.md\`.
 - BL31 static audit #162 (run ID 46155364222, commit 505f009286ff) and #163 (run ID 46155401797, commit 7d83f9b329e7) both completed successfully. The new regression pins the global read path at 0x4801b684, the monitor payload end at 0x4801a2d0, and the distinct adjacent store at 0x4801b680.
 - H700 boot audit #1884 (run ID 46155442106, commit e7d881fae0b1) completed success; #1885 (run ID 46155477860, commit dc58153be311) completed success on both host-tools and Windows PowerShell.
 - Current PSCI power-ops conclusion: callback control flow and the TWI address-global location are established, but the global's runtime value/owner remains unresolved because it lies outside the captured monitor payload and has no direct store in the reviewed BL31 disassembly. Do not label the target AXP2202 or assume address 0x34 based on this path.
+
+
+## 2026-11-28 PSCI PMU address and R-TWI0 provenance resolved (static)
+
+- Supersedes the previous status that treated 0x4801b684 as an unowned external/BSS byte. The matched BL31 helper at 0x48001db8 resolves the FDT alias string "pmu0", reads its "reg" property, and indirectly copies the resulting cell into 0x4801b684 through helper 0x48000e60. The conversion helper at 0x48000508 performs REV on each big-endian cell before the indirect store at 0x48000ebc.
+- The same helper resolves the parent node, reads its "reg" property through 0x48000f18, loads the second cell at 0x48001e44, stores it at 0x4801b68c, and publishes the controller pointer at 0x4801b300 through 0x48001024. The low-level TWI helper loads that pointer at 0x48000fb4.
+- The common FDT discovery helper is reached from SYSTEM_RESET at 0x48001ed0 and SYSTEM_OFF at 0x48001f08 / 0x480020e4.
+- Exact original TOC1 DTB identity: 144,384 bytes, SHA-256 c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1. /aliases/pmu0 resolves to /soc@03000000/twi@0x07081400/pmu; PMU compatible x-powers,axp2202, reg=0x34. Parent is twi5 with reg cells [0x0,0x07081400,0x0,0x400], so its base is 0x07081400 (R-TWI0) and size 0x400.
+- Therefore, at the static source level, both BL31 power callbacks resolve to AXP2202 address 0x34 over R-TWI0 at 0x07081400. The adjacent 0x4801b680 word written by the 0x48001790 CCU-save helper is separate and not the PMU address source.
+- Added FDT cell decoder and synthetic host tests in scripts/audit-rg34xx-bl31-twi-relocation.py / scripts/test-audit-rg34xx-bl31-twi-relocation.py. Extended scripts/audit-rg34xx-bl31-psci-cpu-on.py and its test to pin the alias/property lookup, indirect cell copies, parent-reg extraction, controller pointer publication, and both callback callsites. The BL31 workflow now passes the exact original TOC1 dtb.bin to the PSCI audit.
+- Detailed evidence: docs/rg34xx-bl31-psci-power-ops-audit-20261128.md. This supersedes the earlier "TWI address owner unresolved" conclusion.
+- Current CI state for the new code/test revisions must be checked independently; do not treat prior #161–#163 green runs as validation of these new assertions.
+- No live TWI transaction, PMIC write, MMIO/SMC, payload execution, DRAM content access, TF/Boot0/TOC1 write, or firmware flashing. Safety gates remain H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, candidate_eligible=false, hardware_qualified=false.
