@@ -96,6 +96,112 @@ capture_proc "partitions.txt" "/proc/partitions"
 capture_proc "mounts.txt" "/proc/mounts"
 capture_proc "interrupts.txt" "/proc/interrupts"
 
+# Resolve Linux I2C adapter numbering and PMIC-driver ownership without
+# opening /dev/i2c-N, scanning the bus, or reading/writing PMIC registers.
+# Only sysfs metadata, kernel config text, and filtered existing dmesg lines
+# are collected. This is deliberately safe to run on the stock RG34XX kernel.
+{
+    echo "collector=rg34xx-i2c-pmic-runtime-readonly-v1"
+    echo "captured_at=$(date 2>/dev/null || echo unknown)"
+    echo "kernel=$(uname -a 2>&1 || echo unknown)"
+    echo "access=read-only sysfs/procfs and existing dmesg text"
+    echo "no_i2c_device_open=1"
+    echo "no_i2c_bus_scan=1"
+    echo "no_pmic_register_read_or_write=1"
+    echo "no_mmio_or_smc=1"
+
+    echo
+    echo "== relevant kernel configuration =="
+    CONFIG_COUNT=0
+    for config in /proc/config.gz "/boot/config-$(uname -r 2>/dev/null)" /boot/config; do
+        [ -r "$config" ] || continue
+        echo "-- $config --"
+        case "$config" in
+            *.gz)
+                if command -v gzip >/dev/null 2>&1; then
+                    gzip -dc "$config" 2>/dev/null | grep -E '^(CONFIG_(I2C|I2C_CHARDEV|I2C_SUNXI|SUNXI_I2C|SUNXI_S_TWI|MFD_AXP|REGULATOR_AXP|AXP2202|AXP717)=|# CONFIG_(I2C|I2C_CHARDEV|I2C_SUNXI|SUNXI_I2C|SUNXI_S_TWI|MFD_AXP|REGULATOR_AXP|AXP2202|AXP717) is not set)' || true
+                    CONFIG_COUNT=$((CONFIG_COUNT + 1))
+                else
+                    echo "gzip utility unavailable; config not decoded"
+                fi
+                ;;
+            *)
+                grep -E '^(CONFIG_(I2C|I2C_CHARDEV|I2C_SUNXI|SUNXI_I2C|SUNXI_S_TWI|MFD_AXP|REGULATOR_AXP|AXP2202|AXP717)=|# CONFIG_(I2C|I2C_CHARDEV|I2C_SUNXI|SUNXI_I2C|SUNXI_S_TWI|MFD_AXP|REGULATOR_AXP|AXP2202|AXP717) is not set)' "$config" || true
+                CONFIG_COUNT=$((CONFIG_COUNT + 1))
+                ;;
+        esac
+    done
+    [ "$CONFIG_COUNT" -gt 0 ] || echo "NOT_PRESENT: no readable kernel config export"
+
+    echo
+    echo "== I2C character-device adapters (metadata only) =="
+    I2CDEV_COUNT=0
+    for node in /sys/class/i2c-dev/i2c-*; do
+        [ -e "$node" ] || [ -L "$node" ] || continue
+        I2CDEV_COUNT=$((I2CDEV_COUNT + 1))
+        echo "-- $node --"
+        for attr in name dev uevent; do
+            if [ -r "$node/$attr" ]; then
+                echo "[$attr]"
+                cat "$node/$attr"
+            fi
+        done
+        for link in device device/of_node device/driver; do
+            if [ -e "$node/$link" ] || [ -L "$node/$link" ]; then
+                echo "[$link]"
+                if command -v readlink >/dev/null 2>&1; then
+                    readlink -f "$node/$link" 2>&1 || true
+                else
+                    ls -ld "$node/$link" 2>&1 || true
+                fi
+            fi
+        done
+    done
+    [ "$I2CDEV_COUNT" -gt 0 ] || echo "NOT_PRESENT: no /sys/class/i2c-dev/i2c-* adapters exported"
+
+    echo
+    echo "== I2C core adapters and PMIC client binding (metadata only) =="
+    I2C_CORE_COUNT=0
+    for node in /sys/bus/i2c/devices/i2c-* /sys/bus/i2c/devices/*-0034; do
+        [ -e "$node" ] || [ -L "$node" ] || continue
+        I2C_CORE_COUNT=$((I2C_CORE_COUNT + 1))
+        echo "-- $node --"
+        for attr in name modalias uevent; do
+            if [ -r "$node/$attr" ]; then
+                echo "[$attr]"
+                cat "$node/$attr"
+            fi
+        done
+        for link in device device/of_node device/driver of_node driver; do
+            if [ -e "$node/$link" ] || [ -L "$node/$link" ]; then
+                echo "[$link]"
+                if command -v readlink >/dev/null 2>&1; then
+                    readlink -f "$node/$link" 2>&1 || true
+                else
+                    ls -ld "$node/$link" 2>&1 || true
+                fi
+            fi
+        done
+    done
+    [ "$I2C_CORE_COUNT" -gt 0 ] || echo "NOT_PRESENT: no I2C core adapter/client metadata exported"
+
+    echo
+    echo "== I2C device nodes (names and permissions only; never opened) =="
+    if ls /dev/i2c-* >/dev/null 2>&1; then
+        ls -l /dev/i2c-* 2>&1 || true
+    else
+        echo "NOT_PRESENT: /dev/i2c-*"
+    fi
+
+    echo
+    echo "== I2C/TWI/PMIC kernel log lines =="
+    if command -v dmesg >/dev/null 2>&1; then
+        dmesg 2>/dev/null | grep -iE 'i2c|twi|axp2202|axp717|pmic|x-powers' || true
+    else
+        echo "NOT_PRESENT: dmesg utility"
+    fi
+} > "$OUTDIR/i2c-pmic-runtime.txt"
+
 # Capture the active kernel input declarations and any already-exported
 # pinctrl diagnostics. This block is read-only: it does not start event
 # streaming, mount debugfs, request GPIOs, or alter pin configuration.
