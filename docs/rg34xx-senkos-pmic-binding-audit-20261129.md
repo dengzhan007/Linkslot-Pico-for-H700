@@ -56,3 +56,12 @@ This was source/metadata-only analysis. No firmware archive was downloaded or un
 - `hardware_applied=0`
 - `candidate_eligible=false`
 - `hardware_qualified=false`
+
+
+## Version-specific confirmation: SenkOS TF-A 2.12 LTS
+
+SenkOS's H700 machine include pins `PREFERRED_VERSION_trusted-firmware-a = "2.12%"` and `TFA_PLATFORM = "sun50i_h616"`. The upstream TF-A `v2.12.0` file `plat/allwinner/sun50i_h616/sunxi_power.c` (blob `cab7e4643e4ea137d5e6450da19aacb5faa34bc0`) was checked independently. It has the same relevant PMIC compatible search set as the later pinned upstream source: AXP806, AXP313A and AXP717; it does not contain `axp2202`. Its AXP717 power-down path also uses register `0x27`, bit 0.
+
+This removes a possible version ambiguity: the binding gap is present in the TF-A 2.12 baseline selected by SenkOS, not merely in a newer TF-A snapshot. SenkOS's own RG34XX DTB inheritance changes the PMIC compatible to AXP717, which is why that baseline can recognize it.
+
+This remains a conditional comparison against public source. It does not identify the proprietary stock RG34XX BL31 binary or establish which DTB pointer it receives at runtime.
