@@ -121,6 +121,27 @@ def derive_selector(dtb):
     return {"pmu_path":pmu,"pmu_compatible":compat,"controller_path":parent,
             "controller_device_type":devtype,"selector":int(match.group(1))}
 
+def derive_pmu_bus_config(dtb):
+    """Resolve the PMU slave address and parent TWI MMIO range from original TOC1 FDT."""
+    selector=derive_selector(dtb)
+    nodes=parse_fdt(dtb)
+    def cells(path):
+        try: raw=nodes[path]["reg"]
+        except KeyError as e: raise ValueError(f"missing FDT reg property at {path}") from e
+        if not raw or len(raw)%4: raise ValueError(f"invalid FDT reg cell array at {path}")
+        return list(struct.unpack(">"+("I"*(len(raw)//4)),raw))
+    pmu_cells=cells(selector["pmu_path"])
+    controller_cells=cells(selector["controller_path"])
+    if len(pmu_cells)!=1:
+        raise ValueError(f"unexpected PMU reg cell count: {len(pmu_cells)}")
+    if len(controller_cells)<2:
+        raise ValueError(f"unexpected controller reg cell count: {len(controller_cells)}")
+    return {**selector,"pmu_reg_cells":[hex(x) for x in pmu_cells],
+            "pmu_slave_address":pmu_cells[0],
+            "controller_reg_cells":[hex(x) for x in controller_cells],
+            "controller_base":controller_cells[1],
+            "controller_size":controller_cells[3] if len(controller_cells)>=4 else None}
+
 def audit(monitor,dtb,baseos_source):
     msha=hashlib.sha256(monitor).hexdigest(); dsha=hashlib.sha256(dtb).hexdigest()
     if len(monitor)!=MONITOR_SIZE or msha!=MONITOR_SHA256: raise ValueError("monitor size/SHA mismatch")
@@ -148,6 +169,7 @@ def audit(monitor,dtb,baseos_source):
     src_table=source_equivalent(rt_table)
     if src_table!=TWI_TABLE_SOURCE: raise ValueError(f"relocated table base is {src_table:#x}")
     selector=derive_selector(dtb)
+    pmu_bus=derive_pmu_bus_config(dtb)
     idx=selector["selector"]
     if idx not in TWI_BASES: raise ValueError("FDT selector has no pinned TWI table entry")
     entries={}
@@ -206,11 +228,14 @@ def audit(monitor,dtb,baseos_source):
       "twi_table":entries,
       "selected_controller":{"selector":idx,"name":TWI_NAMES[idx],"runtime_entry":hex(selected_rt),
                              "source_entry":hex(selected_src),"controller_base":hex(selected_base)},
+      "pmu_bus_config":{**pmu_bus,"pmu_slave_address":hex(pmu_bus["pmu_slave_address"]),
+                        "controller_base_from_fdt":hex(pmu_bus["controller_base"]),
+                        "controller_size_from_fdt":hex(pmu_bus["controller_size"]) if pmu_bus["controller_size"] is not None else None},
       "baseos_monitor_patch_contract":list(patches),
       "limitations":[
         "Exact matched-BL31/original-TOC1-DTB host/static data flow only; no device suspend trace or live memory readback.",
         "Selector 5 is derived from the original TOC1 FDT and matched producer/staging path; the active runtime transaction was not captured.",
-        "No PMIC slave address, command/register sequence, GP_DATA2 consumer, or final power action is established.",
+        "PMU slave address and parent TWI MMIO range are read from FDT reg properties; no live PMIC transaction, command outcome, GP_DATA2 consumer, or final power action is established.",
         "No SMC/MMIO/TWI transaction, DRAM content access, suspend/wake, storage write, flashing, or payload execution was performed."
       ]
     }
