@@ -84,3 +84,60 @@ A second source-lineage check shows why simply finding an AXP callback is not en
 This is now the highest-value blocker. The next report's filtered `/proc/kallsyms` can show whether both candidate functions exist, but symbol names alone cannot reveal the runtime value of the `pm_power_off` function pointer. A read-only capture of the pointer value is not available through ordinary sysfs/procfs, and we should not add a custom kernel probe or runtime instrumentation. Exact target kernel binary extraction/disassembly or source recovery is the preferred route.
 
 Do not infer that the existence of BL31's PSCI SYSTEM_OFF callback means Linux calls it; nor infer that the AXP driver binding means its poweroff callback won registration.
+
+
+## New target report: PMIC + PSCI candidate symbols observed in the running RG34XX kernel
+
+Report: `reports/rg34xx-inventory-20261128-2341-pmic/`, captured 2026-11-28 23:41 local time.
+
+### Target facts now established
+
+- Kernel identity remains `Linux 4.9.170 #19`, build time Tue May 26 13:58:08 CST 2026.
+- `/sys/kernel/notes` build-id note hash: `6065c1a7ae894047f0e902551811b39d0c5a11b5afd894083eae46497d56e12d`. The actual build-id bytes are `a1 d2 11 f8 47 a5 fb 69 fe 98 98 e1 5f bc cd d3 ea 8d 7b 68`.
+- Boot0 stable body, TOC1 package, BL31 monitor and TOC1 DTB fingerprints match the earlier captures; this new report does not indicate a firmware update.
+- The PMIC framework configuration is more specific than the earlier report stated:
+  - `CONFIG_MFD_AXP2101=y`
+  - `CONFIG_MFD_AXP2101_I2C=y`
+  - `CONFIG_REGULATOR_AXP2101=y`
+  - `CONFIG_INPUT_AXP2101_PEK=y`
+  - `CONFIG_AXP2202_POWER=y`
+  - `CONFIG_MFD_AXP20X_I2C` is not set.
+- Runtime binding tree:
+  - I²C client `5-0034` / `axp2202` bound to `axp20x-i2c`.
+  - Child platform devices are bound to `axp2101-pek`, `axp2101-regulator`, `axp2202-bat-power-supply`, and `axp2202-usb-power-supply`.
+  - This reconciles the naming split: AXP2101 MFD/I²C framework with an AXP2202-compatible PMIC and AXP2202-specific battery/USB children. The driver directory name `axp20x-i2c` does not imply `CONFIG_MFD_AXP20X_I2C` or upstream AXP20X register-map equivalence.
+
+### Target symbol names present (addresses intentionally discarded)
+
+The running kernel's `/proc/kallsyms` includes all of the following:
+
+- AXP MFD/I²C candidate implementation: `axp20x_power_off`, `axp20x_pm_power_off`, `axp20x_device_probe`, `axp20x_device_remove`, `axp20x_device_shutdown`, `axp20x_i2c_probe`, `axp20x_i2c_remove`, `axp20x_i2c_shutdown`, `axp2101_i2c_driver`, `axp2101_i2c_init`.
+- PSCI candidate implementation: `psci_sys_poweroff`.
+- Generic poweroff infrastructure: `machine_power_off`, `kernel_power_off`, `do_poweroff`, `pm_power_off`, `pm_power_off_prepare`, `orderly_poweroff`.
+- Additional names requiring careful classification: `sunxi_pm_callback_power_off`, `set_pm_poweroff`, `__mgmt_power_off`, `axp2202_bat_shutdown`, `axp2202_usb_shutdown`.
+
+Symbol presence establishes that code/data names exist in the built kernel; it does not establish call graph, function-pointer value, registration order, or which callback wins.
+
+### False-positive classification from public 4.9 source comparison
+
+- In public Allwinner Linux 4.9 Mali source, `sunxi_pm_callback_power_off` is a Mali GPU power-management callback, not the system power-off function.
+- In public Mali kbase core source, `set_pm_poweroff` is the store callback for a GPU-specific sysfs tuning attribute `pm_poweroff`; it sets GPU idle power-off timer parameters, not the kernel's global `pm_power_off` pointer.
+- `axp20x_device_shutdown` in the inspected AXP2101 MFD lineage only disables the PMIC IRQ when present; it is not the final PMIC poweroff callback.
+- Therefore do not treat every symbol containing `power_off` or `shutdown` as a system power-off owner.
+
+### What this narrows, and what it does not
+
+The exact target has both `axp20x_power_off` and `psci_sys_poweroff` symbol names, and both relevant AXP/PSCI code families appear built in. This narrows the investigation to the callback registration/assignment path. The report intentionally discarded symbol addresses and does not expose the current value of the global `pm_power_off` function pointer. We still cannot say whether PSCI or AXP owns the final callback, or whether a vendor-specific path overrides both.
+
+### Next exact-target recovery path
+
+The report identifies partition 4 as `PARTNAME=boot`, 64 MiB, start LBA 303104; partition 2 is `boot-resource`, 32 MiB. Neither is mounted in the captured Linux session. The next static route should identify their filesystem/container formats and locate the actual 4.9.170 kernel image or vmlinux/System.map if present, then analyze the exact kernel offline. Prefer metadata/format discovery first; any raw partition extraction remains read-only and must be bounded to the identified boot partition. Do not probe kernel memory, use `/dev/mem`, or read a live `pm_power_off` pointer.
+
+### Capture boundary and CI
+
+- The new report only used procfs/sysfs and existing dmesg text. It did not open I²C devices, scan buses, access PMIC registers, use MMIO/SMC, or write storage.
+- H700 boot audit #1906 (run `46160886926`, commit `572ab1ed7693`) passed host-tools and Windows PowerShell.
+- H700 boot audit #1907 (run `46160891608`, commit `a623682d2e30`) passed host-tools and Windows PowerShell.
+- Earlier AArch32/AArch64 compile check #702 passed both compile-freestanding-objects and storage-host-regression.
+
+Safety gates remain closed: no payload execution, PMIC access, MMIO/SMC, DRAM content access, TF/Boot0/TOC1 write, or firmware flashing.
