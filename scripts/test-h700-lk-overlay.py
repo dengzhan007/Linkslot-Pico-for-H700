@@ -339,7 +339,7 @@ def main() -> None:
 
     stubs = r'''volatile int critical_section_count = 1;
 volatile unsigned int h700_bl33_entry_snapshot[5];
-void kmain(void) { for (;;) { __asm__ volatile("wfi"); } }
+void h700_minimal_boot(void) { for (;;) { __asm__ volatile("wfi"); } }
 void arm_undefined_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
 void arm_syscall_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
 void arm_prefetch_abort_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
@@ -532,6 +532,7 @@ SECTIONS
             str(elf),
             str(crt_obj),
             str(exc_obj),
+            str(minimal_kmain_obj),
             str(stubs_obj),
             str(thumb_fault_obj),
             str(h700_abort_obj),
@@ -547,6 +548,9 @@ SECTIONS
     undefined = run(["llvm-nm", "-u", str(elf)])
     if undefined.strip():
         raise RuntimeError("overlay probe has unresolved symbols:\n" + undefined)
+    linked_symbols = {line.split()[-1] for line in nm.splitlines() if line.split()}
+    if "kmain" not in linked_symbols or "h700_minimal_boot" not in linked_symbols:
+        raise RuntimeError("full CRT0/vector link must include the extracted minimal kmain and its board hook")
 
     for required in (
         "h700_data_abort_try_recover",
