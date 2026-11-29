@@ -103,7 +103,7 @@ def main(source: Path, destination: Path) -> None:
             "base": "0x05000000",
             "emulation_path": "unseeded CCU MMIO; monitor fallback UART configuration",
             "fallback_ccu_uart_gate_reset_write": mmio_writes["0x300190c"],
-            "fallback_apb2_clock_write": mmio_writes["0x3001524"],
+            "fallback_apb2_clock_write_observed": "0x3001524" in mmio_writes,
             "console_markers": list(console_markers),
             "ier": uart_registers["0x5000004"],
             "fcr": uart_registers["0x5000008"],
