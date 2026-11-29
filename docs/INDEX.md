@@ -102,9 +102,9 @@
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| BL33 production 镜像与 native 配对 | **A-blocker** | stub-linked host package 已通过；仍缺完整 H700 LK production ELF/map/raw，以及同一代 native SPL/firmware constants/package 配对。stub 包不等于 production image；详见 `h700-bl33-image-format.md` §3.1 与 `t1-lk-production-image-qualification-gap-20261129.md` |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 6,252 B 最小 LK raw（真实 CRT0/异常向量/`arch_disable_ints` host link）与固定 TOC1 header 经 wrapper 生成 6,656 B host-only 包，entry/vector/header/extent 检查通过；仍缺同一代 native SPL/firmware constants/FNV/manifest host-only 配对。完整 LK 正常运行时对象图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
-| H700 LK 选中对象编译/符号审计 | A-risk | 递归 make 图已捕获（85 `OBJS` + 1 `BOOTOBJS`、5 个 `ALLMODULES`）；尚未 compile-only 构建全部对象或生成逐对象 undefined-symbol 清单，且未捕获 `H700_MINIMAL_BOOT=yes` 配置图 |
+| 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
 | GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
 
