@@ -756,7 +756,7 @@ SECTIONS
     # clear BSS, resolve the snapshot pointer literal, publish SP/LR/r4/CPSR,
     # write the magic word last, and only then call kmain.
     reset_disassembly = re.search(
-        r"<reset>:\\n(?P<body>.*?)(?=\\n[0-9a-f]+ <[^>]+>:|\\Z)",
+        r"<reset>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
         disassembly,
         re.S,
     )
@@ -765,7 +765,7 @@ SECTIONS
     reset_instructions = []
     for line in reset_disassembly.group("body").splitlines():
         match = re.match(
-            r"\\s*([0-9a-f]+):\\s+(?:[0-9a-f]{2,8}\\s+)+([a-z][a-z0-9.]*)\\s*(.*)$",
+            r"\s*([0-9a-f]+):\s+(?:[0-9a-f]{2,8}\s+)+([a-z][a-z0-9.]*)\s*(.*)$",
             line,
         )
         if match:
@@ -778,14 +778,14 @@ SECTIONS
     def literal_value(instruction):
         address, mnemonic, operands = instruction
         literal = re.match(
-            r"r0,\\s*\\[pc,\\s*#(0x[0-9a-f]+|[0-9]+)\\]",
+            r"r0,\s*\[pc,\s*#(0x[0-9a-f]+|[0-9]+)\]",
             operands,
         )
         if mnemonic != "ldr" or literal is None:
             return None
         literal_address = address + 8 + int(literal.group(1), 0)
         word = re.search(
-            rf"(?m)^\\s*{literal_address:08x}:\\s+(?:[0-9a-f]{{2}}\\s+){{4}}\\.word\\s+0x([0-9a-f]+)",
+            rf"(?m)^\s*{literal_address:08x}:\s+(?:[0-9a-f]{{2}}\s+){{4}}\.word\s+0x([0-9a-f]+)",
             disassembly,
         )
         return int(word.group(1), 16) if word else None
@@ -794,7 +794,7 @@ SECTIONS
         (
             index for index, (_, mnemonic, operands) in enumerate(reset_instructions)
             if mnemonic == "strlt"
-            and re.fullmatch(r"r2,\\s*\\[r0\\],\\s*#(?:0x)?4", operands)
+            and re.fullmatch(r"r2,\s*\[r0\],\s*#(?:0x)?4", operands)
         ),
         -1,
     )
@@ -838,11 +838,11 @@ SECTIONS
         raise RuntimeError("linked snapshot pointer must be loaded after BSS clear and before kmain")
 
     snapshot_store_patterns = (
-        r"r6,\\s*\\[r0\\]",
-        r"r7,\\s*\\[r0,\\s*#(?:0x)?4\\]",
-        r"r4,\\s*\\[r0,\\s*#(?:0x)?8\\]",
-        r"r5,\\s*\\[r0,\\s*#(?:0x)?c\\]",
-        r"r1,\\s*\\[r0,\\s*#(?:0x)?10\\]",
+        r"r6,\s*\[r0\]",
+        r"r7,\s*\[r0,\s*#(?:0x)?4\]",
+        r"r4,\s*\[r0,\s*#(?:0x)?8\]",
+        r"r5,\s*\[r0,\s*#(?:0x)?c\]",
+        r"r1,\s*\[r0,\s*#(?:0x)?10\]",
     )
     snapshot_store_indices = []
     for pattern in snapshot_store_patterns:
@@ -860,7 +860,7 @@ SECTIONS
     all_snapshot_stores = [
         index for index in range(snapshot_load_index + 1, kmain_index)
         if reset_instructions[index][1] == "str"
-        and re.search(r"\\[r0(?:,|\\])", reset_instructions[index][2])
+        and re.search(r"\[r0(?:,|\])", reset_instructions[index][2])
     ]
     if (
         snapshot_store_indices != sorted(snapshot_store_indices)
