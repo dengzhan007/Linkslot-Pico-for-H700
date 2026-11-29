@@ -436,3 +436,14 @@ The ordered BL31 trace from run #23 is the monitor's **fallback** UART setup, be
 ## 2026-11-29 seeded monitor UART0 reuse-path result
 
 [BL31 audit #28](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240058468) passes a second monitor execution with synthetic SPL-derived state (`0x0300190c=0x00010001`, DLL=13, DLH=0, LCR=3). The monitor emits console output without rewriting CCU gate/reset, APB2 clock, DLL/DLH or enabling DLAB. The unseeded run separately covers the monitor fallback branch. This validates both monitor branches in Unicorn; it does not prove physical BL33-entry registers or pad access. The opt-in writer remains default-off and M1-S1 remains OPEN.
+
+## 2026-11-29 exact UART register-offset cross-check
+
+The inherited-state LK writer's register offsets and polling bit are now cross-checked against the pinned vendor H700 UART driver source, `qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f`:
+- `SUNXI_UART_THR = 0x00` and `SUNXI_UART_DLL = 0x00`.
+- `SUNXI_UART_DLH = 0x04` and `SUNXI_UART_IER = 0x04` (DLAB selects the alias).
+- `SUNXI_UART_LCR = 0x0c`.
+- `SUNXI_UART_USR = 0x7c`; `SUNXI_UART_USR_TFNF = BIT(1)`.
+- The vendor early-console implementation polls `USR.TFNF` and writes the byte to `THR`, matching `platform/h700/uart0_inherited.c`.
+
+This closes the source-level register-layout and polling-API check. The host test covers ready, delayed-ready, timeout and disabled/no-MMIO behavior; H700 UART0 source audit #9 [run 46239595332](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239595332) passed. It does not establish that the UART aperture is accessible or clocked at BL33 entry, that the SPC/fuse state permits access, or that PH0/PH1 are physically routed to an accessible connector/test point. Keep `H700_UART0_DEBUG_ENABLE` off by default.
