@@ -407,3 +407,19 @@ PH0/PH1-to-pad mapping are established.
 - [Allwinner sun50iw9p1 pinctrl DTSI reference](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/arch/arm64/boot/dts/sunxi/sun50iw9p1-pinctrl.dtsi)
 - [Linux H616 CCU clock/reset map](https://github.com/intel/mOS/blob/197f50d406e2cc5a347f3cb58fb00b483dce6af7/drivers/clk/sunxi-ng/ccu-sun50i-h616.c)
 - [FreeBSD H616 CCU clock/reset map and UART-gate caveat](https://github.com/freebsd/freebsd-src/blob/5c0715d55ed577eeb71078490d2c14df9fd98746/sys/dev/clk/allwinner/ccu_h616.c)
+
+
+## 2026-11-29 opt-in inherited-state UART0 writer candidate
+
+A minimal candidate now exists in `platform/h700/uart0_inherited.c/.h`:
+
+- Default build remains silent. `target/rg34xx_h700/rules.mk` adds the driver object and defines `H700_UART0_DEBUG_ENABLE` only when the explicit build variable `H700_UART0_DEBUG_ENABLE=yes` is supplied.
+- When explicitly compiled in, `_dputc` delegates to a bounded polling helper: read UART0 `USR` at `0x0500007c`, wait for `TFNF[1]`, then write the byte to `THR` at `0x05000000`.
+- The helper does not write DLL/DLH, IER, FCR, LCR, MCR, CCU, reset, or PIO. Polling is bounded (100,000 iterations by default); timeout drops the character.
+- `tools/test_h700_uart0_inherited.py` covers immediate-ready, delayed-ready, timeout, and disabled/no-MMIO behavior with mocked registers.
+
+Validation:
+- [H700 UART0 source audit #5](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239183123) passed, including the host tests and generated H700 defconfig assertions.
+- [H700 AArch32/AArch64 compile check #749](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239240919) passed AArch64, AArch32 ARM-state and AArch32 Thumb-2 compile jobs with the candidate source compiled.
+
+**Safety boundary:** this is a host-tested opt-in code candidate only. The build flag is not enabled in the default configuration, no target image was generated or run, and no UART MMIO was performed on the device. Do not set `H700_UART0_DEBUG_ENABLE=yes` until M1-S1 physical pad/access qualification and explicit hardware-test approval are complete. M1-S1 remains OPEN / NOT APPROVED.
