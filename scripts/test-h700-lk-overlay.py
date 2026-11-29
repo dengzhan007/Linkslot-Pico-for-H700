@@ -744,6 +744,130 @@ SECTIONS
     )
     if pc_relative_index < 0 or "ldr" in entry_mnemonics[:vbar_index]:
         raise RuntimeError("linked BL33 entry must compute VBAR with a PC-relative ADD/SUB and no pre-VBAR data load")
+    if len(entry_instructions) < 3 or not (
+        entry_instructions[0][0] == "mrs"
+        and entry_instructions[0][1].startswith("r5,")
+        and entry_instructions[1] == ("mov", "r6, sp")
+        and entry_instructions[2] == ("mov", "r7, lr")
+    ):
+        raise RuntimeError("linked BL33 entry must capture CPSR, SP and LR before changing VBAR or mode")
+
+    # Verify the actual linked CRT0, not only source text: establish mode stacks,
+    # clear BSS, resolve the snapshot pointer literal, publish SP/LR/r4/CPSR,
+    # write the magic word last, and only then call kmain.
+    reset_disassembly = re.search(
+        r"<reset>:\\n(?P<body>.*?)(?=\\n[0-9a-f]+ <[^>]+>:|\\Z)",
+        disassembly,
+        re.S,
+    )
+    if reset_disassembly is None:
+        raise RuntimeError("linked disassembly does not expose the CRT0 reset path")
+    reset_instructions = []
+    for line in reset_disassembly.group("body").splitlines():
+        match = re.match(
+            r"\\s*([0-9a-f]+):\\s+(?:[0-9a-f]{2,8}\\s+)+([a-z][a-z0-9.]*)\\s*(.*)$",
+            line,
+        )
+        if match:
+            reset_instructions.append((
+                int(match.group(1), 16),
+                match.group(2),
+                match.group(3).split("@", 1)[0].strip(),
+            ))
+
+    def literal_value(instruction):
+        address, mnemonic, operands = instruction
+        literal = re.match(
+            r"r0,\\s*\\[pc,\\s*#(0x[0-9a-f]+|[0-9]+)\\]",
+            operands,
+        )
+        if mnemonic != "ldr" or literal is None:
+            return None
+        literal_address = address + 8 + int(literal.group(1), 0)
+        word = re.search(
+            rf"(?m)^\\s*{literal_address:08x}:\\s+(?:[0-9a-f]{{2}}\\s+){{4}}\\.word\\s+0x([0-9a-f]+)",
+            disassembly,
+        )
+        return int(word.group(1), 16) if word else None
+
+    bss_clear_index = next(
+        (
+            index for index, (_, mnemonic, operands) in enumerate(reset_instructions)
+            if mnemonic == "strlt"
+            and re.fullmatch(r"r2,\\s*\\[r0\\],\\s*#(?:0x)?4", operands)
+        ),
+        -1,
+    )
+    if bss_clear_index < 0 or bss_clear_index + 1 >= len(reset_instructions):
+        raise RuntimeError("linked CRT0 BSS zeroing loop is missing")
+    if reset_instructions[bss_clear_index + 1][1] != "blt":
+        raise RuntimeError("linked CRT0 BSS zeroing store must remain inside its conditional loop")
+
+    mode_switches = [
+        index for index, (_, mnemonic, operands) in enumerate(reset_instructions)
+        if mnemonic == "msr" and operands.startswith("CPSR_c,")
+    ]
+    stack_mode_writes = [
+        index for index, (_, mnemonic, operands) in enumerate(reset_instructions)
+        if mnemonic == "mov" and operands == "sp, r2"
+    ]
+    initial_stack_loads = [
+        index for index, (_, mnemonic, operands) in enumerate(reset_instructions)
+        if mnemonic == "ldr" and operands.startswith("sp, [pc,")
+    ]
+    if len(mode_switches) != 6 or len(stack_mode_writes) != 5 or len(initial_stack_loads) != 1:
+        raise RuntimeError("linked CRT0 mode/stack setup no longer matches the audited AArch32 startup path")
+    if max(mode_switches + stack_mode_writes + initial_stack_loads) >= bss_clear_index:
+        raise RuntimeError("linked CRT0 must establish exception-mode stacks before clearing BSS")
+
+    snapshot_load_index = next(
+        (
+            index for index, instruction in enumerate(reset_instructions)
+            if literal_value(instruction) == snapshot
+        ),
+        -1,
+    )
+    kmain_index = next(
+        (
+            index for index, (_, mnemonic, operands) in enumerate(reset_instructions)
+            if mnemonic == "bl" and "kmain" in operands
+        ),
+        -1,
+    )
+    if snapshot_load_index <= bss_clear_index or kmain_index <= snapshot_load_index:
+        raise RuntimeError("linked snapshot pointer must be loaded after BSS clear and before kmain")
+
+    snapshot_store_patterns = (
+        r"r6,\\s*\\[r0\\]",
+        r"r7,\\s*\\[r0,\\s*#(?:0x)?4\\]",
+        r"r4,\\s*\\[r0,\\s*#(?:0x)?8\\]",
+        r"r5,\\s*\\[r0,\\s*#(?:0x)?c\\]",
+        r"r1,\\s*\\[r0,\\s*#(?:0x)?10\\]",
+    )
+    snapshot_store_indices = []
+    for pattern in snapshot_store_patterns:
+        index = next(
+            (
+                candidate for candidate in range(snapshot_load_index + 1, kmain_index)
+                if reset_instructions[candidate][1] == "str"
+                and re.fullmatch(pattern, reset_instructions[candidate][2])
+            ),
+            -1,
+        )
+        if index < 0:
+            raise RuntimeError("linked CRT0 is missing an ordered entry-snapshot field store: " + pattern)
+        snapshot_store_indices.append(index)
+    all_snapshot_stores = [
+        index for index in range(snapshot_load_index + 1, kmain_index)
+        if reset_instructions[index][1] == "str"
+        and re.search(r"\\[r0(?:,|\\])", reset_instructions[index][2])
+    ]
+    if (
+        snapshot_store_indices != sorted(snapshot_store_indices)
+        or all_snapshot_stores != snapshot_store_indices
+        or snapshot_store_indices[-1] >= kmain_index
+    ):
+        raise RuntimeError("linked CRT0 must publish SP/LR/r4/CPSR in order and write magic last before kmain")
 
     report = [
         "# GammaOS LK H700 BL33 overlay assembly/link validation\n\n",
