@@ -763,6 +763,14 @@ jobs:
           if [ -f build/audit-work/linkslot-1.0.49/REPORT.md ]; then
             cp build/audit-work/linkslot-1.0.49/REPORT.md "$DST/"
           fi
+          GRAPH=build/audit-work/linkslot-1.0.49/h700-lk-project-guard/OBJECT-GRAPH.txt
+          if [ -s "$GRAPH" ]; then
+            cp "$GRAPH" "$DST/h700-lk-object-graph.txt"
+          fi
+          GUARD_REPORT=build/audit-work/linkslot-1.0.49/h700-lk-project-guard/REPORT.md
+          if [ -s "$GUARD_REPORT" ]; then
+            cp "$GUARD_REPORT" "$DST/h700-lk-project-guard-report.md"
+          fi
           (cd "$DST" && sha256sum * > SHA256SUMS.txt)
           du -ah "$DST" | sort -h
 
