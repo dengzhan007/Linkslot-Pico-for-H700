@@ -3285,3 +3285,39 @@ This source comparison does not alter the existing gates: H700_MEMORY_LAYOUT_APP
 - The address pair `0x07010250` / `0x07010310` is still unresolved against an authoritative H700 register definition. It is deliberately not labeled RTC, PRCM, or another peripheral based only on its numeric range. The `0x07000000` RTC mapping does not by itself identify these offsets.
 - The existing linked-callgraph limitation remains: 160 functions, 678 direct edges and 759 store-class instructions are inventory counts, not a complete indirect-call or effective-address proof. The present manual cross-reference resolves the CPUX address range only; it does not classify all stores. Unknown register provenance remains fail-closed.
 - No target code was executed and no device register was accessed. No MMC, SRAM/DRAM, MMIO, SMC, PMIC/TWI, media write, firmware flash, or payload operation was performed. `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false` remain unchanged.
+
+## 2026-11-29 planning estimate: remaining static audit and first device test
+
+This is a planning estimate, not a gate waiver or a promised date. It separates host-side audit completion from permission to execute a new payload on RG34XX.
+
+### Current verified position
+
+- H700 boot audit #1980 (run `46211230888`, commit `6804653e`) completed successfully. The Linux host-tools and Windows PowerShell jobs passed; two Boot0 disassembly steps were skipped by workflow conditions. This is static CI validation only.
+- The linked M1 SPL is still a preflight harness: the deliberate zero-FNV sentinel fails closed before firmware-payload reads/handoff. It is not a bootable or device-test image.
+- The linked direct-call inventory remains 160 functions / 678 direct edges / 759 store-class instructions. Only selected clock-address chains have been manually traced; there is no complete effective-address or indirect-call proof.
+- G2 memory ownership, G3 secondary-core/timer handoff, M1-S1 PI12 access qualification and the one-shot capsule/recovery contract remain open. The CPU0-only LK assumption is source-supported but not device-verified.
+- The live RG34XX boot-chain record still shows the production path enters an AArch32 SVC BL33 loader at `0x4a000000`; the existing Linux-start SMC is not a generic payload-entry ABI. No verified standalone AArch64 payload entry contract exists yet.
+
+### Remaining host/static workload (rough engineering estimate)
+
+| Work package | Remaining scope | Estimate |
+|---|---|---:|
+| SPL final-ELF write provenance | Classify all 759 store-class instructions; resolve base-register definitions, stack spills/reloads, globals/heap objects, MMIO candidates; fail closed on unknowns | 2–4 focused days |
+| Indirect/control-flow and privileged operations | BLR/function-pointer targets, exception/vector reachability, system-register writes, barriers, cache/TLB maintenance, SMC/HVC inventory | 2–4 focused days |
+| Clock/PIO address cross-reference | Resolve `0x07010250` / `0x07010310` against exact H700-family definitions and pinned source; confirm SPL reachable initialization side effects | 1–3 focused days, subject to source availability |
+| One-shot capsule + MMC contract | Independent capsule/SPL/native path, final linked-image audit, fake-MMC read-only enforcement, generation/hash/linker-map checks, recovery review | 3–6 focused days |
+| Regression integration and documentation | CI fixtures, negative tests, artifact manifests, status/roadmap reconciliation | 1–2 focused days |
+
+These rows overlap in places and are not additive guarantees. **Planning range: about 7–15 focused engineering days** to reach a defensible host/static-audit package if the remaining vendor source and binary evidence is available. If indirect control flow or missing boot-stage provenance cannot be resolved from available artifacts, the audit may instead conclude with explicit unresolved blockers; more code analysis cannot manufacture missing live evidence.
+
+### First on-device test: two distinct milestones
+
+1. **Read-only observation using the existing stock OS:** this is already partly available through the uploaded inventory reports. A fresh read-only capture can be scheduled as soon as needed and does not require the new SPL to execute. Keep it to existing OS interfaces and approved read-only collectors; no raw MMIO, SMC, PMIC/TWI, RTC/WDT or suspend/wake probes.
+2. **First execution of a project-built diagnostic payload:** not yet schedulable. Before it can be considered, all of the following must be closed with evidence and reviewed as a separate test plan: exact BL33 entry/exception-level ABI; G2 memory ownership and reserved ranges; G3 CPU1–CPU3 reset/RVBAR and timer/PPI continuity; M1-S1 PIO/clock/security access policy (or a diagnostic build that provably does not touch PIO); a final linked-image audit of every reachable side effect; read-only fake/real MMC policy as applicable; and the dedicated-card/manual-recovery procedure including the one-shot capsule state contract.
+3. **First minimal payload should not be the full Linkslot UI.** It should be a CPU0-only, no-MMIO/no-storage-write proof-of-life that reports entry state through an already-approved channel, then halts safely. Any display/LED/MMC feature is a later increment with its own register and ownership approval.
+
+If the remaining static work closes without discovering new unknowns, a reasonable planning target is **roughly 2–4 calendar weeks to be ready to review a first minimal payload test**, not a commitment to execute it by that date. Actual first execution remains conditional on closing the hardware/entry/recovery gates and the user's explicit approval of a concrete test plan. If G2/G3 or the entry ABI requires new live evidence or vendor cooperation, the schedule is open-ended.
+
+### No authorization change
+
+This estimate authorizes no device code execution, no TF/Boot0/TOC1 write, no MMIO/SMC, no PMIC/TWI/RTC/WDT transaction, no suspend/wake test and no firmware flashing. Keep `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`.
