@@ -9,7 +9,7 @@ EXPECTED_BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff8
 EXPECTED_ENTRY = "0x4a000000"
 EXPECTED_SPSR = "0x1d3"
 EXPECTED_WRITES = {
-    "scr_el3": 0x30,
+    "scr_el3": 0x31,
     "spsr_el3": 0x1D3,
     "elr_el3": 0x4A000000,
     "sctlr_el1": 0x30C00820,
