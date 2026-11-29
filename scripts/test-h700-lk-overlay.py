@@ -383,6 +383,21 @@ void thread_preempt(void) { }
         if forbidden in generic_undefined:
             raise RuntimeError("H700 generic logger still has an MTK undefined symbol: " + forbidden)
 
+    h700_debug_thumb_obj = out / "h700-debug-backend-thumb.o"
+    run(
+        ["clang", *thumb_flags, "-D_SIZE_T_DEFINED_=1",
+         "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
+         "-std=c11", "-c", str(h700_debug_source), "-o", str(h700_debug_thumb_obj)],
+        out / "h700-debug-backend-thumb-compile.log",
+    )
+    h700_generic_debug_thumb_obj = out / "h700-generic-debug-thumb.o"
+    run(
+        ["clang", *thumb_flags, "-DH700_BUILD=1", "-D_SIZE_T_DEFINED_=1",
+         "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
+         "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_thumb_obj)],
+        out / "h700-generic-debug-thumb-compile.log",
+    )
+
 
     crt_symbols = run(["llvm-nm", "-g", "--defined-only", str(crt_obj)])
     for required in ("_start", "lk_bl33_entry", "__lk_vectors_start", "BOOT_ARGUMENT_LOCATION"):
