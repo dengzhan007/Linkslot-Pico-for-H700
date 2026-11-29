@@ -47,7 +47,10 @@ def run_case(boot0: bytes, selector: int) -> dict:
             uc.emu_stop()
 
     def write_hook(_uc, _access, address, size, value, _data):
-        if address in (RVBAR_HIGH_CPU_SUBSYS, RVBAR_HIGH_CPUXCFG):
+        if address in (
+            RVBAR_HIGH_CPU_SUBSYS - 4, RVBAR_HIGH_CPUXCFG - 4,
+            RVBAR_HIGH_CPU_SUBSYS, RVBAR_HIGH_CPUXCFG,
+        ):
             writes.append({"address": hex(address), "size": size, "value": hex(value)})
 
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
@@ -109,8 +112,9 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
     machine.emu_start(0x23188 | 1, 0x23200, count=1000)
 
     selected = RVBAR_HIGH_CPU_SUBSYS if (selector & 0x7) == 0x2 else RVBAR_HIGH_CPUXCFG
+    selected_low = selected - 4
     expected = [
-        {"address": hex(selected), "size": 4, "value": hex(payload)},
+        {"address": hex(selected_low), "size": 4, "value": hex(payload)},
         {"address": hex(selected), "size": 4, "value": "0x0"},
     ]
     if writes != expected:
@@ -127,6 +131,7 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
         "selector_read_from": "0x03000024",
         "selector_value": hex(selector),
         "payload_r0": hex(payload),
+        "selected_rvbar_low_address": hex(selected_low),
         "selected_rvbar_high_address": hex(selected),
         "writes_in_order": writes,
         "rmr_value": hex(rmr_values[0]),
@@ -428,7 +433,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
         "routine": {
             "address": hex(ROUTINE),
             "instruction_state": "Thumb",
-            "selector_input": "R2 supplied by the caller; routine masks R2 with 0x7 and compares against 0x2",
+            "selector_input": "full function entry 0x23188 reads SYSCRL+0x24 into R2; continuation 0x231a0 masks R2 with 0x7 and compares against 0x2 (the continuation-only replay injects R2 to isolate that arithmetic)",
             "branch": "R2[2:0] == 2 selects CPU_SUBSYS_CTRL; otherwise CPUXCFG",
             "selected_registers": {
                 "CPU_SUBSYS_CTRL_RVBARADDR0_H": hex(RVBAR_HIGH_CPU_SUBSYS),
@@ -458,7 +463,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
             },
         },
         "limitations": [
-            "The bounded emulation proves the exact captured Thumb routine's selector arithmetic, selected high-word write address, and modeled RMR value; it does not prove who supplies R2 or which reset path executes in a normal boot.",
+            "The full-function replay from 0x23188 models SYSCRL+0x24 and caller R0, observes the selected RVBAR low-word write followed by a zero high-word write, and models RMR value 3. It does not establish the live selector value or prove the caller executes in normal device boot.",
             "The separate CPU2/CPU3 helper's fixed 0x09010044 write remains a distinct unresolved address-alias question.",
             "No live SYSCRL value, H700 register alias decode, CPU power state, PSCI state, or hardware reset behavior was read or inferred.",
         ],
