@@ -28,7 +28,7 @@
 
 **并行线（存在，但不计入 Milestone A 进度）：** M1 自建 SPL 路线并未终止，2026-11-29 19:00 起在 `main` 上以 **geometry-only 契约**继续推进——链接出 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，用于证明 SRAM/heap/GPT 表地址几何关系；审计强制 `execution_authorized=false`，CI 只产出 `M1-GEOMETRY-CONTRACT.json`。
 
-- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的阻断项只有 BL33 打包配对与可观测通道两项（见第 3 节）。
+- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的关键未闭合项是 production BL33 配对（A-blocker）与外部可观测通道资格化（A-risk），见第 3 节。
 - 该线的价值在于：一旦 A 需要"真 SPL"，几何关系已有可复用结论。风险在于：它持续吸收工时（11-29 原则文档发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR），容易再次压过 A。
 
 
@@ -50,7 +50,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| BL33 entry 与镜像 header/entry 打包 | **A-blocker（工具已就绪）** | `scripts/package-h700-bl33.py` 已能按已核验的 native-loader header（`0x640` 区、32 KiB extent、A32 `B` 解码、参考 SHA）打包；但尚未用当前 minimal LK 链接产物生成配对包，也没有端到端证明"包内 entry == 链接后 A32 入口且不覆盖 BL31/loader 元数据" |
+| BL33 production 镜像与 native 配对 | **A-blocker（stub 级 host 包装已闭合）** | 6,252 B 的 stub-linked minimal-link 输出已与固定 TOC1 header 经 production BL33 wrapper 生成 6,656 B host-only 包；入口、header SHA、512 B 对齐和 32 KiB loader extent 检查通过。仍缺完整 H700 LK production ELF/map/raw，以及同一代 native SPL/firmware constants/package 配对；stub 包不是 production image。详见 `h700-bl33-image-format.md` §3.1 与 `t1-lk-production-image-qualification-gap-20261129.md` |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 选中对象图与未解析符号清单 | **A-risk** | 目前只做了局部链接；递归 make 对象图未生成 |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -95,7 +95,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **BL33 打包契约闭环**：用当前 minimal LK 链接产物跑 `scripts/package-h700-bl33.py`，断言包内 header 的 entry 等于链接后 A32 入口、raw ≤ 32 KiB、解码头可回读、不覆盖 BL31/loader 元数据，并产出首份"结构完整但不可安装"的包。
+1. **Production BL33 配对闭环**：stub-linked host package 已通过，不重复该层。下一步先生成完整 H700 LK production object graph/ELF/map/raw，并审计 CRT0/vector/BSS/stack/页表与 32 KiB loader extent；随后才可在内存布局门获批后，与固定 TOC1 header、native SPL 和 firmware constants 做同一代 host package pairing。所有产物保持 NON-INSTALLABLE。
 2. **完整选中对象编译审计**：生成 H700 递归对象图与未解析符号清单，确认极简 `kmain` 分支不残留 timer/thread/GIC 符号。
 3. **可观测通道资格化**（择一，静态优先）：PI12 需要 APB1/PIO handoff 值 + SPC decode-port/fuse 结论；UART0 需要 BL33 入口时钟与 PH0/PH1 物理通路证据。两者都不允许用推测的焊盘或猜测的 APB1/SPC 写入。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
