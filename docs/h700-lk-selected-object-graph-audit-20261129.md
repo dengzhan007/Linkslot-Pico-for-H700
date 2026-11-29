@@ -1,0 +1,79 @@
+# H700 pinned LK selected-object graph audit — 2026-11-29
+
+## Scope and pinned inputs
+
+This is a source-level reconstruction of the root object/module selection for pinned GammaOS LK:
+
+- Repository: TheGammaSqueeze/lk-mt6785
+- Revision: 9bf1419a49e0af6dba8b05916df382c9c9c6d0a8
+- H700 overlay: scripts/apply-h700-lk-overlay.py
+- H700 platform rules: platform/h700/rules.mk
+- H700 target rules: target/rg34xx_h700/rules.mk
+
+It is **not** a generated make database, complete translation-unit compile, final link, or undefined-symbol inventory. No claim is made that the full selected object graph currently compiles.
+
+## Root selection reconstructed from pinned make rules
+
+| Selection layer | Pinned/default selection | H700 overlay disposition | Current H700 implication |
+|---|---|---|---|
+| Kernel objects | debug.o, dpc.o, event.o, main.o, mutex.o, thread.o, timer.o | Retained | Generic scheduler/timer ABI remains a hard dependency; no H700 periodic timer/GIC provider exists yet |
+| Kernel modules | lib/libc, lib/debug, lib/heap, lib/zlib, lib/libshowlogo | Retained | Recursive object lists and feature-conditioned dependencies still need full object-level audit |
+| ARM boot/arch | crt0.o, arch.Ao, asm.o, cache.o, cache-ops.o, ops.o, exceptions.o, faults.o, mmu.o, thread.o, dcc.o | Retained with H700 CRT0/exception/arch overlay changes | AArch32 Cortex-A53 build flags are patched; A53 coherency and secondary-core handoff remain unqualified |
+| Generic platform | platform/debug.o, platform/init.o | Shared platform rules remain included | Generic platform init/debug sources require independent H700 suitability checks; they do not supply the missing LK debug ABI by assumption |
+| Target | Generic target/init.o and target/target_display.o | Generic init excluded; target display retained; H700 target/rg34xx_h700/init.o selected | Target display remains in the graph and needs dependency review |
+| Device | dev/dev.o; modules video, lcm, gic, md_com; logo rules | MTK device modules and logo include excluded; generic dev.o retained | Confirm generic dev object has no hidden MTK assumptions in final compile graph |
+| Application | app/app.o; optional FDT modules conditional on DEVICE_TREE_SUPPORT | Retained; optional modules remain configuration-dependent | Exact project configuration is required before claiming a complete graph |
+| H700 platform | Explicit objects in platform/h700/rules.mk | Added | Includes silent debug ABI backend, policy/runtime services, read-only timer provider, input/display policy, memory/PIO mapping and probe objects |
+
+The pinned top-level makefile includes project, target, device, platform, architecture, PAL/common, shared platform/target, kernel and app rules before recursively expanding MODULES. The overlay suppresses MediaTek PAL/common and MTK device modules, but does not remove generic kernel, ARM architecture, shared platform, target-display, app, or selected library code.
+
+## Known dependency classifications
+
+### H700 providers already selected
+
+- platform/h700/debug.c defines _dputc, dgetc, and non-returning platform_halt(). The implementation is intentionally silent and ends in a WFI fail-stop; it is not a console or external proof-of-life channel.
+- platform/h700/runtime/h700_arch_timer.c is a read-only architected-counter provider. It is not a replacement for LK's periodic scheduler timer ABI.
+- H700 input, display refresh policy, memory description, PIO mapping and Data Abort/SYS_CFG helper objects are present in the explicit platform object list; their inclusion does not authorize peripheral access.
+- The H700 PI12 LED service is compiled with physical access disabled in production rules. The layout test's local opt-in is only a compile/link fixture.
+
+### Known unresolved platform contract
+
+- kernel/timer.c::timer_init() requires platform_set_periodic_timer() and the LK timer callback path. The H700 platform does not yet implement this ABI.
+- Generic LK consumers also require current_time(), current_time_hires(), mdelay(), udelay(), and platform_tick_rate(). The existing H700 counter API is separate and must not be treated as satisfying these names without an audited adapter.
+- The pinned MT6785 timer implementation is not a candidate provider: it programs GPT5 and MTK GIC registers and uses MTK-specific IRQ acknowledgment. No fake timer, MTK shim, or speculative PPI/GIC reconfiguration is acceptable.
+- The H700 platform_halt() backend is present, but silent behavior means panic diagnostics are not externally observable.
+
+### Excluded MTK-only dependencies
+
+- MTK GPT startup/timestamp calls in generic kernel/main.c are removed only under H700_BUILD; non-H700 behavior is preserved.
+- MTK GPT/RTC/ram-console includes and logger calls in generic lib/debug/debug.c are removed only under H700_BUILD; the generic logger ABI remains.
+- MTK PAL, platform/common, MTK video/LCM/GIC/modem device modules and the MTK logo module are excluded by the H700 overlay.
+- Do not restore MTK include paths or link MTK platform objects merely to satisfy unresolved symbols.
+
+## Build and memory gates
+
+- target/rg34xx_h700/rules.mk deliberately errors unless H700_MEMORY_LAYOUT_APPROVED=yes and explicit nonzero hexadecimal H700_MEMBASE and H700_MEMSIZE are supplied.
+- platform/h700/rules.mk requests the generated one-segment linker script. ARM rules also require memory variables. A real make invocation must not pass by injecting guessed values, reusing the BaseOS loader BSS bound as an allocation, or deriving a region from post-Linux free memory.
+- The 2026-11-29 CI success for scripts/test-h700-lk-overlay.py proves the specific overlay regression, including ARM/Thumb-2 compile and symbol probes for the H700 debug backend and generic logger. It does not compile every selected object or resolve the full image's undefined symbols.
+- The AArch32/AArch64 H700 HAL compile workflow is a separate selected-object compile matrix; it is not a full LK link.
+
+## Next static-audit work
+
+1. Capture the exact H700 project make configuration and recursively expanded ALLMODULES, BOOTOBJS, and OBJS without supplying device memory addresses or generating a target image. If normal make parsing cannot be separated from the memory gate, use a dedicated parser/fixture that cannot invoke build or link targets and keep the production gate unchanged.
+2. Compile every selected C/assembly translation unit in compile-only mode using exact pinned include paths and defines. Keep this separate from any link step.
+3. Collect llvm-nm -u for every object and produce a machine-readable unresolved-symbol table. Classify each symbol as (a) H700 provider, (b) intentionally excluded MTK-only service, (c) generic LK runtime/library provider, or (d) unsupported/unknown.
+4. Resolve only source-proven H700 contracts. In particular, do not close the scheduler timer gap with a stub, and do not mark the graph complete while GIC/interrupt and memory-layout requirements remain open.
+5. Re-run the full CI matrix after any source or make-graph change and record exact commit/run IDs.
+
+## Evidence boundary and safety state
+
+No complete selected-object graph or full undefined-symbol inventory has been produced yet. No firmware, Boot0, TOC1, TF storage or device payload was written or executed. No hardware MMIO, timer/GIC, RTC/WDT, fuse, PMIC or GPIO operation was performed by this audit.
+
+Safety state remains:
+
+- H700_MEMORY_LAYOUT_APPROVED=false
+- hardware_applied=0
+- candidate_eligible=false
+- hardware_qualified=false
+
+CPU0-only remains the design constraint. CPU1–CPU3 must not be released based on source-only inference.
