@@ -6,9 +6,11 @@
  * This file contains no MMIO addresses and does not start/park any CPU.
  */
 #include "newlib_syscalls.h"
+#include "newlib_service.h"
 #include "lk_heap_service.h"
 
 #include <lib/heap.h>
+#include <errno.h>
 
 extern bool h700_platform_single_cpu_active(void);
 extern int h700_platform_console_read(char *buffer, size_t length);
@@ -18,6 +20,11 @@ extern void h700_platform_fatal(int reason_or_status);
 
 int h700_newlib_install_lk_bindings(void)
 {
+    /* Refuse to publish the adapter until both allocator invariants hold. */
+    if (!h700_platform_heap_ready() || !h700_platform_single_cpu_active()) {
+        errno = EBUSY;
+        return -1;
+    }
     static const struct h700_newlib_ops ops = {
         .heap_alloc = heap_alloc,
         .heap_free = heap_free,
@@ -30,4 +37,12 @@ int h700_newlib_install_lk_bindings(void)
     };
 
     return h700_newlib_install(&ops);
+}
+
+
+/* C ABI bridge used by the Rust pre-core bootstrap descriptor. */
+bool h700_newlib_service_install(void *context)
+{
+    (void)context;
+    return h700_newlib_install_lk_bindings() == 0;
 }
