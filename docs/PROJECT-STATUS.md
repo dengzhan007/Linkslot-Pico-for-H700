@@ -1,3 +1,11 @@
+## 2026-11-29 Read-only SD/FAT/VFS implementation audit
+
+- Corrected the earlier high-level status: a concrete H700 read-only storage/VFS provider already exists. It covers SDC0 setup/SD identification, CMD17-only sector reads, GPT scanning, FAT16/FAT32/exFAT read-only mounting, bounded path resolution, ROM/BIOS file reads and directory enumeration.
+- Host regression coverage is wired into `h700-arch-check.yml`. The latest relevant run [#46216726267](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46216726267) passed its storage-host-regression job. The source files and storage tests have not changed since the tested commit `948285aa02f313a0beed5c7945619aaf3450768e`; the intervening diff to the current source contained only docs/other guard changes.
+- Critical limitations: backend is read-only (write/flush/remove/rename/truncate/mkdir fail; block layer has no CMD24); no SDC0/FAT backend objects in `platform/h700/rules.mk`; no `target_init()` call or board-owned `H700RuntimeServicesV1` descriptor installs it; current C installer is one-shot although Rust bootstrap requires an idempotent installer for retry; provider assumes serialized single-core callbacks and has no SMP lock.
+- `H700RuntimeServicesV1` currently carries time/input/VFS only. It does not include the newlib adapter install step, and `slot-lk-runtime::bootstrap()` does not call `h700_newlib_install_lk_bindings()`. The newlib adapter and heap gates must be ready before mGBA `retro_init()`.
+- Added [H700 read-only VFS runtime integration audit](h700-readonly-vfs-runtime-integration-audit-20261129.md), updated [VFS integration notes](linkslot-vfs-v3-integration.md) and corrected the newlib runtime audit. This remains host-only; no physical SDC0/MMC access, SD writes or payload execution occurred.
+
 ## 2026-11-29 Newlib fatal-path audit correction
 
 - Rechecked `newlib_syscalls.c::stop_forever()` against the newlib runtime contract document. The ARM fallback is a repeated `WFI` only; it does **not** mask IRQs. Corrected the syscall matrix and explicitly assigned any required terminal interrupt policy to the platform fatal/panic callback. This is a documentation correction; no runtime code changed.
