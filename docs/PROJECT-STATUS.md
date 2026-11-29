@@ -1,3 +1,9 @@
+## 2026-11-29 Newlib syscall/runtime contract audit
+
+- Added [H700 newlib runtime contract audit](h700-newlib-runtime-contract-audit-20261129.md), covering allocator ownership, every currently implemented syscall, console callback semantics, wall-clock versus monotonic time, and the required provider installation order.
+- Important explicit fail-closed behavior: `_sbrk()` returns `ENOMEM` so newlib cannot silently create a second heap; `_gettimeofday()` stays unavailable until a real RTC provider is installed; `_read/_write` are only FD 0/1/2 console paths; `_exit()` requires a platform fatal/panic policy. The newlib binding installer is not called by target init while these providers remain absent.
+- This is a source-contract audit only. It does not add providers or change target startup behavior. SMP, Generic Timer access, GIC/scheduler, RTC, UART, VFS backend and real LK heap lifecycle remain unqualified.
+
 ## 2026-11-29 Post-#1124 source audit: runtime providers remain the next hard blocker
 
 - Re-read `target/rg34xx_h700/init.c`, `platform/h700/runtime/{lk_bindings.c,newlib_syscalls.c,h700_arch_timer.c,linkslot_vfs.rs}`, and the runtime service headers after the green #1124 result. This exposed a concrete integration boundary that a compile/link probe cannot close:
