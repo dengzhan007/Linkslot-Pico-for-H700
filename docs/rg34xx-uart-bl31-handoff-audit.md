@@ -379,3 +379,29 @@ enable the optional UART writer.
 
 No hardware access, MMIO, register writes, firmware writes or payload
 execution occurred.
+
+
+
+## 2026-11-29 exact U-Boot SPL UART0 initialization chain closed at source level
+
+The earlier source-inventory-only boundary is superseded by a direct call/order
+audit of the exact pinned inputs:
+
+- U-Boot: `u-boot/u-boot@5508406582f6f7120dce0c4b3059819a41788db2`
+- BaseOS native builder: `dengzhan007/BaseOS-MultiFrontend@cbe253a43f46cf551cc9a6c79a84015bde3686cf`
+- U-Boot archive SHA pin in the BaseOS SPL builder:
+  `f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739`
+
+The audit now asserts, rather than merely searching for, these source contracts:
+
+1. The exact H700 defconfig selects `CONFIG_MACH_SUN50I_H616=y`; the generated configuration has `CONFIG_CONS_INDEX=1`, `CONFIG_SPL_SERIAL=y`, `CONFIG_BAUDRATE=115200`, `CONFIG_SYS_NS16550=y`, and no `CONFIG_UART0_PORT_F` or `CONFIG_DEBUG_UART`.
+2. In the H616 branch of SPL `gpio_init()`, U-Boot configures GPH0 and GPH1 for UART0 and enables the GPH1 pull-up.
+3. `clock_init()` calls `clock_init_uart()`. The H6/H616 implementation selects OSC24M for APB2, opens the UART gate, and deasserts UART reset.
+4. `board_init_f()` orders `clock_init()`, `gpio_init()`, `spl_init()`, and `preloader_console_init()` before the BaseOS early-MMC handoff. The BaseOS builder inserts `baseos_early_mmc()` before `sunxi_board_init()`; the native handoff then calls `sunxi_board_init()`, performs cache-off, and requests the BL31 reset.
+5. The NS16550 path uses a 24 MHz input clock and the configured 115200 baud rate. Its divisor calculation rounds to 13, matching the ordered BL31 monitor trace. The matched `sunxi_board_init()` body contains no UART clock/gate or GPH0/GPH1 pinmux reconfiguration.
+
+Validation: [H700 UART0 source audit #14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46244681538) passed all steps, including exact U-Boot/BaseOS checkouts, generated defconfig, inherited-writer host tests, and the new source-chain assertions. Artifact: [h700-uart0-source-audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46244681538/artifacts/15303820837).
+
+**Updated source-level conclusion:** the pinned SPL configures PH0/PH1 (GPH0/GPH1) as UART0, selects 24 MHz APB2, enables the UART0 gate/reset, and initializes the NS16550 divisor before the native handoff. The monitor's seeded reuse-path trace is consistent with that chain. This closes the source-level UART clock/pinmux/divisor inheritance question for these exact pins and build inputs.
+
+**Still not physically qualified:** this does not read back live silicon registers, establish that the deployed firmware was built from byte-identical inputs beyond the recorded pins, identify a labelled PH0/PH1 test point or connector on the non-SP RG34XX PCB, qualify SPC/fuse access, or verify electrical output. Keep `H700_UART0_DEBUG_ENABLE` disabled. M1-S1 remains OPEN / NOT APPROVED pending separately approved read-only hardware qualification. Do not repeat this source audit absent a changed source pin or new firmware evidence.
