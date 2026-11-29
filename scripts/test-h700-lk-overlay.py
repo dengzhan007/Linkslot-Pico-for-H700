@@ -570,6 +570,8 @@ SECTIONS
     boot_argument = symbol_address(nm, "BOOT_ARGUMENT_LOCATION")
     end = symbol_address(nm, "_end")
     snapshot = symbol_address(nm, "h700_bl33_entry_snapshot")
+    abort_stack = symbol_address(nm, "abort_stack")
+    abort_stack_top = symbol_address(nm, "abort_stack_top")
     if start != IMAGE_BASE:
         raise RuntimeError(f"unexpected image entry: {start:#x}")
     if vectors != IMAGE_BASE + VECTOR_OFFSET:
@@ -578,6 +580,20 @@ SECTIONS
         raise RuntimeError("boot-argument scratch or BL33 entry overlaps the vector table")
     if end >= IMAGE_END:
         raise RuntimeError(f"linked stub exceeds image arena: _end={end:#x}")
+    # Milestone A is intentionally self-contained in the already-owned
+    # 32 KiB BL33 load slot; do not require the unapproved low-DRAM arena.
+    slot_end = IMAGE_BASE + ACTIVE_LOADER_EXTENT_BYTES
+    if end > slot_end:
+        raise RuntimeError(
+            f"minimal LK runtime/BSS exceeds active 32 KiB BL33 slot: _end={end:#x}, slot_end={slot_end:#x}"
+        )
+    if abort_stack_top - abort_stack != 0x2000:
+        raise RuntimeError(
+            f"minimal LK exception/SVC stack must remain exactly 8 KiB: "
+            f"[{abort_stack:#x},{abort_stack_top:#x})"
+        )
+    if abort_stack < IMAGE_BASE or abort_stack_top > end or abort_stack_top > slot_end:
+        raise RuntimeError("minimal LK exception/SVC stack must be contained in the active BL33 slot and linked BSS")
     if snapshot < vectors or snapshot + 20 > end:
         raise RuntimeError("five-word BL33 entry snapshot must be contained in the linked post-vector BSS")
 
@@ -646,7 +662,8 @@ SECTIONS
         "- Result: PASS for the real patched GammaOS LK CRT0 + original LK exception assembly linked with minimal stubs.\n",
         f"- ELF: ELF32/ARM; entry 0x{start:08x}; flat image bytes {len(data)}.\n",
         f"- Active native loader file extent: {ACTIVE_LOADER_EXTENT_BYTES} bytes; raw file headroom {ACTIVE_LOADER_EXTENT_BYTES - len(data)} bytes.\n",
-        f"- Linked memory footprint: 0x{end - IMAGE_BASE:x} bytes through _end; linker memory bound remains 0x{IMAGE_END - IMAGE_BASE:x} bytes.\n",
+        f"- Linked memory footprint: 0x{end - IMAGE_BASE:x} bytes through _end; BSS/runtime remains inside the active 32 KiB BL33 slot.\n",
+        f"- 8 KiB exception/SVC stack: [0x{abort_stack:08x},0x{abort_stack_top:08x}); contained in linked BSS and the 32 KiB slot.\n",
         f"- BL33 branch target: 0x{branch_target:08x}.\n",
         f"- Exception vector table: 0x{vectors:08x} (+0x{vectors - IMAGE_BASE:x}).\n",
         f"- Boot-argument scratch: 0x{boot_argument:08x}.\n",
