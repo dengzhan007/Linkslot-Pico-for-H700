@@ -1,3 +1,14 @@
+
+## 2026-11-29 H700 Generic Timer / GIC evidence boundary
+
+- Linkslot LK Rust feasibility [run #46255194074](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46255194074) completed successfully. The M1 geometry-only link and its dedicated fail-closed entry/store audit both passed. The actual M1 preflight fixture remains non-inert and non-executable; the separate geometry-only fixture is a link/audit artifact only.
+- Reviewed the public `sun50iw9p1.dtsi` reference and the BaseOS H700 Linux 4.9 boot log. The reference DTS declares GIC regions at 0x03021000 / 0x03022000 (plus virtualization regions), and architected timer PPIs 13/14/11/10 at 24 MHz. The H700 Linux log reports the virtual architected timer at 24 MHz and all Cortex-A53 CPUs started at EL1.
+- These are platform-family reference + Linux runtime observations, not proof of the exact RG34XX BL31-to-BL33 state or BL33 GIC ownership. They do not qualify EL1 CNTVCT/CNTFRQ access, PPI selection, interrupt group/security, priority, routing, or the GIC register map for LK. Do not copy those values into production initialization.
+- `h700_arch_timer_init()` remains uncalled. It is a read-only monotonic counter provider, not a GIC or periodic scheduler-tick implementation. H700 still lacks a board-qualified early GIC and scheduler timer provider.
+- Details and pinned evidence: [H700 Generic Timer and GIC evidence review](h700-generic-timer-gic-evidence-20261129.md).
+
+Safety flags remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO/system-register probe, SMC/PSCI call, payload execution, device I/O, media/firmware write, or hardware application occurred.
+
 ## 2026-11-29 M1 SPL linked layout and geometry-only isolation
 
 - Reviewed the completed full feasibility run [#46254024923](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024923) and downloaded its linked ELF/map/disassembly/callgraph artifact. The actual preflight link has 5,032 bytes of BSS within the 16 KiB ceiling; 4 KiB scratch is at \`0x30340\`, the eight-slot GPT table at \`0x30000\`, the 64 KiB heap at \`0x34000..0x44000\`, and initial stack pointer at \`0x52a00\`. Heap/stack high-water and physical memory ownership remain unproven.
@@ -5,7 +16,7 @@
 - Captured RG34XX GPT evidence confirms eight table slots and the \`boot\` partition at LBA 303104 for 131072 sectors. Existing M1 host tests mirror that layout and test unique p4 lookup, bounded package reads and zero writes.
 - Strengthened the separate **geometry-only** fixture: added a dedicated fail-closed audit and six regression cases. The guard requires only the inert \`board_init_f\` loop to be reachable, zero reachable stores, no reachable initialization/device-I/O functions, and presence of the linked scratch/GPT/anchor symbols. Workflow also stages the geometry-only ELF/raw/map/nm/disassembly/callgraph/manifest/contract for review.
 - New files: [M1 SPL linked-artifact audit](m1-spl-linked-artifact-audit-20261129.md), \`scripts/audit-m1-spl-geometry-only.py\`, \`scripts/test-m1-spl-geometry-only.py\`.
-- Validation is pending in workflow triggered by these changes. Do not infer success until its run and logs are checked.
+- Validation passed in [Linkslot LK Rust feasibility #46255194074](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46255194074): the cross-compile job completed successfully, including the geometry-only link and the dedicated reachable-entry/store audit. The separate fixture passed its inert-entry, zero-store, no-device-path, and required-symbol contract. This is a static/link-time result only; it does not authorize execution.
 - Safety gates unchanged: \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`candidate_eligible=false\`, \`hardware_qualified=false\`, \`hardware_applied=0\`. No image execution, device I/O, media write, firmware write, or hardware application.
 
 ## 2026-11-29 runtime ABI v2 CI completion
