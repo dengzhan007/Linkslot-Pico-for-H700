@@ -98,7 +98,7 @@ The low-DRAM interval remains unapproved and may still be needed for the full Li
 
 ## 2026-11-29 UART0 proof-of-life candidate narrowed
 
-The matched BL31 binary trace is now checked by audit run [#16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114). Before ERET, the monitor emits the expected exit/next-image console messages through UART0 at `0x05000000` and writes:
+The unseeded matched BL31 binary trace [#23](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239502514) exercises the monitor fallback branch because the emulator's CCU gate/reset state is zero-filled. It emits the expected exit/next-image messages through UART0 at `0x05000000` and writes:
 - `UART0+0x04 = 0` (IER disabled)
 - `UART0+0x08 = 7` (FCR)
 - `UART0+0x0c = 3` (LCR: 8N1)
