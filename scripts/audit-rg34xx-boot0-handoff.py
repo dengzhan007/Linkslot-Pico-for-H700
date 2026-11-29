@@ -154,6 +154,7 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
         0x231E0: "cpu2_cpu3_helper",
         0x23224: "cpu2_cpu3_helper_wrapper",
         0x2BE08: "cpu2_cpu3_helper_entry_caller",
+        0x2BDDC: "cpu2_cpu3_parent_function",
         0x31100: "arm_selector_rmr",
     }
     found: dict[str, list[dict[str, str]]] = {name: [] for name in targets.values()}
