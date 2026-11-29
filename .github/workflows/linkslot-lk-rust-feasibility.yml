@@ -187,7 +187,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  workflow-preflight:
+    name: Verify Actions runner and workflow context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report runner and workflow context
+        run: |
+          set -eu
+          echo "event=${GITHUB_EVENT_NAME}"
+          echo "ref=${GITHUB_REF}"
+          echo "sha=${GITHUB_SHA}"
+          echo "runner=${RUNNER_OS}/${RUNNER_ARCH}"
+          python3 --version
+          git --version
+          test -f .github/workflows/linkslot-lk-rust-feasibility.yml
+
   cross-compile:
+    needs: workflow-preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
