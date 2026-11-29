@@ -546,3 +546,12 @@ clock/access and physical-memory/secondary-core gates are closed.
 ### 2026-11-29 latest reports-branch cross-check
 
 The 2026-11-28 23:56 inventory independently confirms the same live FDT GICv2 register windows and architected timer PPI declarations recorded above. Linux `/proc/interrupts` reports GIC INTID 27 as `arch_timer` on CPU0-CPU3, while the separate sun4i timer uses wakeupgen input 48. This strengthens the DT/Linux-runtime cross-check but does not establish the BL31-to-BL33 GIC Group1NS, PPI 27, or Generic Timer counter-access handoff. It is not authorization to initialize the timer or GIC from LK.
+
+
+### Timer interrupt selection — 2026-11-29 refinement
+
+The latest `reports/rg34xx-inventory-20261128-2356-bootfmt/interrupts.txt` snapshot records GIC-0 INTID 27 `arch_timer` counts on all four Linux CPUs (11757/1718/1364/719) and wakeupgen input 48 `sun4i_timer0`. This confirms Linux's post-boot selection, not BL33's initial timer ownership.
+
+PPI 27 (architected virtual timer) is the leading H700 LK candidate to investigate because it matches the target Linux route. It is not yet selected for implementation: BL31 must first be shown to hand BL33 the virtual timer interface, CNTVCT/CNTFRQ access, PPI 27 routing and GIC Group1NS ownership. PPI 30 (non-secure physical timer) is not an automatic fallback. If the expected ownership is absent, fail closed; do not change security groups or probe alternate timer PPIs.
+
+Keep the read-only monotonic counter provider separate from the scheduler tick. LK `timer_init()` needs a real periodic interrupt, timer compare/control programming and correct GIC IAR/EOI handling. The current counter reader alone does not satisfy that contract.
