@@ -1,3 +1,12 @@
+## 2026-11-29 Boot0 direct-call and function-pointer cross-reference
+
+- Added whole-image Thumb/ARM aligned candidate scan and exact little-endian pointer search to `scripts/audit-rg34xx-boot0-handoff.py`.
+- Exact primary Boot0 capture results: no direct `BL/BLX` candidates and no exact pointer literal for selector/RMR routines `0x231a0` (Thumb) or `0x31100` (ARM). Their prior bounded Unicorn replays establish internal instruction behavior only; they are not connected to normal boot by any direct call/pointer found in this capture.
+- CPU2/CPU3 helper `0x231e0` has two direct Thumb callers: `BL 0x231e0` at `0x23234` and `0x2323a`. This agrees with the statically audited caller at `0x23224`, gated by the unknown `0x03006248) word and invoking the helper for cores 2 and 3.
+- This narrows the anomaly: do not use selector routines `0x231a0`/`0x31100` to explain the fixed `0x09010044` write in the directly called helper. The scan is not a complete control-flow graph; indirect/computed calls, transformed pointers, veneers, and state transitions remain unresolved. Absence of direct references does not prove unreachable.
+- [BL31 static audit #46264011179](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46264011179) passed, including both bounded replays and the new xref scan. Detailed findings are in [Boot0 CPUCFG register-map cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md).
+- H700 register alias semantics, live selector state, and CPU1–3 handoff state remain unverified. Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO/SYSCRL/SID access, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred.
+
 ## 2026-11-29 second exact captured Boot0 selector path
 
 - Extended the bounded host-only replay to cover the separate ARM-state RMR routine at `0x31100`, which reads `0x03000024` directly. Five selector values (0, 1, 2, 0x100, 0x102) passed: low byte zero selects `0x09010040`; any nonzero low byte selects `0x08100040`; the routine writes `0x00020060` to that low-word register and modeled RMR value 3.
