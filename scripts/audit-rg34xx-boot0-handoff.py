@@ -72,6 +72,54 @@ def run_case(boot0: bytes, selector: int) -> dict:
     }
 
 
+def run_arm_case(boot0: bytes, selector: int) -> dict:
+    machine = u.Uc(u.UC_ARCH_ARM, u.UC_MODE_ARM)
+    machine.mem_map(BOOT0_LOAD_BASE, 0x38000)
+    machine.mem_map(0x03000000, 0x1000)
+    machine.mem_map(0x08100000, 0x1000)
+    machine.mem_map(0x09010000, 0x1000)
+    machine.mem_write(BOOT0_LOAD_BASE, boot0)
+    machine.mem_write(0x03000024, struct.pack("<I", selector))
+    machine.reg_write(a.UC_ARM_REG_CPSR, 0x13)
+
+    writes: list[dict[str, object]] = []
+    rmr_values: list[int] = []
+
+    def code_hook(uc, address, size, _data):
+        instruction = struct.unpack("<I", uc.mem_read(address, 4))[0] if size == 4 else 0
+        if instruction == 0xEE1C0F50:
+            # Model an RMR read as reset-not-pending.
+            uc.reg_write(a.UC_ARM_REG_R0, 0)
+            uc.reg_write(a.UC_ARM_REG_PC, address + 4)
+        elif instruction == 0xEE0C0F50:
+            rmr_values.append(uc.reg_read(a.UC_ARM_REG_R0))
+            uc.emu_stop()
+
+    def write_hook(_uc, _access, address, size, value, _data):
+        if address in (0x09010040, 0x08100040):
+            writes.append({"address": hex(address), "size": size, "value": hex(value)})
+
+    machine.hook_add(u.UC_HOOK_CODE, code_hook)
+    machine.hook_add(u.UC_HOOK_MEM_WRITE, write_hook)
+    machine.emu_start(0x31100, 0x31200, count=1000)
+
+    selected = 0x08100040 if (selector & 0xFF) != 0 else 0x09010040
+    expected_writes = [{"address": hex(selected), "size": 4, "value": hex(0x00020060)}]
+    if writes != expected_writes:
+        raise RuntimeError(
+            f"ARM path selector {selector:#x}: writes {writes!r}, expected {expected_writes!r}"
+        )
+    if rmr_values != [3]:
+        raise RuntimeError(f"ARM path selector {selector:#x}: RMR writes {rmr_values!r}, expected [3]")
+    return {
+        "selector_value_at_0x03000024": hex(selector),
+        "selector_low8": hex(selector & 0xFF),
+        "selected_rvbar_low_address": hex(selected),
+        "rvbar_low_write": writes[0],
+        "rmr_value": hex(rmr_values[0]),
+    }
+
+
 def verify(boot0_path: Path, output_path: Path) -> dict:
     boot0 = boot0_path.read_bytes()
     digest = hashlib.sha256(boot0).hexdigest()
@@ -87,6 +135,8 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
 
     selectors = (0, 1, 2, 3, 7, 10)
     cases = [run_case(boot0, selector) for selector in selectors]
+    arm_selectors = (0, 1, 2, 0x100, 0x102)
+    arm_cases = [run_arm_case(boot0, selector) for selector in arm_selectors]
     report = {
         "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
         "execution_scope": "host-only Unicorn emulation of a bounded function from the exact captured Boot0; RMR read/write are modeled; no target hardware or MMIO was accessed",
@@ -108,6 +158,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
             "rmr": "MRC/MCR p15,0,R2,c12,c0,2; modeled write value is 3",
         },
         "cases": cases,
+        "arm_state_reset_path_cases": arm_cases,
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
                 "address": "0x231e0",
@@ -119,7 +170,8 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
                 "selector_source": "0x03000024",
                 "predicate": "selector & 0xff != 0",
                 "rvbar_low_literals": ["0x09010040", "0x08100040"],
-                "note": "separate ARM-state RMR path; predicate differs from the Thumb routine and caller relationship is not established here",
+                "rvbar_low_value_written": "0x00020060",
+                "note": "separate ARM-state RMR path; host replay directly reads the selector, and its predicate differs from the Thumb routine",
             },
         },
         "limitations": [
