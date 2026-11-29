@@ -4187,3 +4187,14 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Do not repeat the closed minimal link, TOC1 header extraction, exFAT fixture, or UART source audits. Next bounded task: inspect the existing matched BL31 execution trace for writes/reads affecting APB1 configuration and PIO access state. If the binary trace cannot establish persistence/access at ERET, record the exact residual as requiring separately approved read-only silicon observation; do not add probes or enable the LED MMIO path.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No image/media write, payload execution, MMIO/SMC/PSCI experiment or hardware application occurred.
+
+
+## 2026-11-29 PI12 next gate: matched BL31 CCU/PIO trace added (CI pending)
+
+- Extended the existing matched Boot0/TOC1/BL31 Unicorn instrumentation to capture ordered data reads and writes in `0x03000000..0x0301ffff`, covering the H700 CCU and PIO register windows before the first ERET. Read records intentionally omit the callback value; only operation, PC, address and access size are relied upon.
+- Added `tools/audit-monitor-pio-inheritance.py`. It pins the same TOC1/Boot0 evidence, checks the ERET tuple, asserts no BL31 write to APB1_CFG (`0x03001520`), and asserts no BL31 read/write of PI12 MUX1/DATA (`0x0300b124` / `0x0300b130`). It explicitly does not infer the APB1 register's live value.
+- Updated `.github/workflows/h700-monitor-entry-state.yml` to run the audit on both the normal matched BL31 path and the separate synthetic SPL-inherited UART0 model path, and publish both JSON reports. Changes: instrumentation commit `3720de25abb238edba365e8a89f04924a2b5c5c7`, audit commit `4401ebb201843a25baa792e07e80f3e1737d6a63`, workflow commit `1bf547bdec613c8205f0d73d29916d63522576cb`, read-hook robustness follow-up `f93165c46416fdbb6cd5a63ed14a0bfe8c09be49`.
+- **Validation state: pending.** The current GitHub connector view does not expose push-triggered workflow-run enumeration; no new run ID or final job conclusion has been independently observed yet. Do not mark this audit passed until the run artifact contains both reports and the assertions succeed.
+- This trace can show whether the matched BL31 execution itself reads/writes APB1/PIO before ERET. It cannot prove the physical APB1 value, SPC/fuse access, PI12 pad route or electrical output. No probe, MMIO access on device, payload execution or image write was added.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
