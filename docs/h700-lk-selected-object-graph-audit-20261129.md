@@ -24,7 +24,7 @@ The CI artifact records the effective GNU Make variables from the pinned LK chec
 - The graph retains generic `kernel/timer.o`, `kernel/thread.o`, `kernel/dpc.o`, `platform/init.o`, `platform/debug.o`, `target/target_display.o`, and `app/app.o`; the missing scheduler/GIC ABI is not removed by module filtering.
 - Compiler flags in the captured graph include `-mcpu=cortex-a53`, `-mfpu=neon-vfpv4`, `-mfloat-abi=softfp`, and Thumb-2 C flags. The graph selects `arm-none-eabi-gcc` / `arm-none-eabi-ld`.
 
-**Safety/interpretation limits:** the guard passes `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE=0x12340000`, and `H700_MEMSIZE=0x00010000` only as sentinel parser fixtures inside a disposable worktree; it runs a custom variable-print target and confirms no `build-rg34xx_h700` directory or image is created. These values are not RG34XX memory-map claims or approval. The captured graph does not define `H700_MINIMAL_BOOT`, so it describes the default H700 project selection, not a separate minimal-mode build configuration.
+**Safety/interpretation limits:** the guard passes `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE=0x12340000`, and `H700_MEMSIZE=0x00010000` only as sentinel parser fixtures inside a disposable worktree; it runs custom variable-print targets and confirms no `build-rg34xx_h700` directory or image is created. These values are not RG34XX memory-map claims or approval. `h700-lk-object-graph.txt` is the default graph; its companion `h700-lk-minimal-object-graph.txt` adds `H700_MINIMAL_BOOT=yes` and confirms the object lists are unchanged.
 ## 2026-11-29 minimal-mode graph comparison — host-only result
 
 The new CI probe runs the same sentinel-only print target twice, with and without `H700_MINIMAL_BOOT=yes`. The macro appears in the minimal graph's `DEFINES`; the selected `BOOTOBJS`, `OBJS`, `ALLOBJS`, `MODULES`, and `ALLMODULES` values are identical between the two configurations.
@@ -37,8 +37,8 @@ The new CI probe runs the same sentinel-only print target twice, with and withou
 
 | Selection layer | Pinned/default selection | H700 overlay disposition | Current H700 implication |
 |---|---|---|---|
-| Kernel objects | debug.o, dpc.o, event.o, main.o, mutex.o, thread.o, timer.o | Retained | Generic scheduler/timer ABI remains a hard dependency; no H700 periodic timer/GIC provider exists yet |
-| Kernel modules | lib/libc, lib/debug, lib/heap, lib/zlib, lib/libshowlogo | Retained | Recursive object lists and feature-conditioned dependencies still need full object-level audit |
+| Kernel objects | debug.o, dpc.o, event.o, main.o, mutex.o, thread.o, timer.o | Retained in default graph | Normal LK runtime still requires scheduler/timer ABI (B-deferred); reduced Milestone A `kmain` bypasses it |
+| Kernel modules | lib/libc, lib/debug, lib/heap, lib/zlib, lib/libshowlogo | Retained in default graph | Full object-level compile/undefined-symbol audit is B-deferred; not part of reduced Milestone A link |
 | ARM boot/arch | crt0.o, arch.Ao, asm.o, cache.o, cache-ops.o, ops.o, exceptions.o, faults.o, mmu.o, thread.o, dcc.o | Retained with H700 CRT0/exception/arch overlay changes | AArch32 Cortex-A53 build flags are patched; A53 coherency and secondary-core handoff remain unqualified |
 | Generic platform | platform/debug.o, platform/init.o | Shared platform rules remain included | Generic platform init/debug sources require independent H700 suitability checks; they do not supply the missing LK debug ABI by assumption |
 | Target | Generic target/init.o and target/target_display.o | Generic init excluded; target display retained; H700 target/rg34xx_h700/init.o selected | Target display remains in the graph and needs dependency review |
