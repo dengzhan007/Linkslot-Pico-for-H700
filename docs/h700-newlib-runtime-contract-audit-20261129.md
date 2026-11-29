@@ -42,9 +42,12 @@ Console callbacks use synchronous byte-count semantics. They must not report mor
 
 ### VFS is a separate provider
 
-- The Rust VFS v3 bridge requires a process-lifetime backend implementation.
-- The bridge does not itself implement SD, GPT, FAT32 or exFAT. A future provider must define mount lifetime, directory iteration, handle ownership, path normalization, traversal rejection, read/write/flush behavior and error translation.
-- Host fake-VFS regression success is not evidence of physical SD-controller integration.
+- The Rust VFS v3 bridge is only the Libretro ABI table; it does not itself implement SD, GPT, FAT32 or exFAT.
+- A concrete H700 CMD17/GPT/FAT16/FAT32/exFAT read-only backend now exists in `platform/h700/storage/mmc/h700_fat_vfs_backend.c`. It provides bounded path resolution, ROM/BIOS reads, file seek/stat and directory enumeration through fixed process-lifetime handle tables.
+- The backend deliberately rejects write/update open modes and returns failure for write, flush, remove, rename, truncate and mkdir. The underlying block device exposes CMD17 sector reads only. Thus this is sufficient for a read-only ROM-loading path, not persistent mGBA battery saves or save states.
+- The backend and storage units are not in `platform/h700/rules.mk`, and `target_init()` does not invoke the SDC0/GPT/FAT bootstrap. Host tests use fake PIO/CCU/MMC registers and synthetic media; they do not establish physical card/controller access.
+- `H700RuntimeServicesV1` carries time, input and VFS install callbacks. Rust `slot-lk-runtime::bootstrap()` orders VFS install before static-core open, but there is no target-owned descriptor factory/call site yet. Its installer contract requires idempotence for retry; the current C mount/install helper is one-shot and rejects an already installed provider.
+- The C VFS provider assumes serialized callbacks and has no SMP lock around its shared MMC FIFO or handle tables. Keep it single-threaded/CPU0-only until that invariant is enforced or synchronization is added.
 
 ## Required order before enabling Linkslot/mGBA
 
@@ -53,8 +56,9 @@ Console callbacks use synchronous byte-count semantics. They must not report mor
 3. Implement and test console and fatal/panic providers, including context-safety behavior.
 4. Implement RTC wall-clock service independently of monotonic Generic Timer.
 5. Prove BL31/EL3/EL2 timer access policy, then initialize and publish monotonic time; do not enable scheduler IRQs without GIC/PPI/EOI and LK timer contracts.
-6. Implement a process-lifetime H700 VFS backend over the existing tested FAT/exFAT logic.
-7. Only after all providers are tested, install `h700_newlib_install_lk_bindings()` and VFS during a defined post-heap runtime bootstrap, then run isolated core lifecycle tests.
+6. Integrate the existing read-only H700 CMD17/GPT/FAT VFS backend into a board-owned runtime descriptor only after SDC0 PIO/APB1/MMC access is qualified; add an idempotent installer and enforce serialized callbacks. Keep persistent writes disabled.
+7. Add the newlib installer to the same pre-core bootstrap contract. `H700RuntimeServicesV1` currently has no newlib-install field, and the current Rust bootstrap does not install `h700_newlib_install_lk_bindings()`; mGBA must not call `retro_init()` before that adapter and the heap gates are ready.
+8. Design/test FAT/exFAT write, flush, rename and power-loss semantics separately before considering any persistent-save path or media write authorization.
 
 ## Explicit non-goals / safety
 
