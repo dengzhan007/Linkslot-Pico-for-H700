@@ -1,3 +1,8 @@
+## 2026-11-29 BL31 timer-control register assertions passed
+
+- H700 BL31-to-BL33 entry-state audit [run #46256702567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46256702567) passed with the expanded assertions for `HCR_EL2=0`, `CNTHCTL_EL2=3`, and `CNTVOFF_EL2=0` from the matched ERET trace.
+- The separate H700 boot audit tools run [#46256702575](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46256702575) also completed successfully on host-tools and Windows jobs after the audit-script change.
+- The read-only AArch32 CNTVCT path is now backed by an explicit matched BL31 emulator trace and CI regression. This is not a hardware readback and does not authorize enabling the service in startup. The CNTFRQ value at Linkslot entry, periodic timer interrupt, GIC ownership and memory layout remain separate gates.
 ## 2026-11-29 matched BL31 Generic Timer access contract
 
 - Reviewed the existing matched monitor ERET artifact [#46235758510](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235758510). The exact Boot0/TOC1/BL31 Unicorn path explicitly writes `HCR_EL2=0`, `CNTHCTL_EL2=3`, and `CNTVOFF_EL2=0` before ERET to the active AArch32 SVC BL33 at `0x4a000000`.
