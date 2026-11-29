@@ -95,11 +95,10 @@ jobs:
             --memory-map .ci/reports/reports/rg34xx-inventory-20261127-uart/memory-map-report.json \
             --out-dir build/rg34xx-bl31-static-audit
 
-      - name: Emulate captured Boot0 final RVBAR handoff (host-only)
+      - name: Emulate captured Boot0 RVBAR selector and RMR routine (host-only)
         run: |
           python3 scripts/audit-rg34xx-boot0-handoff.py \
             --boot0 .ci/reports/reports/rg34xx-inventory-20261126-timer/boot0-primary.bin \
-            --toc1 .ci/reports/reports/rg34xx-inventory-20261126-timer/toc1-package.bin \
             --out build/rg34xx-bl31-static-audit/boot0-final-handoff.json
 
       - name: Test Boot0 CPU reset-bit interpretation (H616 reference only)
