@@ -3512,3 +3512,15 @@ Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 ### Additional generic debug-provider gap
 
 The pinned generic `platform/debug.c` is effectively empty. The MTK implementation `platform/mt6785/debug.c` supplies `_dputc()`, `dgetc()`, and the non-returning `platform_halt()`; it is not selected by H700. The current H700 platform object list does not supply these symbols. Therefore the issue is not limited to MTK headers in `lib/debug/debug.c`: the generic debug output/input ABI and fatal halt provider are also missing from the H700 object graph. The next overlay/platform work must provide an explicit H700 debug backend (a silent sink is acceptable for the earliest CPU-only baseline only if its lack of observability is explicit) and a real non-returning halt implementation. No weak returning or no-op halt is acceptable.
+
+
+## 2026-11-29 H700 generic LK startup/logger MTK isolation implementation
+
+- Extended the pinned GammaOS LK overlay generator to patch `kernel/main.c` and `lib/debug/debug.c`, with exact source-shape checks against `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`.
+- H700 `kernel/main.c` now excludes the MTK GPT include and both pre-/post-platform `get_timer(0)` calls. Non-H700 builds retain the original MTK behavior. H700 `boot_time` remains zero until a separately qualified early H700 timebase exists.
+- H700 generic logger excludes MTK GPT/RTC/ram-console headers and calls. It omits the RTC banner and GPT timestamp until a qualified H700 monotonic clock exists; non-H700 logging and panic behavior remain intact.
+- Added `platform/h700/debug.c` and linked `debug.o` in H700 platform rules. The earliest backend deliberately drops debug characters and returns no input (no UART/RTC/GPIO/MMIO); `platform_halt()` masks interrupts and enters a non-returning WFI loop. This provides the required LK debug ABI/fatal stop path, but it is explicitly not an external observation channel.
+- Added overlay regression assertions for the exact H700 guards and preservation of non-H700 source behavior, plus project-guard checks for the silent backend and non-returning halt contract.
+- CI on commit `6d2851cd8931c5378c77011c57afa1fa71fe77af`: Linkslot LK feasibility run `46215594646` was in progress at the time of this entry; H700 compile/storage run `46215594639` was in progress. The previous H700 compile run `46215540267` completed success, but it predates the final tab-matcher correction and does not validate the latest overlay changes.
+- Evidence boundary: the new debug backend is not a UART/LED proof-of-life mechanism; no physical console, RTC, timer IRQ, GIC, MMIO, or device execution is qualified by these source changes. Full LK object compilation and undefined-symbol inventory remain pending.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no firmware, TF, Boot0 or TOC1 writes, payload execution, or hardware register writes.
