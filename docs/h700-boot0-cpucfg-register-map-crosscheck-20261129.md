@@ -61,7 +61,30 @@ Pinned sources:
 - [MYIR-ALLWINNER/brandy-2.0 cpu_ncat.h](https://github.com/MYIR-ALLWINNER/brandy-2.0/blob/5a77bc013b189f055a567656d28980c72334a32f/spl-pub/include/arch/cpu_ncat.h)
 - [SyterKit sun50iw9.h](https://github.com/YuzukiHD/SyterKit/blob/61ac087b0ffdb82a7e6a5bf868948df14af381ca/dts/include/dt-bindings/soc/sun50iw9.h)
 
-## 4. Consequences for the CPU0-only assessment
+## 2026-11-29 exact captured Boot0 RVBAR/RMR path emulation
+
+The exact RG34XX primary Boot0 capture was replayed with a bounded host-only Unicorn model. This corrects the earlier attempt to reuse the `0x22189` entry address from a different public BaseOS experiment: that address is not the corresponding routine in this capture. The pinned capture is 131072 bytes, SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`, with a valid eGON checksum.
+
+The exact captured Thumb routine at `0x231a0` was emulated with R2 inputs `0,1,2,3,7,10`. All six cases passed:
+- The routine masks R2 with `0x7` and compares against `2`.
+- When the low three bits equal `2`, it writes zero to `0x08100044` (CPU_SUBSYS_CTRL RVBARADDR0_H family alias).
+- Otherwise it writes zero to `0x09010044` (CPUXCFG RVBARADDR0_H family alias).
+- It then performs the modeled RMR read/OR/write sequence, with RMR write value `3`.
+
+This proves the selector arithmetic and selected address of this exact captured code path. It does **not** prove the caller supplies R2 from `SYSCRL + 0x24`, which path is used in a normal RG34XX boot, or the live H700 register alias decode.
+
+Three code paths must remain distinct:
+1. **Thumb selector/RMR routine `0x231a0`**: R2 input; low-three-bit comparison; selects the RVBAR high-word alias and requests RMR.
+2. **CPU2/CPU3 helper `0x231e0`**: separate function called for core 2 and 3; uses fixed literal `0x09010044` while ORing the one-hot core bit, and separately accesses `0x090100c4` and `0x09010000`. Its interaction with the selected alias remains unresolved.
+3. **ARM-state RMR path `0x31100`**: directly reads `0x03000024`, masks with `0xff`, chooses low-word address `0x09010040` for zero or `0x08100040` for nonzero, writes `0x00020060`, then requests RMR value 3. Its predicate differs from the Thumb routine and its caller relationship is not established.
+
+The previous H616-only comparison therefore remains useful as a reference, but the captured binary itself contains selector-driven alternate RVBAR windows. Do not call the CPU2/CPU3 helper's fixed literal a confirmed bad write; equally, do not assume it is safe merely because the other routine has a selector branch.
+
+CI: [BL31 static audit #46262905887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46262905887) passed all 30 audit steps, including the new exact-capture emulation. The generated `boot0-final-handoff.json` is included in the `rg34xx-bl31-static-audit` artifact.
+
+Safety boundary unchanged: this was host-only execution of a bounded Boot0 function. No target MMIO, SYSCRL read, SID dump, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred. CPU0-only and live H700 alias semantics remain unqualified.
+
+## 5. Consequences for the CPU0-only assessment
 
 - The helper's C0_RST_CTRL write clears the selected CPU reset bit; under the H616 reference semantics this asserts reset, it does not release the core.
 - Its separate RVBAR write is anomalous and cannot be credited as correct CPU2/CPU3 vector programming under the documented H616 map.
