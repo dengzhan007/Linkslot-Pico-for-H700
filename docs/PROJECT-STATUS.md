@@ -1,8 +1,8 @@
-## 2026-11-29 matched BL31 → BL33 EL1 handoff gate closed (binary-backed emulation)
+## 2026-11-29 matched BL31 → BL33 EL1 handoff gate closed (binary-backed emulation; SCR assertion corrected)
 
 - Added `.github/workflows/h700-monitor-entry-state.yml`, using the exact RG34XX read-only evidence in reports branch (`rg34xx-inventory-20261128-2356-bootfmt`) and BaseOS-MultiFrontend source pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
 - CI run [#2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235476497) completed successfully. The matched monitor binary executed in Unicorn to ERET with no emulator errors: ELR `0x4a000000`, SPSR `0x1d3`.
-- The trace explicitly records `SCR_EL3=0x30`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, and `SCTLR_EL1=0x30c00820`; SCTLR M/C/I bits are clear. Explicit zero writes also cover ACTLR, CPACR, TTBR0/1, TCR, MAIR/AMAIR and VBAR. `tools/audit-monitor-entry-state.py` asserts the pinned hashes, ERET tuple and register writes.
+- The trace explicitly records `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, and `SCTLR_EL1=0x30c00820`; SCTLR M/C/I bits are clear. Explicit zero writes also cover ACTLR, CPACR, TTBR0/1, TCR, MAIR/AMAIR and VBAR. `tools/audit-monitor-entry-state.py` asserts the pinned hashes, ERET tuple and register writes.
 - This closes the matched-path BL33 EL1 MMU/cache-state uncertainty at the binary-backed emulation level; it does not qualify silicon. VBAR is zero at ERET and is installed by the wrapper early; DRAM ownership/placement and diagnostic output remain separate gates.
 - Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No image write, payload execution or device action.
 
