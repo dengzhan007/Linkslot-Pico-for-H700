@@ -90,3 +90,8 @@ The existing H700 Generic Timer provider is read-only and exports a separate tim
 
 `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`,
 `candidate_eligible=false`, `hardware_qualified=false`.
+
+
+### Additional generic debug-provider gap
+
+The pinned generic `platform/debug.c` is effectively empty. The MTK implementation `platform/mt6785/debug.c` supplies `_dputc()`, `dgetc()`, and the non-returning `platform_halt()`; it is not selected by H700. The current H700 platform object list does not supply these symbols. Therefore the issue is not limited to MTK headers in `lib/debug/debug.c`: the generic debug output/input ABI and fatal halt provider are also missing from the H700 object graph. The next overlay/platform work must provide an explicit H700 debug backend (a silent sink is acceptable for the earliest CPU-only baseline only if its lack of observability is explicit) and a real non-returning halt implementation. No weak returning or no-op halt is acceptable.
