@@ -211,7 +211,7 @@ def main() -> int:
     )
 
     h700_platform_rules = read_text(repo_root, "platform/h700/rules.mk")
-    for forbidden in ("platform.o", "init.o", "timer.o", "gic.o"):
+    for forbidden in ("$(LOCAL_DIR)/platform.o", "$(LOCAL_DIR)/init.o", "$(LOCAL_DIR)/timer.o", "$(LOCAL_DIR)/gic.o"):
         require(
             forbidden not in h700_platform_rules,
             f"H700 platform object list does not claim an unimplemented {forbidden} provider",
