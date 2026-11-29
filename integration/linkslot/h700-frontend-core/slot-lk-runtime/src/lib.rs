@@ -553,7 +553,7 @@ mod tests {
 
         assert_eq!(result.err(), Some(H700BootstrapError::VfsInstallFailed));
         assert!(!core_opened);
-        assert_eq!(events.borrow().as_slice(), &[StartupEvent::NewlibInstall]);
+        assert_eq!(events.borrow().as_slice(), &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall]);
     }
 
     #[test]
@@ -660,14 +660,14 @@ mod tests {
         let services = runtime_services(&mut clock, &mut queue, &mut install_state);
 
         let result = H700RuntimeSession::<()>::bootstrap(&services, || {
-            assert_eq!(events.borrow().as_slice(), &[StartupEvent::VfsInstall]);
+            assert_eq!(events.borrow().as_slice(), &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall]);
             events.borrow_mut().push(StartupEvent::CoreOpen);
             Err::<(), _>(7u8)
         });
         assert_eq!(result.err(), Some(H700BootstrapError::CoreOpen(7)));
         assert_eq!(
             events.borrow().as_slice(),
-            &[StartupEvent::VfsInstall, StartupEvent::CoreOpen]
+            &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall, StartupEvent::CoreOpen]
         );
     }
 
