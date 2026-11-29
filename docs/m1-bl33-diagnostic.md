@@ -333,3 +333,17 @@ The actual machine code clears BSS with the conditional word-store loop at `0x4a
 **What this closes:** the five-word snapshot producer, its linked address, BSS-clear ordering, stack separation and publish-last machine-code sequence are now verified for this minimal host-linked CRT0 composition.
 
 **What remains open:** the snapshot is still internal BSS. No qualified external reader, return-to-stock path or other observation channel is established. The linked image still uses minimal stubs and is not a bootable/paired candidate; this test does not qualify physical memory ownership, exception delivery or hardware behavior. CPU-only snapshot/WFI therefore remains a control-flow baseline, not observable proof-of-life. No payload was executed and no hardware/media state was changed.
+
+
+### 2026-11-29 T1: no safe return-to-stock or external snapshot reader
+
+The return/observation audit is now bounded by the actual startup and halt contracts:
+
+- BL31 transfers to BL33 through `ERET`, restoring PC from `ELR_EL3` and processor state from `SPSR_EL3`. This is an exception return into an entry point, not a normal AAPCS function call. The captured AArch32 `LR` is retained as diagnostic data only; there is no documented contract making it a valid return address into BL31, SPL or the stock loader.
+- The minimal `kmain` branch calls `h700_minimal_boot()`. That hook sends a marker through `_dputs()`, then calls `platform_halt()`.
+- The current H700 `_dputc()` is deliberately a no-op unless the separately gated inherited-UART writer is enabled. `platform_halt()` disables interrupts and loops on `WFI`; it is non-returning. There is no return-to-stock branch or external reader in this path.
+- `h700_bl33_entry_snapshot_read()` reads the five-word BSS record inside the same image. It is not a transport or observation channel.
+
+**Decision:** do not branch through the captured LR, return from `kmain`, invoke the Linux-start SMC, or invent a stock-loader continuation. None has a documented matching caller contract. The CPU-only snapshot/WFI path remains a safe control-flow baseline for host analysis, but cannot demonstrate proof-of-life to an operator.
+
+This closes the static return-path question negatively. A visible signal still requires a separately qualified external channel: PI12 remains default-off pending APB1/PIO permission and electrical/polarity qualification; UART0 remains secondary pending its physical route/access qualification. No new MMIO probe or guessed memory marker is justified. No target payload was executed and no hardware/media state changed.
