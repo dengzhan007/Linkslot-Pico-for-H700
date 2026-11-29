@@ -1,3 +1,11 @@
+## 2026-11-29 second exact captured Boot0 selector path
+
+- Extended the bounded host-only replay to cover the separate ARM-state RMR routine at `0x31100`, which reads `0x03000024` directly. Five selector values (0, 1, 2, 0x100, 0x102) passed: low byte zero selects `0x09010040`; any nonzero low byte selects `0x08100040`; the routine writes `0x00020060` to that low-word register and modeled RMR value 3.
+- The Thumb routine at `0x231a0` also passes six R2 inputs and uses a different predicate: low three bits equal 2 selects `0x08100044`, otherwise `0x09010044`; it writes zero to the selected high-word register and modeled RMR value 3.
+- Both are exact captured Boot0 code paths, but their caller relationship and which path runs during normal boot are not established. Do not merge their predicates or infer the live selector/alias decode. CPU2/CPU3 helper `0x231e0` remains a third, separate path with fixed `0x09010044`.
+- [BL31 static audit #46263297683](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46263297683) passed all 30 steps. Artifact `boot0-final-handoff.json` contains both sets of cases.
+- Updated [Boot0 CPUCFG register-map cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md). CPU0-only and live H700 register alias semantics remain unqualified; safety gates remain closed. No target MMIO, SYSCRL/SID access, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred.
+
 ## 2026-11-29 exact captured Boot0 RVBAR/RMR path emulation
 
 - Added host-only bounded Unicorn replay of the exact RG34XX Boot0 primary capture (128 KiB, SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`). The earlier `0x22189` entry address from a different public BaseOS experiment does not match this capture; the new replay uses the captured routine at `0x231a0`.
