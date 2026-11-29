@@ -11,6 +11,7 @@ on:
       - "scripts/test-audit-rg34xx-bl31-memory.py"
       - "scripts/test-rg34xx-bl31-startup-contract.py"
       - "scripts/audit-rg34xx-boot0-cpu-reset.py"
+      - "scripts/audit-rg34xx-boot0-handoff.py"
       - "scripts/audit-rg34xx-boot0-dram-geometry.py"
       - "scripts/test-audit-rg34xx-boot0-dram-geometry.py"
       - "scripts/test-audit-rg34xx-boot0-cpu-reset.py"
