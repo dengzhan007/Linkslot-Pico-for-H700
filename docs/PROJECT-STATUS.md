@@ -4110,3 +4110,14 @@ This entry supersedes the earlier status section that still listed the matched B
 - Keep Milestone A hardware authorization separate from build completion. No Boot0/TOC1/TF writes, firmware writes, payload execution, MMIO/SMC/PSCI experiments, or hardware application are authorized by these results.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+
+## 2026-11-29 native SPL UART inheritance trace bounded
+
+- Reviewed the exact pinned BaseOS native handoff sources `native-boot.c`, `native-handoff.h`, and `native-cache-off.S` at BaseOS commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
+- The visible `baseos_vendor_handoff()` sequence calls `sunxi_board_init()` and later performs cache-off/RVBAR/EL3-reset work, but contains no explicit UART0 clock, gate/reset or PIO pinmux write. The handoff header has no UART state contract. This does not prove the transitive `sunxi_board_init()`, SPL serial initialization, or earlier Boot0 setup leave UART untouched.
+- Recorded the exact boundary and stopping rule in `docs/rg34xx-uart-bl31-handoff-audit.md`. Next static step is to identify and match the exact deployed native SPL U-Boot source revision, then trace only `sunxi_board_init()` and SPL serial/pinctrl/clock initialization. If that exact source cannot be matched, M1-S1 requires separately approved read-only silicon observation; do not infer the pad route from Linux DTS/FCC evidence.
+- No hardware access, MMIO, register writes, firmware writes or payload execution occurred.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
