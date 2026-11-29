@@ -50,9 +50,9 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| BL33 production 镜像与 native 配对 | **A-blocker（stub 级 host 包装已闭合）** | 6,252 B 的 stub-linked minimal-link 输出已与固定 TOC1 header 经 production BL33 wrapper 生成 6,656 B host-only 包；入口、header SHA、512 B 对齐和 32 KiB loader extent 检查通过。仍缺完整 H700 LK production ELF/map/raw，以及同一代 native SPL/firmware constants/package 配对；stub 包不是 production image。详见 `h700-bl33-image-format.md` §3.1 与 `t1-lk-production-image-qualification-gap-20261129.md` |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 6,252 B 最小 LK raw 已与真实 pinned CRT0/异常向量/`arch_disable_ints` 完成 host link；固定 TOC1 header + wrapper 输出 6,656 B host-only 包，entry/vector/header SHA/512 B 对齐/32 KiB extent 检查通过。仍缺将这份最小 raw 与同一代 native SPL、firmware constants/FNV 和 manifest 做安全的 host-only 配对。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**；所有产物保持 NON-INSTALLABLE。详见 `h700-bl33-image-format.md` §3.1 |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
-| H700 LK 选中对象编译与符号审计 | **A-risk** | 递归 make 图已在 CI 捕获（85 `OBJS` + 1 `BOOTOBJS`、5 个 `ALLMODULES`）；仍缺 86 个对象的 compile-only 验证、对象级 undefined-symbol 清单，以及 `H700_MINIMAL_BOOT=yes` 专用配置图。run #46276869020 artifact `h700-lk-object-graph.txt`；哨兵内存值仅用于 disposable parser fixture，不是内存批准 |
+| 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
 | GIC + 10 ms 调度 tick、heap、newlib、RTC、SDC0/VFS、Rust 运行时 | B-deferred | 被极简 `kmain` 绕过 |
 
@@ -95,9 +95,9 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **Production BL33 配对闭环**：stub-linked host package 已通过，不重复该层。下一步先生成完整 H700 LK production object graph/ELF/map/raw，并审计 CRT0/vector/BSS/stack/页表与 32 KiB loader extent；随后才可在内存布局门获批后，与固定 TOC1 header、native SPL 和 firmware constants 做同一代 host package pairing。所有产物保持 NON-INSTALLABLE。
-2. **完整选中对象编译审计**：递归 make 图已捕获；下一步在 disposable worktree 中 compile-only 构建全部 86 个选中对象，并生成逐对象 `arm-none-eabi-nm -u` 清单；另捕获 `H700_MINIMAL_BOOT=yes` 配置图。不得执行最终 link 或固件打包。
-3. **可观测通道资格化**（择一，静态优先）：PI12 需要 APB1/PIO handoff 值 + SPC decode-port/fuse 结论；UART0 需要 BL33 入口时钟与 PH0/PH1 物理通路证据。两者都不允许用推测的焊盘或猜测的 APB1/SPC 写入。
+1. **Milestone A 最小 BL33/native 配对**：不再要求完整 LK 86-object runtime graph。以已闭合的 6,252 B 最小 LK raw 为输入，审查并完成不触发标准 raw-capsule side-effect 路径的 host-only native SPL/firmware pairing；校验 firmware size/FNV/header hash、SPL constants、loader extent 和 manifest 同代一致。产物继续标记 NON-INSTALLABLE，内存门与执行门保持关闭。
+2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
+3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
 
 **停止规则**：不再扩大审计范围到与 Milestone A 无关的子系统；已闭合项（极简 kmain 链接、BL31 入口寄存器、UART0 寄存器契约）不得重复审计。
