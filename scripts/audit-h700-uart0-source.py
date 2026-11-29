@@ -119,7 +119,7 @@ def main():
     ], "H616 UART clock/gate/reset setup")
     require(common, [r"#define CFG_SYS_NS16550_CLK\s+24000000"], "sunxi NS16550 input clock")
     require(serial, [
-        r"ns16550_calc_divisor\(serial_ports\[port-1\],\\\s*CFG_SYS_NS16550_CLK,\\\s*gd->baudrate\)",
+        r"ns16550_calc_divisor\(serial_ports\[port-1\],\s*\\\s*CFG_SYS_NS16550_CLK,\s*gd->baudrate\)",
         r"ns16550_init\(serial_ports\[port - 1\],\s*clock_divisor\)",
     ], "SPL NS16550 serial initialization")
     require(ns16550, [
