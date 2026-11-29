@@ -3872,3 +3872,17 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - CI #2068 (run `46227333014`) completed successfully on prior docs head `25afb701b2a47d57beb0856a6a94bfa1b69ebf6b`; both host-tools and Windows PowerShell jobs passed. New documentation commits are tracked separately below and trigger the audit workflow.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, SMC/PSCI, MMIO, PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing or hardware application.
+
+
+## 2026-11-29 LK runtime installation-order audit
+
+- Added [H700 LK runtime installation-order audit](h700-lk-runtime-installation-order-audit-20261129.md), pinned to `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`.
+- Exact lifecycle order is `platform_early_init()` → `target_early_init()` → `heap_init()` → `thread_init()` → `dpc_init()` → `timer_init()`; the secondary bootstrap then runs `platform_init()` → `target_init()` → `apps_init()`. Normal `timer_init()` requires `platform_set_periodic_timer(..., 10)` before `target_init()`. Therefore the post-heap target hook cannot supply the first scheduler timer; a distinct early H700 timer/GIC provider is a hard boot blocker.
+- `target_init()` currently only marks the post-heap phase (plus optional LED handling). No target-owned `H700RuntimeServicesV1` descriptor, newlib installation, RTC/console/fatal providers, or target SDC0/VFS installation is connected.
+- Rust runtime bootstrap validates time/input/VFS, allocates its gesture buffer, installs VFS idempotently, then opens the static core. It does not install the newlib adapter; that must be a separately explicit pre-core stage. The current newlib callbacks (single-core-active, console, RTC, fatal) must be real providers, not success stubs.
+- Reaffirmed three distinct time contracts: LK periodic scheduler timer; H700 monotonic CNTVCT/CNTFRQ reader; wall-clock RTC for `_gettimeofday()`. None may be substituted for another. The monotonic reader is not an LK scheduler timer.
+- Existing SDC0→CMD17→GPT→FAT/exFAT→Libretro VFS implementation remains host-tested only. It is not connected to a board-owned runtime descriptor and SDC0 hardware access is not qualified. Persistent writes remain out of scope.
+- CI #2072 (run `46227523769`) completed success on source HEAD `586e8e17`; both host-tools and Windows PowerShell jobs passed. This validates the boot-audit workflow, not runtime integration or hardware.
+- No target code, timer/GIC/RTC/MMIO/SMC/PSCI access, firmware/media write, payload execution or hardware application was performed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
