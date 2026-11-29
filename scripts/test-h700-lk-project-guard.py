@@ -481,7 +481,7 @@ def main() -> None:
             "H700_MEMORY_LAYOUT_APPROVED=yes",
             "H700_MEMBASE=0x12340000",
             "H700_MEMSIZE=0x00010000",
-            "--eval=print-h700-object-graph: ; @printf '%s\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
+            "--eval=print-h700-object-graph: ; @printf '%s\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)'",
             "print-h700-object-graph",
         ]
         graph_result = run(graph_command, cwd=worktree)
@@ -493,7 +493,7 @@ def main() -> None:
             line for line in graph_result.stdout.splitlines()
             if line.startswith((
                 "TARGET=", "PLATFORM=", "ARCH=", "ARM_CPU=", "BOOTOBJS=",
-                "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES=", "DEFINES=",
+                "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES=",
             ))
         ]
         required_graph_fields = (
