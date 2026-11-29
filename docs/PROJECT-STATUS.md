@@ -4498,3 +4498,14 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Latest pre-audit head `b17ef1fa7bed0ea2952a8f6366dacb69f9227381` had both H700 boot audit and target-DTB LED identity CI successful: [#46258830257](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258830257), [#46258830314](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258830314). Rust feasibility [#46258328132](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258328132) also completed successfully. The new audit-document commit triggers a fresh documentation/host audit; its result must be checked separately.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO, system-register probe, PSCI/SMC call, payload execution, device I/O, TF/media write, firmware write, or hardware application occurred.
+
+
+## 2026-11-29 captured vendor monitor identity and CPU0-only evidence correction
+
+- Rechecked the reports-branch inventory: RG34XX TOC1 contains the exact 107,216-byte monitor payload at SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`, load base `0x48000000`. This matches the monitor already pinned by the existing BL31 binary audit scripts. The binary is present; its exact vendor TF-A source commit/build recipe is what remains unmatched.
+- The existing matched-binary audit identifies a legacy nine-entry platform-ops table and a CPU_ON callback, but explicitly does not infer automatic secondary release at initial BL33 handoff. The Boot0/BL31 CPU-reset audit reports CPU1–CPU3 held-off as probable under H616 reference reset semantics, not device-verified: the CPU2/CPU3 helper is conditional on uncaptured bit 29 at `0x03006248`, CPU1 is not passed to it, and H700 register equivalence/live state are not established.
+- Corrected the combined assessment in [H700 TF-A H616 PSCI/multicore audit](h700-atf-h616-psci-multicore-source-audit-20261129.md): captured vendor binary + Boot0 analysis is stronger evidence than upstream-source comparison alone, but still insufficient to qualify a CPU0-only allocator.
+- Updated `.github/workflows/h700-bl31-memory-audit.yml` so changes under `docs/**` trigger the complete existing host-only BL31/Boot0 audit. This ensures the evidence correction is checked against the exact pinned report artifacts rather than relying on an old run.
+- New head after these changes: `08f52079df08d3d0fd45c917e94d374ca6811c46`. The workflow run for this head is expected and must be checked before treating the audit as revalidated.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO, system-register probe, PSCI/SMC call, payload execution, device I/O, TF/media write, firmware write, or hardware application occurred.
