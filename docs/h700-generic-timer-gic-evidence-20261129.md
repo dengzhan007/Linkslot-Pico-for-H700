@@ -44,12 +44,23 @@ This substantially improves confidence in the *Linux DT description for the RG34
 
 The bootlog portion of the same gist reports the BL31 normal-world exit and prints a next-image SPSR value, but it does not identify a validated Linkslot BL33 entry capture. Do not infer the Linkslot entry exception level or counter trap controls from that line. Linux later booting at EL1 only describes Linux's own entry/runtime state.
 
+## Allwinner wakeupgen Linux-driver behavior (reference only)
+
+Reviewed the Allwinner `irq-sunxi-wakeupgen.c` implementation at [YuzukiHD/TinyVision commit 356b949](https://github.com/YuzukiHD/TinyVision/blob/356b94946a4887b721423f41711c7bc94fe74a18/kernel/bsp/drivers/irqchip/irq-sunxi-wakeupgen.c):
+
+- The source describes WakeupGen as a PMU always-on interrupt extension used with the ARM GIC for wake-from-low-power events; during normal operation external interrupts are delivered directly to the GIC.
+- Its hierarchical IRQ domain forwards ordinary enable/disable/mask/unmask/EOI/type/affinity operations to the parent GIC domain.
+- Its domain translation explicitly rejects PPIs (`param[0] != 0`); it accepts SPI-style entries only.
+- Its wake-source callback invokes Allwinner SIP SMC functions `SET_WAKEUP_SRC` / `CLEAR_WAKEUP_SRC`. This is a Linux wake-management path, not a requirement for the Linkslot runtime timer and not authorization to call SMC from LK.
+
+This matches the RG34XX DTB topology: root interrupt-parent points to WakeupGen, while the architected timer node explicitly names the GIC phandle. It does not reveal the secure firmware's current GIC group/ownership state or validate a BL33 SMC contract.
+
 ## Consequences for Linkslot LK
 
 1. Keep `h700_arch_timer_init()` uncalled by production startup until the BL31 handoff contract establishes the relevant EL2 controls (including whether EL1 physical/virtual counter and frequency-register accesses trap) and the observed EL1/EL2 execution state.
 2. The current timer provider is only a read-only counter reader. It does not configure a comparator, program a timer interrupt, or initialize the GIC. A monotonic clock provider is not a scheduler-tick provider.
 3. The board-specific Linux DT dump confirms the Linux timer PPI list (13/14/11/10), but do not select any of them for LK. Linux's binding does not establish which interrupt is available to BL33/LK, its group/security state, priority, enable state, routing, or whether BL31 retains ownership.
-4. Do not copy the GIC register bases or the MTK GammaOS LK GIC driver into H700 production code from this reference alone. The exact target FDT and vendor BL31 source/configuration must be reconciled first.
+4. Do not copy the MTK GammaOS LK GIC driver into H700 production code. The Allwinner Linux wakeupgen driver is an IRQ-domain wrapper that forwards to the GIC and uses SMC for wake-source policy; it is not a GIC hardware driver. Its Linux behavior does not establish the secure firmware's BL33 contract.
 5. The existing H700 LK platform still lacks a board-qualified early GIC and periodic timer provider. Keep the scheduler timer unimplemented and fail closed.
 
 ## Remaining evidence needed
