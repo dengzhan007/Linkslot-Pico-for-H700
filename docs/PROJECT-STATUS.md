@@ -1,3 +1,9 @@
+## 2026-11-29 exFAT fixture CI correction
+
+- First exFAT bootstrap CI attempts #721/#722 correctly caught a fixture setup issue before compiling/running the new integration assertions: the loop-mounted exFAT filesystem is root-owned, so the unprivileged runner could not create `GAMES/` and `BIOS/`. This is a test-fixture permission failure, not an exFAT parser/VFS failure; the test had not reached the H700 bootstrap executable.
+- Corrected the fixture seeding to create directories and files through `sudo` while keeping the actual test executable unprivileged. The corrected script is on branch head `cce78d10`; rerun [#723](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46226047414) is in progress. Do not claim exFAT VFS integration passes until this rerun completes and its storage-host-regression log shows both the FAT32 and exFAT invocations succeeding.
+- The independent Linkslot LK Rust run #1128 remains in progress on the earlier test-source commit `f1897998`; it does not include the subsequent script-only permission correction. No device or physical storage was accessed.
+
 ## 2026-11-29 exFAT end-to-end VFS bootstrap regression added
 
 - Extended `h700_sdc0_fat_vfs_bootstrap_test.c` to accept an optional raw exFAT partition image and inject its exact bytes into synthetic GPT p7 in the fake SD medium. The test still runs the normal SDC0 controller/card-identification state machine, CMD17-only block reader, primary GPT scan, p7 partition mount, H700 FAT VFS install, and Linkslot VFS v3 callbacks; only the p7 media contents differ.
