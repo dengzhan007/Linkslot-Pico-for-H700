@@ -111,4 +111,4 @@ The read-only Linux captures in reports branch independently show `earlyprintk=s
 
 ## 2026-11-29 inherited-state UART0 output candidate
 
-The source/monitor evidence now supports a narrowly scoped polling-only writer, implemented behind `H700_UART0_DEBUG_ENABLE=yes`. It only polls UART0 `USR.TFNF` and writes `THR`; it does not reprogram baud, line format, FIFO, clock, reset or pinmux. Host tests and AArch64/AArch32 ARM/Thumb cross-compilation passed (UART source audit #7 and arch check #752). The flag is not enabled by default. No target image or device test is authorized; M1-S1 remains OPEN / NOT APPROVED.
+The source/monitor evidence now supports a narrowly scoped polling-only writer, implemented behind `H700_UART0_DEBUG_ENABLE=yes`. It only polls UART0 `USR.TFNF` and writes `THR`; it does not reprogram baud, line format, FIFO, clock, reset or pinmux. Host tests and AArch64/AArch32 ARM/Thumb cross-compilation passed (UART source audit #9 and arch check #753). The flag is not enabled by default. No target image or device test is authorized; M1-S1 remains OPEN / NOT APPROVED.
