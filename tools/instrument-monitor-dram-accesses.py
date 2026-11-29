@@ -39,6 +39,43 @@ INJECTION = '''    # Capture data accesses to the emulator-mapped DRAM during BL
     m.hook_add(u.UC_HOOK_MEM_READ, dram_hook("read"), begin=0x40000000, end=0x4fffffff)
     m.hook_add(u.UC_HOOK_MEM_WRITE, dram_hook("write"), begin=0x40000000, end=0x4fffffff)
 '''
+
+UART_WRITE_ANCHOR = '''    def write(machine, access, address, size, value, data):
+        if address == 0x05000000: console.append(chr(value & 255))
+        if address == 0x0700013c: trace.append(value)
+        if not 0x03020000 <= address < 0x03040000 and address != 0x05000000:
+            mmio_writes[hex(address)] = hex(value)
+'''
+UART_WRITE_REPLACEMENT = '''    uart_write_trace = []
+    uart_lcr = None
+    def write(machine, access, address, size, value, data):
+        nonlocal uart_lcr
+        if 0x05000000 <= address <= 0x05000010 and address in (
+            0x05000000, 0x05000004, 0x05000008, 0x0500000c, 0x05000010
+        ):
+            if address == 0x05000000:
+                register = "DLL" if uart_lcr is not None and uart_lcr & 0x80 else ("THR" if uart_lcr is not None else "DLL-or-THR-ambiguous")
+            elif address == 0x05000004:
+                register = "DLH" if uart_lcr is not None and uart_lcr & 0x80 else ("IER" if uart_lcr is not None else "DLH-or-IER-ambiguous")
+            elif address == 0x05000008:
+                register = "FCR"
+            elif address == 0x0500000c:
+                register = "LCR"
+            else:
+                register = "MCR"
+            uart_write_trace.append({
+                "pc": hex(machine.reg_read(a.UC_ARM64_REG_PC)),
+                "address": hex(address), "register": register,
+                "value": hex(value), "lcr_before": None if uart_lcr is None else hex(uart_lcr),
+            })
+            if address == 0x0500000c:
+                uart_lcr = value
+            if address == 0x05000000 and register == "THR":
+                console.append(chr(value & 255))
+        if address == 0x0700013c: trace.append(value)
+        if not 0x03020000 <= address < 0x03040000 and address != 0x05000000:
+            mmio_writes[hex(address)] = hex(value)
+'''
 STATE_ANCHOR = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), console="".join(console),
                  el3_registers_modeled=True, system_register_accesses=system.accesses,
                  package_sha256=hashlib.sha256(package).hexdigest(), boot0_sha256=hashlib.sha256(boot0).hexdigest())
@@ -62,7 +99,14 @@ def main():
         raise SystemExit("pinned verifier hook anchor missing or ambiguous")
     if source.count(STATE_ANCHOR) != 1:
         raise SystemExit("pinned verifier state anchor missing or ambiguous")
+    if source.count(UART_WRITE_ANCHOR) != 1:
+        raise SystemExit("pinned verifier UART write hook missing or ambiguous")
     patched = source.replace(ANCHOR, INJECTION).replace(STATE_ANCHOR, STATE_REPLACEMENT)
+    patched = patched.replace(UART_WRITE_ANCHOR, UART_WRITE_REPLACEMENT)
+    state_line = '    state["dram_data_access_count"] = sum(item["count"] for item in dram_accesses.values())'
+    if patched.count(state_line) != 1:
+        raise SystemExit("instrumented verifier DRAM state anchor missing or ambiguous")
+    patched = patched.replace(state_line, state_line + '\n    state["uart_write_trace"] = uart_write_trace')
     if "dram_data_access_trace" not in patched or 'dram_hook("read")' not in patched:
         raise SystemExit("DRAM trace instrumentation patch incomplete")
     args.destination.write_text(patched)
