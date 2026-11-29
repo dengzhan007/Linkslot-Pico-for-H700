@@ -85,6 +85,7 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
     machine.mem_write(BOOT0_LOAD_BASE, boot0)
     machine.mem_write(0x03000024, struct.pack("<I", selector))
     machine.reg_write(a.UC_ARM_REG_CPSR, 0x13)
+    machine.reg_write(a.UC_ARM_REG_SP, 0x57000)
     machine.reg_write(a.UC_ARM_REG_R0, payload)
 
     writes: list[dict[str, object]] = []
