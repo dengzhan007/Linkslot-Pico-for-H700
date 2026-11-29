@@ -1,0 +1,49 @@
+name: H700 UART0 source audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/h700-uart0-source-audit.yml"
+      - "scripts/audit-h700-uart0-source.py"
+
+permissions:
+  contents: read
+
+jobs:
+  uart0-source-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned BaseOS native builder
+        uses: actions/checkout@v4
+        with:
+          repository: dengzhan007/BaseOS-MultiFrontend
+          ref: cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          path: baseos
+          persist-credentials: false
+
+      - name: Checkout pinned U-Boot v2026.10
+        uses: actions/checkout@v4
+        with:
+          repository: u-boot/u-boot
+          ref: 5508406582f6f7120dce0c4b3059819a41788db2
+          path: uboot
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Collect UART0 initialization source evidence
+        run: |
+          python3 scripts/audit-h700-uart0-source.py \
+            --uboot-root uboot \
+            --baseos-root baseos \
+            --output uart0-source-audit.json
+
+      - name: Publish source audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: h700-uart0-source-audit
+          path: uart0-source-audit.json
+          retention-days: 14
