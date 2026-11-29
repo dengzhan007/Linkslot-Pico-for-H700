@@ -76,3 +76,10 @@ The combined host-link stop condition is closed by Linkslot LK Rust #1145: the e
 The bounded memory-ownership reconciliation is complete and recorded in `docs/h700-bl33-memory-ownership.md` and `docs/PROJECT-STATUS.md`. No complete positive free interval is proven for LK + BSS + stack + page tables + heap + DMA. The exact remaining gap is a complete pre-Linux runtime consumer/lifetime map for the matched BL31/secure-world image, including indirect/dynamic scratch, cache aliases and DMA-visible regions. The 1 GiB DRAM window, 32 KiB active loader extent, and `0x4a000000..0x4a0e0000` project bound are not allocation grants. Do not repeat the broad inventory without a new concrete evidence source.
 
 **Stop condition:** combined host link and bounded memory-evidence reconciliation are complete. Continue only against a new, concrete Milestone A evidence source for the package/entry/cache/MMU contract or externally observable diagnostic output. No target-address image, firmware payload, or hardware action while the memory gate is closed. UART hardware output and any physical test remain separately gated.
+
+
+## 2026-11-29 BL33 entry cache/MMU contract result
+
+The package/branch/vector source audit is complete and recorded in `docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md`. The 32 KiB package geometry and SPL header patch offsets are consistent. BL31 ERET to `0x4a000000` with `SPSR=0x1d3` is established, but the actual AArch32 BL33 SCTLR/TTBR0/TTBCR/DACR/VBAR/ACTLR and cache state are not captured by the matched monitor verifier. SPL's EL3 cache/MMU shutdown happens before BL31 reset and cannot establish the later BL33 EL1 state.
+
+**Next single gate:** establish the exact matched BL31 ERET-delivered AArch32 CP15/cache/MMU state from source/binary-backed control flow, or identify the exact separately approved fault-contained entry-capture procedure. Do not insert speculative CP15 reads into the entry wrapper, do not use post-Linux state as a substitute, and do not expand to unrelated platform services. Hardware capture remains unauthorized.
