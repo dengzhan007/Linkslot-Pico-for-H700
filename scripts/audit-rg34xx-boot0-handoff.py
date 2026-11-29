@@ -523,9 +523,9 @@ def verify(
             )
 
     # Pin the final AArch64 vendor-BL31 warm-reset handoff in the SPL2 main path.
-    # VMA 0x247a8 maps to component offset 0x27a8.
+    # VMA 0x247a8 maps to component offset 0x47a8.
     spl2_bl31_handoff_words = {
-        0x2798: 0xF2A06000,  # form SYSCRL base 0x03000000
+        0x4798: 0xF2A06000,  # form SYSCRL base 0x03000000
         0x279C: 0xB9400001,  # read SYSCRL + 0x24
         0x27A8: 0x12000821,  # selector & 7
         0x27AC: 0x7100083F,  # compare with 2
@@ -543,7 +543,7 @@ def verify(
         0x27F4: 0xD51EC042,  # MSR RMR_EL3, x2
         0x27F8: 0xD5033FDF,
         0x27FC: 0xD503207F,  # WFI
-        0x2800: 0x17FFFFFF,  # remain in WFI
+        0x4800: 0x17FFFFFF,  # remain in WFI
     }
     for offset, expected in spl2_bl31_handoff_words.items():
         actual = struct.unpack_from("<I", spl2, offset)[0]
