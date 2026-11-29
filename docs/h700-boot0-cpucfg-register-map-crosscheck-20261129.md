@@ -1,5 +1,23 @@
 # H700 Boot0 CPUCFG register-map cross-check — 2026-11-29
 
+## 2026-11-29 captured Boot0 direct-call and function-pointer cross-reference audit
+
+A whole-image host-side candidate scan was added to `scripts/audit-rg34xx-boot0-handoff.py`. It disassembles every halfword-aligned location as Thumb and every word-aligned location as ARM, looking for direct `BL/BLX` instructions targeting the three reviewed routines; it also byte-searches for exact little-endian function-pointer literals (including the Thumb-state bit).
+
+Results for the exact 128 KiB RG34XX primary Boot0 capture:
+- `0x231a0` Thumb RVBAR selector/RMR routine: **no direct BL/BLX target candidates; no exact function-pointer literal**.
+- `0x31100` ARM selector/RMR routine: **no direct BL/BLX target candidates; no exact function-pointer literal**.
+- `0x231e0` CPU2/CPU3 helper: two direct Thumb callers, exactly `BL 0x231e0` at `0x23234` and `0x2323a`; no exact function-pointer literal. This matches the already audited caller at `0x23224`, which invokes the helper for core 2 and core 3 under the `0x03006248` gate.
+
+This materially narrows the question: the CPU2/CPU3 helper has a direct, statically visible caller; the two selector/RMR routines previously emulated have **not** been connected to that caller by any direct branch or exact function-pointer reference found in the image. Their bounded emulation proves their internal behavior only, not that they are used in normal boot. Do not use them to explain away the helper's fixed `0x09010044` access.
+
+Important limits: Boot0 mixes code and data, so scanning all aligned offsets can produce false positives; no direct match is stronger evidence than a local disassembly guess but does not exclude indirect calls, computed/relocated pointers, veneers, or state transitions. The result is not a full control-flow graph and does not prove either routine unreachable.
+
+CI: [BL31 static audit #46264011179](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46264011179) passed, including the new cross-reference scan and both bounded selector/RMR replays.
+
+Disposition: keep the selector routines classified as **unreferenced by any discovered direct call/pointer in this capture**; keep the CPU2/CPU3 helper classified as **directly called at 0x23234 and 0x2323a**. H700 address alias semantics, live selector state, and CPU1–3 handoff state remain unverified. All hardware and allocator/SMP gates remain closed.
+
+
 
 ## 2026-11-29 SUN50IW9P1 CPU-subsystem RVBAR alias cross-check
 
