@@ -3886,3 +3886,14 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - No target code, timer/GIC/RTC/MMIO/SMC/PSCI access, firmware/media write, payload execution or hardware application was performed.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 follow-up: generic LK weak lifecycle providers
+
+- Extended [H700 LK runtime installation-order audit](h700-lk-runtime-installation-order-audit-20261129.md) after inspecting the exact pinned generic source files.
+- The pinned `platform/init.c` only provides weak empty fallbacks for `platform_early_init()`, `platform_init()`, `display_init()`, `display_shutdown()`, and `platform_init_mmu_mappings()`. The current H700 platform object list has no H700 platform lifecycle implementation overriding them. This means the present graph has no actual board early/platform bring-up provider; generic weak stubs must not be described as successful initialization.
+- Pinned `target/target_display.c` provides weak no-op LCDC/LVDS hooks, and `dev/dev.c::dev_init()` is empty. The H700 overlay excludes MTK display/GIC/modem modules; retaining generic `dev.o` and `target_display.o` does not initialize the H700 display or devices.
+- CI #2074 (run `46228777695`) completed success on `0d99b311`: host-tools and Windows PowerShell jobs passed. The Boot0 static-disassembly steps were skipped because their optional input was not present. CI #2073 (run `46228751388`) also completed success for the audit document commit. Neither run compiled the full selected LK object graph or qualified hardware.
+- New follow-up documentation commit records the weak-provider gap. No target runtime implementation or hardware access was added.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
