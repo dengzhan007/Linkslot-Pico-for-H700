@@ -62,8 +62,8 @@
 
 | 项 | 值 |
 |---|---|
-| 工作分支 HEAD | `b293a92c docs: normalize markdown line endings to LF and enforce via .gitattributes` |
-| 本轮 3 个提交 | `728761bb` 拆分+索引+规则 / `c9e20b50` 节数更正 / `b293a92c` 换行统一为 LF |
+| 工作分支 HEAD | `59ad53fe docs: register the two owner decisions (SPL Profile A, stock RTC/WDT) in the single source of truth` |
+| 本轮 4 个提交 | `728761bb` 拆分+索引+规则 / `c9e20b50` 节数更正 / `b293a92c` 换行统一 LF / `59ad53fe` 决策登记 |
 | `origin/main` | `17df6f64 test: cover M1 geometry-only SPL isolation audit` |
 | 两分支关系 | main 有 2 个提交不在 porting；porting 有 2,790 个提交不在 main |
 | 11-29 当日提交数 | **620** |
@@ -195,18 +195,40 @@ docs/
 └── *-<日期>.md               ← 专题审计（追溯来源用，不要当现状读）
 ```
 
-工具（可重复执行，幂等）：
-- `scripts/split-doc-journal.py` — 按 `## ` 小节与标题内日期拆分，跨文件完全重复自动去重，同名不同正文两版都留
+工具（可重复执行，幂等）：- `scripts/split-doc-journal.py` — 按 `## ` 小节与标题内日期拆分，跨文件完全重复自动去重，同名不同正文两版都留
 - `scripts/assemble-doc-masters.py` — 装配主文件，**每个保留小节都从 `git HEAD` 逐字取**，取不到即报错退出（防止静默丢内容）
 
 ---
 
-## 10. 需要用户决策的两项（仍未决策）
+### 9.1 这些文件在哪个分支（重要）
 
-1. **M1 SPL profile 选 A 还是 B** —— A：复用现网 board-init 并显式声明 PMIC/TWI 边界；B：严格 no-PMIC。这决定真 SPL 路线是否继续投入。
-2. **是否接受 stock RTC GP14/15 + 看门狗协议**（在专用 TF1 卡前提下）。
+`INDEX.md`、`DOCUMENTATION-RULES.md`、`docs/journal/` **只在工作分支**
+`porting/linkslot-1.0.45-feasibility` 上：
 
-未决策期间，Milestone A 不应引用 M1 的任何结论。
+- https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/porting/linkslot-1.0.45-feasibility/docs/INDEX.md
+- https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/porting/linkslot-1.0.45-feasibility/docs/DOCUMENTATION-RULES.md
+- https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/porting/linkslot-1.0.45-feasibility/docs/journal
+
+`main` 分支是**另一个、更旧的树**：只有 12 个 docs 文件，且**没有** `docs/PROJECT-STATUS.md`。
+在 `main` 上找不到本报告描述的文档，属于预期行为，不代表未上传。
+远端 `59ad53fe` 与本地逐文件 SHA-256 一致。
+
+---
+
+## 10. 两项策略决策：已于 2026-11-28 决策（不是待办）
+
+本节原来写成"仍未决策"，**这是本报告的一处错误，已更正**。两项在 2026-11-28 已由用户决定，并记录在 `docs/m1-owner-policy-audit-20261128.md` 第 7 行"Owner decisions"；只是 `CURRENT-STATE.md` 与 `INDEX.md` 当时没有登记，导致接手方看不到。已补登记（`59ad53fe`）。
+
+| 决策 | 已选 | 边界（关键） |
+|---|---|---|
+| M1 SPL profile | **Profile A**：复用现网 board-init，只保留**由 pinned stock 源与设备描述证明为必需**的 PMIC/TWI 初始化操作；每项都要 provenance（源文件+不可变版本+精确调用路径、控制器基址与时钟/复位/pinmux 前提、PMIC compatible/总线地址/寄存器地址/宽度/掩码值/读写语义、相对 DRAM training 的顺序、超时与 NACK/重试/fail-closed、必要性证据） | 不是 B（严格 no-PMIC）；禁止猜的 PMIC 寄存器写、投机改压、无限总线扫描、运行期电源管理扩展 |
+| stock 原生 RTC/WDT 协议 | **接受**，但仅在**受审计的专用 test-TF 工作流**内 | attempt-pair 非原子（先 cookie 后 marker + 读回检测），需独占固件所有权 + 一个串行化监督者；**不是通用 RTC scratch**；必须定义成功与中断两种清理回滚，不得把设备卡进重启/看门狗循环 |
+
+已定位地址（来自 raw-capsule-v2 静态证据）：RTC GP14 `0x07000138`（attempt cookie）、GP15 `0x0700013c`（attempt marker）、RTC retention `0x070001f8`（bit16 选 outer capsule 恢复）、WDT control `0x030090b0`（reload `0x14af`）、config `0x030090b4`（置/读回 1）、mode `0x030090b8`（置/读回 `0xb1`）。
+
+> **决策 ≠ 授权。** 两项均不授权执行、不授权物理施加、不授权固件写入、不授权 payload 启动；四个安全门与四道门**仍然全关**。
+>
+> **因此：** 后续 agent **不得**再询问这两项，也不得因"已决策"就认为可以写 PMIC/WDT 或上机。Profile A 的下一步是**静态**产物（逐操作 allowlist + 禁用清单 + ELF 级可达性证明），不是运行时改动。
 
 ---
 
