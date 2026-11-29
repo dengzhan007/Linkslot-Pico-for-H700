@@ -99,6 +99,7 @@ jobs:
         run: |
           python3 scripts/audit-rg34xx-boot0-handoff.py \
             --boot0 .ci/reports/reports/rg34xx-inventory-20261126-timer/boot0-primary.bin \
+            --boot0-secondary .ci/reports/reports/rg34xx-inventory-20261126-timer/boot0-secondary.bin \
             --out build/rg34xx-bl31-static-audit/boot0-final-handoff.json
 
       - name: Test Boot0 CPU reset-bit interpretation (H616 reference only)
