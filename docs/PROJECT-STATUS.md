@@ -4266,3 +4266,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 **Milestone effect:** better p4 format/capacity evidence and a more precise ION/TEE runtime state, but no change to Milestone A eligibility or memory ownership. No target payload execution, MMIO/SMC experiment, p4/Boot0/TOC1 write, firmware flash, or hardware application occurred.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 T1 entry snapshot producer: linked CRT0 disassembly gate passed
+
+- Extended `scripts/test-h700-lk-overlay.py` to inspect the final linked CRT0 disassembly. CI now verifies first-instruction CPSR/SP/LR capture, vector setup without a pre-VBAR data load, mode-stack setup before BSS clear, snapshot-pointer literal resolution to the linked symbol, ordered SP/LR/r4/CPSR stores, magic-last publication, and the subsequent `kmain` call.
+- H700 minimal LK link regression [run 46251311857](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46251311857) passed on code commit `286086a470fc22a79b220208808448ee494920a8`; artifact [15306440963](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46251311857/artifacts/15306440963) was downloaded and independently inspected.
+- The actual linked map places BSS at `[0x4a001868,0x4a00388c)`, the 8 KiB exception/SVC stack at `[0x4a001868,0x4a003868)`, and the five-word snapshot at `[0x4a003874,0x4a003888)`. Linked code clears BSS before publishing SP/LR/r4/CPSR, writes magic `0x48374553` last, then calls `kmain`.
+- This closes the CRT0 snapshot-producer machine-code check for the minimal host-linked composition. It does **not** create an external reader or a return-to-stock path. CPU-only snapshot/WFI is still not observable proof-of-life, and the image remains a host-only link fixture rather than a bootable candidate. Continue the observation/return-channel audit; do not use an unowned address or add MMIO as a substitute.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, device MMIO/SMC, firmware/media write, or hardware application occurred.
