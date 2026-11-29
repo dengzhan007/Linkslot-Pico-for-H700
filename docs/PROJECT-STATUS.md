@@ -3413,3 +3413,11 @@ Next design decision for T1: keep the CPU-only snapshot/WFI image as a host-vali
 - The exact monitor attempts SPC decode-port/security setup before BL33, but the target-specific 0x030080e0 meaning, fuse-dependent effectiveness and exact PIO decode-port mapping remain unresolved. Do not infer the PIO decode port or probe an unverified fuse offset.
 - Decision: keep H700_RG34XX_PI12_EARLY_ACCESS_ENABLE default-off; do not add an APB1 write as a workaround. Continue static provenance of APB1 state and exact SPC port mapping. The no-MMIO CPU-only path cannot be promoted to a device proof-of-life until a real pre-existing observation/return channel is established.
 - Detailed evidence and decision are recorded in docs/m1-bl33-diagnostic.md. No target execution, MMIO, fuse read, media write or firmware operation occurred; all authorization flags remain unchanged.
+
+
+### SPC mapping cross-check result
+
+- Reviewed the public CrealityTech/sonic_pad_os SPL lineage at `7f37a7fbf4ad59907034715e3d967b9177de1cd4`. Its sun50iw9 CPU header corroborates SPC base `0x03008000`, PIO base `0x0300b000` and SID base `0x03006000`; however, its `spc.h` only defines the decode-port register formula for SUN50IW3 and explicitly rejects other platforms. It cannot be used to map H700 PIO to one of the 14 monitor-programmed SPC ports.
+- The same lineage's `efuse_sun50iw9.h` is only a field-definition reference, not target fuse readback. No SID/efuse access is proposed. Exact H700 decode-port mapping and fuse-dependent SPC effectiveness remain open; PI12 remains default-off.
+- H700 boot audit #1988 (run `46212794400`, HEAD `80799815c2a3b05ada0adc46ed297b790b247398`) completed successfully; host-tools and Windows PowerShell passed. This validates host-side checks only.
+- Detailed cross-reference and its rejection rationale are recorded in `docs/h700-bl31-pio-ccu-audit.md`.
