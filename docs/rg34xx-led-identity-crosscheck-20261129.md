@@ -75,3 +75,16 @@ Added \`tools/audit_rg34xx_target_dtb_leds.py\` and workflow \`rg34xx-target-dtb
 The original vendor kernel implementation remains unavailable: KNULLI's RG34XX developer page says Anbernic has not published the RG34XX U-Boot/kernel source, and its releases use stock extracted binaries. Do not keep repeating public searches for \`set_my_work_lowpwr_led()\` absent a newly identified vendor source archive or matching symbols. See \`docs/rg34xx-led-source-boundary-20261129.md\`.
 
 The decoder workflow was triggered on commit \`3b86776298888d2c118cbaffebe0360f9ca97539\` (run [46252767639](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252767639)); its result is pending at this update. No driver behavior or hardware path was changed.
+
+
+## Exact target DTB decoded — confirms both vendor properties
+
+The new decoder [workflow run 46252763964](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252763964) passed against the exact inventory binary and verified SHA-256 \`c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1\`.
+
+Decoded values:
+- \`work_led = <0x4b 0x08 0x0c 0x01 0x01 0xffffffff 0x00>\` → PI12.
+- \`low_pwr_led = <0x4b 0x08 0x0b 0x01 0x01 0xffffffff 0x00>\` → PI11.
+
+This resolves the previous exact-target-DTB gap: the vendor properties are present in the target's extracted binary. The exact package DTB, two independent RG34XX package DTS sources, and the community GPIO debug labels now agree on the pin identities. They still do not establish electrical polarity, LED color/optical identity, or BL33 access permission. The original kernel function/state machine remains unavailable because Anbernic has not published the matching RG34XX kernel source.
+
+Keep the current PI12 MMIO driver disabled. Its active-high assumption is not proven by these DTB tuples, and PI12 should not be described as a dedicated power LED. PI11 remains the low-power LED and must not be repurposed.
