@@ -464,10 +464,12 @@ static int test_full_sdc0_gpt_fat_vfs_bootstrap(void)
     struct sunxi_h616_sdc0_platform platform;
     struct h700_sunxi_sdc0_scan_config config;
     struct h700_sunxi_sdc0_scan_result result;
+    static struct h700_fat_vfs_install_context install_context;
+    struct h700_fat_vfs_install_context different_context;
     retro_vfs_file_handle *file;
     retro_vfs_dir_handle *directory;
     char data[8] = {0};
-    enum h700_fat_vfs_bootstrap_result status;
+    uint32_t commands_after_install;
 
     fake_init(&fake);
 
@@ -500,15 +502,27 @@ static int test_full_sdc0_gpt_fat_vfs_bootstrap(void)
     config.data_timeout_ms = 20u;
     config.recovery_timeout_ms = 20u;
 
-    status = h700_fat_vfs_scan_partition_and_install(
-        &provider, &device, &config,
-        partitions, H700_GPT_MAX_ENTRIES,
-        "primary", "/mnt/sdcard", &result);
+    install_context.provider = &provider;
+    install_context.device = &device;
+    install_context.scan_config = &config;
+    install_context.partitions = partitions;
+    install_context.partition_capacity = H700_GPT_MAX_ENTRIES;
+    install_context.partition_name = "primary";
+    install_context.mount_prefix = "/mnt/sdcard";
+    install_context.scan_result = &result;
 
-    CHECK(status == H700_FAT_VFS_BOOTSTRAP_OK,
-          "one read-only call scans sdc0/GPT, mounts p7 and installs VFS");
+    CHECK(h700_fat_vfs_install_service(&install_context),
+          "runtime VFS installer scans sdc0/GPT, mounts p7 and installs VFS");
     CHECK(g_installed_vfs != 0,
           "Linkslot VFS v3 receives the installed H700 backend");
+    commands_after_install = fake.card_command_count;
+    CHECK(h700_fat_vfs_install_service(&install_context),
+          "same process-lifetime service context is idempotent on bootstrap retry");
+    CHECK(fake.card_command_count == commands_after_install,
+          "idempotent retry does not reinitialize card or rescan GPT");
+    different_context = install_context;
+    CHECK(!h700_fat_vfs_install_service(&different_context),
+          "a different service context cannot claim the already-installed backend");
     CHECK(result.card.capacity.block_addressed &&
           result.card.capacity.sector_count == DISK_SECTORS,
           "SD CSD capacity is passed into the persistent block device");
