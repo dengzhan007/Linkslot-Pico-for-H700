@@ -98,3 +98,39 @@ No target MMIO, SID/eFuse read, RMR/PSCI/SMC invocation, payload execution, firm
 `candidate_eligible=false`,
 `hardware_qualified=false`,
 `hardware_applied=0`.
+
+
+## 6. Final AArch64 SPL2 → vendor BL31 warm-reset handoff
+
+The A64 SPL2 main path contains a second, distinct RMR warm reset. This is the final handoff to the vendor monitor/BL31, not the earlier A32→A64 transition at `0x20060`.
+
+The captured SPL2 disassembly at VMA `0x24794`–`0x24800` shows:
+
+1. Read `SYSCRL+0x24` at `0x03000024`.
+2. Mask bits `[2:0]` and compare against `2`.
+3. If equal to 2, select RVBAR low `0x08100040`; otherwise select `0x09010040`.
+4. Write `0x48000000` (vendor monitor/BL31) to the selected low word.
+5. Write zero to the selected high word.
+6. Execute DSB/ISB.
+7. Prepare the warm-reset handoff registers: `x0=0x48000000`, `x1=0x08100044` (alternative RVBAR high), `x2=3`, and `x3=selected_rvbar_low+4`.
+8. Write `RMR_EL3=3`, execute ISB, and WFI-loop.
+
+This machine-code sequence matches the pinned [BaseOS-MultiFrontend vendor-handoff.c](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/vendor-handoff.c) and [native-boot.c](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/native-boot.c). The source's handoff precondition checks `CurrentEL == EL3` and the expected TOC result before loading the monitor, U-Boot, DTB and DTBO. The vendor monitor is placed at `0x48000000`; U-Boot is prepared at `0x4a000000`.
+
+The selector predicate here is **low three bits equal to 2**, matching the pinned native SPL source and the inner Boot0 Thumb RVBAR helper. It is distinct from the earlier SPL2 A32 shim's low-byte-nonzero predicate. The live selector value remains unknown.
+
+### Updated conditional cold-boot chain
+
+`BROM LBA16` → primary 128 KiB outer selector → clean-cold branch selects SPL2 → A32 eGON entry at `0x20060` → A32-to-A64 RMR reset → A64 SPL2 main at `0x24ad8` → load vendor monitor/TOC1 and U-Boot payloads → final RVBAR/RMR3 warm reset to `0x48000000` (vendor BL31).
+
+Resume or a nonzero GP14/GP15 attempt pair selects the separate inner stock Boot0 path instead. The inventory capture does not contain the live RTC/attempt-pair values, so the actual branch taken at capture time is still unknown.
+
+### Limits
+
+- This establishes the static normal-cold SPL2-to-BL31 handoff sequence and its register arguments; it does not execute either RMR reset.
+- The exact H700 decode of the `0x08100040` alternate RVBAR window remains family/source corroborated, not device-read back.
+- A separate RMR=2 sequence exists elsewhere in SPL2 at `0x24a80`; its caller/role is not classified in this audit and must not be conflated with the RMR3 BL31 handoff.
+- No CPU2/CPU3 power-up or release is demonstrated by this final handoff sequence.
+
+The host handoff audit now pins the final BL31 handoff instruction words and emits `spl2_vendor_bl31_handoff` in `boot0-final-handoff.json`. No target MMIO or reset was performed.
+

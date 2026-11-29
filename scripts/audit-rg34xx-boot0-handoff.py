@@ -522,6 +522,37 @@ def verify(
                 f"{actual:#010x} != {expected:#010x}"
             )
 
+    # Pin the final AArch64 vendor-BL31 warm-reset handoff in the SPL2 main path.
+    # VMA 0x247a8 maps to component offset 0x27a8.
+    spl2_bl31_handoff_words = {
+        0x2798: 0xF2A06000,  # form SYSCRL base 0x03000000
+        0x279C: 0xB9400001,  # read SYSCRL + 0x24
+        0x27A8: 0x12000821,  # selector & 7
+        0x27AC: 0x7100083F,  # compare with 2
+        0x27B0: 0xF2A12020,  # CPUXCFG RVBAR low 0x09010040
+        0x27B4: 0xD17C4002,  # alternate CPU_SUBSYS low 0x08100040
+        0x27B8: 0x9A821000,  # select alternate only when selector == 2
+        0x27C4: 0x52A90001,  # BL31 vector 0x48000000
+        0x27C8: 0xB8004481,  # write RVBAR low
+        0x27D4: 0xB900041F,  # clear RVBAR high
+        0x27D8: 0xD5033F9F,  # DSB
+        0x27DC: 0xD5033FDF,  # ISB
+        0x27E4: 0xD2800881,  # alternative high alias 0x08100044
+        0x27E8: 0xF2A10201,
+        0x27EC: 0xD2800062,  # RMR value 3
+        0x27F4: 0xD51EC042,  # MSR RMR_EL3, x2
+        0x27F8: 0xD5033FDF,
+        0x27FC: 0xD503207F,  # WFI
+        0x2800: 0x17FFFFFF,  # remain in WFI
+    }
+    for offset, expected in spl2_bl31_handoff_words.items():
+        actual = struct.unpack_from("<I", spl2, offset)[0]
+        if actual != expected:
+            raise RuntimeError(
+                f"SPL2 BL31 handoff word at component offset {offset:#x}: "
+                f"{actual:#010x} != {expected:#010x}"
+            )
+
     selectors = (0, 1, 2, 3, 7, 10)
     cases = [run_case(inner_boot0, selector) for selector in selectors]
     arm_selectors = (0, 1, 2, 0x100, 0x102)
@@ -583,7 +614,7 @@ def verify(
             ],
         }
     report = {
-        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v4",
+        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v5",
         "execution_scope": "host-only Unicorn emulation of functions from the primary inner Boot0 and SPL2 components in the exact captured container; RMR read/write are modeled; no target hardware or MMIO was accessed",
         "boot0": {
             "bytes": len(boot0),
@@ -660,6 +691,24 @@ def verify(
             "semantic_boundary": "A32-to-A64 reset-mode handoff is present; this path alone does not prove CPU2/CPU3 startup or identify which RVBAR alias controls the executing core",
             "runtime_selector_value": "NOT_CAPTURED",
             "host_emulation_scope": "isolated A32 selector/RMR function only; RMR reset and subsequent A64 execution are not emulated",
+        },
+        "spl2_vendor_bl31_handoff": {
+            "entry_vma": "0x000247a8",
+            "selector_register": "0x03000024",
+            "selector_predicate": "(value & 0x7) == 0x2",
+            "selector_equal_2_rvbar_low": "0x08100040",
+            "selector_other_rvbar_low": "0x09010040",
+            "bl31_vector": "0x48000000",
+            "selected_rvbar_high": "zero",
+            "alternative_rvbar_high_argument": "0x08100044",
+            "r0": "0x48000000",
+            "r1": "0x08100044",
+            "r2": "0x3",
+            "r3": "selected_rvbar_low + 4",
+            "rmr_el3_write": "3",
+            "post_request": "ISB; WFI loop",
+            "source_crosscheck": "BaseOS-MultiFrontend vendor-handoff.c at cbe253a43f46cf551cc9a6c79a84015bde3686cf",
+            "semantic_boundary": "static final SPL2-to-vendor-BL31 warm-reset handoff; no reset was executed",
         },
         "separate_code_paths": {
             "cpu2_cpu3_helper": {

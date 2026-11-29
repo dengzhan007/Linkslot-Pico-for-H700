@@ -1,3 +1,10 @@
+## 2026-11-29 SPL2 final vendor-BL31 handoff decoded
+
+- The SPL2 A64 main path has a second, final RMR warm reset at VMA `0x247a8`: read `SYSCRL+0x24`, use `(value & 7) == 2` to select RVBAR low alias `0x08100040` or `0x09010040`, write vendor monitor/BL31 vector `0x48000000`, clear selected high word, set `RMR_EL3=3`, then WFI.
+- The machine code matches the pinned BaseOS-MultiFrontend `vendor-handoff.c` / `native-boot.c` source. The SPL2 path therefore has two distinct resets: A32→A64 at `0x20060`, then A64 SPL2→vendor BL31 at `0x247a8`.
+- Added exact instruction-word regression assertions and `spl2_vendor_bl31_handoff` fields to the host handoff report. See [SPL2 dual-state entry audit](rg34xx-spl2-dual-state-entry-audit-20261129.md).
+- The alternate RVBAR alias and live selector value remain unverified on the exact RG34XX unit; no RMR was executed. A separate RMR=2 path at `0x24a80` remains unclassified.
+
 ## 2026-11-29 CPU startup assessment split by outer-selector branch
 
 - The primary outer selector's semantics are now statically decoded: clean cold boot selects SPL2; resume bit 16 or any nonzero GP14/GP15 attempt pair selects inner stock Boot0. The live register values at the inventory boot remain unknown.

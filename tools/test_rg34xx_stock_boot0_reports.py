@@ -203,6 +203,18 @@ def main() -> int:
         0x188: 0x1400003C,
     }.items():
         assert struct.unpack_from("<I", spl2, offset)[0] == expected, (hex(offset), hex(expected))
+
+    # Final A64 SPL2 -> vendor BL31 warm-reset handoff at VMA 0x247a8.
+    for offset, expected in {
+        0x2798: 0xF2A06000, 0x279C: 0xB9400001, 0x27A8: 0x12000821,
+        0x27AC: 0x7100083F, 0x27B0: 0xF2A12020, 0x27B4: 0xD17C4002,
+        0x27B8: 0x9A821000, 0x27C4: 0x52A90001, 0x27C8: 0xB8004481,
+        0x27D4: 0xB900041F, 0x27D8: 0xD5033F9F, 0x27DC: 0xD5033FDF,
+        0x27E4: 0xD2800881, 0x27E8: 0xF2A10201, 0x27EC: 0xD2800062,
+        0x27F4: 0xD51EC042, 0x27F8: 0xD5033FDF, 0x27FC: 0xD503207F,
+        0x2800: 0x17FFFFFF,
+    }.items():
+        assert struct.unpack_from("<I", spl2, offset)[0] == expected, (hex(offset), hex(expected))
     print("PASS: RG34XX SPL2 requests DCDC2=940 mV and DCDC3=1100 mV via PMIC I2C slave 0x34")
     print("PASS: regulator table maps DCDC2/DCDC3 to 0x84/0x85 and control masks 0x02/0x04")
     print("PASS: SPL2 controller-index 2 resolves to MMIO base 0x07081400 (R-TWI0); selected descriptor index remains externally initialized")
