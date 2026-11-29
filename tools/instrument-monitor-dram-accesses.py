@@ -46,7 +46,7 @@ INJECTION = '''    # Capture data accesses to the emulator-mapped DRAM during BL
         if 0x03000000 <= address < 0x03020000:
             ccu_pio_accesses.append({
                 "operation": "read", "pc": hex(machine.reg_read(a.UC_ARM64_REG_PC)),
-                "address": hex(address), "size": size, "value": hex(value)
+                "address": hex(address), "size": size
             })
     m.hook_add(u.UC_HOOK_MEM_READ, ccu_pio_read, begin=0x03000000, end=0x0301ffff)
 '''
