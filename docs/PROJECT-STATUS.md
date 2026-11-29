@@ -3321,3 +3321,52 @@ If the remaining static work closes without discovering new unknowns, a reasonab
 ### No authorization change
 
 This estimate authorizes no device code execution, no TF/Boot0/TOC1 write, no MMIO/SMC, no PMIC/TWI/RTC/WDT transaction, no suspend/wake test and no firmware flashing. Keep `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`.
+
+
+## 2026-11-29 strategy update: early minimal BL33 proof-of-life track
+
+The project owner requested that the first device test be brought forward rather than waiting for the entire peripheral/static audit to finish. The RG34XX has no eMMC and boots from TF, which materially improves software recovery: a failed experimental TF image can normally be replaced with a known-good card/image while the immutable SoC BootROM remains available. This does **not** make all hardware risks negligible. Incorrect MMIO, clock, reset, PMIC, DRAM-timing or power-rail operations can still cause electrical or hardware-level damage; TF recovery only addresses boot-media/software failure.
+
+### Updated execution strategy
+
+Run two workstreams in parallel:
+
+- **A — continue the full static audit:** finish linked-store provenance, indirect control flow and privileged-operation inventory, exact H700 address cross-references, one-shot capsule/recovery, and G2/G3 ownership/handoff analysis.
+- **B — prepare an earlier minimal diagnostic test:** define and statically verify the smallest possible project-built proof-of-life payload, without waiting for display/audio/LED/network/emulator/peripheral support to be audited.
+
+The first diagnostic payload target is deliberately narrower than the final system:
+
+1. Reuse a verified stock boot path and a precisely established handoff contract; do not invent or assume a generic BL33 entry ABI.
+2. Execute CPU0 only.
+3. No MMIO, SMC/HVC, PMIC/TWI, RTC/WDT, GPIO, clock/PLL, DRAM-controller or storage-controller programming.
+4. No TF/Boot0/TOC1 writes and no payload self-installation.
+5. Use only a memory region whose ownership and lifetime are proven not to overlap BL31, the stock loader, stacks, page tables, DMA buffers or other live firmware data.
+6. Prefer a return-to-stock diagnostic marker/log path that uses an already initialized channel. Do not initialize UART, LED or another peripheral merely to obtain proof-of-life.
+7. Define bounded failure behavior and a manual known-good-TF recovery procedure before any execution.
+
+A memory marker is not automatically safe: its exact physical range, cacheability, coherency and ownership must be proven first. If a safe marker/log channel cannot be established, do not substitute an arbitrary address or peripheral write.
+
+### Staged gates
+
+| Stage | Deliverable | Gate / disposition |
+|---|---|---|
+| T0 | Read-only observations from the existing stock OS | Continue using approved existing OS interfaces and collectors |
+| T1 | Host-built minimal diagnostic payload plus linked-image side-effect audit | Allowed as host-only work |
+| T2 | Exact entry ABI, exception level/state, memory ownership, return path and recovery contract | Must be evidenced before target execution |
+| T3 | CPU0-only, no-MMIO/no-storage-write proof-of-life on a dedicated test TF | Requires a separate concrete test plan and explicit owner approval |
+| T4 | Individual peripheral increments (LED, display, audio, clocks, input, etc.) | Each requires its own source/register/ownership audit and approval |
+| T5 | Full Linkslot integration and performance/power work | After the lower-level platform path is qualified |
+
+### Important target-specific blocker
+
+The current RG34XX boot-chain evidence identifies the production path entering an AArch32 SVC BL33 loader at `0x4a000000`. The existing Linux-start SMC is not a generic payload-entry ABI, and no standalone AArch64 diagnostic entry contract is yet verified. Therefore T1 must first determine whether a safe diagnostic can be inserted through the existing AArch32 loader/stock handoff or whether a separately justified entry shim is needed. Do not branch directly to an assumed AArch64 entry point.
+
+The existing linked M1 SPL preflight fixture is **not** the first diagnostic payload: its reachable path includes clock initialization and MMC initialization/read operations, and it deliberately fails closed before payload handoff. Do not execute it on the device as a shortcut.
+
+### Schedule and decision rule
+
+This strategy supersedes the previous implication that all static audit work must finish before preparing the first on-device experiment. It does not waive the individual T2 gates. The next priority is to produce a T1 diagnostic design and close only the evidence needed for T2, while the broader audit continues in parallel. No calendar promise is made until the entry ABI and a non-conflicting memory/log channel are established.
+
+### Authorization boundary — unchanged
+
+This strategy is a scheduling and engineering-priority change only. It does **not** authorize payload execution, firmware writes, TF/Boot0/TOC1 modification, MMIO/SMC/HVC, PMIC/TWI/RTC/WDT access, suspend/wake testing, or firmware flashing. Keep `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`. SPL Profile A and the dedicated RTC/WDT test-TF policy retain their previously recorded limited meanings; neither grants execution approval.
