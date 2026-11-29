@@ -48,3 +48,18 @@ The test backend is in-memory. It is not a real card filesystem and provides no 
 - H700 reserved-memory ownership and BL31/BL33 handoff remain NO-GO. No payload execution or SD write is authorized by this work.
 
 The next implementation gate is a host-testable H700 storage backend with path containment, multi-handle lifetime, write/flush/rename semantics and error mapping. Only after that should it be connected to verified SD/FAT hardware services.
+
+
+## Superseding implementation status — 2026-11-29 / Linkslot 1.0.49 H700 port
+
+The sections above record the original 1.0.36 bridge design. The current 1.0.49 H700 port has progressed beyond the earlier "no H700 SD block driver or FAT/exFAT provider" statement: a host-tested, **read-only** storage provider now exists.
+
+- `platform/h700/storage/mmc/h700_sunxi_sdc0_readonly_scan.c` performs SDC0 setup, SD identification, CMD17 reads and GPT scanning under explicit PIO/CCU/MMC/card-power preconditions.
+- `h700_sunxi_mmc_block_device.c` exports only 512-byte CMD17 sector reads; it has no write, erase, flush or arbitrary-command method.
+- `h700_sunxi_mmc_fat.c` mounts validated GPT partitions through FAT16/FAT32/exFAT read-only support.
+- `h700_fat_vfs_backend.c` provides path-contained ROM/BIOS reads, file seeking/stat and directory enumeration using fixed process-lifetime handle tables. Write/update open, write, flush, remove, rename, truncate and mkdir all fail.
+- Host regressions `scripts/test-h700-fat-vfs-backend.sh` and `scripts/test-h700-sdc0-fat-vfs-bootstrap.sh` use synthetic media and fake MMIO. The H700 architecture workflow's storage-host-regression job passed in [#46216726267](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46216726267). This is not a physical SDC0/card test.
+- The storage backend is not listed in `platform/h700/rules.mk`; `target_init()` does not call the bootstrap helper; no target-owned `H700RuntimeServicesV1` descriptor currently installs it. The Rust bootstrap contract also requires an idempotent VFS installer for retry, while the present C mount/install helper is one-shot.
+- The current block layer is read-only, so it cannot persist mGBA battery saves or save states. The allowed `Saves` and `States` directory names are only path policy; they do not imply write capability.
+
+See [H700 read-only VFS runtime integration audit](h700-readonly-vfs-runtime-integration-audit-20261129.md) for the complete source inventory, integration gaps and next steps. No physical controller/MMC access, SD write, payload execution or device test was performed.
