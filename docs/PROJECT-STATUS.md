@@ -1,3 +1,12 @@
+## 2026-11-29 exact captured Boot0 RVBAR/RMR path emulation
+
+- Added host-only bounded Unicorn replay of the exact RG34XX Boot0 primary capture (128 KiB, SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`). The earlier `0x22189` entry address from a different public BaseOS experiment does not match this capture; the new replay uses the captured routine at `0x231a0`.
+- Six R2 selector inputs (0, 1, 2, 3, 7, 10) passed. Captured routine masks R2 with 7; low3 == 2 selects `0x08100044`, otherwise `0x09010044`; then the modeled RMR write is 3. This proves the exact code path's selector arithmetic/address choice, not the source of R2, the normal-boot call path, or live H700 alias decode.
+- Kept separate paths distinct: CPU2/CPU3 helper `0x231e0` still uses fixed `0x09010044`; a separate ARM-state RMR path at `0x31100` reads `0x03000024), uses a low-byte-nonzero predicate, and selects low RVBAR addresses `0x09010040` / `0x08100040`. Their caller relationship to the Thumb routine is not established.
+- Full [BL31 static audit #46262905887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46262905887) passed all 30 steps, including exact-capture emulation. Report artifact includes `boot0-final-handoff.json`.
+- Updated [Boot0 CPUCFG register-map cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md). CPU0-only remains unproven; allocator/SMP gates remain closed. No target MMIO/SYSCRL/SID access, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred.
+- Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
 ## 2026-11-29 Allwinner Brandy SUN50IW9P1 RVBAR source cross-check
 
 - Located a public Allwinner Brandy-derived SPL header at pinned commit `5a77bc013b189f055a567656d28980c72334a32f`. Its `CONFIG_ARCH_SUN50IW9P1` macro defines `RVBARADDR0_H` as either `0x08100044` or `0x09010044`, selected by `(SYSCRL_BASE + 0x24) & 7 == 2`. SyterKit's pinned `sun50iw9.h` independently contains the same mapping.
