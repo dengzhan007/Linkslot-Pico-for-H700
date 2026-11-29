@@ -95,7 +95,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **Milestone A 最小 BL33/native 配对**：不再要求完整 LK 86-object runtime graph。以已闭合的 6,252 B 最小 LK raw 为输入，审查并完成不触发标准 raw-capsule side-effect 路径的 host-only native SPL/firmware pairing；校验 firmware size/FNV/header hash、SPL constants、loader extent 和 manifest 同代一致。产物继续标记 NON-INSTALLABLE，内存门与执行门保持关闭。
+1. **Milestone A 最小 BL33/native 配对**：不再要求完整 LK 86-object runtime graph。以已闭合的 6,252 B 最小 LK raw 为输入，先审查 pinned BaseOS raw-capsule v2 的外层 GP14/GP15 + WDT commit、内层 adopt-only 校验和 failure/recovery 未闭合项，判断它是否满足已接受的专用 test-TF 协议及监督者要求；再决定 host-only pairing 是否可复用该路径，或需独立 M1 one-shot builder。任何输出均 NON-INSTALLABLE，不写设备、不执行 payload，内存门与执行门保持关闭。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
