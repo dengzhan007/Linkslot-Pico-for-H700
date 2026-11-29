@@ -16,9 +16,9 @@ fi
 truncate -s $((7167 * 512)) "$EXFAT_IMAGE"
 mkfs.exfat -L H700TEST "$EXFAT_IMAGE"
 sudo mount -o loop "$EXFAT_IMAGE" "$EXFAT_MOUNT"
-mkdir -p "$EXFAT_MOUNT/GAMES" "$EXFAT_MOUNT/BIOS"
-printf 'GAME' > "$EXFAT_MOUNT/GAMES/TITLE.GBA"
-printf 'BIOS' > "$EXFAT_MOUNT/BIOS/gba_bios.bin"
+sudo mkdir -p "$EXFAT_MOUNT/GAMES" "$EXFAT_MOUNT/BIOS"
+printf 'GAME' | sudo tee "$EXFAT_MOUNT/GAMES/TITLE.GBA" >/dev/null
+printf 'BIOS' | sudo tee "$EXFAT_MOUNT/BIOS/gba_bios.bin" >/dev/null
 sync
 sudo umount "$EXFAT_MOUNT"
 
