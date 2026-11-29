@@ -6,6 +6,11 @@ on:
     paths:
       - ".github/workflows/h700-uart0-source-audit.yml"
       - "scripts/audit-h700-uart0-source.py"
+      - "tools/test_h700_uart0_inherited.py"
+      - "platform/h700/uart0_inherited.c"
+      - "platform/h700/uart0_inherited.h"
+      - "platform/h700/debug.c"
+      - "target/rg34xx_h700/rules.mk"
 
 permissions:
   contents: read
@@ -39,6 +44,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bison flex libssl-dev libncurses-dev
           make -C uboot anbernic_rg35xx_h700_defconfig
+
+      - name: Host-test opt-in inherited-state UART0 writer
+        run: python3 tools/test_h700_uart0_inherited.py
 
       - name: Collect UART0 initialization source evidence
         run: |
