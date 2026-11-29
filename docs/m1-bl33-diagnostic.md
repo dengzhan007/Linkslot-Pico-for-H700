@@ -280,3 +280,24 @@ The existing `h700_bl33_entry_snapshot` C reader and host regression establish a
 4. If no safe return/observation channel exists without MMIO, record that limitation and keep CPU-only execution blocked; separately finish PI12 qualification rather than relabeling it as no-MMIO.
 
 This review found no new hardware permission. No payload was executed, no device registers accessed, and no media changed.
+
+
+### 2026-11-29 observation-channel decision and PI12 gate narrowing
+
+The project-level T0–T5 early-test strategy and this M1 specification describe different things and must not be conflated:
+
+- **CPU-only snapshot/WFI** is the lowest-peripheral-risk control-flow baseline. It is not an externally observable proof-of-life by itself: the five-word BSS snapshot remains inside the BL33 image, and the WFI loop does not return to stock code or emit a log.
+- **PI12** remains the preferred first *externally observable, no-teardown* signal because it is visible on the device exterior and does not depend on locating/soldering UART pads. It is explicitly an MMIO test, not a no-MMIO test.
+- **UART0** has stronger boot-stage setup provenance than PI12: the exact SPL configures UART0/PH0/PH1, and the matched BL31 monitor's existing-gate branch caches the selected UART base and bypasses UART clock/reset/divisor reprogramming. However, the exact non-SP PCB pad/electrical route is not identified, there is no target BL33-entry live register readback, and using UART TX still performs peripheral MMIO. It therefore remains a fallback, not the first no-teardown path.
+- Do not claim a no-MMIO first test unless a genuinely pre-existing observation/return channel is demonstrated. Do not count an internal DRAM marker as observable without a separately qualified reader.
+
+**PI12 clock prerequisite is now more sharply bounded:**
+
+1. The target-compatible `sun50iw9p1` pinctrl/clock source maps logical `pio` to APB1; the candidate APB1 register is `0x03001520`.
+2. The same reviewed U-Boot clock source's `clock_get_apb1()` is read-only, and its `clock_init_uart()` configures APB2/UART, not APB1. No use of `CCM_APB1_DEFAULT` was found in that reviewed source set. Thus that source does not establish APB1 initialization before BL33.
+3. The exact target BL31 monitor attempts SPC decode-port/security setup before BL33, but the target-specific extra write at `0x030080e0` remains semantically unresolved; the matching TF-A source warns SPC writes may be ineffective depending on fuse state. The target fuse and effective Non-secure PIO permission remain unknown.
+4. The exact PI12 service accesses only PIO Bank-I `MUX1` offset `0x124` and `DATA` offset `0x130`, and preserves every other bit in those words, including PI11. Host tests verify preload-before-mux, readback failure, bit preservation, and default-off physical access. These tests do not prove bus-clock/security accessibility or electrical polarity at BL33 entry.
+
+**Current decision:** do not enable `H700_RG34XX_PI12_EARLY_ACCESS_ENABLE`. Do not add an APB1 write as a workaround: changing APB1 in early BL33 would add a second unqualified MMIO operation and could disturb consumers. The next useful audit is to identify the exact H700 SPC decode-port mapping for PIO and the source of APB1 state before BL33, then reconcile those with the monitor's SPC sequence and target live-FDT. If no exact source exists, preserve the blocker rather than guessing the decode port or reading an unverified fuse offset.
+
+The dedicated test-TF recovery path remains useful for software/boot failure, but it does not waive the above clock/security prerequisites or authorize physical access.
