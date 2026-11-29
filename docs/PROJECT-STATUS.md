@@ -1,3 +1,10 @@
+## 2026-11-29 DRAM reservation evidence from latest inventory
+
+- Audited `reports/rg34xx-inventory-20261128-2356-bootfmt/memory-map-report.json` and `iomem.txt`.
+- Linux reports one System RAM range `0x40000000–0x7fffffff` (1 GiB). Its memblock snapshot contains notable reservations at `0x40080000–0x411b5000` (17.21 MiB), `0x48000000–0x49000000` (16 MiB), `0x77c00000–0x7bc00000` (64 MiB), `0x7ec00000–0x7fc00000` (16 MiB), and additional smaller extents. The available `/proc/iomem` excerpt does not attribute all these ranges to firmware/secure-world owners.
+- These are Linux runtime observations, not a BL31→BL33 handoff map. No reservation owner is guessed (e.g. OP-TEE/CMA/video), and no range is approved for LK heap/image/stacks/page tables/DMA.
+- Added [H700 DRAM reservation evidence audit](h700-dram-reservation-evidence-audit-20261129.md). The memory-layout approval gate remains false; next required evidence is matching FDT reserved-memory nodes and BL31/bootloader image-placement/ownership tracing.
+
 ## 2026-11-29 RG34XX SMP / shared-DVFS evidence from latest inventory
 
 - Audited the user-uploaded read-only report on `reports`: `reports/rg34xx-inventory-20261128-2356-bootfmt/cpu-power-runtime.txt`.
