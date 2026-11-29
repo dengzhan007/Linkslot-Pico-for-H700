@@ -3909,3 +3909,12 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - No hardware code, timer/GIC implementation, MMIO/SMC/PSCI access, firmware/media write or payload execution was performed.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 execution policy reset: first-boot-first
+
+- Added [Development Execution Principles](DEVELOPMENT-EXECUTION-PRINCIPLES.md) as active project policy.
+- Reordered delivery into three milestones: **A** minimal diagnosable LK boot candidate; **B** platform runtime; **C** Linkslot product features. Full display/audio/input/RTC/cloud/MOD/Web/emulator/Rust application integration is not a Milestone A prerequisite unless a source-level dependency proves otherwise.
+- New issues must be classified A-blocker, A-risk, or B/C-deferred. Only proven A-blockers expand Milestone A. Audits must have a bounded question, conclusion, next action and stopping condition.
+- Progress reports will distinguish blocker removal from documentation/CI maintenance and state the remaining Milestone A blockers. A green host CI is not target-link or device proof.
+- Safety authorization remains unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. This policy does not authorize firmware writes, payload execution, MMIO/SMC/PSCI experiments or hardware application.
