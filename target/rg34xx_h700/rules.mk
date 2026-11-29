@@ -5,6 +5,12 @@ PLATFORM := h700
 # importing the MediaTek generic target/init.c and its MTK-only services.
 OBJS += $(LOCAL_DIR)/init.o
 
+# Opt-in source path for the first-entry proof. This does not open the
+# memory-layout gate and is never enabled by default.
+ifeq ($(H700_MINIMAL_BOOT),yes)
+DEFINES += H700_MINIMAL_BOOT
+endif
+
 # This is an intentional hard stop, not a default memory map. A separate
 # board-level review must approve the exact range before a real LK build.
 ifneq ($(strip $(H700_MEMORY_LAYOUT_APPROVED)),yes)
