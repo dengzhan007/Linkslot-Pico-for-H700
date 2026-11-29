@@ -14,8 +14,9 @@ from parse_h700_toc1 import parse_toc1, Toc1Error
 
 TOC1_SHA256 = "e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604"
 UBOOT_ITEM_SHA256 = "4d60a22ff13eac00dba89e0ee7df52a49852c0d9d856bec545ce40126191d127"
-HEADER_START = 0x804
-HEADER_END = 0xE40
+UBOOT_ITEM_OFFSET = 0x800
+HEADER_START = 0x4
+HEADER_END = 0x640
 HEADER_BYTES = HEADER_END - HEADER_START
 
 
@@ -46,6 +47,8 @@ def extract_vendor_header(
     uboot = next((item for item in parsed["items"] if item["name"] == "u-boot"), None)
     if uboot is None:
         raise Toc1Error("pinned TOC1 package has no u-boot item")
+    if uboot["offset"] != UBOOT_ITEM_OFFSET:
+        raise Toc1Error(f"TOC1 u-boot item offset mismatch: {uboot['offset']:#x}")
     uboot_sha = sha256(uboot["data"])
     if expected_uboot_sha256 is not None and uboot_sha != expected_uboot_sha256:
         raise Toc1Error("TOC1 u-boot item SHA-256 mismatch")
@@ -60,16 +63,19 @@ def extract_vendor_header(
             "toc1_sha256": parsed["package_sha256"],
             "toc1_bytes": parsed["package_bytes"],
             "item": "u-boot",
+            "item_offset": hex(UBOOT_ITEM_OFFSET),
             "item_sha256": uboot_sha,
-            "slice_start": hex(HEADER_START),
-            "slice_end": hex(HEADER_END),
+            "item_slice_start": hex(HEADER_START),
+            "item_slice_end": hex(HEADER_END),
+            "package_slice_start": hex(UBOOT_ITEM_OFFSET + HEADER_START),
+            "package_slice_end": hex(UBOOT_ITEM_OFFSET + HEADER_END),
             "slice_end_exclusive": True,
         },
         "header_bytes": len(header),
         "header_sha256": sha256(header),
         "header_magic": header[:5].decode("ascii"),
         "destination_loader_range": ["0x4", "0x640"],
-        "source_contract": "BaseOS native builder copies u-boot TOC payload bytes [0x804,0xe40) to BL33 loader offsets [+4,+0x640).",
+        "source_contract": "The u-boot item begins at TOC1 package offset 0x800; BaseOS copies item-relative bytes [0x4,0x640), equal to absolute package bytes [0x804,0xe40), into BL33 loader offsets [+4,+0x640).",
         "limitations": [
             "This is only the vendor header template, not the complete 32 KiB native loader.",
             "It does not independently authenticate the paired p4+40 MiB firmware package.",
