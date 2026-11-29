@@ -3577,3 +3577,13 @@ Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - The parse fixture's `0x12340000/0x00010000` values are synthetic test sentinels only. They are not RG34XX memory-map values and do not change the production gate or project approval state.
 
 Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
+
+
+### 2026-11-29 Make-graph CI retry and strengthened checks
+
+- Feasibility run `46218113618` (commit `d955aa5c`) did not reach the H700 LK project-guard step. Its first attempt was interrupted by a GitHub runner shutdown (exit 143) while compiling the Rust QuickRow test dependencies; the log contains no Rust assertion, compile diagnostic, or project-guard result. A job rerun was requested, but GitHub reported the rerun complete without creating a job record. Treat this run as infrastructure-interrupted, not as a source/test failure or a pass.
+- Strengthened `scripts/test-h700-lk-project-guard.py` to capture the effective H700 toolchain prefix, compiler/linker, linker-script selection, sentinel memory inputs, and defines in addition to the expanded object/module lists. It now asserts the `arm-none-eabi-` toolchain, GNU ARM linker, generated one-segment linker script, and absence of the PI12 early-access opt-in in production defines.
+- New feasibility run `46218964768` on commit `cdbdcc0169eb91b4dfd461d5fb32bd69a4c27336` has been queued. The Make-graph output and checks remain unverified until this run reaches the guard step and publishes its artifact.
+- The graph probe still uses sentinel-only parse fixture values `0x12340000/0x00010000` in a disposable worktree. They are not device memory-map values, do not authorize memory layout, and are not used to build or link an image.
+
+Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no hardware, firmware, or TF writes or payload execution.
