@@ -108,6 +108,14 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
         })
         return False
 
+    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    handoff_disassembly = [
+        f"0x{ins.address:08x}: {ins.mnemonic} {ins.op_str}".rstrip()
+        for ins in md.disasm(boot0[0x2180:0x2280], 0x22180)
+    ]
+    print("Captured Boot0 final-handoff disassembly:")
+    print("\\n".join(handoff_disassembly))
+
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
     machine.hook_add(u.UC_HOOK_MEM_WRITE_UNMAPPED, invalid_memory_hook)
     try:
