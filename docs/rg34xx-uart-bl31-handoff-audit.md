@@ -319,3 +319,19 @@ Validation:
 ### Build integration correction — 2026-11-29
 
 The opt-in object and compile define are owned by `platform/h700/rules.mk`, not the board target rules. The host test now asserts that the object is added only inside `ifeq ($(H700_UART0_DEBUG_ENABLE),yes)`, that the board target rules do not define the flag, and that the default `_dputc` path remains silent. [UART source audit #7](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239410677) passes these checks. The helper also compiles in AArch64/AArch32 ARM/Thumb in [arch check #752](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239401302).
+
+
+### 6.3 Seeded SPL-inherited reuse-path execution
+
+[H700 BL31 to BL33 entry-state audit #28](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240058468) completed successfully with a second emulator run. The verifier was instrumented with a **synthetic** SPL-derived UART0 state:
+- CCU gate/reset register `0x0300190c = 0x00010001` (UART0 gate bit 0 and reset-deassert bit 16)
+- DLL=13, DLH=0, LCR=3 (8N1)
+- modeled input clock 24 MHz and baud 115200
+
+The matched monitor then emitted the expected console markers while:
+- not rewriting `0x0300190c` (CCU gate/reset)
+- not rewriting `0x03001524` (APB2 clock)
+- not writing DLL/DLH
+- not setting DLAB
+
+This is a binary-backed Unicorn execution of the monitor's existing-gate reuse branch under the synthetic SPL-derived seed. Together with the unseeded fallback run #23, it validates both monitor branches in the emulator. **It does not prove the actual device had the seeded state at BL31 entry**; no physical CCU/UART register readback, pad electrical qualification or test-point mapping was performed. M1-S1 remains OPEN / NOT APPROVED.
