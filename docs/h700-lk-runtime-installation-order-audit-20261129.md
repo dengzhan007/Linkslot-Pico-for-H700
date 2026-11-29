@@ -95,3 +95,16 @@ Safety gates remain:
 - `candidate_eligible=false`
 - `hardware_qualified=false`
 - `hardware_applied=0`
+
+
+## Additional selected-object review: weak generic lifecycle fallbacks
+
+The pinned generic sources were inspected directly at the exact LK revision:
+
+- `platform/init.c` supplies weak, empty defaults for `platform_early_init()`, `platform_init()`, `display_init()`, `display_shutdown()`, and `platform_init_mmu_mappings()`.
+- The H700 platform object list does not currently select an H700 `platform.c` or equivalent implementation overriding the early/platform lifecycle functions. The generic weak functions therefore remain the selected behavior unless another selected object supplies a strong override; the current H700 target init does not.
+- `target/target_display.c` contains weak no-op display hooks (`mdp_lcdc_config()`, `lvds_on()`, `mdp_lcdc_on()`, `mdp_lcdc_off()`). This is not an H700 panel/display driver.
+- `dev/dev.c::dev_init()` is empty. The H700 overlay excludes the MTK video/LCM/GIC/modem modules and logo rules, while retaining generic `dev.o`; retaining this object does not initialize hardware.
+- Thus the H700 graph currently has no real early platform bring-up, no real `platform_init()`, and no display/device initialization provider. The weak fallbacks allow source/link shape but do not establish a usable board runtime. In particular, adding only a periodic timer implementation would not close the platform bootstrap contract.
+
+These are source-level facts about the pinned tree and selected H700 make rules. They do not authorize implementing arbitrary register writes: required clock, UART, GIC, display, memory and interrupt ownership evidence must be established independently before any provider is added.
