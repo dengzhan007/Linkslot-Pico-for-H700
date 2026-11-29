@@ -12,6 +12,14 @@ DEFINES += DRAM_PHY_ADDR=0x40000000
 # before the linker script can be generated with device addresses.
 LINKER_SCRIPT += $(BUILDDIR)/system-onesegment.ld
 
+# Inherited-state UART0 output is a candidate only. It is OFF by default and
+# must not be enabled until M1-S1 physical/access qualification is approved.
+# This belongs in the platform module so the define reaches debug.o.
+ifeq ($(H700_UART0_DEBUG_ENABLE),yes)
+DEFINES += H700_UART0_DEBUG_ENABLE
+OBJS += $(LOCAL_DIR)/uart0_inherited.o
+endif
+
 # Policy-only CPU performance service and its static owner.
 # These objects have no MMIO, PMIC, PLL or thermal-sensor access. They are
 # linked now so the real LK target can resolve the C ABI when a future,
