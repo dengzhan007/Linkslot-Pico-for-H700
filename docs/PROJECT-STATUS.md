@@ -4306,3 +4306,10 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Evidence: [`docs/rg34xx-led-identity-crosscheck-20261129.md`](rg34xx-led-identity-crosscheck-20261129.md).
 
 Safety flags remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+### 2026-11-29 exact DTB comparison refinement
+
+- The exact reports-branch normalized live-FDT and TOC1-DTB reports contain no LED labels, so they do not independently confirm the public RG34XX mapping. The raw DTB vendor properties still need direct decoding.
+- The community RG34XX DTS explicitly assigns `work_led` to PI12 and `low_pwr_led` to PI11; its runtime GPIO dump agrees. This makes PI12 a work/status candidate, not a proven power LED. The original `set_my_work_lowpwr_led` implementation/state machine remains untraced.
+- Keep PI12 and PI11 out of the hardware path. Exact source/board identity and PIO security qualification remain open. No code, image, or hardware state changed.
