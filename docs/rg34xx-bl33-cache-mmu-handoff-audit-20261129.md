@@ -77,3 +77,36 @@ A Linux-side post-boot read is not a substitute. Do not add speculative CP15 rea
 ## Safety state
 
 `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target image/payload is authorized, and no firmware/media write or hardware application is authorized by this report.
+
+
+## 6. Matched BL31 ERET register trace — 2026-11-29
+
+The previous unknown was narrowed using the actual read-only RG34XX inventory from reports branch, directory `rg34xx-inventory-20261128-2356-bootfmt`:
+
+- TOC1 package SHA-256: `e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604`
+- Boot0 SHA-256: `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`
+- matched BaseOS verifier/system-register model pin: `cbe253a43f46cf551cc9a6c79a84015bde3686cf`
+- CI workflow: `.github/workflows/h700-monitor-entry-state.yml`
+- CI run #2: [46235476497](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235476497), completed/success.
+- Machine-checkable assertion: `tools/audit-monitor-entry-state.py`.
+
+The verifier executed the matched monitor binary from the actual TOC1 package to its ERET. It reported no Unicorn execution errors and captured:
+
+| Register / field | Explicit final write observed before ERET |
+|---|---:|
+| `SCR_EL3` | `0x30` (Non-secure lower world; AArch32 lower state) |
+| `SPSR_EL3` | `0x1d3` (AArch32 SVC, ARM state, A/I/F masked) |
+| `ELR_EL3` | `0x4a000000` |
+| `SCTLR_EL1` | `0x30c00820` |
+| `ACTLR_EL1` / `CPACR_EL1` | `0` / `0` |
+| `TTBR0_EL1` / `TTBR1_EL1` | `0` / `0` |
+| `TCR_EL1` / `MAIR_EL1` / `AMAIR_EL1` | `0` / `0` / `0` |
+| `VBAR_EL1` | `0` |
+
+For `SCTLR_EL1=0x30c00820`, bits M[0], C[2], and I[12] are all clear. Importantly, the trace shows an explicit BL31 `MSR SCTLR_EL1` write; this result does not depend on the emulator's default-zero seed for that register. The other listed lower-EL setup registers also have explicit writes in the executed trace.
+
+**Bounded conclusion:** for this exact matched monitor + Boot0 + TOC1 path, the binary-backed Unicorn execution establishes that BL33 is entered in Non-secure AArch32 SVC with EL1 MMU, data cache, and instruction cache disabled. The previous claim that the BL33 EL1 SCTLR state was wholly unknown is superseded for this matched path. The wrapper can therefore reason from a flat, MMU-off initial address space, subject to the remaining memory-ownership and image-placement gates.
+
+**Remaining limits:** this is execution of the actual binary in Unicorn, not a physical H700 register capture. The emulator's cache topology inputs (CLIDR/CCSIDR) and cache-maintenance effects remain modeled. `VBAR_EL1` is zero at ERET; the wrapper's early VBAR installation remains a critical first-instruction sequence, and no exception-safety claim is made before it completes. The monitor's console also reports its existing TSP fast-service initialization errors before it proceeds to ERET; the audit proves the observed handoff path, not successful TSP service initialization.
+
+This closes only the BL31-to-BL33 EL1 MMU/cache-state uncertainty for the pinned matched path. It does not approve a memory layout, produce a candidate image, prove a diagnostic UART route, qualify hardware, or authorize device writes or payload execution. Safety flags remain unchanged.
