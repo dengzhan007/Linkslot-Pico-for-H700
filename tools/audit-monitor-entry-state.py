@@ -61,6 +61,12 @@ def main(source: Path, destination: Path) -> None:
         if uart_registers.get(address) != value
     }
     assert not uart_mismatches, uart_mismatches
+    uart_trace = state["uart_write_trace"]
+    divisor_writes = [item for item in uart_trace if item["register"] in ("DLL", "DLH")]
+    ambiguous_divisor_writes = [
+        item for item in uart_trace
+        if item["register"] in ("DLL-or-THR-ambiguous", "DLH-or-IER-ambiguous")
+    ]
     console = state.get("console", "")
     console_markers = (
         "Preparing for EL3 exit to normal world",
@@ -93,7 +99,11 @@ def main(source: Path, destination: Path) -> None:
             "lcr": uart_registers["0x500000c"],
             "mcr": uart_registers["0x5000010"],
             "lcr_interpretation": "8N1",
-            "baud_divisor_programmed_in_bl31_trace": False,
+            "baud_divisor_assessment": {
+                "divisor_writes_observed": divisor_writes,
+                "ambiguous_pre_lcr_writes": ambiguous_divisor_writes,
+                "trace_complete_for_uart_writes": not ambiguous_divisor_writes,
+            },
             "clock_and_pinmux_state_proven": False,
         },
         "limitations": [
