@@ -42,6 +42,9 @@ ARM_SVC_NAME_POINTER_ADDRESS = 0x48018c98
 ARM_SVC_NAME_ADDRESS = 0x48016ad9
 ARM_SVC_CHECKSUM_FIDS = (0x80000064, 0xc0000064)
 RTC_GP_DATA1_ADDRESS = 0x07000104
+RTC_GP_DATA2_ADDRESS = 0x07000108
+UBOOT_FEL_GP_DATA_INDEX = 2
+UBOOT_FEL_MAGIC = 0x5AA5A55A
 RETENTION_BUFFER_ADDRESS = 0x4801b400
 RETENTION_BUFFER_BYTES = 0x280
 RETENTION_BUFFER_END = RETENTION_BUFFER_ADDRESS + RETENTION_BUFFER_BYTES
@@ -1665,7 +1668,7 @@ def main() -> int:
             ]
         },
         "rtc_gp_data2_restart_branch": {
-            "address": "0x07000108",
+            "address": f"0x{RTC_GP_DATA2_ADDRESS:08x}",
             "system_off_read_pc": "0x48001eec",
             "match_value": "0x0e",
             "compare_pc": "0x48001ef4",
@@ -1683,7 +1686,7 @@ def main() -> int:
             "dynamic_store_analysis": "0x4800c644 is a constant store: preceding MOV instructions set w0=0xff000004; no dynamic caller-supplied store is identified",
             "value_0x0e_origin": "unresolved; no immediate 0x0e store appears in the decoded BL31 access set",
             "register_identity": "RTC GP_DATA2 at SUNXI_RTC_DATA_BASE + 2*4 for the 0x07000000 RTC base lineage",
-            "public_uboot_fel_use": {"source": "CrealityTech/sonic_pad_os brandy-2.0/u-boot-2018/arch/arm/mach-sunxi/rtc.c", "index": 2, "magic": "0x5aa5a55a", "set_clear": "rtc_set_fel_flag writes EFEX_FLAG; rtc_clear_fel_flag writes 0"},
+            "public_uboot_fel_use": {"source": "CrealityTech/sonic_pad_os brandy-2.0/u-boot-2018/arch/arm/mach-sunxi/rtc.c", "index": UBOOT_FEL_GP_DATA_INDEX, "magic": f"0x{UBOOT_FEL_MAGIC:08x}", "set_clear": "rtc_set_fel_flag writes EFEX_FLAG; rtc_clear_fel_flag writes 0"},
             "fel_match_assessment": "0x0e is not the public U-Boot FEL magic value; FEL-index reuse is a register-slot collision, not evidence this branch means FEL"
         },
         "non_axp2202_reset_fallback": {
