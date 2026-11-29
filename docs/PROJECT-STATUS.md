@@ -3433,3 +3433,15 @@ Next design decision for T1: keep the CPU-only snapshot/WFI image as a host-vali
 - Safety unchanged: no payload execution, MMIO/SMC/HVC, PMIC/TWI/RTC/WDT access, media write or firmware flash. `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`; PI12 remains default-off.
 
 - Follow-up check of `target/rg34xx_h700/rules.mk` and `scripts/test-h700-lk-project-guard.py` confirms the production LK link is intentionally fail-closed: it requires explicit `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE`, and `H700_MEMSIZE`; the current guard only dry-runs the linker-script graph and verifies refusal cases. The disposable layout probe's 0x4a000000/0x4a0e0000 values are not memory authorization. Do not supply guessed values to force a full link. Memory ownership must be proven before production ELF qualification can proceed.
+
+
+## 2026-11-29 latest-report cross-check: LK timer/GIC evidence
+
+The reports branch HEAD `289d9511d237f4065037c0d7ce02276784c8a8e5`, inventory `reports/rg34xx-inventory-20261128-2356-bootfmt/`, independently re-confirms the live FDT declaration and Linux runtime snapshot:
+
+- The primary interrupt controller is `arm,cortex-a15-gic` + `arm,cortex-a9-gic`, with register windows GICD `0x03021000/0x1000`, GICC `0x03022000/0x2000`, GICH `0x03024000/0x2000`, and GICV `0x03026000/0x2000`.
+- The `arm,armv8-timer` node declares raw GIC specifiers `<1 13 0xf08>`, `<1 14 0xf08>`, `<1 11 0xf08>`, and `<1 10 0xf08>`. Under the standard GIC binding these correspond to PPI INTIDs 29, 30, 27 and 26 respectively; Linux `interrupts.txt` shows GIC-0 INTID 27 as `arch_timer` with counts on CPU0-CPU3.
+- The separate `sun4i-a10-timer` node is connected through `sunxi-wakeupgen` input 48; it is not the architected Generic Timer PPI.
+- This is a useful cross-check of the DT declaration and Linux's running configuration, not proof that BL31 hands the GIC distributor/CPU interface, Group1NS state, virtual timer PPI 27, or CNTVCT/CNTFRQ access to an AArch32 SVC BL33. Linux CPU0-CPU3 IRQ counts likewise do not qualify LK SMP.
+
+The implementation order remains: (1) establish BL31-to-BL33 security/EL2/counter/GIC ownership using a separately gated read-only LK diagnostic; (2) only then implement a strong H700 `platform_early_init()`, GICv2 `platform_irq()` with correct IAR/EOI semantics, Generic Timer time/delay and the LK periodic scheduler API; (3) retain single-core operation. No timer compare/control, GIC, PPI, security-group or secondary-core writes are permitted at this stage. The current host audit only checks the pinned LK source contract.
