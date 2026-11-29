@@ -3587,3 +3587,11 @@ Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - The graph probe still uses sentinel-only parse fixture values `0x12340000/0x00010000` in a disposable worktree. They are not device memory-map values, do not authorize memory layout, and are not used to build or link an image.
 
 Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no hardware, firmware, or TF writes or payload execution.
+
+
+### Static-audit finding — LK AArch32 CPU target mismatch
+
+- Compared the pinned LK `arch/arm/rules.mk` with the H700 platform and HAL compile matrix. H700 declares `ARM_CPU=cortex-a53`, and the LK rules define `ARM_CPU_CORTEX_A53=1`, but the pinned Cortex-A53 branch still passes `-mcpu=cortex-a9`. The separate H700 AArch32 HAL compile matrix uses `-mcpu=cortex-a53`.
+- This is a conservative AArch32 code-generation target, not proof of a runtime incompatibility: Cortex-A53 supports the ARMv7-A AArch32 profile. It is nonetheless a toolchain/profile mismatch that should be validated before calling the LK graph build-ready.
+- Added the discrepancy and a validation plan to `docs/h700-lk-selected-object-graph-audit-20261129.md`. Next: compare the exact pinned GNU toolchain's AArch32 `-mcpu=cortex-a53` and `-mcpu=cortex-a9` compile outputs/attributes, then consider an H700-only overlay change if supported. No architecture-flag change has been made.
+
