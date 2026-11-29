@@ -73,12 +73,12 @@ static void test_counter_wrap(void)
     h700_arch_timer_state_t state;
     h700_time_service_v1_t service;
 
-    h700_arch_timer_test_frequency = 32u;
-    h700_arch_timer_test_counter = UINT64_MAX - 15u;
+    h700_arch_timer_test_frequency = 1000000u;
+    h700_arch_timer_test_counter = UINT64_MAX - 499u;
     assert(h700_arch_timer_init(&state, &service) == H700_ARCH_TIMER_OK);
 
-    h700_arch_timer_test_counter = 16u;
-    assert(now_ms(&service) == 1000u);
+    h700_arch_timer_test_counter = 500u;
+    assert(now_ms(&service) == 1u);
 }
 
 static void test_runtime_service_binding(void)
