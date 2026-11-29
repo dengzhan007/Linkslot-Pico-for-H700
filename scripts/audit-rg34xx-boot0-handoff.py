@@ -15,12 +15,28 @@ from capstone.arm import ARM_OP_IMM
 
 BOOT0_BYTES = 131072
 BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
+SECONDARY_CAPTURE_BYTES = 131072
+SECONDARY_IMAGE_BYTES = 65536
+SECONDARY_SHA256 = "4701a85e4db7e8339b91b92f691a83cc954ec63a09369087c2e41d80eafa9f5d"
 BOOT0_LOAD_BASE = 0x20000
 ROUTINE = 0x231A0
 RVBAR_HIGH_CPU_SUBSYS = 0x08100044
 RVBAR_HIGH_CPUXCFG = 0x09010044
 RMR_READ_THUMB_WORD = 0x2F50EE1C
 RMR_WRITE_THUMB_WORD = 0x2F50EE0C
+
+
+def egon_entry_address(image: bytes, load_base: int = BOOT0_LOAD_BASE) -> int:
+    """Decode the ARM B instruction in the eGON header to its entry address."""
+    if len(image) < 4:
+        raise RuntimeError("eGON image is too short to contain an entry branch")
+    instruction = struct.unpack_from("<I", image, 0)[0]
+    if ((instruction >> 25) & 0x7) != 0x5:
+        raise RuntimeError(f"eGON header word is not an ARM B instruction: {instruction:#x}")
+    immediate = instruction & 0x00FFFFFF
+    if immediate & 0x00800000:
+        immediate -= 1 << 24
+    return load_base + 8 + (immediate << 2)
 
 
 def run_case(boot0: bytes, selector: int) -> dict:
@@ -78,8 +94,10 @@ def run_case(boot0: bytes, selector: int) -> dict:
     }
 
 
-def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> dict:
-    """Replay the complete Thumb function from 0x23188, including its SYSCRL reads."""
+def run_thumb_function_entry_case(
+    boot0: bytes, selector: int, payload: int, entry_address: int = 0x23188
+) -> dict:
+    """Replay the complete Thumb function entry, including its SYSCRL reads."""
     machine = u.Uc(u.UC_ARCH_ARM, u.UC_MODE_THUMB)
     machine.mem_map(BOOT0_LOAD_BASE, 0x38000)
     machine.mem_map(0x03000000, 0x1000)
@@ -112,7 +130,7 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
 
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
     machine.hook_add(u.UC_HOOK_MEM_WRITE, write_hook)
-    machine.emu_start(0x23188 | 1, 0x23200, count=1000)
+    machine.emu_start(entry_address | 1, entry_address + 0x78, count=1000)
 
     selected = RVBAR_HIGH_CPU_SUBSYS if (selector & 0x7) == 0x2 else RVBAR_HIGH_CPUXCFG
     selected_low = selected - 4
@@ -130,7 +148,7 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
             f"function entry selector {selector:#x}: RMR writes {rmr_values!r}, expected [3]"
         )
     return {
-        "entry": "0x23188",
+        "entry": hex(entry_address),
         "selector_read_from": "0x03000024",
         "selector_value": hex(selector),
         "payload_r0": hex(payload),
@@ -210,13 +228,13 @@ def run_arm_case(boot0: bytes, selector: int) -> dict:
     }
 
 
-def scan_direct_call_xrefs(boot0: bytes) -> dict:
+def scan_direct_call_xrefs(boot0: bytes, address_delta: int = 0) -> dict:
     """Find aligned direct BL/BLX encodings that target the audited Boot0 routines.
 
     This is a byte-wide candidate scan, not a reconstructed control-flow graph:
     Boot0 mixes code/data and ARM/Thumb states, so matches require manual context.
     """
-    targets = {
+    target_offsets = {
         0x23188: "thumb_rvbar_rmr_function_entry",
         0x231A0: "thumb_rvbar_selector_rmr_continuation",
         0x231E0: "cpu2_cpu3_helper",
@@ -227,6 +245,7 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
         0x22304: "arm_cpu_startup_body",
         0x31100: "arm_selector_rmr",
     }
+    targets = {address + address_delta: name for address, name in target_offsets.items()}
     found: dict[str, list[dict[str, str]]] = {name: [] for name in targets.values()}
     modes = (
         ("thumb", CS_MODE_THUMB, 2),
@@ -284,6 +303,7 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
 def trace_entry_reachable_control_flow(
     boot0: bytes,
     entry_address: int = BOOT0_LOAD_BASE + 0x400,
+    address_delta: int = 0,
     max_instructions: int = 50000,
 ) -> dict:
     """Bounded static CFG walk from the eGON primary entry (ARM at 0x20400).
@@ -293,7 +313,7 @@ def trace_entry_reachable_control_flow(
     """
     entry = entry_address
     end = BOOT0_LOAD_BASE + len(boot0)
-    targets = {
+    target_offsets = {
         0x23188: "thumb_rvbar_rmr_function_entry",
         0x231A0: "thumb_rvbar_selector_rmr_continuation",
         0x231E0: "cpu2_cpu3_helper",
@@ -302,6 +322,7 @@ def trace_entry_reachable_control_flow(
         0x2BE08: "cpu2_cpu3_entry_caller",
         0x31100: "arm_selector_rmr",
     }
+    targets = {address + address_delta: name for address, name in target_offsets.items()}
     decoders = {
         "arm": Cs(CS_ARCH_ARM, CS_MODE_ARM),
         "thumb": Cs(CS_ARCH_ARM, CS_MODE_THUMB),
@@ -404,7 +425,9 @@ def trace_entry_reachable_control_flow(
     }
 
 
-def verify(boot0_path: Path, output_path: Path) -> dict:
+def verify(
+    boot0_path: Path, output_path: Path, secondary_boot0_path: Path | None = None
+) -> dict:
     boot0 = boot0_path.read_bytes()
     digest = hashlib.sha256(boot0).hexdigest()
     if len(boot0) != BOOT0_BYTES or digest != BOOT0_SHA256:
@@ -428,6 +451,55 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
     call_xrefs = scan_direct_call_xrefs(boot0)
     entry_cfg = trace_entry_reachable_control_flow(boot0)
     arm_startup_stub_cfg = trace_entry_reachable_control_flow(boot0, entry_address=0x22300)
+    secondary_report = None
+    if secondary_boot0_path is not None:
+        secondary_capture = secondary_boot0_path.read_bytes()
+        secondary = secondary_capture[:SECONDARY_IMAGE_BYTES]
+        secondary_digest = hashlib.sha256(secondary).hexdigest()
+        if len(secondary_capture) != SECONDARY_CAPTURE_BYTES:
+            raise RuntimeError("secondary Boot0 capture length changed")
+        if secondary_digest != SECONDARY_SHA256:
+            raise RuntimeError("secondary Boot0 64 KiB eGON image does not match the pinned capture")
+        if any(secondary_capture[SECONDARY_IMAGE_BYTES:]):
+            raise RuntimeError("secondary Boot0 capture padding after the 64 KiB image is not zero")
+        if secondary[4:12] != b"eGON.BT0":
+            raise RuntimeError("secondary Boot0 image is missing the eGON.BT0 signature")
+        secondary_checked = bytearray(secondary)
+        struct.pack_into("<I", secondary_checked, 12, 0x5F0A6C39)
+        secondary_checksum = sum(
+            struct.unpack(f"<{SECONDARY_IMAGE_BYTES // 4}I", secondary_checked)
+        ) & 0xFFFFFFFF
+        if secondary_checksum != struct.unpack_from("<I", secondary, 12)[0]:
+            raise RuntimeError("secondary Boot0 eGON checksum is invalid")
+        secondary_entry = egon_entry_address(secondary)
+        if secondary_entry != 0x21300:
+            raise RuntimeError(f"secondary Boot0 entry changed: {secondary_entry:#x}")
+        primary_body = boot0[0x2000:0x10000]
+        secondary_body = secondary[0x1000:0xF000]
+        if primary_body != secondary_body:
+            raise RuntimeError("primary/secondary Boot0 shifted code-body equivalence changed")
+        secondary_report = {
+            "capture_bytes": len(secondary_capture),
+            "image_bytes": len(secondary),
+            "sha256_image": secondary_digest,
+            "egon_checksum_valid": True,
+            "egon_entry": hex(secondary_entry),
+            "primary_secondary_code_equivalence": {
+                "primary_file_offset": "0x2000",
+                "secondary_file_offset": "0x1000",
+                "bytes_compared": len(primary_body),
+                "identical": True,
+                "file_offset_delta": "-0x1000",
+            },
+            "direct_call_xrefs": scan_direct_call_xrefs(secondary, address_delta=-0x1000),
+            "entry_reachable_control_flow": trace_entry_reachable_control_flow(
+                secondary, entry_address=secondary_entry, address_delta=-0x1000
+            ),
+            "thumb_function_entry_cases": [
+                run_thumb_function_entry_case(secondary, selector, payload, entry_address=0x22188)
+                for selector, payload in ((0, 0x00020060), (1, 0x12345678), (2, 0x00020060), (0x102, 0x89ABCDEF))
+            ],
+        }
     report = {
         "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
         "execution_scope": "host-only Unicorn emulation of a bounded function from the exact captured Boot0; RMR read/write are modeled; no target hardware or MMIO was accessed",
@@ -458,6 +530,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
         "direct_call_xrefs": call_xrefs,
         "entry_reachable_control_flow": entry_cfg,
         "arm_startup_stub_reachable_control_flow": arm_startup_stub_cfg,
+        "secondary_boot0_analysis": secondary_report,
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
                 "address": "0x231e0",
@@ -487,6 +560,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--boot0", type=Path, required=True)
+    parser.add_argument("--boot0-secondary", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(verify(args.boot0, args.out), indent=2))
+    print(json.dumps(verify(args.boot0, args.out, args.boot0_secondary), indent=2))
