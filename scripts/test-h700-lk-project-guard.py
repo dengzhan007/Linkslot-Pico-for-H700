@@ -539,16 +539,82 @@ def main() -> None:
             raise RuntimeError("object-graph variable probe unexpectedly created a build directory")
         summary.append("PASS expanded-object-graph: exact H700 make variables captured; sentinel-only parse target emitted no build files")
 
+        # Capture the opt-in Milestone A configuration separately. This is
+        # still a make-variable print target in the disposable worktree; it
+        # does not compile, link, or create the target build directory.
+        minimal_graph_command = [
+            "make",
+            "--no-print-directory",
+            "-f",
+            "makefile",
+            "PROJECT=rg34xx_h700",
+            "H700_MINIMAL_BOOT=yes",
+            "H700_MEMORY_LAYOUT_APPROVED=yes",
+            "H700_MEMBASE=0x12340000",
+            "H700_MEMSIZE=0x00010000",
+            "--eval=print-h700-minimal-object-graph: ; @printf '%s\\\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'TOOLCHAIN_PREFIX=$(TOOLCHAIN_PREFIX)' 'CC=$(CC)' 'LD=$(LD)' 'LINKER_SCRIPT=$(LINKER_SCRIPT)' 'CFLAGS=$(CFLAGS)' 'THUMBCFLAGS=$(THUMBCFLAGS)' 'MEMBASE=$(MEMBASE)' 'MEMSIZE=$(MEMSIZE)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
+            "print-h700-minimal-object-graph",
+        ]
+        minimal_graph_result = run(minimal_graph_command, cwd=worktree)
+        if minimal_graph_result.returncode != 0:
+            raise RuntimeError(
+                "H700 minimal object-graph variable expansion failed:\\\\n"
+                + minimal_graph_result.stdout[-10000:]
+            )
+        minimal_graph_lines = [
+            line for line in minimal_graph_result.stdout.splitlines()
+            if line.startswith((
+                "TARGET=", "PLATFORM=", "ARCH=", "ARM_CPU=", "BOOTOBJS=",
+                "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES=", "TOOLCHAIN_PREFIX=",
+                "CC=", "LD=", "LINKER_SCRIPT=", "CFLAGS=", "THUMBCFLAGS=",
+                "MEMBASE=", "MEMSIZE=", "DEFINES=",
+            ))
+        ]
+        if any(not any(line.startswith(field) for line in minimal_graph_lines)
+               for field in required_graph_fields):
+            raise RuntimeError(
+                "H700 minimal object-graph output is incomplete:\\\\n"
+                + minimal_graph_result.stdout[-10000:]
+            )
+        minimal_graph_text = "\\n".join(minimal_graph_lines) + "\\n"
+        (out / "MINIMAL-OBJECT-GRAPH.txt").write_text(
+            minimal_graph_text, encoding="utf-8"
+        )
+        minimal_defines = next(
+            (line for line in minimal_graph_lines if line.startswith("DEFINES=")), ""
+        )
+        if "H700_MINIMAL_BOOT" not in minimal_defines:
+            raise RuntimeError(
+                "H700_MINIMAL_BOOT=yes did not reach the expanded compile-time DEFINES"
+            )
+        for variable in ("BOOTOBJS=", "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES="):
+            normal_value = next(
+                (line for line in graph_lines if line.startswith(variable)), None
+            )
+            minimal_value = next(
+                (line for line in minimal_graph_lines if line.startswith(variable)), None
+            )
+            if normal_value != minimal_value:
+                raise RuntimeError(
+                    f"H700_MINIMAL_BOOT unexpectedly changes selected object graph: {variable}"
+                )
+        if (worktree / "build-rg34xx_h700").exists():
+            raise RuntimeError("minimal object-graph variable probe unexpectedly created a build directory")
+        summary.append(
+            "PASS minimal-mode-object-graph: H700_MINIMAL_BOOT reaches DEFINES; "
+            "selected object lists are unchanged (compile-time kmain selection only)"
+        )
+
         report = [
             "# RG34XX H700 LK project guard",
             "",
             f"- Pinned GammaOS LK: `{LK_PIN}`",
             "- Overlay: six-file H700 BL33 source patch, applied in a disposable worktree",
-            "- Result: all fail-closed checks passed; explicit sentinel dry-run emitted no files",
+            "- Result: all fail-closed checks passed; default and H700_MINIMAL_BOOT=yes make graphs captured with sentinel-only print targets",
             "",
             *[f"- {line}" for line in summary],
             "",
-            "This is a make-graph/guard test, not a complete LK link or device boot.",
+            "This is a make-graph/guard test, not a complete LK compile/link or device boot.",
         ]
         (out / "REPORT.md").write_text("\n".join(report) + "\n", encoding="utf-8")
         print("\n".join(summary))
