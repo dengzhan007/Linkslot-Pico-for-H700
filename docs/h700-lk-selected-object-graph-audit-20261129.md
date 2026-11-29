@@ -10,7 +10,9 @@ This is a source-level reconstruction of the root object/module selection for pi
 - H700 platform rules: platform/h700/rules.mk
 - H700 target rules: target/rg34xx_h700/rules.mk
 
-It is **not** a generated make database, complete translation-unit compile, final link, or undefined-symbol inventory. No claim is made that the full selected object graph currently compiles.
+It is **not** a complete translation-unit compile, final link, or undefined-symbol inventory. The root graph is now being captured from GNU Make's expanded variables in a disposable worktree; that generated report is pending CI. No claim is made that the full selected object graph currently compiles.
+
+The checked-in H700 project fragment currently sets H700_BUILD=yes, TARGET=rg34xx_h700, TOOLCHAIN_PREFIX=arm-none-eabi-, ENABLE_THUMB=true, and USE_DTB_NO_DWS=yes. It does not set DEVICE_TREE_SUPPORT, so the app/rules.mk libfdt/libufdt conditional is not enabled by this project fragment. The object-graph probe records the effective variables rather than assuming this from source fragments alone.
 
 ## Root selection reconstructed from pinned make rules
 
