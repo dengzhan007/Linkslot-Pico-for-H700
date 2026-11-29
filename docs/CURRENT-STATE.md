@@ -102,7 +102,7 @@ hardware_applied            = 0
 - LK 运行时：[h700-lk-project.md](h700-lk-project.md)、[h700-newlib-runtime.md](h700-newlib-runtime.md)
 - 上游基线：[upstream-baselines.md](upstream-baselines.md)
 
-**按日日志（过程与证据）：** [docs/journal/](journal/) — 2026-11-25…11-29，共 291 节，正文逐字保留。查"某个结论是哪天、哪次 CI 得出的"用它；查"现在是什么状态"用本文件。
+**按日日志（过程与证据）：** [docs/journal/](journal/) — 2026-11-25…11-29，共 297 节，正文逐字保留。查"某个结论是哪天、哪次 CI 得出的"用它；查"现在是什么状态"用本文件。
 
 
 **专题审计（按日期，仅供追溯结论来源）：** `*-20261128.md`、`*-20261129.md`、`rg34xx-*-audit.md`、`h700-*-audit.md`。

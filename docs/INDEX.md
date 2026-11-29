@@ -242,7 +242,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 **启动链真相：** [h700-bl33-memory-ownership.md](h700-bl33-memory-ownership.md) · [h700-bl33-image-format.md](h700-bl33-image-format.md) · [rg34xx-boot-handoff-audit.md](rg34xx-boot-handoff-audit.md) · [h700-boot-image-packaging.md](h700-boot-image-packaging.md)
 
-**按日日志：** [journal/2026-11-25](journal/2026-11-25.md) · [11-26](journal/2026-11-26.md) · [11-27](journal/2026-11-27.md) · [11-28](journal/2026-11-28.md) · [11-29](journal/2026-11-29.md)（共 291 节）
+**按日日志：** [journal/2026-11-25](journal/2026-11-25.md) · [11-26](journal/2026-11-26.md) · [11-27](journal/2026-11-27.md) · [11-28](journal/2026-11-28.md) · [11-29](journal/2026-11-29.md)（共 297 节）
 
 **专题审计（追溯结论来源用，不要当现状读）：** `*-20261128.md`、`*-20261129.md`、`rg34xx-*-audit.md`、`h700-*-audit.md`
 
