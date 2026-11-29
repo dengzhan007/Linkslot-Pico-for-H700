@@ -1,3 +1,14 @@
+## 2026-11-29 pre-core newlib installation contract — ABI v2
+
+- Closed a concrete runtime-ordering gap: the Rust bootstrap previously installed VFS before core open but did not require the C newlib/LK-heap adapter. Aggregate runtime descriptor is now ABI v2 with a required newlib installer table.
+- Bootstrap order is now descriptor validation → time/input event-loop construction → newlib installer → VFS installer → static core open. Any newlib or VFS install failure blocks core open.
+- Added \`newlib_service.h\`, C bridge \`h700_newlib_service_install()\`, ABI-v2 C/Rust descriptor, idempotent identical-table installation, and explicit pre-install checks for post-\`heap_init()\` readiness plus CPU0-only allocator ownership. A missing/false gate returns failure/EBUSY; no fake provider was added.
+- Updated host tests for newlib-before-VFS-before-core ordering, fail-closed newlib/VFS errors, idempotent bridge retries, and AArch32/AArch64 descriptor layout.
+- Validation: Linkslot runtime workflow [run 46254024921](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024921) had Rust workspace tests and AArch32/AArch64 aggregate ABI compile pass; full Linkslot frontend compile remained in progress when recorded. Newlib adapter workflow [run 46253891578](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46253891578) passed host behavior and AArch32/newlib compile; all five tested C source/test files match current branch blobs exactly.
+- This does not instantiate a board-owned descriptor or supply the unresolved single-CPU, console, RTC, fatal/panic, timer/GIC/PPI providers. It does not make normal LK boot or target runtime qualified.
+- Full details: [H700 newlib pre-core bootstrap ABI v2](h700-newlib-precore-bootstrap-abi-v2-20261129.md).
+- Safety gates unchanged: \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`candidate_eligible=false\`, \`hardware_qualified=false\`, \`hardware_applied=0\`. No target hardware access or writes.
+
 ## 2026-11-29 CPU governor reference pattern from BaseOS
 
 - The pinned BaseOS charger helper enumerates all writable/readable \`policy*/scaling_governor\` nodes, saves each original governor, temporarily writes \`powersave\` while waiting for explicit charger-boot input, and restores the prior values before continuing.
