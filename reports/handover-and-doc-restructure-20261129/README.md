@@ -65,7 +65,7 @@
 | 工作分支 HEAD | `b293a92c docs: normalize markdown line endings to LF and enforce via .gitattributes` |
 | 本轮 3 个提交 | `728761bb` 拆分+索引+规则 / `c9e20b50` 节数更正 / `b293a92c` 换行统一为 LF |
 | `origin/main` | `17df6f64 test: cover M1 geometry-only SPL isolation audit` |
-| 两分支关系 | main 有 2 个提交不在 porting；porting 有 2,791 个提交不在 main |
+| 两分支关系 | main 有 2 个提交不在 porting；porting 有 2,790 个提交不在 main |
 | 11-29 当日提交数 | **620** |
 | 文档规模 | `docs/` 90 个 md；拆分前两主文件合计 6,076 行 / 1,038 KB |
 | CI workflow | 11 个（清单见 `docs/INDEX.md` §4） |
