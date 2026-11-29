@@ -339,8 +339,6 @@ def main() -> None:
 
     stubs = r'''volatile int critical_section_count = 1;
 volatile unsigned int h700_bl33_entry_snapshot[5];
-int _dputs(const char *text) { (void)text; return 0; }
-void platform_halt(void) { for (;;) { __asm__ volatile("wfi" ::: "memory"); } }
 void h700_lk_heap_service_mark_target_init_complete(void) { }
 void arm_undefined_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
 void arm_syscall_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
@@ -546,6 +544,8 @@ SECTIONS
             str(exc_obj),
             str(minimal_kmain_obj),
             str(target_init_obj),
+            str(h700_debug_obj),
+            str(h700_generic_debug_obj),
             str(stubs_obj),
             str(thumb_fault_obj),
             str(h700_abort_obj),
@@ -564,6 +564,11 @@ SECTIONS
     linked_symbols = {line.split()[-1] for line in nm.splitlines() if line.split()}
     if "kmain" not in linked_symbols or "h700_minimal_boot" not in linked_symbols:
         raise RuntimeError("full CRT0/vector link must include the extracted minimal kmain and real H700 board hook")
+    for required in ("_dputs", "_dputc", "dgetc", "platform_halt"):
+        if required not in linked_symbols:
+            raise RuntimeError("minimal path must link the real default-off H700 debug backend: " + required)
+    if "h700_uart0_putc_inherited" in linked_symbols:
+        raise RuntimeError("default minimal path unexpectedly linked the opt-in UART0 MMIO writer")
     for required in ("target_early_init", "target_init"):
         if required not in linked_symbols:
             raise RuntimeError("real H700 target lifecycle hook is missing: " + required)
@@ -692,7 +697,7 @@ SECTIONS
         "- The generated LK make rules exclude MTK platform/common, platform/pal, MTK dev modules and MTK target/init.c when H700_BUILD=yes; H700 must provide its own platform/target module lists.\n",
         "- Synthetic bytes +4..+0x63f replace cleanly without changing the first BL33 branch; the synthetic bytes are not a vendor header.\n\n",
         "## Explicit limits\n\n",
-        "- This links the actual modified GammaOS LK CRT0, original exception assembly, extracted minimal kmain, and real target/rg34xx_h700/init.c board hook. Only _dputs/platform_halt and the unused heap-service lifecycle callback are stubbed. It is not the full LK kernel/platform build and is not a bootable image.\n",
+        "- This links the actual modified GammaOS LK CRT0, original exception assembly, extracted minimal kmain, real target/rg34xx_h700/init.c board hook, and the real generic logger + H700 default-off debug backend. Only the unused heap-service lifecycle callback is stubbed; the opt-in UART0 MMIO writer is absent. It is not the full LK kernel/platform build and is not a bootable image.\n",
         "- The flat raw file is checked against the current 32 KiB native loader file extent; the test still uses stubs and does not construct a real vendor-header/firmware package.\n",
         "- The 0x4a000000..0x4a0e0000 boundary is only the previously researched BaseOS loader image bound; it is not an approved RAM allocation or payload arena.\n",
         "- The overlay intentionally does not set ACTLR.SMP, release or park secondary CPUs, choose H700 MMU/heap/stack ranges, initialize GIC/CCU/GPIO/SD, or implement console/RTC services.\n",
