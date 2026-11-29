@@ -3666,3 +3666,11 @@ Safety gates unchanged: H700_MEMORY_LAYOUT_APPROVED=false, hardware_applied=0, c
 - The Generic Timer audit remains unchanged: current H700 counter code is not initialized by the startup hooks and does not implement LK's scheduler periodic-timer ABI. BL31→BL33 security state, timer access controls, GIC ownership/PPI and interrupt acknowledgment remain source-audit blockers; no speculative register programming is permitted.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, MMIO/SMC or PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing, or hardware application.
+
+### 2026-11-29 CI recovery — preflight executes; full feasibility job underway
+
+- New Linkslot feasibility run #1120 (`46220657164`, workflow head `b0c530933122e9be1ad56f9520b7865870496781`) has created both expected jobs. `workflow-preflight` completed all 5 recorded steps successfully, including repository checkout and the runner/context checks. The main `cross-compile` job was created and has successfully checked out the feasibility branch, immutable Linkslot 1.0.49 snapshot, pinned mGBA, armGBA, GammaOS LK, and BaseOS native builder sources.
+- At this status snapshot, `cross-compile` is still in progress at the pinned U-Boot v2026.10 source checkout (8 of 101 recorded steps completed). No compile/test outcome is claimed yet. The earlier #1119 zero-job failure remains unexplained; #1120 proves that the corrected workflow can currently create and execute jobs, but does not establish that the missing-checkout defect caused #1119.
+- Keep the current run undisturbed until completion. Do not push workflow/source changes that could trigger the same concurrency group and cancel it. Continue source review only; update this record with the final job conclusion and the exact step that first fails, if any.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, MMIO/SMC or PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing, or hardware application.
