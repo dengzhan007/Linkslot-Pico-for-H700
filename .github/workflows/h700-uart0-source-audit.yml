@@ -34,6 +34,12 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Generate exact H700 U-Boot defconfig
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex libssl-dev libncurses-dev
+          make -C uboot anbernic_rg35xx_h700_defconfig
+
       - name: Collect UART0 initialization source evidence
         run: |
           python3 scripts/audit-h700-uart0-source.py \
