@@ -780,3 +780,25 @@ The new minimal-kmain + CRT0/vector host link closes a code-composition question
 **Exact remaining evidence gap:** a complete pre-Linux BL31/secure-world memory-consumer and lifetime map for the exact matched monitor, including dynamically calculated scratch/page-table regions, cache aliases and DMA-visible ranges. Existing binary disassembly/static reference traversal narrows the known references but cannot prove absence of indirect/opaque runtime consumers or capture the live handoff ownership state. Linux memblock cannot close this gap because it is sampled after the Linux loader has populated kernel/initrd/FDT destinations. Until that evidence exists, [0x40080000,0x42000000) and all other apparently convenient holes remain unapproved.
 
 This reconciliation is a source/report review only. It does not select a new address, approve the 0x4a000000 slot for a replacement image, set MEMBASE/MEMSIZE, or authorize a test payload.
+
+
+### 2026-11-29 matched BL31 direct DRAM data-access trace
+
+A CI-only instrumentation patch was applied to the pinned BaseOS verifier in the runner workspace; the upstream BaseOS source was not modified. It records data reads and writes from the matched BL31 entry until the first ERET to BL33. It excludes instruction fetches and covers only the verifier's mapped DRAM window `[0x40000000,0x50000000)` (256 MiB of the device's 1 GiB).
+
+Evidence:
+- Linkslot workflow [H700 BL31 to BL33 entry-state audit #14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46236819174), completed/success.
+- Matched TOC1 package SHA-256: `e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604`.
+- Matched Boot0 SHA-256: `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`.
+- BaseOS verifier pin: `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
+
+Results for this exact execution:
+- 47,799 DRAM data accesses: 22,513 reads and 25,286 writes.
+- All 47,799 observed accesses were inside the already-reserved BL31 window `[0x48000000,0x49000000)`; no traced data access fell outside that window.
+- No direct CPU data read/write was observed in the candidate interval `[0x40080000,0x42000000)`.
+- The trace identifies a zero-fill loop at PC `0x4801610c` (`stp xzr, xzr, [x0], #0x10`) and byte tail at PC `0x4801611c`. Observed zero-fill segments were `[0x4801b300,0x4803d8f8)` and `[0x48040000,0x480400e0)`. These are observed writes, not symbol-proven BSS labels.
+- The trace's other reads/writes cluster in BL31-owned pages such as `0x4801a000`, `0x4801b000`, and `0x4803c000`.
+
+**Bounded interpretation:** this materially narrows the matched monitor's synchronous CPU data-access footprint during its initial BL31-to-BL33 path. It supports the conclusion that this path uses its own reserved monitor window and does not directly touch the low candidate interval before ERET.
+
+**Not established:** no statement is made about the upper 768 MiB not mapped in Unicorn, DMA/bus-master traffic, cache aliases, secure-world/TSP activity after ERET, alternate branches, or physical silicon behavior. A lack of direct CPU data accesses is not a memory-allocation grant. The low candidate interval remains unapproved; safety flags are unchanged.
