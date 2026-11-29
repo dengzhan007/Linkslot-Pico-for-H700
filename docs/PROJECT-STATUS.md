@@ -1,3 +1,11 @@
+## 2026-11-29 RG34XX SMP / shared-DVFS evidence from latest inventory
+
+- Audited the user-uploaded read-only report on `reports`: `reports/rg34xx-inventory-20261128-2356-bootfmt/cpu-power-runtime.txt`.
+- Linux runtime reports `possible=0-3`, `present=0-3`, `online=0-3`; cpufreq policy0 affects/relates to all four CPUs. Driver `cpufreq-dt`, governor `schedutil`, observed table 480/720/936/1008/1104/1200/1320/1416/1512 MHz, sampled current frequency 1320 MHz.
+- This confirms the normal Linux runtime uses all four cores and one shared CPU-frequency policy. It does **not** prove whether CPU1–CPU3 are parked at the earlier BL31→BL33 handoff or remain parked during LK execution; Linux may have released them later through PSCI. The LK single-core-active and heap concurrency gate therefore remains closed.
+- Added [H700 SMP and shared-DVFS evidence audit](h700-smp-and-cpufreq-evidence-audit-20261129.md). Project implication: keep allocator runtime gated until secondary-core parking is proved or SMP-safe locking is implemented; model future CPU performance controls as a shared cluster policy, not per-core PLL writes. Treat the observed OPP list as runtime evidence, not a fixed hardware contract.
+- No PSCI invocation, MMIO, firmware change, boot-area write, or device test was performed.
+
 ## 2026-11-29 Newlib syscall/runtime contract audit
 
 - Added [H700 newlib runtime contract audit](h700-newlib-runtime-contract-audit-20261129.md), covering allocator ownership, every currently implemented syscall, console callback semantics, wall-clock versus monotonic time, and the required provider installation order.
