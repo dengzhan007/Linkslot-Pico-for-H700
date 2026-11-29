@@ -568,3 +568,15 @@ The H700 overlay excludes the MTK PAL, `platform/common`, and MTK device modules
 Do not solve this by restoring MT6785 include directories or linking MTK timer/RTC code. The H700 overlay needs an explicit, regression-tested conditional for these generic paths: no MTK headers/calls under `H700_BUILD`, neutral/no timestamp before a qualified H700 clock exists, generic debug ABI retained, and fatal halt behavior preserved. Audit a real H700 `platform_halt()` implementation separately; never substitute a no-op that returns.
 
 This is currently source-level evidence only. The complete recursive make object graph and object-level unresolved-symbol set have not yet been generated. The next build step is a full selected-object compile-only audit, with no link target, no firmware output and no memory-range approval.
+
+
+## 2026-11-29 generic LK startup/logger MTK isolation
+
+The overlay now includes pinned-source transformations for `kernel/main.c` and `lib/debug/debug.c`:
+
+- H700 excludes the MTK GPT header and both early `get_timer(0)` calls in `kmain()`; non-H700 behavior is preserved.
+- H700 excludes MTK GPT/RTC/ram-console headers and calls from the generic logger. It suppresses the RTC banner and GPT timestamp until a separately qualified H700 clock exists. Non-H700 logging and panic semantics remain preserved.
+- `platform/h700/debug.c` supplies `_dputc`, `dgetc`, and `platform_halt`. Output is intentionally silent and input unavailable; halt masks interrupts and loops on WFI. This resolves the missing platform debug ABI at source level without inventing a console or touching peripherals.
+- Overlay tests assert the exact source guards and unchanged non-H700 call sites. Project guard tests assert that the H700 backend is linked and remains peripheral-I/O-free with a non-returning halt path.
+
+This is not a full LK object build and does not qualify an external BL33 proof-of-life channel. Full selected-object compile and unresolved-symbol inventory remain the next static build task. No hardware operations or memory-layout approval are implied.
