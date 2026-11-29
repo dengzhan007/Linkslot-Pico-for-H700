@@ -62,14 +62,16 @@
 
 | 项 | 值 |
 |---|---|
-| 工作分支 HEAD | `728761bb docs: split daily logs into docs/journal, add master index and doc rules` |
+| 工作分支 HEAD | `b293a92c docs: normalize markdown line endings to LF and enforce via .gitattributes` |
+| 本轮 3 个提交 | `728761bb` 拆分+索引+规则 / `c9e20b50` 节数更正 / `b293a92c` 换行统一为 LF |
 | `origin/main` | `17df6f64 test: cover M1 geometry-only SPL isolation audit` |
-| 两分支关系 | main 有 2 个提交不在 porting；porting 有 2,787 个提交不在 main |
+| 两分支关系 | main 有 2 个提交不在 porting；porting 有 2,791 个提交不在 main |
 | 11-29 当日提交数 | **620** |
 | 文档规模 | `docs/` 90 个 md；拆分前两主文件合计 6,076 行 / 1,038 KB |
 | CI workflow | 11 个（清单见 `docs/INDEX.md` §4） |
 | 上一提交 `8032773c` 的 CI | H700 boot audit / RG34XX BL31 memory audit 均 success |
 | `728761bb` 的 CI | H700 boot audit / RG34XX BL31 memory audit / RG34XX target DTB LED 均 **success**；Linkslot LK Rust feasibility 写作时仍 `in_progress`（纯 docs 改动，因 `docs/**` 在 `paths:` 中被触发） |
+| 换行规范 | 拆分脚本首次写出了 CRLF blob，与 `docs/` 其余文件的 LF 不一致，导致"改一行显示整文件重写"；已统一为 LF 并加 `*.md text eol=lf` 防复发 |
 | 安全门 | `H700_MEMORY_LAYOUT_APPROVED=false`、`candidate_eligible=false`、`hardware_qualified=false`、`hardware_applied=0` |
 
 ---
