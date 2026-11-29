@@ -1,3 +1,13 @@
+## 2026-11-29 CI completion update: Linkslot LK Rust #1127 and branch-head audit #2060
+
+- Rechecked the live Actions API rather than relying on the earlier in-progress snapshot. Linkslot LK Rust run [#1127](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225070113) is now **completed / success** on source commit `5b4459ad667b62f11a236b534a0a8b674e731134`. Both jobs passed; the `cross-compile` job completed all 102 steps with zero failed steps.
+- The completed run includes the real mGBA VFS v3 bare-metal/newlib build, H700 newlib adapter host/AArch32 checks, real mGBA export binding and Rust static API link, AArch32 LK-as-BL33 layout probe, and M1 fail-closed ELF/raw/map artifact staging. This closes the prior CI-running uncertainty; it does **not** close the runtime service, SMP, timer/GIC/scheduler, memory ownership, or hardware gates described below.
+- The run produced artifact [linkslot-lk-rust-feasibility-46225070113](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225070113) (567,729 bytes; not expired at verification time).
+- The current branch head is `314a2c85af3fab68f49d47624e744a0e24e2cb8c`. Its only change relative to the preceding source baseline is `docs/PROJECT-STATUS.md`; therefore #1127 is the latest full Linkslot feasibility build for the unchanged code, while not literally being built at the documentation-only branch-head SHA.
+- Branch-head audit run [H700 boot audit tools #2060](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225225914) completed **success** on `314a2c85`; both `host-tools` and `windows-powershell` jobs passed.
+- Storage test boundary is unchanged: the complete fake SDC0 → GPT p7 → FAT32 → Libretro VFS v3 bootstrap passes, while exFAT currently has separate real-image host regressions and is not yet exercised end-to-end through that same SDC0/GPT/VFS bootstrap. Do not conflate the exFAT image test with a full exFAT VFS integration test.
+- No device was accessed. No physical SD/MMC transaction, MMIO/SMC, firmware write, payload execution, or hardware application was performed.
+
 ## 2026-11-29 VFS service retry contract implemented and host-validated
 
 - Added `h700_fat_vfs_install_context` and `h700_fat_vfs_install_service(void *)`, matching the Rust `H700VfsInstallFn` signature. The service is idempotent for the same immutable process-lifetime context: first call performs SDC0/GPT/FAT mount and VFS install; retry returns true without another card scan; a different context is rejected.
