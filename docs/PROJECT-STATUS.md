@@ -1,9 +1,11 @@
-## 2026-11-29 ordered UART divisor trace supersedes earlier #16 summary
+## 2026-11-29 UART0 emulator branch classification corrected
 
-- H700 BL31-to-BL33 entry-state audit #20 [run 46239135685](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239135685) passed after adding full ordered UART MMIO write capture.
-- It records 387 writes: MCR=3; LCR=0x80 (DLAB); DLH=0; DLL=13; LCR=0 then 3 (8N1); FCR=7; IER=0; followed by monitor console output. This supersedes earlier #16 summaries that said the divisor was not observed; those used a last-value-only MMIO map that lost the DLL/DLH alias sequence.
-- If the UART input clock is 24 MHz, divisor 13 gives approximately 115384.6 baud. The actual BL33-entry UART clock and physical pad/pinmux state remain unproven. The UART writer remains default-off and no hardware action is authorized.
-- The audit script also now asserts the exact divisor sequence and rejects ambiguous pre-LCR writes. Corrected docs: the BL33 cache/MMU audit and minimal first-boot plan.
+- The ordered UART trace from [BL31 entry-state audit #23](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239502514) records the monitor fallback sequence: MCR=3, LCR=0x80 (DLAB), DLH=0, DLL=13, LCR=0 then 3 (8N1), FCR=7, IER=0, then console output.
+- Crucial correction: the default verifier does not seed the CCU UART gate/reset register `0x0300190c`; Unicorn's zero-filled MMIO causes the monitor to take its fallback setup path and write `0x00010001`. This is **not** the real SPL-inherited reuse path and cannot prove the physical BL33-entry divisor.
+- Pinned U-Boot source plus generated H700 defconfig audit [UART source audit #9](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239595332) establishes the expected SPL configuration: `CONFIG_SPL_SERIAL=y`, `CONFIG_CONS_INDEX=1`, `CONFIG_BAUDRATE=115200`, `CONFIG_SYS_NS16550=y`, UART0 port-F/debug-UART options disabled. Static H616 source maps the default UART0 route and gate/reset bits; the monitor has a reuse branch when the gate is already enabled.
+- Added a second instrumented emulator mode that seeds the SPL-derived CCU gate/reset and UART divisor state (`0x0300190c=0x00010001`, DLL=13, DLH=0, LCR=3) and traces the monitor's ordered writes. [BL31 audit #28](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240058468) is running to assert that the monitor reuses this state without reprogramming the gate or divisor. Do not claim reuse-path proof until it passes.
+- The polling-only UART writer remains default-off. No physical MMIO, image write, payload execution or device action. `M1-S1` remains OPEN / NOT APPROVED.
+
 ## 2026-11-29 inherited-state UART0 writer candidate (default OFF)
 
 - Added `platform/h700/uart0_inherited.c/.h`, a bounded polling-only candidate using UART0 `USR.TFNF` at `0x0500007c` and `THR` at `0x05000000`. No divisor, line-control, FIFO, clock, reset or pinmux writes.
@@ -16,15 +18,15 @@
 
 - H700 BL31-to-BL33 entry-state audit #16 [run 46238449114](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) passed on HEAD 34acaa598ecec3bc5e5e27632f04295f7f528b15; boot-audit tools #2123 [run 46238449096](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449096) also passed. #15 failed from a missing newline in the new audit script; corrected in commit 34acaa5, and #16 passed.
 - The exact matched BL31 Unicorn trace asserts UART0 base 0x05000000, IER=0, FCR=7, LCR=3 (8N1), MCR=3, and the final BL31 console messages identifying BL33 entry 0x4a000000 / SPSR 0x1d3.
-- This closes the matched monitor's emulator-side UART0 control-register, console-path and divisor-programming questions: ordered trace shows DLAB=1, DLH=0, DLL=13, then LCR=3/8N1. At a 24 MHz UART input this would be ~115384.6 baud, but the actual BL33-entry clock and physical PH0/PH1 pad route remain unproven. UART0 stays A-risk, not a hard prerequisite for a silent proof-of-life.
+- The unseeded monitor trace only proves the fallback UART configuration, not the SPL-inherited state. A separate seeded reuse-path emulator run is pending. The actual BL33-entry clock and physical PH0/PH1 pad route remain unproven. UART0 stays A-risk, not a hard prerequisite for a silent proof-of-life.
 - Minimal target-link step in Linkslot LK Rust #1147 [run 46237732146](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46237732146) passed: real target/rg34xx_h700/init.c hook + pinned CRT0/vectors link to a 5,924-byte flat image, _end=0x4a003748, 8 KiB stack [0x4a001724,0x4a003724), all within the 32 KiB BL33 slot. It remains a host link, not a full LK image or hardware test.
 - Updated docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md with the bounded UART result. No image write, payload execution or hardware action. Safety flags unchanged.
 ## 2026-11-29 UART0 monitor path machine-checked (#16 PASS)
 
 - [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the matched monitor's UART0 console markers and register writes: IER=0, FCR=7, LCR=3 (8N1), MCR=3 at UART0 base 0x05000000.
-- Ordered trace now proves BL31 programs UART divisor 13 (DLH=0, DLL=13) under DLAB=1, then configures 8N1 and emits the console. The actual UART clock and physical PH0/PH1 mux/pad state at BL33 entry remain unproven.
+- The ordered trace proves the monitor's unseeded fallback path programs divisor 13 (DLH=0, DLL=13) under DLAB=1, then configures 8N1 and emits the console. It does not establish the actual SPL-inherited divisor at BL33 entry; the seeded reuse-path run is pending.
 - Existing read-only Linux reports independently show ttyS0 at 115200, PH0/PH1 UART0 mux, APB2/UART0 24 MHz. This is post-boot state only.
-- The next bounded static task is to trace the inherited UART divisor/clock/pinmux through Boot0 → native SPL → BL31. No MMIO/pad probing or hardware action.
+- The next bounded task is to finish the seeded monitor-reuse emulation and compare it against the pinned SPL source. Physical MMIO/pad probing remains unauthorized.
 - The prior #15 failure was a Python syntax error from a missing newline in the assertion script; fixed in #16, which passed. No firmware or hardware action occurred.
 
 ## 2026-11-29 Milestone A memory scope narrowed: minimal path fits BL33 slot
