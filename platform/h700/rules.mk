@@ -17,6 +17,7 @@ LINKER_SCRIPT += $(BUILDDIR)/system-onesegment.ld
 # linked now so the real LK target can resolve the C ABI when a future,
 # separately validated board startup path is added.
 OBJS += \
+	$(LOCAL_DIR)/debug.o \
 	$(LOCAL_DIR)/power/h700_cpu_performance_policy.o \
 	$(LOCAL_DIR)/power/h700_cpu_performance_service.o \
 	$(LOCAL_DIR)/power/h700_cpu_performance_runtime.o \
