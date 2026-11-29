@@ -148,7 +148,7 @@ jobs:
           sudo apt-get install -y clang llvm
 
       - name: Assert Generic Timer register reads in AArch32 and AArch64 objects
-        run: sh scripts/test-h700-arch-timer-disasm.sh
+        run: bash scripts/test-h700-arch-timer-disasm.sh
 
       - name: Compile freestanding AArch64 H700 objects
         run: H700_ARCH=aarch64 bash scripts/build-h700-objects.sh
