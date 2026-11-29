@@ -3483,3 +3483,27 @@ The practical ordering is therefore: retain CPU-only snapshot as a non-observabl
 3. Keep the first real device test gated on both a matched non-installable artifact audit and an independently qualified observation path. No payload, firmware, MMIO, fuse, RTC/WDT, or storage operation is authorized by this status update.
 
 Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; PI12 remains default-off and runtime remains CPU0-only.
+
+
+
+## 2026-11-29 pinned LK generic-source MTK leakage
+
+A source-level review of the exact pinned LK commit found that excluding `platform/common`, `platform/pal`, and MTK device modules is necessary but not sufficient to produce an H700-compilable generic object graph.
+
+Two generic objects still directly include MediaTek platform headers:
+
+- `kernel/main.c` includes `<platform/mt_gpt.h>` and, on the normal non-FPGA/non-SB path, calls `get_timer(0)` at the very start of `kmain()`, before `thread_init_early()`, `arch_early_init()`, and `platform_early_init()`. The H700 project does not add the MT6785 include path or link its GPT implementation. This is a compile-time header leak and an early-startup GPT dependency, not the later scheduler tick.
+- `lib/debug/debug.c` is pulled in by the generic kernel `lib/debug` module. It includes `<platform/mt_gpt.h>`, `<platform/mt_rtc.h>`, and `<platform/ram_console.h>`; its first `_dprintf()` performs an RTC read and each timestamp uses `get_timer(boot_time)`. `_panic()` calls `ram_console_set_exp_type()`. Those MTK interfaces are not supplied by the current H700 platform rules. This logger can run before the normal scheduler timer has been initialized, so simply implementing the later periodic tick does not solve its early dependency.
+
+The H700 target must not re-add MT6785 include paths or link MTK GPT/RTC/ram-console code to silence these errors. The safe direction to evaluate is an explicit H700 conditional in the pinned overlay: remove the MTK-only includes/calls from generic early kernel/logging paths, preserve the generic debug ABI and fatal halt semantics, and use a neutral pre-timer timestamp (or no timestamp) until a separately qualified H700 monotonic source exists. Any H700 `platform_halt()` provider must be audited separately; do not replace fatal handling with a returning/no-op stub.
+
+Other confirmed root object/module selections from the pinned make graph:
+- generic kernel objects: debug, DPC, event, main, mutex, thread, timer;
+- generic kernel modules: libc, debug, heap, zlib, libshowlogo;
+- ARM architecture objects: CRT0, arch/assembly/cache/ops/exceptions/faults/MMU/thread/DCC;
+- H700 target lifecycle object and the selected H700 platform object list;
+- generic app/dev/target-display objects remain, while the H700 overlay excludes the MediaTek video/LCM/GIC/modem/logo modules, MediaTek PAL and `platform/common` modules.
+
+This is a source/include audit, not yet a generated full object graph or a linker undefined-symbol report. The next T1 step is to add host tests for the H700 conditional overlay and then run a compile-only pass over the complete selected object set with no link target, no device image, and no memory allocation claim. Do not inject MTK headers or provide fake timer/GIC stubs.
+
+Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no device payload, MMIO, timer/GIC write, RTC read, or storage operation was performed.
