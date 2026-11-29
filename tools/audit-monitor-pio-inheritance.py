@@ -42,9 +42,9 @@ def main(source: Path, destination: Path) -> None:
     pi12_writes = [item for item in pi12 if item["operation"] == "write"]
 
     # The matched monitor may configure other CCU blocks (e.g. UART0/GIC).
-    # It must not rewrite APB1 or touch the PI12 mux/data registers as part
-    # of this BL31 -> BL33 path. No synthetic PIO reads are injected.
-    assert not apb1_writes, f"BL31 wrote APB1_CFG: {apb1_writes}"
+    # It must not read or rewrite APB1, or touch the PI12 mux/data registers,
+    # as part of this BL31 -> BL33 path. No synthetic PIO reads are injected.
+    assert not apb1, f"BL31 accessed APB1_CFG: {apb1}"
     assert not pi12, f"BL31 accessed PI12 MUX1/DATA: {pi12}"
     assert not pi12_writes
 
