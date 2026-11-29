@@ -1,6 +1,6 @@
 # RG34XX Milestone A: minimal LK proof-of-life path
 
-**Status:** minimal control-flow implementation complete; host validation passed for isolated kmain closure and is being extended to the combined CRT0/vector link. Not a bootable candidate and not hardware authorization.  
+**Status:** minimal control-flow implementation and combined minimal-kmain + real CRT0/vector host-link closure complete. Not a bootable candidate and not hardware authorization.  
 **Pinned LK:** `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`
 
 ## Decision
@@ -71,6 +71,8 @@ The current H700 debug backend deliberately makes `_dputc()` silent. The minimal
 
 ## Next bounded task
 
-Complete the combined host link and verify that the minimal-mode object is the actual kmain reached by the CRT0 link, with no unresolved symbols and no scheduler/timer/GIC dependency. Stop after this single closure proof. Then return to the existing A-blockers: (1) safe BL33 image/BSS/CRT0 stack placement and DRAM ownership; (2) exact package/entry/cache/MMU contract; (3) externally observable diagnostic output. Do not expand into B/C runtime services.
+The combined host-link stop condition is closed by Linkslot LK Rust #1145: the extracted minimal `kmain` object is included in the same pinned CRT0/exception-vector link, the board hook is present, and the link has no unresolved symbols. Do not repeat this closure task.
 
-**Stop condition:** combined host link passes and its map identifies the real minimal kmain and board-hook closure. No target-address image, firmware payload, or hardware action while the memory gate is closed. UART hardware output and any physical test remain separately gated.
+The next task is a bounded memory-ownership evidence reconciliation: compare the existing native loader BL33 file extent and source-derived link bound with available Boot0/BL31/SPL/Linux reservation records. Report only positively evidenced occupied/free intervals; unknown intervals remain unknown. Identify the single exact missing ownership evidence source and stop. The loader bound `0x4a000000..0x4a0e0000` is not a DRAM allocation grant. Then retain the separate package/entry/cache/MMU and externally observable diagnostic-output gates. Do not expand into B/C runtime services.
+
+**Stop condition:** combined host link is passed; the next memory-evidence reconciliation ends when positively evidenced intervals and the exact remaining ownership gap are documented. No target-address image, firmware payload, or hardware action while the memory gate is closed. UART hardware output and any physical test remain separately gated.
