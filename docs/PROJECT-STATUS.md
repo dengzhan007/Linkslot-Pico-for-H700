@@ -1,3 +1,12 @@
+## 2026-11-29 exact RG34XX target-DTB LED audit added
+
+- Located the raw target TOC1 DTB in the reports branch: \`reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/dtb.bin\`, 144,384 bytes, SHA-256 \`c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1\`. The earlier check only covered normalized JSON and therefore did not establish whether the original binary carried vendor LED properties.
+- Added \`tools/audit_rg34xx_target_dtb_leds.py\` plus \`.github/workflows/rg34xx-target-dtb-led-audit.yml\`. CI fetches the exact binary from the read-only reports branch, verifies its SHA-256, decodes it with dtc, and publishes a JSON report for \`work_led\` / \`low_pwr_led\`.
+- Public vendor-source search reached a concrete boundary: KNULLI's RG34XX developer page says Anbernic has not published the RG34XX U-Boot/kernel source; releases use stock extracted binaries. The original \`set_my_work_lowpwr_led()\` body/state machine remains unavailable. Do not repeat source-name searches without a newly identified vendor source archive or matching debug symbols.
+- Existing PI12 implementation still carries unverified power-LED naming and active-high assumptions. No driver behavior changed; PI12 and PI11 remain out of the hardware path.
+- Decoder workflow [run 46252767639](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252767639) was queued on commit \`3b86776298888d2c118cbaffebe0360f9ca97539\`; result pending when this status note was prepared.
+- Safety gates unchanged: \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`candidate_eligible=false\`, \`hardware_qualified=false\`, \`hardware_applied=0\`. No target MMIO, payload execution, firmware/media write, or hardware application.
+
 
 ## 2026-11-29 UART writer register contract verified
 
