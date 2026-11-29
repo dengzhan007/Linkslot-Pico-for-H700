@@ -526,23 +526,23 @@ def verify(
     # VMA 0x247a8 maps to component offset 0x47a8.
     spl2_bl31_handoff_words = {
         0x4798: 0xF2A06000,  # form SYSCRL base 0x03000000
-        0x279C: 0xB9400001,  # read SYSCRL + 0x24
-        0x27A8: 0x12000821,  # selector & 7
-        0x27AC: 0x7100083F,  # compare with 2
-        0x27B0: 0xF2A12020,  # CPUXCFG RVBAR low 0x09010040
-        0x27B4: 0xD17C4002,  # alternate CPU_SUBSYS low 0x08100040
-        0x27B8: 0x9A821000,  # select alternate only when selector == 2
-        0x27C4: 0x52A90001,  # BL31 vector 0x48000000
-        0x27C8: 0xB8004481,  # write RVBAR low
-        0x27D4: 0xB900041F,  # clear RVBAR high
-        0x27D8: 0xD5033F9F,  # DSB
-        0x27DC: 0xD5033FDF,  # ISB
-        0x27E4: 0xD2800881,  # alternative high alias 0x08100044
-        0x27E8: 0xF2A10201,
-        0x27EC: 0xD2800062,  # RMR value 3
-        0x27F4: 0xD51EC042,  # MSR RMR_EL3, x2
-        0x27F8: 0xD5033FDF,
-        0x27FC: 0xD503207F,  # WFI
+        0x479C: 0xB9400001,  # read SYSCRL + 0x24
+        0x47A8: 0x12000821,  # selector & 7
+        0x47AC: 0x7100083F,  # compare with 2
+        0x47B0: 0xF2A12020,  # CPUXCFG RVBAR low 0x09010040
+        0x47B4: 0xD17C4002,  # alternate CPU_SUBSYS low 0x08100040
+        0x47B8: 0x9A821000,  # select alternate only when selector == 2
+        0x47C4: 0x52A90001,  # BL31 vector 0x48000000
+        0x47C8: 0xB8004481,  # write RVBAR low
+        0x47D4: 0xB900041F,  # clear RVBAR high
+        0x47D8: 0xD5033F9F,  # DSB
+        0x47DC: 0xD5033FDF,  # ISB
+        0x47E4: 0xD2800881,  # alternative high alias 0x08100044
+        0x47E8: 0xF2A10201,
+        0x47EC: 0xD2800062,  # RMR value 3
+        0x47F4: 0xD51EC042,  # MSR RMR_EL3, x2
+        0x47F8: 0xD5033FDF,
+        0x47FC: 0xD503207F,  # WFI
         0x4800: 0x17FFFFFF,  # remain in WFI
     }
     for offset, expected in spl2_bl31_handoff_words.items():
