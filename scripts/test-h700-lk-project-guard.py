@@ -552,13 +552,13 @@ def main() -> None:
             "H700_MEMORY_LAYOUT_APPROVED=yes",
             "H700_MEMBASE=0x12340000",
             "H700_MEMSIZE=0x00010000",
-            "--eval=print-h700-minimal-object-graph: ; @printf '%s\\\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'TOOLCHAIN_PREFIX=$(TOOLCHAIN_PREFIX)' 'CC=$(CC)' 'LD=$(LD)' 'LINKER_SCRIPT=$(LINKER_SCRIPT)' 'CFLAGS=$(CFLAGS)' 'THUMBCFLAGS=$(THUMBCFLAGS)' 'MEMBASE=$(MEMBASE)' 'MEMSIZE=$(MEMSIZE)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
+            "--eval=print-h700-minimal-object-graph: ; @printf '%s\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'TOOLCHAIN_PREFIX=$(TOOLCHAIN_PREFIX)' 'CC=$(CC)' 'LD=$(LD)' 'LINKER_SCRIPT=$(LINKER_SCRIPT)' 'CFLAGS=$(CFLAGS)' 'THUMBCFLAGS=$(THUMBCFLAGS)' 'MEMBASE=$(MEMBASE)' 'MEMSIZE=$(MEMSIZE)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
             "print-h700-minimal-object-graph",
         ]
         minimal_graph_result = run(minimal_graph_command, cwd=worktree)
         if minimal_graph_result.returncode != 0:
             raise RuntimeError(
-                "H700 minimal object-graph variable expansion failed:\\\\n"
+                "H700 minimal object-graph variable expansion failed:\\n"
                 + minimal_graph_result.stdout[-10000:]
             )
         minimal_graph_lines = [
@@ -573,7 +573,7 @@ def main() -> None:
         if any(not any(line.startswith(field) for line in minimal_graph_lines)
                for field in required_graph_fields):
             raise RuntimeError(
-                "H700 minimal object-graph output is incomplete:\\\\n"
+                "H700 minimal object-graph output is incomplete:\\n"
                 + minimal_graph_result.stdout[-10000:]
             )
         minimal_graph_text = "\\n".join(minimal_graph_lines) + "\\n"
