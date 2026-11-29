@@ -64,3 +64,14 @@ Both specify `work_led = <0x4b 0x08 0x0c ...>` (PIO Bank I pin 12 / PI12) and `l
 The original kernel's `set_my_work_lowpwr_led` implementation is still not located, and these package DTS files do not establish the electrical LED color/polarity or prove the exact running board's revision. The project's normalized target FDT reports still omit these vendor property names. Keep the existing MMIO path default-off until the exact runtime/board and SPC access gates are separately resolved.
 
 **Recommended semantic correction for future code:** PI12 should be called the *work/status LED candidate*; PI11 should be called the *low-power LED candidate*. Do not repurpose PI11 for generic boot/game status. No source code changed in this audit.
+
+
+## Exact raw target DTB located and CI decoder added
+
+The reports branch contains the original extracted binary at \`reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/dtb.bin\` (144,384 bytes; Git blob \`016f74804c06ed0ae0a234203a069e6f217cc196\`; manifest SHA-256 \`c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1\`). This corrects the earlier scope limitation: the exact binary was available even though the normalized JSON omitted the vendor properties.
+
+Added \`tools/audit_rg34xx_target_dtb_leds.py\` and workflow \`rg34xx-target-dtb-led-audit.yml\`. The workflow retrieves the pinned binary from the reports branch, verifies its SHA-256, decodes it with \`dtc\`, and emits a JSON report for \`work_led\` and \`low_pwr_led\`. This is offline host-side artifact inspection only.
+
+The original vendor kernel implementation remains unavailable: KNULLI's RG34XX developer page says Anbernic has not published the RG34XX U-Boot/kernel source, and its releases use stock extracted binaries. Do not keep repeating public searches for \`set_my_work_lowpwr_led()\` absent a newly identified vendor source archive or matching symbols. See \`docs/rg34xx-led-source-boundary-20261129.md\`.
+
+The decoder workflow was triggered on commit \`3b86776298888d2c118cbaffebe0360f9ca97539\` (run [46252767639](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252767639)); its result is pending at this update. No driver behavior or hardware path was changed.
