@@ -131,3 +131,22 @@ Observed before ERET in the matched monitor execution (387 ordered UART writes):
 This proves the matched monitor's emulator-executed console path reaches UART0 and programs divisor 13. If the UART input clock is 24 MHz, this yields approximately 115384.6 baud. The trace does not establish the actual BL33-entry UART clock, physical APB clock, pinmux, pad route, or electrical signal. Linux's post-boot 24 MHz APB2 / ttyS0 115200 observation is supporting context only, not a BL33-entry guarantee. Keep the LK diagnostic provider disabled until the clock and physical route are separately qualified.
 
 **Bounded status:** UART0 now has a proven emulator-side BL31 configuration path, including divisor programming, but its input clock and physical route remain unqualified. It remains an A-risk rather than an A-blocker for the no-output minimal proof-of-life. Keep the first proof-of-life independent of console output; qualify visible output only after all image and safety gates are met.
+
+## 8. Ordered UART0 register trace clarification — 2026-11-29
+
+The downloadable artifact from H700 BL31-to-BL33 audit #28 (run 46240058468, artifact rg34xx-bl31-eret-entry-state) contains the ordered MMIO write trace produced by the instrumented pinned monitor verifier. This allows register aliases at offsets 0x00 and 0x04 to be interpreted using the LCR.DLAB value at the time of each write.
+
+Unseeded fallback path, as observed in the trace:
+- MCR (+0x10) = 0x03.
+- LCR (+0x0c) = 0x80, enabling DLAB.
+- DLH (+0x04) = 0x00 and DLL (+0x00) = 0x0d.
+- LCR returns through 0x00 to 0x03; FCR (+0x08) = 0x07.
+- The monitor then performs 380 THR writes and emits the BL33 address/SPSR console markers.
+- There is no IER write in this captured sequence. The earlier summary label IER=0 was incorrect: the offset +0x04 write is DLH because DLAB is set.
+
+Synthetic SPL-inherited path, from the same artifact:
+- Seeded model inputs: CCU UART gate/reset 0x00010001, DLL=13, DLH=0, LCR=0x03 and nominal 24 MHz input clock. These are synthetic source-derived inputs, not physical readbacks.
+- The monitor performs 380 THR writes, emits the same final console markers, and does not write DLL/DLH, CCU gate/reset (0x0300190c), or APB2 clock (0x03001524).
+- This verifies the monitor's reuse branch under the supplied model state. It does not establish that the exact live SPL instance or silicon state matches the seed.
+
+The audit script now labels the offset +0x04 fallback write as DLH and explicitly reports whether an IER write was observed. No LK UART MMIO enablement follows from this result; the inherited-state writer remains opt-in and disabled pending physical access/pad qualification.
