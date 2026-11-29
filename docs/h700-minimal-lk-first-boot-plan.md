@@ -80,22 +80,30 @@ The bounded memory-ownership reconciliation is complete and recorded in `docs/h7
 
 ## 2026-11-29 BL33 entry cache/MMU contract result
 
-The package/branch/vector source audit is complete and recorded in `docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md`. The 32 KiB package geometry and SPL header patch offsets are consistent. BL31 ERET to `0x4a000000` with `SPSR=0x1d3` is established, but the actual AArch32 BL33 SCTLR/TTBR0/TTBCR/DACR/VBAR/ACTLR and cache state are not captured by the matched monitor verifier. SPL's EL3 cache/MMU shutdown happens before BL31 reset and cannot establish the later BL33 EL1 state.
+The earlier open question is closed for the exact matched RG34XX monitor/Boot0/TOC1 path at the binary-backed Unicorn execution level. [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the actual ERET tuple and explicit EL1 register writes. `SCTLR_EL1=0x30c00820` has M/C/I clear; `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, and `ELR_EL3=0x4a000000` are also explicitly written. The verifier is binary-backed but remains an emulator, not physical silicon qualification. `VBAR_EL1=0` at ERET, so the wrapper must install vectors before any operation that could fault.
 
-**Next single gate:** establish the exact matched BL31 ERET-delivered AArch32 CP15/cache/MMU state from source/binary-backed control flow, or identify the exact separately approved fault-contained entry-capture procedure. Do not insert speculative CP15 reads into the entry wrapper, do not use post-Linux state as a substitute, and do not expand to unrelated platform services. Hardware capture remains unauthorized.
+The same matched monitor trace now asserts UART0 console output at `0x05000000`: IER=`0`, FCR=`7`, LCR=`3` (8N1), MCR=`3`, plus the expected BL31 exit/next-image console markers. The monitor does not program the baud divisor in the captured path, and this trace does not establish physical PH0/PH1 pad mux or clock state at BL33 entry.
 
-
-## Matched BL31 handoff update — 2026-11-29
-
-The previous EL1 cache/MMU uncertainty is now closed for the pinned RG34XX monitor/Boot0/TOC1 path at the binary-backed emulation level. CI run [#2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235476497) executes the actual matched monitor and asserts the explicit EL1 writes before ERET. In particular, `SCTLR_EL1=0x30c00820` has M/C/I clear. This removes the need to assume the vendor monitor preserves an enabled EL1 MMU/cache state.
-
-This does not close DRAM ownership, target placement, UART diagnostic output, or physical qualification. `VBAR_EL1=0` at ERET, so the existing early vector installation must remain ahead of any operation that could fault. No target image, firmware write, payload execution, or hardware application is authorized.
+This does not authorize a target image, firmware write, payload execution, or hardware application. The no-heap minimal path is separately constrained to the existing 32 KiB BL33 slot; full runtime DRAM allocation remains unapproved.
 
 
 ## 2026-11-29 bounded memory-path update
 
 The matched BL31 data-access trace is now machine-checked by [H700 BL31 to BL33 entry-state audit #14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46236819174): 47,799 CPU data accesses (22,513 reads, 25,286 writes) all landed in the reserved `[0x48000000,0x49000000)` monitor window; none landed in `[0x40080000,0x42000000)`. The trace is limited to the verifier's mapped `[0x40000000,0x50000000)` DRAM and ends at the first ERET. It does not prove DMA, upper 768 MiB, cache aliases, post-ERET secure-world activity, or physical silicon behavior.
 
-More importantly for Milestone A, the minimal no-heap path does not need the separate low-DRAM application arena. The target-address overlay link now enforces that the flat image and runtime BSS/`_end`, including the 8 KiB CRT0 exception/SVC stack, stay within the already designated 32 KiB BL33 slot `[0x4a000000,0x4a008000)`. The compile/link step passed in Linkslot LK Rust feasibility #1147 (run [46237732146](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46237732146)); the complete workflow was still running at the time of this update. This is a host target-link result, not a bootable image or hardware authorization.
+More importantly for Milestone A, the minimal no-heap path does not need the separate low-DRAM application arena. The target-address overlay link now enforces that the flat image and runtime BSS/`_end`, including the 8 KiB CRT0 exception/SVC stack, stay within the already designated 32 KiB BL33 slot `[0x4a000000,0x4a008000)`. The compile/link step passed in Linkslot LK Rust feasibility #1147 (run [46237732146](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46237732146)); the complete workflow completed successfully. The linked raw image was 5,924 bytes, `_end=0x4a003748`, and the 8 KiB stack was `[0x4a001724,0x4a003724)`. This is a host target-link result, not a bootable image or hardware authorization.
 
 The low-DRAM interval remains unapproved and may still be needed for the full Linkslot runtime, heap, cores and payloads. Do not remove the fail-closed `H700_MEMORY_LAYOUT_APPROVED` gate for normal builds.
+
+
+## 2026-11-29 UART0 proof-of-life candidate narrowed
+
+The matched BL31 binary trace is now checked by audit run [#16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114). Before ERET, the monitor emits the expected exit/next-image console messages through UART0 at `0x05000000` and writes:
+- `UART0+0x04 = 0` (IER disabled)
+- `UART0+0x08 = 7` (FCR)
+- `UART0+0x0c = 3` (LCR: 8N1)
+- `UART0+0x10 = 3` (MCR)
+
+The read-only Linux captures in reports branch independently show `earlyprintk=sunxi-uart,0x05000000`, `console=ttyS0,115200`, PH0/PH1 muxed to UART0 and APB2/UART0 at 24 MHz. These are two complementary but non-identical observations: the monitor's binary-backed trace proves its own UART register writes and output in the emulator; the Linux capture proves the later kernel's configured serial path. Neither proves the physical pad/clock/baud state at BL33 entry. In particular, the monitor trace does not program the baud divisor.
+
+**Next bounded static task:** establish the inherited UART0 divisor/clock/pinmux source across Boot0 → native SPL → BL31 and determine whether the monitor's UART setup can safely be reused immediately after ERET. Do not add physical MMIO or pad probing; hardware observation remains unauthorized.
