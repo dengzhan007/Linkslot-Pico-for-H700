@@ -1,3 +1,12 @@
+## 2026-11-29 H700 BROM fallback evidence narrowed
+
+- Added an evidence-quality-qualified cross-project correlation: a separate public H700 boot project reports identical BootROM dumps from RG34XX SP and RG40XX V, actual ROM analysis showing a 128 KiB SRAM load and checksum-invalid LBA16 → LBA512 fallback, and successful physical fallback controls on both devices.
+- Our pinned LBA16 primary capture has a valid eGON header/checksum. The best-supported model is therefore that LBA512 is a recovery candidate after primary checksum failure, not an equally selected normal-boot image. The external raw ROM/proof bundle is not public, and this is not direct qualification of the exact RG34XX board revision.
+- This resolves the previous broad uncertainty about H700 LBA512 fallback to a useful evidence-backed working model, while preserving the distinction between BROM media fallback and the primary container's unresolved inner-Boot0-versus-SPL2 selector.
+- Added [the detailed corroboration note](h700-brom-lba-fallback-corroboration-20261129.md) and cross-linked the [BootROM location audit](rg34xx-bootrom-boot0-location-audit-20261129.md). No hardware probe or firmware/media mutation was performed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
 ## 2026-11-29 follow-up: correct primary-inner and SPL2 analysis inputs
 
 - Corrected the host CPU-startup audit to slice the primary inner 64 KiB Boot0 at capture offset `0x1000` before disassembly. Its post-trampoline VMA is `0x20000`; CPU helper/caller are `0x221e0` / `0x22224`, not `0x231e0` / `0x23224`.

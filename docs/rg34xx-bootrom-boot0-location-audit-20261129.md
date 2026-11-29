@@ -59,3 +59,10 @@ The statement above that the primary eGON entry `0x20400` does not reach the CPU
 If inner Boot0 is selected, its own eGON header at file offset `0x1000` enters at `0x21300`, the same VMA as the standalone secondary image. The primary inner Boot0 and secondary image differ at only five recorded bytes, so the secondary CFG's CPU2/CPU3 helper path is also present in the primary inner image. The outer selector's live conditions are unknown; the selected stage remains unresolved. See [the superseding outer-selector audit](rg34xx-primary-boot0-outer-selector-audit-20261129.md).
 
 Do not interpret the outer entry's lack of a direct CFG edge to the inner entry as proof that the primary stock-position boot path lacks the CPU helper chain.
+
+## 2026-11-29 H700-family LBA512 fallback corroboration
+
+An independent public H700 boot project reports identical exact 64 KiB BootROM dumps from RG34XX SP and RG40XX V lab devices, host analysis of the actual ROM's 128 KiB load and checksum-failure fallback from LBA 16 to LBA 512, and successful checksum-only fallback controls on both devices. The underlying raw dumps and full proof bundle are not published in that repository snapshot, so this is strong H700-family corroboration, not direct qualification of this project's exact RG34XX unit.
+
+Our pinned LBA16 primary capture has a valid outer eGON header/checksum. The best-supported interpretation is therefore that LBA512 is a checksum-failure recovery candidate, not a parallel normal-boot copy selected while LBA16 is valid. This BROM media fallback is distinct from the primary container's internal selection between inner Boot0 and SPL2, which remains unresolved. See [H700 BROM LBA16 → LBA512 fallback corroboration](h700-brom-lba-fallback-corroboration-20261129.md) and [the independent H700 handoff](https://github.com/pvaibhav/BaseOS/blob/d299e27139abf2b2f5e83489c2b8537405b5c9d0/experiments/h700-boot-speed/HANDOFF.md).
+
