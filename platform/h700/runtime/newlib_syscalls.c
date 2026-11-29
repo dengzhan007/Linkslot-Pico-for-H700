@@ -40,16 +40,36 @@ static h700_alloc_header_t *allocation_header(void *ptr)
 static struct h700_newlib_ops g_ops;
 static int g_ops_installed;
 
+static int same_ops(const struct h700_newlib_ops *a,
+                     const struct h700_newlib_ops *b)
+{
+    return a->heap_alloc == b->heap_alloc &&
+           a->heap_free == b->heap_free &&
+           a->heap_ready == b->heap_ready &&
+           a->single_cpu_active == b->single_cpu_active &&
+           a->console_read == b->console_read &&
+           a->console_write == b->console_write &&
+           a->rtc_gettimeofday == b->rtc_gettimeofday &&
+           a->fatal == b->fatal;
+}
+
 int h700_newlib_install(const struct h700_newlib_ops *ops)
 {
-    if (!ops || g_ops_installed ||
-        !ops->heap_alloc || !ops->heap_free ||
+    if (!ops || !ops->heap_alloc || !ops->heap_free ||
         !ops->heap_ready || !ops->single_cpu_active || !ops->fatal) {
         errno = EINVAL;
         return -1;
     }
 
-    /* Must be called once during single-threaded platform initialization. */
+    /* A retry after a later VFS/core-open failure must be safe and stable. */
+    if (g_ops_installed) {
+        if (same_ops(&g_ops, ops))
+            return 0;
+        errno = EBUSY;
+        return -1;
+    }
+
+    /* Must be called during single-threaded platform initialization. */
     g_ops = *ops;
     g_ops_installed = 1;
     return 0;
