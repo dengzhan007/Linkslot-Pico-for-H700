@@ -47,8 +47,9 @@ def extract_vendor_header(
     uboot = next((item for item in parsed["items"] if item["name"] == "u-boot"), None)
     if uboot is None:
         raise Toc1Error("pinned TOC1 package has no u-boot item")
-    if uboot["offset"] != UBOOT_ITEM_OFFSET:
-        raise Toc1Error(f"TOC1 u-boot item offset mismatch: {uboot['offset']:#x}")
+    uboot_offset = uboot["offset"]
+    if expected_toc1_sha256 is not None and uboot_offset != UBOOT_ITEM_OFFSET:
+        raise Toc1Error(f"TOC1 u-boot item offset mismatch: {uboot_offset:#x}")
     uboot_sha = sha256(uboot["data"])
     if expected_uboot_sha256 is not None and uboot_sha != expected_uboot_sha256:
         raise Toc1Error("TOC1 u-boot item SHA-256 mismatch")
@@ -63,12 +64,12 @@ def extract_vendor_header(
             "toc1_sha256": parsed["package_sha256"],
             "toc1_bytes": parsed["package_bytes"],
             "item": "u-boot",
-            "item_offset": hex(UBOOT_ITEM_OFFSET),
+            "item_offset": hex(uboot_offset),
             "item_sha256": uboot_sha,
             "item_slice_start": hex(HEADER_START),
             "item_slice_end": hex(HEADER_END),
-            "package_slice_start": hex(UBOOT_ITEM_OFFSET + HEADER_START),
-            "package_slice_end": hex(UBOOT_ITEM_OFFSET + HEADER_END),
+            "package_slice_start": hex(uboot_offset + HEADER_START),
+            "package_slice_end": hex(uboot_offset + HEADER_END),
             "slice_end_exclusive": True,
         },
         "header_bytes": len(header),
