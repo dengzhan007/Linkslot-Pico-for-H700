@@ -1,3 +1,10 @@
+## 2026-11-29 Allwinner wakeupgen source audit
+
+- Inspected the Allwinner Linux `irq-sunxi-wakeupgen.c` implementation at [YuzukiHD/TinyVision commit 356b949](https://github.com/YuzukiHD/TinyVision/blob/356b94946a4887b721423f41711c7bc94fe74a18/kernel/bsp/drivers/irqchip/irq-sunxi-wakeupgen.c).
+- WakeupGen is documented as a PMU always-on wake-event extension in front of the GIC; in normal operation it forwards interrupts to the GIC. The Linux hierarchical domain forwards normal IRQ operations to its parent GIC and explicitly rejects PPI entries. Its wake-source callback uses Allwinner SIP SMC SET/CLEAR_WAKEUP_SRC calls.
+- This supports the DTB topology: root IRQ parent is WakeupGen, while the architected timer points directly to GIC. It does not justify adding WakeupGen/SMC handling to the Linkslot timer path; do not call these SMCs from LK. No BL33 secure interrupt ownership is established.
+- Details are recorded in [H700 Generic Timer and GIC evidence review](h700-generic-timer-gic-evidence-20261129.md).
+
 ## 2026-11-29 RG34XX DTB timer/GIC cross-check
 
 - Found a public decompiled RG34XX DTB dump in macromorgan's [RG34XX gist](https://gist.github.com/macromorgan/3e12146a63b53c5b61e4e3c7d4547a0e). Unlike the earlier family-only `sun50iw9p1.dtsi` reference, this dump contains an RG34XX-labelled target DTB excerpt.
