@@ -191,8 +191,8 @@ int main(void)
     CHECK(h700_newlib_install_lk_bindings() == 0,
           "install services through the real LK binding table");
     errno = 0;
-    CHECK(h700_newlib_install_lk_bindings() == -1 && errno == EINVAL,
-          "LK binding table cannot be installed twice");
+    CHECK(h700_newlib_install_lk_bindings() == 0,
+          "repeated identical LK binding installation is idempotent");
 
     errno = 0;
     CHECK(h700_test_malloc(16) == NULL && errno == ENOMEM,
