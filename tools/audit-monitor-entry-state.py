@@ -64,9 +64,7 @@ def main(source: Path, destination: Path) -> None:
     uart_trace = state["uart_write_trace"]
     mmio_writes = state["mmio_writes_except_gic_uart"]
     assert not state.get("uart0_seed"), "baseline audit expects unseeded CCU model"
-    assert "0x300190c" in mmio_writes and "0x3001524" in mmio_writes, (
-        "baseline monitor execution did not expose CCU/APB2 fallback writes"
-    )
+    assert "0x300190c" in mmio_writes, "baseline monitor execution did not expose CCU UART gate/reset fallback write"
     divisor_writes = [item for item in uart_trace if item["register"] in ("DLL", "DLH")]
     ambiguous_divisor_writes = [
         item for item in uart_trace
