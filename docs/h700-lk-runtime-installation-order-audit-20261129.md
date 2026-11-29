@@ -108,3 +108,17 @@ The pinned generic sources were inspected directly at the exact LK revision:
 - Thus the H700 graph currently has no real early platform bring-up, no real `platform_init()`, and no display/device initialization provider. The weak fallbacks allow source/link shape but do not establish a usable board runtime. In particular, adding only a periodic timer implementation would not close the platform bootstrap contract.
 
 These are source-level facts about the pinned tree and selected H700 make rules. They do not authorize implementing arbitrary register writes: required clock, UART, GIC, display, memory and interrupt ownership evidence must be established independently before any provider is added.
+
+
+## Selected H700 LK object graph: lifecycle-provider proof
+
+The current selected make fragments were compared with the pinned LK generic rules and overlay:
+
+- `platform/h700/rules.mk` selects debug, policy/runtime helpers, memory/abort diagnostic helpers and display-refresh policy objects. It does **not** select `platform.o`, `init.o`, `timer.o`, or `gic.o`; it contains no H700 lifecycle/timer/GIC implementation.
+- Pinned LK `platform/rules.mk` selects the generic `platform/init.o`, whose weak lifecycle functions are empty. No selected H700 strong definition replaces `platform_early_init()` or `platform_init()`.
+- `target/rg34xx_h700/rules.mk` selects only `target/rg34xx_h700/init.o` for target lifecycle calls. It intentionally does not select generic `target/init.o`; its memory-layout make guard remains closed unless separately approved.
+- The H700 overlay removes the MTK `dev/gic` module from `dev/rules.mk`. The upstream MTK GIC driver depends on MTK register-base/IRQ APIs and is not a generic H700 GIC implementation.
+- `scripts/build-h700-objects.sh` compiles individual freestanding source files and checks object architecture. It does not invoke LK make, produce a complete selected object graph, or perform a full LK link. Its successful result must not be described as full HAL/LK compile or link success.
+- Several H700 SDC0 source files contain clock/PIO register operations, but they are not selected by `platform/h700/rules.mk` as an initialized board service and their callbacks require qualified MMIO mappings and access rights. Their existence or standalone compile does not supply platform early init, GIC, or scheduler timer.
+
+The timer prerequisite audit script now asserts these selected-object boundaries directly against the checked-out repository files. The assertions are source-shape regression guards, not a substitute for an actual LK make database/object manifest. A future complete-object-graph audit should capture `make -pn`/verbose build output from the pinned source with the H700 overlay, but it must preserve the closed memory-layout gate and must not attempt a final target link using guessed addresses.
