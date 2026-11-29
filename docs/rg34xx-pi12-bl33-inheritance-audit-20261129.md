@@ -98,3 +98,17 @@ The exact project inventory's normalized `live-fdt.json` (blob `76b17b3a0114d537
 The community RG34XX Gist's DTS text declares `work_led` on Bank I pin 12 and `low_pwr_led` on Bank I pin 11, and its runtime GPIO dump labels those as `work_led_ctl` and `low_pwr_led_ctl`. Its log contains one `set_my_work_lowpwr_led` message with `my_led_status=0`; the original function source and state transitions remain unavailable.
 
 **Disposition refined:** PI12 is a work/status LED candidate, not a proven power LED. PI11 is a low-power LED candidate and must not be repurposed as a generic boot indicator. Keep both out of the hardware path; no code change or MMIO occurred. See [`rg34xx-led-identity-crosscheck-20261129.md`](rg34xx-led-identity-crosscheck-20261129.md).
+
+
+## Independent RG34XX package-DTS corroboration
+
+A further cross-check found two separately maintained RG34XX-specific package DTS files, both assigning the same vendor properties:
+
+- [MustardOS/internal `device/rg34xx-h/package/sunxi.dts`](https://github.com/MustardOS/internal/blob/4bfcc83368a79940c8f6cbc64f04b4d8de1fd7de/device/rg34xx-h/package/sunxi.dts), blob `64cad2f59b9596dfe6d31e0b52d4f682b1081b4c`, lines 2838–2839.
+- [Knulli `package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts`](https://github.com/knulli-cfw/knulli-linux/blob/57afa662009641d181f57241bcc480119b131530/package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts), blob `4c5b7c804ffc1ddf847071285ce4960dd12b9750`, lines 2838–2839.
+
+Both specify `work_led = <0x4b 0x08 0x0c ...>` (PIO Bank I pin 12 / PI12) and `low_pwr_led = <0x4b 0x08 0x0b ...>` (PIO Bank I pin 11 / PI11). This independently corroborates the community RG34XX dump's `work_led_ctl` / `low_pwr_led_ctl` GPIO labels. It is no longer reasonable to describe PI12 as the low-power or dedicated power LED based on the available board DTS evidence.
+
+The original kernel's `set_my_work_lowpwr_led` implementation is still not located, and these package DTS files do not establish the electrical LED color/polarity or prove the exact running board's revision. The project's normalized target FDT reports still omit these vendor property names. Keep the existing MMIO path default-off until the exact runtime/board and SPC access gates are separately resolved.
+
+**Recommended semantic correction for future code:** PI12 should be called the *work/status LED candidate*; PI11 should be called the *low-power LED candidate*. Do not repurpose PI11 for generic boot/game status. No source code changed in this audit.
