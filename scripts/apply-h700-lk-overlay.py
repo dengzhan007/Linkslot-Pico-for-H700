@@ -20,6 +20,8 @@ FILES = (
     Path("arch/arm/exceptions.S"),
     Path("arch/arm/faults.c"),
     Path("arch/arm/rules.mk"),
+    Path("kernel/main.c"),
+    Path("lib/debug/debug.c"),
 )
 
 
@@ -321,6 +323,73 @@ def patch_faults(original: str) -> str:
     return original[:start] + new_body + original[close_brace:]
 
 
+def patch_kernel_main(original: str) -> str:
+    old_include = "#include <platform/mt_gpt.h>"
+    if original.count(old_include) != 1:
+        raise RuntimeError("unexpected pinned kernel/main.c MTK GPT include")
+    patched = original.replace(
+        old_include,
+        "#ifndef H700_BUILD\n" + old_include + "\n#endif",
+        1,
+    )
+    old_calls = "boot_time = get_timer(0);"
+    if patched.count(old_calls) != 2:
+        raise RuntimeError("unexpected pinned kmain boot-time call count")
+    patched = patched.replace(
+        old_calls,
+        "#ifndef H700_BUILD\n\tboot_time = get_timer(0);\n#endif",
+    )
+    return patched
+
+
+def patch_generic_debug(original: str) -> str:
+    includes = (
+        "#include <platform/mt_gpt.h>        // for get_timer()\n"
+        "#include <platform/mt_rtc.h>\t\t// for rtc_get_time()\n"
+        "#include <platform/ram_console.h>"
+    )
+    if original.count(includes) != 1:
+        raise RuntimeError("unexpected pinned generic debug MTK include block")
+    patched = original.replace(
+        includes,
+        "#ifndef H700_BUILD\n" + includes + "\n#endif",
+        1,
+    )
+    rtc = (
+        "\tif (!print_once) {\n"
+        "\t\tstruct rtc_time tm;\n"
+        "\t\tchar rtc_time_str[64];\n"
+        "\t\tprint_once = 1;\n"
+        "\t\trtc_get_time(&tm);\n"
+        "\t\tmemset(rtc_time_str, 0x0, sizeof(rtc_time_str));\n"
+        "\t\tsnprintf(rtc_time_str, sizeof(rtc_time_str), \"Current RTC time:[%d/%d/%d %d:%d:%d]\\n\",\n"
+        "\t\t\t\ttm.tm_year, tm.tm_mon, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);\n"
+        "\t\t_dputc('\\n');//let log store do init first\n"
+        "\t\t_dputs(rtc_time_str);\n"
+        "\t}\n"
+    )
+    if original.count(rtc) != 1:
+        raise RuntimeError("unexpected pinned generic debug first-log RTC block")
+    patched = patched.replace(
+        rtc,
+        "#ifndef H700_BUILD\n" + rtc + "#else\n\tprint_once = 1;\n#endif\n",
+        1,
+    )
+    timestamp = '\tsnprintf(ts_buf, sizeof(ts_buf), "[%u] ", (unsigned int)get_timer(boot_time));\n\tdputs(ALWAYS, ts_buf);'
+    if patched.count(timestamp) != 1:
+        raise RuntimeError("unexpected pinned generic debug GPT timestamp")
+    patched = patched.replace(
+        timestamp,
+        "#ifndef H700_BUILD\n" + timestamp + "\n#endif",
+        1,
+    )
+    panic = "\tram_console_set_exp_type(AEE_EXP_TYPE_LK_CRASH);"
+    if patched.count(panic) != 1:
+        raise RuntimeError("unexpected pinned generic debug ram-console panic call")
+    patched = patched.replace(panic, "#ifndef H700_BUILD\n" + panic + "\n#endif", 1)
+    return patched
+
+
 def patch_arm_rules(original: str) -> str:
     # Do not change other CPU branches. Only correct the pinned cortex-a53
     # branch, which currently selects cortex-a9 code generation.
@@ -355,6 +424,8 @@ def main() -> None:
         Path("arch/arm/exceptions.S"): patch_exceptions(originals[Path("arch/arm/exceptions.S")]),
         Path("arch/arm/faults.c"): patch_faults(originals[Path("arch/arm/faults.c")]),
         Path("arch/arm/rules.mk"): patch_arm_rules(originals[Path("arch/arm/rules.mk")]),
+        Path("kernel/main.c"): patch_kernel_main(originals[Path("kernel/main.c")]),
+        Path("lib/debug/debug.c"): patch_generic_debug(originals[Path("lib/debug/debug.c")]),
     }
 
     overlay_root = out / "files"
@@ -466,6 +537,8 @@ build; it is not a firmware image.
 - makefile: do not include the MediaTek platform/common stack when H700_BUILD=yes.
 - dev/rules.mk: do not pull in MediaTek video, LCM, GIC, modem communication or logo modules for H700.
 - target/rules.mk: do not compile the MediaTek-specific target/init.c for H700; keep only the generic weak display stubs.
+- kernel/main.c: remove the pre-platform MTK GPT boot-time call from H700 while preserving the original non-H700 path.
+- lib/debug/debug.c: remove MTK RTC/GPT/ram-console dependencies from H700 early logging/panic paths; omit timestamps until an independently qualified H700 clock is available.
 
 The H700 project must set H700_BUILD=yes before the top-level makefile loads
 these rules. It may override TOOLCHAIN_PREFIX, and must add its own
