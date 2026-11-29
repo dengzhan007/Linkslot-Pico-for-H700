@@ -86,7 +86,7 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
             reads.append({"source_offset": hex(start), "bytes": length, "destination": hex(destination)})
             uc.reg_write(a.UC_ARM_REG_R0, count)
             uc.reg_write(a.UC_ARM_REG_PC, uc.reg_read(a.UC_ARM_REG_LR))
-        elif address in (0x22880, 0x22958):
+        elif address in (0x22880, 0x22958, 0x23880, 0x23958):
             uc.reg_write(a.UC_ARM_REG_R0, 0)
             uc.reg_write(a.UC_ARM_REG_PC, uc.reg_read(a.UC_ARM_REG_LR))
 
