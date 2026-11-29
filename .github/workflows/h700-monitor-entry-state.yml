@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/h700-monitor-entry-state.yml"
       - "tools/audit-monitor-entry-state.py"
+      - "tools/instrument-monitor-dram-accesses.py"
+      - "tools/audit-monitor-dram-accesses.py"
       - "docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md"
 
 permissions:
@@ -39,15 +41,24 @@ jobs:
       - name: Install emulator dependencies
         run: python -m pip install --disable-pip-version-check capstone unicorn
 
-      - name: Execute matched monitor to BL33 ERET in Unicorn
+      - name: Instrument pinned verifier for BL31 DRAM data accesses
         run: |
-          python baseos/experiments/h700-boot-speed/spl/verify-monitor.py \
+          python tools/instrument-monitor-dram-accesses.py \
+            baseos/experiments/h700-boot-speed/spl/verify-monitor.py \
+            baseos/experiments/h700-boot-speed/spl/verify-monitor-dram.py
+
+      - name: Execute matched monitor to BL33 ERET with DRAM trace
+        run: |
+          python baseos/experiments/h700-boot-speed/spl/verify-monitor-dram.py \
             evidence/reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-package.bin \
             evidence/reports/rg34xx-inventory-20261128-2356-bootfmt/boot0-primary.bin \
             monitor-entry-state.json
 
       - name: Assert explicit BL33 EL1 register setup
         run: python tools/audit-monitor-entry-state.py monitor-entry-state.json monitor-entry-state-audit.json
+
+      - name: Audit BL31 DRAM data-access trace
+        run: python tools/audit-monitor-dram-accesses.py monitor-entry-state.json monitor-dram-access-audit.json
 
       - name: Publish emulator trace and register audit
         if: always()
@@ -57,5 +68,6 @@ jobs:
           path: |
             monitor-entry-state.json
             monitor-entry-state-audit.json
+            monitor-dram-access-audit.json
           if-no-files-found: warn
           retention-days: 14
