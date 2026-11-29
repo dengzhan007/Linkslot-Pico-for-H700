@@ -387,7 +387,7 @@ def patch_generic_debug(original: str) -> str:
         "\t\tmemset(rtc_time_str, 0x0, sizeof(rtc_time_str));\n"
         "\t\tsnprintf(rtc_time_str, sizeof(rtc_time_str), \"Current RTC time:[%d/%d/%d %d:%d:%d]\n\",\n"
         "\t\t\t\ttm.tm_year, tm.tm_mon, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);\n"
-        "\t\t_dputc('\n');//let log store do init first\n"
+        "\t\t_dputc('\\n');//let log store do init first\n"
         "\t\t_dputs(rtc_time_str);\n"
         "\t}\n"
     )
