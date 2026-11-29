@@ -1,3 +1,11 @@
+## 2026-11-29 RG34XX primary Boot0 outer-selector / SPL2 VMA correction
+
+- Corrected a material interpretation error in the earlier primary Boot0 CFG: the primary 8 KiB-position image is an outer selector/container. Its entry `0x20400` installs and jumps through a temporary trampoline at `0x50000`; that trampoline copies the selected component to `0x20000` and branches to `0x20000`. Therefore `0x50000` is **not** the SPL2 load VMA.
+- The outer selector contains two candidate extents: inner 64 KiB Boot0 at source `0x21000`, or 48 KiB SPL2 at source `0x31000`. Its FNV-1a checks and hardware-state conditions select the candidate; live selector values are unknown, so the actual stage selected on the captured boot remains unresolved.
+- If inner Boot0 is selected, its own eGON entry is `0x21300`, the same as the standalone secondary Boot0 entry. The primary inner image and secondary image differ at only five known bytes. Consequently, the secondary entry CFG's CPU2/CPU3 helper path is also present in the primary inner Boot0; it is not evidence exclusive to the 256 KiB copy.
+- If SPL2 is selected, its entry is `0x20060`; its AArch64 region begins at candidate VMA `0x20188`. All prior SPL2 absolute VMAs based on `0x50000 + offset` are superseded and must be rebased by `-0x30000`. Embedded pointers such as `0x20288` and `0x25c40` resolve directly without relocation.
+- Added a superseding correction section to [the Boot0/SPL2 audit](rg34xx-boot0-container-spl2-audit-20261128.md), corrected `ci/rg34xx_boot0_disassemble.py` and host regression assertions. The primary/secondary/SPL2 selected-stage question remains open; no runtime MMIO, SID/eFuse read, payload execution, or hardware write was performed. Safety gates remain closed.
+
 ## 2026-11-29 RG34XX BootROM / Boot0 location correlation
 
 - Cross-checked the exact collector offsets: primary Boot0 is read from LBA 16 (8 KiB); secondary Boot0 is read from LBA 512 (256 KiB), each as a 128 KiB capture.

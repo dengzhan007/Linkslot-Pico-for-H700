@@ -119,20 +119,20 @@ def analyze_capture(binary: Path, outdir: Path, objdump: str, aarch64_objdump: s
         elif component["component_kind"] == "SPL2 component":
                 output = outdir / "boot0-primary-spl2-rg35xx-2024.arm.disasm"
                 component["disassembly"] = output.name
-                component["disassembly_vma_candidate"] = "0x50000"
+                component["disassembly_vma"] = "0x20000"
                 component["objdump_command"] = disassemble_bytes(
-                    component_bytes, output, objdump, 0x50000, "arm"
+                    component_bytes, output, objdump, 0x20000, "arm"
                 )
                 aarch64_start = 0x188
                 aarch64_output = outdir / "boot0-primary-spl2-rg35xx-2024.aarch64.disasm"
                 component["aarch64_disassembly"] = aarch64_output.name
                 component["aarch64_candidate_start_offset"] = f"0x{aarch64_start:x}"
-                component["aarch64_candidate_vma"] = f"0x{0x50000 + aarch64_start:x}"
+                component["aarch64_candidate_vma"] = f"0x{0x20000 + aarch64_start:x}"
                 component["aarch64_objdump_command"] = disassemble_bytes(
                     component_bytes[aarch64_start:],
                     aarch64_output,
                     aarch64_objdump,
-                    0x50000 + aarch64_start,
+                    0x20000 + aarch64_start,
                     "aarch64",
                 )
                 component["mode_note"] = (
@@ -352,9 +352,9 @@ def main() -> int:
                 "spl2_component_declared_size": spl["declared_size"],
                 "spl2_first_word": f"0x{first_word:08x}",
                 "spl2_branch_target_offset": f"0x{branch_target:x}",
-                "candidate_spl2_load_vma": "0x50000",
-                "candidate_spl2_code_entry": f"0x{literal + branch_target:x}",
-                "assessment": "Address relationship is consistent with Boot0 handing off to SPL2; exact copy/selection/reachability remains unproven.",
+                "candidate_spl2_load_vma": "0x20000",
+                "candidate_spl2_code_entry": f"0x{0x20000 + branch_target:x}",
+                "assessment": "The outer 0x50000 literal targets a temporary trampoline, not SPL2. The trampoline copies the selected component to 0x20000 and jumps there; SPL2 entry is 0x20000 plus its header branch offset. Runtime selection between inner Boot0 and SPL2 remains unverified.",
             }
 
     toc1_data = args.toc1.read_bytes()
@@ -401,7 +401,7 @@ def main() -> int:
                     "Static ARM/AArch64 disassembly only; no code was executed.",
                     "Raw-binary disassembly has no ELF symbols or relocations; code/data regions may be mixed.",
                     "The SPL2 component appears mixed-mode; the AArch64 start offset 0x188 is a candidate, not a proven exception-level transition.",
-                    "The SPL2 VMA 0x50000 is inferred from an outer Boot0 literal and the SPL2 branch target.",
+                    "The outer Boot0 uses 0x50000 for a temporary copy trampoline; the selected inner Boot0 or SPL2 component is copied to 0x20000 before entry.",
                     "The SPL2 platform string is a build label, not proof of board incompatibility.",
                     "TOC1 FDT/string scanning does not establish which FDT or image component is selected at runtime.",
                     "This output does not by itself establish PMU register writes, DRAM profile selection, or hardware qualification.",

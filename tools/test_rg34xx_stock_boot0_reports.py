@@ -76,6 +76,37 @@ def main() -> int:
 
     assert primary["bytes"] == 0x20000, primary["bytes"]
     assert secondary["bytes"] == 0x10000, secondary["bytes"]
+    outer = raw_captures["boot0-primary.bin"]
+    def egon_branch_target(word: int) -> int:
+        immediate = word & 0x00FFFFFF
+        if immediate & 0x00800000:
+            immediate -= 1 << 24
+        return 0x20000 + 8 + (immediate << 2)
+
+    # The primary 8 KiB-position image is an outer selector/container.
+    assert egon_branch_target(struct.unpack_from("<I", outer, 0)[0]) == 0x20400
+    assert egon_branch_target(struct.unpack_from("<I", outer, 0x1000)[0]) == 0x21300
+    assert egon_branch_target(struct.unpack_from("<I", outer, 0x11000)[0]) == 0x20060
+
+    # 0x50000 is a temporary trampoline; it copies the selected payload to 0x20000.
+    assert struct.unpack_from("<I", outer, 0x488)[0] == 0xE59FF004
+    assert struct.unpack_from("<I", outer, 0x494)[0] == 0x00050000
+    assert struct.unpack_from("<I", outer, 0x7B4)[0] == 0x00020840
+    assert struct.unpack_from("<I", outer, 0x7B8)[0] == 0x00020884
+    assert struct.unpack_from("<I", outer, 0x7BC)[0] == 0x00020498
+    assert struct.unpack_from("<I", outer, 0x770)[0] == 0xE3A03805
+    assert struct.unpack_from("<I", outer, 0x798)[0] == 0xE3A03A52
+    assert struct.unpack_from("<I", outer, 0x840)[0] == 0xE3A02802
+    assert struct.unpack_from("<I", outer, 0x87C)[0] == 0xE51FF004
+    assert struct.unpack_from("<I", outer, 0x880)[0] == 0x00020000
+    # Candidate extents: inner Boot0 at 0x21000/64 KiB and SPL2 at 0x31000/48 KiB.
+    assert struct.unpack_from("<I", outer, 0x550)[0] == 0xE3A00A21
+    assert struct.unpack_from("<I", outer, 0x554)[0] == 0xE3A01801
+    assert struct.unpack_from("<I", outer, 0x578)[0] == 0xE3A00A31
+    assert struct.unpack_from("<I", outer, 0x57C)[0] == 0xE3A01903
+    assert struct.unpack_from("<I", outer, 0x760)[0] == 0x811C9DC5
+    assert struct.unpack_from("<I", outer, 0x764)[0] == 0x01000193
+
     for name, report in reports.items():
         active = report["dram_candidates"][0]
         assert active["dram_type"] == "LPDDR4", (name, active)
@@ -168,8 +199,7 @@ def main() -> int:
     ):
         assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
     print("PASS: SPL2 I2C selector is an index into nine 0x48-byte descriptors; entries 0/1 map to R-TWI0")
-    # Callback pointers and name pointers in this SPL2 table use the same +0x30000
-    # relocation delta already proven by the I2C descriptor function pointers.
+    # Callback and name pointers are absolute addresses for SPL2 loaded at 0x20000.
     callback_records = [
         struct.unpack_from("<QQQ", spl2, 0xB6F8 + index * 0x18)
         for index in range(4)
@@ -186,22 +216,22 @@ def main() -> int:
         (0x2B27C, b"MMC2\0"),
         (0x2B275, b"MMC2_2\0"),
     ):
-        string_offset = pointer + 0x30000 - 0x50000
+        string_offset = pointer - 0x20000
         assert spl2[string_offset:string_offset + len(expected_name)] == expected_name, (hex(pointer), expected_name, spl2[string_offset:string_offset + len(expected_name)])
-    assert callback_records[0][2] + 0x30000 == 0x50288
-    assert callback_records[1][2] + 0x30000 == 0x55C40
-    assert struct.unpack_from("<I", spl2, 0x288)[0] == 0xF0000040  # callback 0x50288
-    assert struct.unpack_from("<I", spl2, 0x29C)[0] == 0x940011EB  # BL 0x54a48
+    assert callback_records[0][2] == 0x20288
+    assert callback_records[1][2] == 0x25C40
+    assert struct.unpack_from("<I", spl2, 0x288)[0] == 0xF0000040  # callback 0x20288
+    assert struct.unpack_from("<I", spl2, 0x29C)[0] == 0x940011EB  # BL 0x24a48
     assert struct.unpack_from("<I", spl2, 0x4A80)[0] == 0xD51EC040  # MSR RMR_EL3
     assert struct.unpack_from("<I", spl2, 0x4A88)[0] == 0xD503207F  # WFI reset loop
-    assert struct.unpack_from("<I", spl2, 0x5C40)[0] == 0xD2800804  # callback 0x55c40
+    assert struct.unpack_from("<I", spl2, 0x5C40)[0] == 0xD2800804  # callback 0x25c40
     assert struct.unpack_from("<I", spl2, 0x5C4C)[0] == 0x17FFFF55  # tail branch to 0x559a0
     assert struct.unpack_from("<I", spl2, 0x59A0)[0] == 0xA9BA7BFD  # shared device callback body
-    print("PASS: SPL2 callback table relocates by +0x30000 into its own AArch64 code; labels are FEL/MMC1/MMC2/MMC2_2")
+    print("PASS: SPL2 callback and name pointers resolve directly at load VMA 0x20000; labels are FEL/MMC1/MMC2/MMC2_2")
     print("LIMIT: callback mapping is resolved, but no direct [x18+264] assignment is present; selector provenance remains open")
     # Pin the remaining visible x18 aliases and the clear/copy boundaries.
-    # The 0x54d0c alias only stores the DRAM-init result at x18+32.
-    # The 0x53900/0x5392c pair saves/restores the x18 register in a global CPU context.
+    # The 0x24d0c alias only stores the DRAM-init result at x18+32.
+    # The 0x23900/0x2392c pair saves/restores the x18 register in a global CPU context.
     for offset, expected_word in (
         (0x4D0C, 0xAA1203F4),  # mov x20, x18
         (0x4D14, 0xF9001280),  # str x0, [x20, #32], not #264
@@ -214,34 +244,34 @@ def main() -> int:
     ):
         assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
     print("PASS: x18 alias/save/copy checks preserve the unresolved selector field at offset 0x108")
-    # The x18 context is stack-derived; 0x54a88 is a WFI loop, not a call.
-    # SPL2 is linked at VMA 0x50000, so these offsets are VMA - 0x50000.
+    # The x18 context is stack-derived; 0x24a88 is a WFI loop, not a call.
+    # SPL2 is loaded at VMA 0x20000, so these offsets are VMA - 0x20000.
     for offset, expected_word in (
-        (0x4A88, 0xD503207F),  # WFI at VMA 0x54a88
+        (0x4A88, 0xD503207F),  # WFI at VMA 0x24a88
         (0x4A8C, 0x17FFFFFF),  # branch back to WFI
         (0x4AD8, 0x58000340),  # load stack top literal 0x52a00
         (0x4ADC, 0x927CEC1F),  # align SP down to 16 bytes
         (0x4AE0, 0x910003E0),  # mov x0, sp
-        (0x4AE4, 0x9400045B),  # bl 0x55c50: stack/context base adjustment
+        (0x4AE4, 0x9400045B),  # bl 0x25c50: stack/context base adjustment
         (0x4AE8, 0x9100001F),  # mov sp, x0
         (0x4AEC, 0xAA0003F2),  # mov x18, x0
-        (0x4AF0, 0x9400045C),  # bl 0x55c60: initialize context sub-buffer
+        (0x4AF0, 0x9400045C),  # bl 0x25c60: initialize context sub-buffer
         (0x5C50, 0x928426E1),  # mov x1, #-8504
         (0x5C54, 0x8B010000),  # add x0, x0, x1
         (0x5C58, 0x927CEC00),  # align adjusted context base
         (0x5C5C, 0xD65F03C0),  # ret
         (0x5C80, 0xF9008A53),  # store context+0x140 at [x18+272]
-        (0x51A4, 0xA9BE7BFD),  # 0x551a4 context-copy routine
+        (0x51A4, 0xA9BE7BFD),  # 0x251a4 context-copy routine
         (0x51BC, 0xA9110253),  # set [x18+272] and [x18+280]
         (0x51C8, 0xF9003253),  # set [x18+96]
         (0x51D0, 0x9400068E),  # copy 0x138 bytes from x18 to backing buffer
     ):
         assert struct.unpack_from("<I", spl2, offset)[0] == expected_word, hex(offset)
-    print("PASS: x18 context is formed from aligned SP via 0x55c50/0x55c60; 0x54a88 is a WFI loop")
+    print("PASS: x18 context is formed from aligned SP via 0x25c50/0x25c60; 0x24a88 is a WFI loop")
     print("LIMIT: no proven assignment to [x18+264]; I2C descriptor selector provenance remains unresolved")
 
     # The SPL2 DRAM init routine walks a fixed three-entry candidate table.
-    # Candidate table VMA 0x5a7f4 maps to component offset 0xa7f4 at load VMA 0x50000.
+    # Candidate table VMA 0x2a7f4 maps to component offset 0xa7f4 at load VMA 0x20000.
     expected_candidates = (
         (672, 8, 0x08080808, 0x0E0E0E0E, 0x00000E0E, 0x7887BBBB,
          0x00000000, 0x00000001, 0x3E808080, 0x402F6633, 0x24272824, 0x06070706),
@@ -268,8 +298,8 @@ def main() -> int:
     print("PASS: SPL2 contains three 672 MHz DRAM candidates (LPDDR4, LPDDR3, LPDDR4 alternate)")
     # Candidate-specific routines invoke DRAM-controller calibration and memory scratch tests.
     for offset, expected_word in (
-        (0x36B8, 0x97FFFC48),  # BL 0x527d8, candidate-specific controller test/config
-        (0x36C4, 0x97FFFC6E),  # BL 0x5287c, candidate-specific scratch/test path
+        (0x36B8, 0x97FFFC48),  # BL 0x227d8, candidate-specific controller test/config
+        (0x36C4, 0x97FFFC6E),  # BL 0x2287c, candidate-specific scratch/test path
         (0x0990, 0xF2A06014),  # MMIO base construction for 0x03001540
         (0x28B0, 0xD2A80001),  # materialize DRAM scratch address 0x40000000
         (0x28B8, 0x940010D4),  # copy/read 64-byte scratch block

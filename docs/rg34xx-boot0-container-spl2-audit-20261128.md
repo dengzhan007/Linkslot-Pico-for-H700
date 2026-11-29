@@ -355,3 +355,34 @@ The callback mapping now allows a more targeted review of the context field cons
 A regression now pins the known x18 alias, CPU-context save/restore, memset range, and copy-out boundaries in `tools/test_rg34xx_stock_boot0_reports.py`.
 
 All work remains static inspection of the captured binary. No target execution, physical I/O, MMIO/SMC, PMIC/TWI operation, DRAM content access, media write, or firmware flashing was performed or authorized.
+
+## 17. 2026-11-29 correction: outer Boot0 trampoline and actual selected-stage load VMA
+
+This section supersedes the earlier candidate SPL2 VMA of `0x50000` and the associated `+0x30000` relocation interpretation in sections 4, 7, 9, 14, 15 and 16.
+
+The exact primary capture (`128 KiB`, SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`) contains three distinct executable components:
+
+| Component | File offset | Size | eGON branch target when loaded at `0x20000` |
+|---|---:|---:|---:|
+| Outer selector/container | `0x0000` | `0x20000` | `0x20400` |
+| Inner standard Boot0 | `0x1000` | `0x10000` | `0x21300` |
+| SPL2 | `0x11000` | `0x0c000` | `0x20060` |
+
+### Outer selector and temporary trampoline
+
+- The outer eGON entry at `0x20400` reaches selector routine `0x204e0`. Its successful path reaches `0x20488: LDR pc, [pc, #4]`; the literal at file offset `0x494` / VMA `0x20494` is `0x50000`.
+- `0x20768` copies the 0x44-byte code range `0x20840..0x20883` to `0x50000`, and copies the 0x48-byte saved-state helper `0x20498..0x204df` to `0x52000`. Thus `0x50000` is a temporary trampoline, not the SPL2 load address.
+- The copied trampoline at `0x50000` copies the selected source image (`r0`, length `r1`) to `0x20000`, restores saved CPU state, copies the boot-media byte into the selected image header offset `0x28`, and branches to `0x20000`.
+- The selector contains two candidate extents: inner Boot0 at source `0x21000`, length `0x10000`; and SPL2 at source `0x31000`, length `0x0c000`. Its image-integrity routine uses FNV-1a constants `0x811c9dc5` and `0x01000193`, not CRC.
+- The selection logic also reads hardware state, including `0x070001f8` and `0x07000138/0x0700013c`, and performs further checks before returning a candidate. The live values were not captured; therefore this static audit does not establish whether the captured boot selected inner Boot0 or SPL2.
+
+### Corrected inner Boot0 and SPL2 entry interpretation
+
+- The primary container's outer entry `0x20400` is not the inner Boot0 entry. If the selector chooses the inner image, its own header at file offset `0x1000` branches to `0x21300` after the trampoline loads it at `0x20000`.
+- The standalone secondary Boot0 also branches to `0x21300`. The primary inner Boot0 and secondary image differ at only five recorded bytes (checksum, debug byte, and two DRAM timing bytes); the existing secondary entry CFG therefore describes the same executable code path present in the primary inner Boot0, subject to those data differences. The CPU2/CPU3 helper path is not exclusive to the alternate-position copy; it exists in the primary inner Boot0 if that candidate is selected. Its runtime gates remain unknown.
+- If the selector chooses SPL2, its header branch target is `0x20060`, and the AArch64-looking region at component offset `0x188` has load VMA `0x20188`. All previous SPL2 absolute VMAs derived as `0x50000 + component_offset` must be rebased by subtracting `0x30000`. Component-relative offsets and instruction bytes are unchanged.
+- SPL2 absolute callback/name/descriptor pointers such as `0x20288`, `0x25c40`, `0x27d30`, and `0x27c20` already resolve inside the component at load base `0x20000`; no `+0x30000` relocation should be applied.
+
+The earlier conclusion that the primary eGON entry CFG did not reach the candidate CPU-startup chain was scoped to the outer container and did not model its PC-relative `LDR pc` trampoline transfer. It must not be used to conclude that the primary stock-position image lacks the inner Boot0 CPU helper path. The exact selected stage remains unresolved until the selector's runtime conditions are independently evidenced.
+
+The disassembly workflow and host regression now use the corrected SPL2 load VMA `0x20000` and pin the outer trampoline, candidate extents, and all three eGON branch targets. No target MMIO, SID/eFuse read, payload execution, storage write, firmware write, or hardware application was performed.
