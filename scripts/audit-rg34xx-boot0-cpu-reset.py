@@ -18,6 +18,15 @@ PRIMARY_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff87631928
 RESET_DEFAULT = 0x13FF0101
 SID_BASE = 0x03006000
 SID_SIZE = 0x1000
+H616_CPUCFG_BASE = 0x09010000
+H616_RVBAR_HI_BASE = H616_CPUCFG_BASE + 0x0044
+
+
+def h616_rvbar_hi_register_address(core: int) -> int:
+    """Return the H616-reference per-core RVBAR high-word register address."""
+    if isinstance(core, bool) or not isinstance(core, int) or not 0 <= core <= 3:
+        raise ValueError("core must be an integer from 0 through 3")
+    return H616_RVBAR_HI_BASE + core * 8
 
 
 def u32(raw: bytes, offset: int) -> int:
@@ -132,7 +141,7 @@ def main() -> int:
             "literal_value": "0x%08x" % actual,
         }
 
-    # DBG_REG1 bit clear, RVBAR0_H bit set (semantics unresolved), C0_RST_CTRL bit clear.
+    # DBG_REG1 bit clear, one-hot mask ORed into 0x09010044, C0_RST_CTRL bit clear.
     for pc, mnemonic, fragment in (
         (0x231EA, "ldr", "r3, [r2]"),
         (0x231EC, "mvns", "r5, r4"),
@@ -229,7 +238,9 @@ def main() -> int:
             "debug_register": "0x090100c4 (DBG_REG1)",
             "debug_power_request_action": "clear C_DBGPWRUPREQ[core]",
             "rvbar_high_register": "0x09010044 (manual names RVBARADDR0_H / CPU0 high word)",
-            "rvbar_high_action": "OR the one-hot core mask; semantic relationship to per-core reset is unresolved",
+            "rvbar_high_action": "OR the one-hot core mask into 0x09010044; H616 map identifies this as CPU0 RVBARADDR0_H, not the selected CPU2/CPU3 high-word register",
+            "h616_rvbar_high_registers": { "cpu%d" % core: "0x%08x" % h616_rvbar_hi_register_address(core) for core in range(4) },
+            "h700_rvbar_register_alias_semantics": "NOT_VERIFIED",
             "reset_register": "0x09010000 (C0_RST_CTRL)",
             "reset_action": "write C0_RST_CTRL & ~(1 << core), asserting reset for selected CPU[3:0] bit",
             "invoked_for": [2, 3],
@@ -296,7 +307,7 @@ def main() -> int:
             "The 0x03006248 feature-bit runtime value is not captured; CPU2/CPU3 helper runs only when bit29 is set.",
             "0x03006248 falls inside the H616 SID address window at offset 0x248, but the public H616 register list does not define this word or bit29. Its exact H700 meaning is unknown; only a masked single-bit read should be considered, never a full SID dump.",
 
-            "The write to 0x09010044 is unusual: H616 documentation calls it CPU0 RVBARADDR0_H, but this helper ORs a CPU2/CPU3 one-hot mask into it. Its purpose is unresolved.",
+            "The write to 0x09010044 is anomalous under the H616 map: it is CPU0 RVBARADDR0_H; CPU2/CPU3 high words are 0x09010054/0x0901005c. H700 alias/equivalence is unverified, so do not infer a confirmed silicon bug or live vector corruption.",
             "The scan follows direct statically decoded instructions and direct MMIO references; indirect/secure/ROM behavior is not fully modeled.",
             "No hardware MMIO, CPU state, reset bits, or RVBAR values were read. No firmware, Boot0, TOC1, SD or payload was written or executed.",
         ],
@@ -309,7 +320,7 @@ def main() -> int:
         "",
         "- Primary Boot0: %d bytes, SHA-256 %s; eGON checksum valid." % (len(raw), digest),
         "- CPU reset helper: 0x231e0 (file offset 0x31e0); caller 0x23224.",
-        "- Helper clears DBG_REG1.C_DBGPWRUPREQ[core], ORs one-hot bit into 0x09010044, then writes C0_RST_CTRL & ~(1 << core).",
+        "- Helper clears DBG_REG1.C_DBGPWRUPREQ[core], ORs one-hot bit into 0x09010044, then writes C0_RST_CTRL & ~(1 << core). Under the H616 map, 0x09010044 is CPU0 RVBARADDR0_H; CPU2/CPU3 high words are 0x09010054/0x0901005c. H700 alias semantics are unverified.",
         "- Caller reads 0x03006248; bit 29 selects helper calls for core 2 and core 3. Core 1 is not passed to this helper.",
         "- Gate address 0x03006248 is in the H616 SID window [0x03006000,0x03007000), offset 0x248; the public register tables do not define this word/bit29.",
 
@@ -323,7 +334,7 @@ def main() -> int:
         "- Static evidence makes CPU1-CPU3 hold-off PROBABLE for this Boot0/SPL/BL31 source set: CPU1 is not touched by the helper; CPU2/CPU3 are only passed to a helper that clears reset bits; and the H616 family reset default asserts bits 1-3. This is not an H700 device verification.",
         "- Treat CPU1-CPU3 hold-off as PROBABLE, not device-verified. Before executing a diagnostic BL33, collect read-only C0_RST_CTRL (0x09010000), C0_CPU_STATUS (0x09010080), RVBARADDR0-3 and DBG_REG0/1 via an existing trusted environment.",
         "- Do not enable SMP. Keep the single-core LK gate open until live readback or a reviewed explicit Boot0/SPL hold-off patch proves the other cores remain in reset for the full LK lifetime.",
-        "- 0x09010044 is documented as CPU0 RVBAR high, but the Boot0 helper sets bits 2/3 there; this mismatch is unresolved and must be traced before modifying that register.",
+        "- The Boot0 helper writes 0x09010044 for core2/core3 calls. Under the H616 map this is CPU0 RVBARADDR0_H, not CPU2/CPU3 RVBARADDR2_H/3_H; do not interpret it as secondary-vector setup. H700 alias semantics remain unverified.",
         "- H616 User Manual v1.0 section 3.2.5.1 page 36 and section 3.2.5.17 page 41: https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf",
         "- No hardware MMIO or write operation was performed.",
         "",
