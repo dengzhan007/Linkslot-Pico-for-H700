@@ -733,3 +733,15 @@ at handoff must remain unknown until the exact Boot0/SPL/monitor chain is
 matched or a trustworthy earliest read-only capture is available. Do not
 assume the header's `CCM_APB1_DEFAULT` constant is applied.
 
+
+
+## 2026-11-29 sun50iw9 public SPL header cross-check: SPC mapping remains unresolved
+
+A source-lineage check against CrealityTech/sonic_pad_os at pinned commit `7f37a7fbf4ad59907034715e3d967b9177de1cd4` found:
+
+- `lichee/brandy-2.0/spl/include/arch/cpu_ncat.h` defines the sun50iw9-family SPC base as `0x03008000`, PIO base as `0x0300b000`, and SID base as `0x03006000`. This corroborates the peripheral block bases already used in this audit.
+- The same tree's `spl/include/arch/spc.h` only defines the DEC-port register formula under `CONFIG_ARCH_SUN50IW3` and otherwise emits `#error "Unsupported plat"`. It is therefore **not** a valid sun50iw9 decode-port map and cannot identify which SPC port protects PIO Bank-I.
+- `spl/include/arch/efuse_sun50iw9.h` lists SID secure-mode metadata, but this is not evidence of the target's fuse value or whether the monitor's SPC writes are effective. No fuse offset was read or inferred for a device probe.
+- The SPL header lineage corroborates address bases only. It does not close the target monitor's 14-port mapping, the semantics of `0x030080e0`, the fuse erratum condition, or the effective Non-secure permission at BL33 entry.
+
+**Disposition unchanged:** PI12 remains default-off. Do not apply the SUN50IW3 DEC-port formula to sun50iw9/H700, and do not read SID/efuse merely to guess the SPC permission. The exact H700 decode-port mapping must come from a target-compatible source/manual or a previously captured, trustworthy vendor artifact.
