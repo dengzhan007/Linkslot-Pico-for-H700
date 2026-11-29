@@ -1,3 +1,10 @@
+## 2026-11-29 matched BL31 UART0 trace and CI closure
+
+- H700 BL31-to-BL33 entry-state audit #16 [run 46238449114](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) passed on HEAD 34acaa598ecec3bc5e5e27632f04295f7f528b15; boot-audit tools #2123 [run 46238449096](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449096) also passed. #15 failed from a missing newline in the new audit script; corrected in commit 34acaa5, and #16 passed.
+- The exact matched BL31 Unicorn trace asserts UART0 base 0x05000000, IER=0, FCR=7, LCR=3 (8N1), MCR=3, and the final BL31 console messages identifying BL33 entry 0x4a000000 / SPSR 0x1d3.
+- This closes only the matched monitor's emulator-side UART0 control-register/console-path question. BL31 did not program a baud divisor in the captured trace; APB clock, PH0/PH1 mux and physical pad route at BL33 entry remain unproven. UART0 stays A-risk, not a hard prerequisite for a silent proof-of-life.
+- Minimal target-link step in Linkslot LK Rust #1147 [run 46237732146](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46237732146) passed: real target/rg34xx_h700/init.c hook + pinned CRT0/vectors link to a 5,924-byte flat image, _end=0x4a003748, 8 KiB stack [0x4a001724,0x4a003724), all within the 32 KiB BL33 slot. It remains a host link, not a full LK image or hardware test.
+- Updated docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md with the bounded UART result. No image write, payload execution or hardware action. Safety flags unchanged.
 ## 2026-11-29 UART0 monitor path machine-checked (#16 PASS)
 
 - [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the matched monitor's UART0 console markers and register writes: IER=0, FCR=7, LCR=3 (8N1), MCR=3 at UART0 base 0x05000000.
