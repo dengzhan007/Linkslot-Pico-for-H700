@@ -1,0 +1,60 @@
+name: H700 minimal LK link regression
+
+on:
+  push:
+    branches: [porting/linkslot-1.0.45-feasibility]
+    paths:
+      - ".github/workflows/h700-minimal-link-regression.yml"
+      - "scripts/apply-h700-lk-overlay.py"
+      - "scripts/test-h700-lk-overlay.py"
+      - "platform/h700/debug.c"
+      - "platform/h700/rules.mk"
+      - "platform/h700/uart0_inherited.c"
+      - "platform/h700/uart0_inherited.h"
+      - "target/rg34xx_h700/init.c"
+      - "target/rg34xx_h700/rules.mk"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: h700-minimal-link-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  minimal-link:
+    name: Link real LK CRT0, vectors, board hook and default-off debug backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout feasibility branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned GammaOS LK reference
+        uses: actions/checkout@v4
+        with:
+          repository: TheGammaSqueeze/lk-mt6785
+          ref: 9bf1419a49e0af6dba8b05916df382c9c9c6d0a8
+          path: .ci/lk-reference
+          persist-credentials: false
+
+      - name: Install LLVM cross-link tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm lld
+
+      - name: Generate H700 BL33 source overlay
+        run: |
+          python3 scripts/apply-h700-lk-overlay.py \
+            --lk-source .ci/lk-reference \
+            --out build/minimal-link/h700-lk-overlay
+
+      - name: Link actual minimal H700 path into reserved 32 KiB BL33 slot
+        run: |
+          python3 scripts/test-h700-lk-overlay.py \
+            --lk-source .ci/lk-reference \
+            --overlay build/minimal-link/h700-lk-overlay \
+            --out build/minimal-link/result
