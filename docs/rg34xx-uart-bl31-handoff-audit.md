@@ -290,7 +290,7 @@ The Linkslot [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzh
 - `UART0+0x0c` LCR = `3` (8N1).
 - `UART0+0x10` MCR = `3`.
 
-The monitor trace does not program the baud divisor; this agrees with the static existing-gate reuse branch at `0xbfa4`. The trace is execution of the matched monitor binary in Unicorn, not a physical UART register capture. It confirms the monitor's intended UART0 path and its local line-control setup, but it does not prove the actual PH0/PH1 pad mux, APB2/UART0 clock, or divisor at physical BL33 entry.
+The default verifier starts with zero-filled CCU MMIO, so this trace exercises the monitor's fallback branch, not its existing-gate reuse branch. Its ordered UART trace shows DLAB=1, DLH=0, DLL=13, then LCR=3/8N1 and console output; the monitor also writes `0x0300190c=0x00010001` to enable UART gate/reset. This is matched-binary Unicorn evidence for the fallback path only. It does not establish the divisor or clock inherited from the real SPL at BL33 entry. A second emulator run now seeds the SPL-derived gate/reset and UART divisor state to test the reuse branch; until that assertion passes, do not claim the reuse path is emulated. Neither trace proves physical PH0/PH1 pad mux or APB2/UART0 clock at BL33 entry.
 
 The same execution asserts:
 - `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`.
