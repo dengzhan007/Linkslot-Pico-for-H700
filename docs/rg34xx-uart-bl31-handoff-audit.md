@@ -341,3 +341,41 @@ This is a binary-backed Unicorn execution of the monitor's existing-gate reuse b
 Audit #28's uploaded Unicorn artifact records the ordered writes. In the monitor fallback branch, LCR.DLAB is set before offset +0x04 is written with zero and offset +0x00 with 13; these aliases are DLH and DLL, respectively. The monitor then clears DLAB, restores LCR=0x03, configures FCR=0x07 and emits 380 THR bytes. **There is no IER write in this trace**; the previous `IER=0` interpretation should not be used.
 
 In a separate run with synthetic SPL-inherited UART0 state, the monitor emits 380 THR bytes but does not reprogram DLL/DLH, the UART CCU gate/reset or APB2 clock. This is a modeled reuse-path result only: the seed values come from source/config analysis and are not physical register readbacks. M1-S1 remains open.
+
+
+
+## 2026-11-29 native SPL handoff source boundary check
+
+A bounded read of the exact matched BaseOS-MultiFrontend source
+`cbe253a43f46cf551cc9a6c79a84015bde3686cf` was performed for:
+
+- `experiments/h700-boot-speed/spl/native-boot.c`
+- `experiments/h700-boot-speed/spl/native-handoff.h`
+- `experiments/h700-boot-speed/spl/native-cache-off.S`
+
+Within `baseos_vendor_handoff()`, the visible sequence calls
+`sunxi_board_init()`, powers selected PLL outputs, performs the native
+handoff/package work, disables EL3 cache/MMU, programs the monitor RVBAR and
+requests the EL3 reset. The visible function contains no explicit UART0
+clock, gate/reset or PIO pinmux write. The handoff header defines no UART
+state contract. The cache-off assembly only handles EL3 cache/MMU state.
+
+**This is a scope boundary, not proof that UART state is untouched by the
+entire SPL.** The transitive implementation of `sunxi_board_init()`, the
+SPL serial driver initialization path and any earlier Boot0 setup are outside
+these three files. The source audit therefore cannot establish that PH0/PH1
+or the UART0 input clock are configured and retained at the moment of BL31
+ERET. The monitor's synthetic seeded Unicorn run remains a model, not a
+physical readback.
+
+Next source-only step is narrowly defined: resolve the exact U-Boot source
+revision and call graph used to build the deployed native SPL, then inspect
+only the transitive `sunxi_board_init()` and SPL serial/pinctrl/clock
+initialization path. If the exact build inputs or source revision cannot be
+matched to the deployed firmware, stop and classify M1-S1 as requiring a
+separately approved read-only silicon observation. Do not infer a physical
+pad route from the Linux DTS or FCC model-equivalence letter, and do not
+enable the optional UART writer.
+
+No hardware access, MMIO, register writes, firmware writes or payload
+execution occurred.
