@@ -265,7 +265,7 @@ def trace_entry_reachable_control_flow(
 
         mnemonic = ins.mnemonic.lower()
         groups = set(ins.groups)
-        is_call = ins.group(2) or mnemonic.startswith("bl")
+        is_call = ins.group(2)
         is_jump = ins.group(1)
         is_return = (
             ins.group(3)
@@ -279,9 +279,11 @@ def trace_entry_reachable_control_flow(
             continue
 
         if is_call or is_jump:
-            immediate = None
-            if ins.operands and ins.operands[0].type == ARM_OP_IMM:
-                immediate = int(ins.operands[0].imm) & ~1
+            immediate = next(
+                (int(operand.imm) & ~1 for operand in reversed(ins.operands)
+                 if operand.type == ARM_OP_IMM),
+                None,
+            )
             if immediate is not None:
                 next_state = state
                 if mnemonic.startswith("blx"):
