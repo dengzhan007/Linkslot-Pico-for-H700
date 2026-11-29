@@ -273,3 +273,39 @@ paired p4+40 MiB firmware package, does not create a bootable image, and does
 not authorize a device test. The resulting wrapped LK image remains
 host-only and non-installable. The full-loader path remains available as an
 independent cross-check when the loader binary is available.
+
+
+
+### 3.1 End-to-end minimal LK header packaging regression (2026-11-29)
+
+The dedicated minimal-link workflow now consumes the actual raw output from
+`scripts/test-h700-lk-overlay.py`, extracts the pinned TOC1 header template,
+runs the production packager with its provenance manifest, and uploads both
+the raw and wrapped artifacts.
+
+[H700 minimal LK link regression #3](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46245254992)
+passed all steps. Artifact:
+[h700-minimal-lk-bl33-packaging-46245254992](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46245254992/artifacts/15303613110).
+
+| Measurement | Result |
+|---|---:|
+| Raw minimal LK link image | 6,252 bytes |
+| Raw LK SHA-256 | `21b52f109d7e60c905e2effaffaa2f36333e1d8a39588b0709f86b0d240fd600` |
+| First branch target | `0x4a001024` |
+| Vector branches | 8/8 validated |
+| TOC1 header template | 1,596 bytes |
+| Header SHA-256 | `35144ff52b277e81a67998fe148ab8be018ed8f2ee0cfbece4a97220319904c7` |
+| Wrapped image | 6,656 bytes |
+| Wrapped image SHA-256 | `c65c99debaa2c5d5b97f8e83918ab3bfeb2d9e2392ef4043a87311a07d1a270f` |
+| 512-byte alignment padding | 404 bytes |
+| Active 32 KiB extent | PASS |
+
+This is the first successful end-to-end host package using the real extracted
+TOC1 header rather than a synthetic fixture or a copied full loader. The
+payload remains explicitly classified as a **stub-linked minimal LK packaging
+regression**: the link test uses minimal stubs, does not include the complete
+LK platform/runtime, has no hardware-qualified observable output, and is not
+bootable or installable. No device I/O, media write, payload execution or
+hardware test occurred. The artifact is evidence that the source overlay,
+link layout, header provenance and wrapper agree at host level—not evidence
+of a successful BL33 handoff.
