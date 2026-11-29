@@ -335,3 +335,9 @@ The matched monitor then emitted the expected console markers while:
 - not setting DLAB
 
 This is a binary-backed Unicorn execution of the monitor's existing-gate reuse branch under the synthetic SPL-derived seed. Together with the unseeded fallback run #23, it validates both monitor branches in the emulator. **It does not prove the actual device had the seeded state at BL31 entry**; no physical CCU/UART register readback, pad electrical qualification or test-point mapping was performed. M1-S1 remains OPEN / NOT APPROVED.
+
+## 2026-11-29 ordered BL31 UART write trace
+
+Audit #28's uploaded Unicorn artifact records the ordered writes. In the monitor fallback branch, LCR.DLAB is set before offset +0x04 is written with zero and offset +0x00 with 13; these aliases are DLH and DLL, respectively. The monitor then clears DLAB, restores LCR=0x03, configures FCR=0x07 and emits 380 THR bytes. **There is no IER write in this trace**; the previous `IER=0` interpretation should not be used.
+
+In a separate run with synthetic SPL-inherited UART0 state, the monitor emits 380 THR bytes but does not reprogram DLL/DLH, the UART CCU gate/reset or APB2 clock. This is a modeled reuse-path result only: the seed values come from source/config analysis and are not physical register readbacks. M1-S1 remains open.
