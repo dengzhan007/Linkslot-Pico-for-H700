@@ -301,3 +301,35 @@ The project-level T0–T5 early-test strategy and this M1 specification describe
 **Current decision:** do not enable `H700_RG34XX_PI12_EARLY_ACCESS_ENABLE`. Do not add an APB1 write as a workaround: changing APB1 in early BL33 would add a second unqualified MMIO operation and could disturb consumers. The next useful audit is to identify the exact H700 SPC decode-port mapping for PIO and the source of APB1 state before BL33, then reconcile those with the monitor's SPC sequence and target live-FDT. If no exact source exists, preserve the blocker rather than guessing the decode port or reading an unverified fuse offset.
 
 The dedicated test-TF recovery path remains useful for software/boot failure, but it does not waive the above clock/security prerequisites or authorize physical access.
+
+
+### 2026-11-29 T1: entry snapshot producer verified in final linked disassembly
+
+The minimal LK regression now checks the final linked CRT0 disassembly, not only the generated assembly source. The test requires:
+
+- The first linked BL33 wrapper instructions to capture CPSR, SP and LR before VBAR/mode changes; PC-relative vector-base calculation and VBAR installation follow without a pre-VBAR data load.
+- The linked CRT0 to establish its mode stacks before the BSS clear loop.
+- The BSS zeroing loop to complete before the snapshot pointer is loaded.
+- The snapshot pointer literal to resolve to the actual linked `h700_bl33_entry_snapshot` symbol.
+- The linked stores to publish SP, LR, r4 and CPSR in order, write the magic word at offset +0x10 last, and call `kmain` only afterward.
+
+H700 minimal LK link regression [run 46251311857](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46251311857) passed on code commit `286086a470fc22a79b220208808448ee494920a8`. Artifact [15306440963](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46251311857/artifacts/15306440963) was downloaded and its final ELF disassembly and map independently inspected.
+
+The linked addresses are:
+
+| Item | Address / extent |
+|---|---|
+| BL33 entry wrapper | `0x4a001024` |
+| A32 vector table | `0x4a001000` |
+| CRT0 reset | `0x4a00103c` |
+| BSS | `[0x4a001868, 0x4a00388c)` |
+| 8 KiB exception/SVC stack | `[0x4a001868, 0x4a003868)` |
+| Five-word entry snapshot | `[0x4a003874, 0x4a003888)` |
+| Linked `_end` | `0x4a00388c` |
+| `kmain` call site | `0x4a00114c` |
+
+The actual machine code clears BSS with the conditional word-store loop at `0x4a001124..0x4a00112c`; loads the snapshot address at `0x4a001130`; writes SP/LR/r4/CPSR at `0x4a001134..0x4a001140`; writes magic `0x48374553` at `0x4a001148`; and calls `kmain` at `0x4a00114c`. The mode setup contains six CPSR control-field writes and five additional mode-stack assignments before BSS clearing. It changes the mode field while preserving the inherited non-mode CPSR control bits; the matched BL31 ERET tuple has SPSR `0x1d3`.
+
+**What this closes:** the five-word snapshot producer, its linked address, BSS-clear ordering, stack separation and publish-last machine-code sequence are now verified for this minimal host-linked CRT0 composition.
+
+**What remains open:** the snapshot is still internal BSS. No qualified external reader, return-to-stock path or other observation channel is established. The linked image still uses minimal stubs and is not a bootable/paired candidate; this test does not qualify physical memory ownership, exception delivery or hardware behavior. CPU-only snapshot/WFI therefore remains a control-flow baseline, not observable proof-of-life. No payload was executed and no hardware/media state was changed.
