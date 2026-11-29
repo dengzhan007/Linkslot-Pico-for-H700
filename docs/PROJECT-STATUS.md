@@ -4296,3 +4296,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - PI12 remains default-off. APB1/PIO clock state at BL33 entry, effective NS access, abort behavior and LED polarity remain open. The full reasoning and pinned links are in `docs/m1-bl33-diagnostic.md`.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, SPC/PIO MMIO, SMC, fuse/SID access, or media write occurred.
+
+
+## 2026-11-29 RG34XX LED identity conflict recorded
+
+- A board-specific community RG34XX boot-log/device-tree capture labels GPIO 267 / PI11 as `low_pwr_led_ctl` and GPIO 268 / PI12 as `work_led_ctl`. This conflicts with the current project's PI12-as-power-LED description.
+- PI12 is now treated as a possible work/status indicator only; its optical identity, polarity, exact target routing, SPC permission and BL33-entry state remain unqualified. Do not enable the PI12 MMIO candidate and do not switch to PI11.
+- Exact-target DTB and original LED-consumer reconciliation is the next bounded source task. No code or hardware behavior changed.
+- Evidence: [`docs/rg34xx-led-identity-crosscheck-20261129.md`](rg34xx-led-identity-crosscheck-20261129.md).
+
+Safety flags remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
