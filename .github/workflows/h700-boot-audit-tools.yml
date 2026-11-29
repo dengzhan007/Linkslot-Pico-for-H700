@@ -54,6 +54,25 @@ jobs:
       - name: Run TOC1 parser tests
         run: python3 -m unittest discover -s tools -p "test_*.py" -v
 
+      - name: Extract pinned RG34XX BL33 vendor-header template (host-only)
+        run: |
+          mkdir -p build/h700-bl33-header-source
+          git show refs/remotes/origin/reports:reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-package.bin \
+            > build/h700-bl33-header-source/toc1-package.bin
+          python3 tools/extract_h700_bl33_header.py \
+            --toc1 build/h700-bl33-header-source/toc1-package.bin \
+            --output-dir build/h700-bl33-header-source/output
+
+      - name: Upload pinned RG34XX BL33 vendor-header template
+        uses: actions/upload-artifact@v4
+        with:
+          name: rg34xx-bl33-vendor-header-template
+          path: |
+            build/h700-bl33-header-source/output/vendor-header-template.bin
+            build/h700-bl33-header-source/output/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Test read-only H700 RVBAR selector classification
         run: python3 scripts/test-read-h700-rvbar-selector-readonly.py
 
