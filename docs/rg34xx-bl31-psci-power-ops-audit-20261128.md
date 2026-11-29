@@ -247,3 +247,8 @@ That same public U-Boot `rtc.c` assigns `RTC_FEL_INDEX = 2` and `EFEX_FLAG = 0x5
 The same U-Boot source uses index 6 for boot-mode flags and index 7 for bootcount. No public source found in this pass writes `0x0e` to GP_DATA2. The exact producer and semantic meaning of `0x0e` therefore remain unresolved; it may be set by a vendor-specific boot/recovery/firmware path not present in the public source lineage. Do not label it as FEL, recovery, charging, or standby without locating that writer.
 
 The audit JSON now names this path `rtc_gp_data2_restart_branch`, and the host regression pins the GP_DATA2 address and public FEL magic distinction. This is static source cross-reference only; no RTC MMIO read/write was performed.
+### Cross-project negative controls
+
+- The public RG34XX BaseOS `src/baseos-regs.c` independently labels `0x07000108` as `rtc_gp2` in its fixed register inventory. The file documents read-only `/dev/mem` mapping for its own diagnostic tool; this audit did not run that tool and did not read the register.
+- A separate Sun50iw10 AXP2601 battery-gauge driver also aliases `0x07000108` as `AXP2601_FLAGE_REG` and stores battery-SOC smoothing flags there. This is explicitly not evidence for RG34XX: the target inventory identifies AXP2101, not AXP2601, and the AXP2601 implementation belongs to a different SoC/PMIC configuration. It is a caution that RTC GP_DATA2 can be repurposed by unrelated firmware/drivers, not a candidate explanation for the target's `0x0e` without matching device evidence.
+- Global code search found repeated Allwinner FEL convention using GP_DATA2 index 2 with magic `0x5AA5A55A`; no source writer for the target BL31 selector value `0x0e` was identified. The unresolved-writer conclusion therefore remains unchanged.
