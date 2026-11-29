@@ -4121,3 +4121,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - No hardware access, MMIO, register writes, firmware writes or payload execution occurred.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+
+## 2026-11-29 UART0 SPL-to-BL31 source chain closed
+
+- Extended `scripts/audit-h700-uart0-source.py` from broad source inventory to machine-checked call/order assertions across the exact U-Boot pin `5508406582f6f7120dce0c4b3059819a41788db2` and BaseOS builder pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
+- H700 UART0 source audit #14 (run `46244681538`) passed all steps. The exact defconfig selects H616, generated config selects SPL serial/console 1/115200/NS16550 and excludes UART0_PORT_F/DEBUG_UART. SPL source configures GPH0/GPH1 UART0 mux and GPH1 pull-up; clock_init_uart selects APB2 OSC24M, opens UART gate and deasserts reset; NS16550 uses 24 MHz and calculates divisor 13. The board-init order places this before BaseOS early-MMC/native handoff and BL31 reset.
+- The matched `sunxi_board_init()` body has no UART gate/clock or GPH0/GPH1 pinmux rewrite. The result agrees with the matched monitor seeded reuse-path trace. Detailed record: `docs/rg34xx-uart-bl31-handoff-audit.md`; CI artifact `h700-uart0-source-audit` from run `46244681538`.
+- **M1-S1 source-level clock/pinmux/divisor inheritance is now closed for the exact pinned source/config path.** Remaining UART qualification is physical: live register/access state, SPC/fuse permission, exact non-SP PCB PH0/PH1 test-point mapping and electrical output. Do not enable the optional writer or repeat this source audit unless a source pin or firmware input changes.
+- This does not close the separate memory approval gate or authorize target image execution. Full Linkslot/mGBA memory remains unapproved.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
