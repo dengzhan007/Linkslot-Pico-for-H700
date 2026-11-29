@@ -401,6 +401,35 @@ void thread_preempt(void) { }
          "-std=c11", "-c", str(target_init_c), "-o", str(target_init_obj)],
         out / "target-init-compile.log",
     )
+
+    # The optional first-boot LED signal is compiled and linked as a separate
+    # opt-in variant only. The default minimal image must have no PI12 MMIO path.
+    default_target_undefined = run(["llvm-nm", "-u", str(target_init_obj)])
+    if "h700_rg34xx_power_led_early_init" in default_target_undefined:
+        raise RuntimeError("default minimal LK path unexpectedly enables PI12 MMIO")
+
+    target_init_pi12_obj = out / "rg34xx-h700-init-pi12-optin.o"
+    run(
+        ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
+         "-DH700_RG34XX_PI12_EARLY_ACCESS_ENABLE=1", "-std=c11",
+         "-c", str(target_init_c), "-o", str(target_init_pi12_obj)],
+        out / "target-init-pi12-optin-compile.log",
+    )
+    power_led_source = repo_root / "platform/h700/power/h700_rg34xx_power_led.c"
+    power_led_obj = out / "h700-rg34xx-power-led-pi12-optin.o"
+    run(
+        ["clang", *flags, "-DH700_RG34XX_PI12_EARLY_ACCESS_ENABLE=1",
+         "-I", str(repo_root / "platform/h700/power"), "-std=c11",
+         "-c", str(power_led_source), "-o", str(power_led_obj)],
+        out / "power-led-pi12-optin-compile.log",
+    )
+    optin_undefined = run(["llvm-nm", "-u", str(target_init_pi12_obj)])
+    if "h700_rg34xx_power_led_early_init" not in optin_undefined:
+        raise RuntimeError("PI12 opt-in minimal LK path does not call the LED proof-of-entry service")
+    optin_symbols = run(["llvm-nm", "-g", "--defined-only", str(power_led_obj)])
+    if not any(line.split() and line.split()[-1] == "h700_rg34xx_power_led_early_init"
+               for line in optin_symbols.splitlines()):
+        raise RuntimeError("PI12 opt-in LED service object does not export its early-init ABI")
     run(
         ["clang", *flags, "-c", str(overlay_crt0), "-o", str(crt_obj)],
         out / "crt0-compile.log",
