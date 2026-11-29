@@ -3421,3 +3421,13 @@ Next design decision for T1: keep the CPU-only snapshot/WFI image as a host-vali
 - The same lineage's `efuse_sun50iw9.h` is only a field-definition reference, not target fuse readback. No SID/efuse access is proposed. Exact H700 decode-port mapping and fuse-dependent SPC effectiveness remain open; PI12 remains default-off.
 - H700 boot audit #1988 (run `46212794400`, HEAD `80799815c2a3b05ada0adc46ed297b790b247398`) completed successfully; host-tools and Windows PowerShell passed. This validates host-side checks only.
 - Detailed cross-reference and its rejection rationale are recorded in `docs/h700-bl31-pio-ccu-audit.md`.
+
+
+## 2026-11-29 T1 LK production-image qualification gap
+
+- Reviewed the pinned GammaOS LK overlay generator, overlay host regression, LK layout probe, snapshot host test and feasibility workflow at HEAD `ccf6d96d6085a37b4ea08c1556fecf8f791dbfe6`.
+- Confirmed the A32 entry snapshot source path: CPSR/SP/LR/r4 are captured before VBAR setup; the snapshot is published after BSS clear and before `kmain`, with magic last. The regression compiles/links real patched CRT0 and exception-vector objects with minimal stubs and checks the source ordering, exception path and disposable ELF layout.
+- **Correction to qualification wording:** this is not yet a full production LK build. The current stub-linked ELF/layout probes do not establish the complete H700 LK object graph, final production ELF/map, exact final 32 KiB BL33 image, native-builder regenerated firmware constants, or a matching SPL/Boot0 package. Do not label the stub ELF as bootable or M1-eligible.
+- Next T1 work: build a production dependency/undefined-symbol inventory from the pinned LK tree and generated overlay; classify MTK-only dependencies versus H700 HAL requirements; then close the full link and audit the resulting production ELF/map before packaging. Keep outputs non-installable.
+- Detailed review and staged acceptance criteria: [`docs/t1-lk-production-image-qualification-gap-20261129.md`](t1-lk-production-image-qualification-gap-20261129.md).
+- Safety unchanged: no payload execution, MMIO/SMC/HVC, PMIC/TWI/RTC/WDT access, media write or firmware flash. `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`; PI12 remains default-off.
