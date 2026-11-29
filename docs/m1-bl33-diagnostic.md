@@ -347,3 +347,16 @@ The return/observation audit is now bounded by the actual startup and halt contr
 **Decision:** do not branch through the captured LR, return from `kmain`, invoke the Linux-start SMC, or invent a stock-loader continuation. None has a documented matching caller contract. The CPU-only snapshot/WFI path remains a safe control-flow baseline for host analysis, but cannot demonstrate proof-of-life to an operator.
 
 This closes the static return-path question negatively. A visible signal still requires a separately qualified external channel: PI12 remains default-off pending APB1/PIO permission and electrical/polarity qualification; UART0 remains secondary pending its physical route/access qualification. No new MMIO probe or guessed memory marker is justified. No target payload was executed and no hardware/media state changed.
+
+
+### 2026-11-29 PI12 SPC register-map cross-check (reference-only; target mapping still open)
+
+A pinned upstream TF-A reference was checked to avoid guessing the meaning of the target monitor's extra write at `0x030080e0`:
+
+- ARM Trusted Firmware commit `87cc230066271910096e025cf07376dba6c361d8`, `plat/allwinner/sun50i_h616/include/sunxi_mmap.h`, defines `SUNXI_SPC_BASE=0x03008000`.
+- The matching `sunxi_spc.h` defines `SUNXI_SPC_NUM_PORTS=14` and per-port status/set/clear offsets `0x00/0x04/0x08 + 0x10*p`. For the published 14-port range (p=0..13), the last defined registers are `0x030080d0/d4/d8`; `0x030080e0` is not assigned by these macros.
+- The H616 User Manual describes SPC as always secure and accessible only by a secure CPU. That supports keeping SPC inspection out of non-secure BL33; it does not establish the target H700 monitor's register map or permission behavior.
+
+Sources: [TF-A H616 memory map](https://github.com/ARM-software/arm-trusted-firmware/blob/87cc230066271910096e025cf07376dba6c361d8/plat/allwinner/sun50i_h616/include/sunxi_mmap.h), [TF-A H616 SPC definitions](https://github.com/ARM-software/arm-trusted-firmware/blob/87cc230066271910096e025cf07376dba6c361d8/plat/allwinner/sun50i_h616/include/sunxi_spc.h), and [H616 User Manual, SPC overview](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf).
+
+**Disposition:** this is a useful negative cross-check, not a target decode-port identification. The target monitor's write at `0x030080e0` may be a target-specific extension or another register; the public H616 header does not explain it. Do not infer that it makes PIO non-secure, do not read it from BL33, and do not change it. Exact H700/sun50iw9p1 register semantics, fuse-dependent decode behavior and APB1 handoff state remain unresolved. PI12 stays default-off.
