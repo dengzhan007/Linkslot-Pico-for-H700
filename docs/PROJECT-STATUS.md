@@ -1,3 +1,13 @@
+## 2026-11-29 secondary Boot0 eGON entry-path audit
+
+- Audited both captured Boot0 images. Secondary capture contains a 64 KiB valid eGON image (SHA-256 `4701a85e4db7e8339b91b92f691a83cc954ec63a09369087c2e41d80eafa9f5d`) followed by 64 KiB zero padding; checksum valid.
+- Header entry targets differ: primary `0x20400`; secondary `0x21300`. Primary bytes `0x2000..0xffff` and secondary bytes `0x1000..0xefff` are byte-identical (57,344 bytes), with a `-0x1000` file-offset shift.
+- Secondary eGON entry `0x21300` directly reaches `BLX 0x2addc` at `0x2133c`; Thumb parent calls wrapper `0x22224` at `0x2ae08`; wrapper calls helper `0x221e0` at `0x22234` and `0x2223a`; parent conditionally calls RVBAR/RMR entry `0x22188` at `0x2aed2`.
+- CPU2/CPU3 helper wrapper remains gated by bit29 of `0x03006248`; RVBAR/RMR call is gated by third output `[sp,#0xc]` from `0x2bc34`. Runtime values unknown.
+- Secondary shifted full Thumb function replay passed four selector/payload cases. [BL31 static audit #46268564555](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46268564555) passed all steps.
+- Correct interpretation: primary entry `0x20400` does not reach the candidate startup stub, but secondary image entry `0x21300` does reach the CPU startup chain. This proves an image-specific static path if secondary Boot0 is selected; it does not prove ROM selection/failover or runtime gate conditions. Primary/secondary are Boot0 images/slots, not CPU0/CPU1 firmware.
+- H700 alias semantics and live CPU state remain unverified; no target MMIO, PSCI/SMC, payload execution, or storage/firmware writes. Safety gates remain false.
+
 ## 2026-11-29 Boot0 candidate startup-stub call-chain and complete Thumb RVBAR replay
 
 - Added a second bounded CFG walk from candidate ARM stub `0x22300` (eGON entry `0x20400` remains separately traced). Candidate stub sets CPSR/SCTLR, SP=`0x58000`, calls `0x22340`, then `BLX 0x2bddc` at `0x2233c`.
