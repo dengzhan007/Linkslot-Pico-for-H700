@@ -419,15 +419,15 @@ A minimal candidate now exists in `platform/h700/uart0_inherited.c/.h`:
 - `tools/test_h700_uart0_inherited.py` covers immediate-ready, delayed-ready, timeout, and disabled/no-MMIO behavior with mocked registers.
 
 Validation:
-- [H700 UART0 source audit #7](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239410677) passed, including the host tests and generated H700 defconfig assertions.
-- [H700 AArch32/AArch64 compile check #752](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239401302) passed AArch64, AArch32 ARM-state and AArch32 Thumb-2 compile jobs with the candidate source compiled.
+- [H700 UART0 source audit #9](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239595332) passed, including the host tests and generated H700 defconfig assertions.
+- [H700 AArch32/AArch64 compile check #753](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239590967) passed AArch64, AArch32 ARM-state and AArch32 Thumb-2 compile jobs with the candidate source compiled.
 
 **Safety boundary:** this is a host-tested opt-in code candidate only. The build flag is not enabled in the default configuration, no target image was generated or run, and no UART MMIO was performed on the device. Do not set `H700_UART0_DEBUG_ENABLE=yes` until M1-S1 physical pad/access qualification and explicit hardware-test approval are complete. M1-S1 remains OPEN / NOT APPROVED.
 
 
 ### Build integration correction — 2026-11-29
 
-The opt-in object and compile define are owned by `platform/h700/rules.mk`, not the board target rules. The host test now asserts that the object is added only inside `ifeq ($(H700_UART0_DEBUG_ENABLE),yes)`, that the board target rules do not define the flag, and that the default `_dputc` path remains silent. [UART source audit #7](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239410677) passes these checks. The helper also compiles in AArch64/AArch32 ARM/Thumb in [arch check #752](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239401302).
+The opt-in object and compile define are owned by `platform/h700/rules.mk`, not the board target rules. The host test now asserts that the object is added only inside `ifeq ($(H700_UART0_DEBUG_ENABLE),yes)`, that the board target rules do not define the flag, and that the default `_dputc` path remains silent. [UART source audit #9](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239595332) passes these checks. The helper also compiles in AArch64/AArch32 ARM/Thumb in [arch check #753](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239590967).
 
 ## 2026-11-29 emulator branch correction
 
