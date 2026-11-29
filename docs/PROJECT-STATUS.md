@@ -1,3 +1,7 @@
+## 2026-11-29 Newlib fatal-path audit correction
+
+- Rechecked `newlib_syscalls.c::stop_forever()` against the newlib runtime contract document. The ARM fallback is a repeated `WFI` only; it does **not** mask IRQs. Corrected the syscall matrix and explicitly assigned any required terminal interrupt policy to the platform fatal/panic callback. This is a documentation correction; no runtime code changed.
+
 ## 2026-11-29 Boot-chain consistency correction
 
 - Cross-checked `docs/h700-bl33-memory-ownership.md` against the RG34XX live provenance and `docs/rg34xx-boot-handoff-audit.md`. Corrected its opening chain: the active path is the deployed 128 KiB BaseOS Boot0-primary capsule's native branch → AArch64 EL3 SPL → `sunxi_board_init()` (LPDDR4 DRAM training) → vendor BL31 → AArch32 SVC BL33. The embedded 64 KiB stock eGON.BT0 image is the capsule fallback branch, not the active native-branch DRAM-training stage.
