@@ -1,3 +1,9 @@
+## 2026-11-29 exFAT VFS fixture path correction
+
+- The corrected privilege setup allowed the new integration executable to run. FAT32 completed the full SDC0 → GPT p7 → VFS path successfully. The exFAT invocation mounted and enumerated the top-level directories, but ROM open failed because the generated fixture placed `TITLE.GBA` directly under `GAMES/` while the shared assertion intentionally opens `Games/GBA/TITLE.GBA`.
+- Corrected the generated real exFAT directory tree to `GAMES/GBA/TITLE.GBA`, matching the actual Linkslot ROM layout and the common VFS assertion. This is a fixture layout mismatch, not yet evidence of an exFAT parser defect.
+- Corrected script commit: `56ed034b`. A new H700 AArch32/AArch64 run is triggered; await its storage-host-regression job and inspect the final log before declaring the exFAT integration gate closed.
+
 ## 2026-11-29 exFAT fixture CI correction
 
 - First exFAT bootstrap CI attempts #721/#722 correctly caught a fixture setup issue before compiling/running the new integration assertions: the loop-mounted exFAT filesystem is root-owned, so the unprivileged runner could not create `GAMES/` and `BIOS/`. This is a test-fixture permission failure, not an exFAT parser/VFS failure; the test had not reached the H700 bootstrap executable.
