@@ -64,6 +64,14 @@ def build_and_run(tmp: pathlib.Path, name: str, harness: str, enabled: bool) -> 
     subprocess.run([str(binary)], check=True, cwd=ROOT)
 
 def main() -> None:
+    platform_rules = (ROOT / "platform/h700/rules.mk").read_text()
+    target_rules = (ROOT / "target/rg34xx_h700/rules.mk").read_text()
+    debug_backend = (ROOT / "platform/h700/debug.c").read_text()
+    assert "ifeq ($(H700_UART0_DEBUG_ENABLE),yes)" in platform_rules
+    assert "OBJS += $(LOCAL_DIR)/uart0_inherited.o" in platform_rules
+    assert "H700_UART0_DEBUG_ENABLE" not in target_rules
+    assert "#if defined(H700_UART0_DEBUG_ENABLE)" in debug_backend
+    assert "h700_uart0_putc_inherited" in debug_backend
     with tempfile.TemporaryDirectory(prefix="h700-uart0-test-") as directory:
         tmp = pathlib.Path(directory)
         build_and_run(tmp, "enabled", HARNESS, True)
