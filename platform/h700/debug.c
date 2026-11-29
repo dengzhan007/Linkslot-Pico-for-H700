@@ -9,7 +9,7 @@
 #include <platform/debug.h>
 #include <arch/ops.h>
 
-#if defined(H700_UART0_DEBUG_ENABLE)
+#if defined(H700_UART0_DEBUG_ENABLE) && H700_UART0_DEBUG_ENABLE
 #include "uart0_inherited.h"
 void _dputc(char c)
 {
