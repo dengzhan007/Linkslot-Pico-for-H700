@@ -82,6 +82,8 @@ def run_arm_case(boot0: bytes, selector: int) -> dict:
     machine.mem_write(BOOT0_LOAD_BASE, boot0)
     machine.mem_write(0x03000024, struct.pack("<I", selector))
     machine.reg_write(a.UC_ARM_REG_CPSR, 0x13)
+    # This ARM path begins by saving registers through an R0 context pointer.
+    machine.reg_write(a.UC_ARM_REG_R0, 0x34000)
 
     writes: list[dict[str, object]] = []
     rmr_values: list[int] = []
