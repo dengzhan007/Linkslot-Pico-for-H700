@@ -4468,3 +4468,11 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - The same run's host regression log passed the Generic Timer conversion/lifecycle, zero/out-of-range frequency rejection, and dormant caller-owned runtime binding tests. The overall host job was still running at the time of this entry; do not report the complete workflow as finished until its final conclusion is observed.
 - Earlier intermediate runs failed for two now-corrected harness issues: a legacy 32 Hz wrap fixture conflicted with the new 1 MHz lower bound, and the workflow invoked a Bash script using `sh`. The wrap fixture now tests a 1 ms wrap at 1 MHz, and the workflow invokes the disassembly script with Bash.
 - The service builder remains dormant and is not called from target startup. No production timer activation, IRQ/GIC setup, or hardware qualification is implied.
+
+
+## 2026-11-29 Generic Timer architecture CI final result
+
+- H700 AArch32/AArch64 compile-check workflow [#46258371118](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258371118) completed successfully: both `storage-host-regression` and `compile-freestanding-objects` jobs passed. This includes the new frequency/binding host cases and the four architecture-specific disassembly assertions.
+- Rechecked `target/rg34xx_h700/init.c` at the current branch: neither `h700_arch_timer_init()` nor `h700_arch_timer_bind_runtime_services()` is called from `target_early_init()` or `target_init()`. The new service builder remains dormant as intended.
+- The Rust feasibility workflow [#46258328132](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258328132) was still running its cross-compile job at this check; it is independent of the C timer binding change. The architecture CI is the authoritative validation for this increment.
+- Next static gate: establish a board-owned, lifetime-stable runtime-services owner and prove the CPU0-only allocator/entry lifecycle from the pinned LK source. Do not wire the timer builder into startup until that ownership proof and a separately authorized read-only target validation exist.
