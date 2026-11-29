@@ -233,3 +233,43 @@ The latest full feasibility [#45843270056](https://github.com/dengzhan007/Linksl
 | Runtime span from image base | `0xc024` bytes |
 
 The raw extent and runtime footprint are distinct. This minimal layout links real MMU and PI12 code but omits `thread_init_early()`, vendor `platform_early_init()`, GIC/timer/console, heap, storage and scheduler. It is not a complete LK target or a bootable image. APB1/PIO early handoff state and runtime RAM ownership remain unproven; no vendor header/firmware/SPL package was generated, no media was written and no device executed the payload.
+
+
+
+### 2.1 Pinned TOC1 header-template path (2026-11-29)
+
+The reports branch publishes the exact active TOC1 package and its extracted
+manifest. A host-only CI step now extracts the header source directly from
+the pinned `u-boot` item:
+
+| Evidence | Value |
+|---|---|
+| TOC1 package SHA-256 | `e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604` |
+| TOC1 `u-boot` item SHA-256 | `4d60a22ff13eac00dba89e0ee7df52a49852c0d9d856bec545ce40126191d127` |
+| Item offset | `0x800` |
+| Item-relative source slice | `[0x4,0x640)` |
+| Absolute TOC1 package slice | `[0x804,0xe40)` |
+| Header bytes | `0x63c` (1,596) |
+| Extracted header SHA-256 | `35144ff52b277e81a67998fe148ab8be018ed8f2ee0cfbece4a97220319904c7` |
+
+The BaseOS native builder source confirms that this exact TOC1 slice is
+copied into loader offsets `[+4,+0x640)`. The new
+`tools/extract_h700_bl33_header.py` checks both container and item hashes,
+the item offset, slice length and `uboot` magic. CI uploads the resulting
+`vendor-header-template.bin` together with its provenance manifest as
+[rg34xx-bl33-vendor-header-template](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46245077645/artifacts/15303607838).
+
+The packager now supports either:
+
+- `--reference-loader`: the original full 32 KiB p4+40 MiB loader, pinned by
+  its SHA-256; or
+- `--reference-header` plus `--reference-header-manifest`: the 1,596-byte
+  TOC1 header template, pinned by its own SHA-256 and validated against the
+  TOC1 package/item provenance above.
+
+The TOC1 path removes the need to publish the full 32 KiB loader merely to
+obtain the 1,596 header bytes. It does **not** independently authenticate the
+paired p4+40 MiB firmware package, does not create a bootable image, and does
+not authorize a device test. The resulting wrapped LK image remains
+host-only and non-installable. The full-loader path remains available as an
+independent cross-check when the loader binary is available.
