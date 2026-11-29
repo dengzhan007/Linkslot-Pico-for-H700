@@ -1,3 +1,9 @@
+
+## 2026-11-29 UART writer register contract verified
+
+- Pinned vendor source `qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f` confirms THR/DLL offset 0x00, DLH/IER 0x04, LCR 0x0c, USR 0x7c and TFNF bit 1. Vendor early console uses the same USR.TFNF polling + THR write pattern as the optional LK writer.
+- H700 UART0 source audit #9 [run 46239595332](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239595332) passed, including host ready/delayed-ready/timeout/disabled-no-MMIO tests.
+- Source-level register contract is closed. Physical BL33-entry bus/SPC access, clock/divisor continuity and PH0/PH1 pad route remain open; no more source-only UART work is planned absent new evidence. Default LK build excludes the writer.
 ## 2026-11-29 UART register-alias fix verified by CI
 
 - Corrected `tools/audit-monitor-entry-state.py`: offset `UART0+0x04` is DLH while LCR.DLAB=1, not IER. The updated report explicitly states `ier_write_observed=false`.
