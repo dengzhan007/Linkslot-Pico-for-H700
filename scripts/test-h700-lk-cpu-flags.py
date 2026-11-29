@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Qualify the pinned GNU AArch32 toolchain's Cortex-A53 versus Cortex-A9 flags."""
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+from pathlib import Path
+
+
+SOURCE = r"""
+volatile unsigned int h700_cpu_flag_probe(volatile unsigned int value) {
+    return (value << 3) ^ (value >> 2) ^ 0x5a5a1234u;
+}
+"""
+
+
+def run(command: list[str], *, output: Path | None = None) -> str:
+    result = subprocess.run(
+        command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        check=False,
+    )
+    if output is not None:
+        output.write_text("$ " + " ".join(command) + "\n" + result.stdout, encoding="utf-8")
+    if result.returncode:
+        raise RuntimeError(
+            f"command failed ({result.returncode}): {' '.join(command)}\n{result.stdout[-8000:]}"
+        )
+    return result.stdout
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+
+    gcc = shutil.which("arm-none-eabi-gcc")
+    readelf = shutil.which("arm-none-eabi-readelf")
+    if not gcc or not readelf:
+        raise RuntimeError("arm-none-eabi-gcc and arm-none-eabi-readelf are required")
+
+    (out / "probe.c").write_text(SOURCE, encoding="utf-8")
+    version = run([gcc, "--version"])
+    machine = run([gcc, "-dumpmachine"])
+    reports = [
+        "# H700 AArch32 CPU flag qualification",
+        "",
+        f"- Compiler: `{gcc}`",
+        f"- Target: `{machine.strip()}`",
+        f"- Version: {version.splitlines()[0]}",
+        "",
+        "Both profiles are freestanding compile-only probes. No LK image is linked.",
+        "",
+    ]
+
+    for cpu in ("cortex-a9", "cortex-a53"):
+        for state, state_flags in (("arm", ["-marm"]), ("thumb", ["-mthumb"])):
+            stem = f"{cpu}-{state}"
+            obj = out / f"{stem}.o"
+            compile_log = out / f"{stem}.compile.log"
+            command = [
+                gcc, "-std=c11", "-O2", "-ffreestanding", "-fno-builtin",
+                "-Wall", "-Wextra", "-Werror", f"-mcpu={cpu}",
+                *state_flags, "-c", str(out / "probe.c"), "-o", str(obj),
+            ]
+            run(command, output=compile_log)
+            attributes = run([readelf, "-A", str(obj)])
+            (out / f"{stem}.attributes.txt").write_text(attributes, encoding="utf-8")
+            if "Tag_CPU_arch" not in attributes:
+                raise RuntimeError(f"{stem}: ELF attributes do not report Tag_CPU_arch")
+            reports.extend([
+                f"## {cpu} / {state}",
+                "",
+                f"- Compile: PASS (`{obj.name}`)",
+                f"- ELF attributes: `{stem}.attributes.txt`",
+                "",
+            ])
+
+    (out / "REPORT.md").write_text("\n".join(reports) + "\n", encoding="utf-8")
+    print("\n".join(reports))
+
+
+if __name__ == "__main__":
+    main()
