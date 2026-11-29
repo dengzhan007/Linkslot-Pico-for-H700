@@ -564,7 +564,8 @@ mod tests {
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut install_state = InstallState {
             events: events.clone(),
-            succeeds: true,
+            newlib_succeeds: true,
+            vfs_succeeds: true,
         };
         let mut clock = ClockState { now: 0 };
         let mut queue = empty_queue();
@@ -595,7 +596,8 @@ mod tests {
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut install_state = InstallState {
             events: events.clone(),
-            succeeds: true,
+            newlib_succeeds: true,
+            vfs_succeeds: true,
         };
         let mut clock = ClockState { now: 0 };
         let mut queue = empty_queue();
@@ -656,7 +658,8 @@ mod tests {
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut install_state = InstallState {
             events: events.clone(),
-            succeeds: true,
+            newlib_succeeds: true,
+            vfs_succeeds: true,
         };
         let mut clock = ClockState { now: 0 };
         let mut queue = empty_queue();
