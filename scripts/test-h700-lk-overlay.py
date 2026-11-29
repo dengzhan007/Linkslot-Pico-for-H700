@@ -731,12 +731,19 @@ SECTIONS
     )
     entry_mnemonics = [mnemonic for mnemonic, _ in entry_instructions]
     try:
-        adr_index = entry_mnemonics.index("adr")
         vbar_index = entry_mnemonics.index("mcr")
     except ValueError as exc:
-        raise RuntimeError("linked BL33 entry must contain ADR followed by the VBAR MCR") from exc
-    if adr_index >= vbar_index or "ldr" in entry_mnemonics[:vbar_index]:
-        raise RuntimeError("linked BL33 entry performs a memory load before installing VBAR")
+        raise RuntimeError("linked BL33 entry is missing the VBAR MCR") from exc
+    pc_relative_index = next(
+        (
+            index for index, (mnemonic, operands) in enumerate(entry_instructions[:vbar_index])
+            if mnemonic in ("add", "sub")
+            and re.match(r"r0,\s*pc,", operands)
+        ),
+        -1,
+    )
+    if pc_relative_index < 0 or "ldr" in entry_mnemonics[:vbar_index]:
+        raise RuntimeError("linked BL33 entry must compute VBAR with a PC-relative ADD/SUB and no pre-VBAR data load")
 
     report = [
         "# GammaOS LK H700 BL33 overlay assembly/link validation\n\n",
