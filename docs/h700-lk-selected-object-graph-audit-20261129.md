@@ -10,10 +10,21 @@ This is a source-level reconstruction of the root object/module selection for pi
 - H700 platform rules: platform/h700/rules.mk
 - H700 target rules: target/rg34xx_h700/rules.mk
 
-It is **not** a complete translation-unit compile, final link, or undefined-symbol inventory. The root graph is now being captured from GNU Make's expanded variables in a disposable worktree; that generated report is pending CI. No claim is made that the full selected object graph currently compiles.
+It is **not** a complete translation-unit compile, final link, or undefined-symbol inventory. The expanded GNU Make root graph has now been captured in a disposable worktree by Linkslot LK Rust feasibility #46276869020 @ `b293a92c`; artifact `linkslot-lk-rust-feasibility-46276869020` contains `h700-lk-object-graph.txt` (SHA-256 `8107c6198272981b65c55f1645d4aeef2f0b0352f9a8ad6b37960d0b0316fb88`). No claim is made that the selected object set compiles or links.
 
 The checked-in H700 project fragment currently sets H700_BUILD=yes, TARGET=rg34xx_h700, TOOLCHAIN_PREFIX=arm-none-eabi-, ENABLE_THUMB=true, and USE_DTB_NO_DWS=yes. It does not set DEVICE_TREE_SUPPORT, so the app/rules.mk libfdt/libufdt conditional is not enabled by this project fragment. The object-graph probe records the effective variables rather than assuming this from source fragments alone.
 
+## 2026-11-29 expanded make-graph capture — host-only result
+
+The CI artifact records the effective GNU Make variables from the pinned LK checkout plus the H700 overlay:
+
+- `BOOTOBJS`: 1 object (`arch/arm/crt0.o`).
+- `OBJS`: 85 selected objects; `ALLOBJS`: 86 total object paths.
+- `ALLMODULES`: 5 modules (`lib/debug`, `lib/heap`, `lib/libc`, `lib/libshowlogo`, `lib/zlib`); top-level `MODULES` is empty.
+- The graph retains generic `kernel/timer.o`, `kernel/thread.o`, `kernel/dpc.o`, `platform/init.o`, `platform/debug.o`, `target/target_display.o`, and `app/app.o`; the missing scheduler/GIC ABI is not removed by module filtering.
+- Compiler flags in the captured graph include `-mcpu=cortex-a53`, `-mfpu=neon-vfpv4`, `-mfloat-abi=softfp`, and Thumb-2 C flags. The graph selects `arm-none-eabi-gcc` / `arm-none-eabi-ld`.
+
+**Safety/interpretation limits:** the guard passes `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE=0x12340000`, and `H700_MEMSIZE=0x00010000` only as sentinel parser fixtures inside a disposable worktree; it runs a custom variable-print target and confirms no `build-rg34xx_h700` directory or image is created. These values are not RG34XX memory-map claims or approval. The captured graph does not define `H700_MINIMAL_BOOT`, so it describes the default H700 project selection, not a separate minimal-mode build configuration.
 ## Root selection reconstructed from pinned make rules
 
 | Selection layer | Pinned/default selection | H700 overlay disposition | Current H700 implication |
@@ -73,15 +84,15 @@ Next action: compile a minimal freestanding AArch32 probe with the exact pinned 
 
 ## Next static-audit work
 
-1. Capture the exact H700 project make configuration and recursively expanded ALLMODULES, BOOTOBJS, and OBJS without supplying device memory addresses or generating a target image. If normal make parsing cannot be separated from the memory gate, use a dedicated parser/fixture that cannot invoke build or link targets and keep the production gate unchanged.
-2. Compile every selected C/assembly translation unit in compile-only mode using exact pinned include paths and defines. Keep this separate from any link step.
-3. Collect llvm-nm -u for every object and produce a machine-readable unresolved-symbol table. Classify each symbol as (a) H700 provider, (b) intentionally excluded MTK-only service, (c) generic LK runtime/library provider, or (d) unsupported/unknown.
+1. **已闭合（host-only）：** exact H700 project make configuration and expanded `BOOTOBJS/OBJS/ALLOBJS/ALLMODULES` graph captured in run #46276869020, artifact `h700-lk-object-graph.txt`. The sentinel-only custom target emitted no build files; it did not bypass or change the production memory gate.
+2. **进行中：** compile every selected C/assembly translation unit in compile-only mode using the exact pinned include paths and defines. Keep this separate from any link step; retain the sentinel fixture only in the disposable host worktree.
+3. **未开始：** collect `arm-none-eabi-nm -u` for every compiled object and produce a machine-readable per-object undefined-symbol table. Classify each symbol as (a) H700 provider, (b) intentionally excluded MTK-only service, (c) generic LK runtime/library provider, or (d) unsupported/unknown. Also capture a second variable graph with `H700_MINIMAL_BOOT=yes` and assert the expected define.
 4. Resolve only source-proven H700 contracts. In particular, do not close the scheduler timer gap with a stub, and do not mark the graph complete while GIC/interrupt and memory-layout requirements remain open.
 5. Re-run the full CI matrix after any source or make-graph change and record exact commit/run IDs.
 
 ## Evidence boundary and safety state
 
-No complete selected-object graph or full undefined-symbol inventory has been produced yet. No firmware, Boot0, TOC1, TF storage or device payload was written or executed. No hardware MMIO, timer/GIC, RTC/WDT, fuse, PMIC or GPIO operation was performed by this audit.
+An expanded root make graph has been produced (85 `OBJS` + 1 `BOOTOBJS`, five `ALLMODULES`); no complete translation-unit compile, final link, or full undefined-symbol inventory has been produced yet. No firmware, Boot0, TOC1, TF storage or device payload was written or executed. No hardware MMIO, timer/GIC, RTC/WDT, fuse, PMIC or GPIO operation was performed by this audit.
 
 Safety state remains:
 
