@@ -32,3 +32,15 @@ The existing \`h700_rg34xx_power_led.c\` still names PI12 as a power LED and ass
 
 All findings are offline source/artifact analysis. No target MMIO, SMC/PSCI, firmware/media write, payload execution, or hardware application occurred. Existing fail-closed flags remain unchanged:
 \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`candidate_eligible=false\`, \`hardware_qualified=false\`, \`hardware_applied=0\`.
+
+
+## Exact target DTB result — PASS
+
+Host-only decoder workflow [run 46252763964](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252763964) completed successfully. It verified the pinned DTB SHA-256 and decoded the original binary, not the normalized JSON:
+
+- \`work_led = <0x4b 0x08 0x0c 0x01 0x01 0xffffffff 0x00>\` → PIO Bank I pin 12 / PI12.
+- \`low_pwr_led = <0x4b 0x08 0x0b 0x01 0x01 0xffffffff 0x00>\` → PIO Bank I pin 11 / PI11.
+
+This is now exact-inventory evidence that the target package DTB itself declares both vendor properties. It closes the earlier DTB-property uncertainty and agrees with the independent MustardOS/KNULLI RG34XX package DTS files and community GPIO labels.
+
+It does **not** reveal the vendor kernel consumer's runtime transitions, prove LED polarity/electrical route, or qualify BL33 PIO/SPC access. The existing PI12 driver still assumes active-high and has an inaccurate power-LED name; keep it default-off and do not repurpose PI11. No driver behavior changed.
