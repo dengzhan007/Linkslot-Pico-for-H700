@@ -46,7 +46,25 @@ def main():
     generated_lines=[]
     if generated.is_file():
         generated_lines=[x for x in generated.read_text(errors="replace").splitlines()
-                         if re.search(r"^(CONFIG_(DEBUG_UART|DEBUG_UART_BASE|DEBUG_UART_CLOCK|BAUDRATE|CONS_INDEX|UART0_PORT_F|SPL_SERIAL|DM_SERIAL|SERIAL|SYS_NS16550)|# CONFIG_(DEBUG_UART|UART0_PORT_F|SPL_SERIAL|DM_SERIAL|SERIAL))",x)]
+                         if re.search(r"^(CONFIG_(DEBUG_UART|DEBUG_UART_BASE|DEBUG_UART_CLOCK|BAUDRATE|CONS_INDEX|UART0_PORT_F|SPL_SERIAL|SPL_DM_SERIAL|DM_SERIAL|SERIAL|SYS_NS16550)|# CONFIG_(DEBUG_UART|UART0_PORT_F|SPL_SERIAL|SPL_DM_SERIAL|DM_SERIAL|SERIAL))",x)]
+    generated_map={}
+    for line in generated_lines:
+        if line.startswith("CONFIG_") and "=" in line:
+            key,value=line.split("=",1); generated_map[key]=value
+        elif line.startswith("# CONFIG_") and line.endswith(" is not set"):
+            generated_map[line[2:-11]]="n"
+    expected_config={
+        "CONFIG_SPL_SERIAL":"y",
+        "CONFIG_BAUDRATE":"115200",
+        "CONFIG_CONS_INDEX":"1",
+        "CONFIG_SYS_NS16550":"y",
+        "CONFIG_UART0_PORT_F":"n",
+        "CONFIG_DEBUG_UART":"n",
+    }
+    mismatches={key:{"expected":value,"observed":generated_map.get(key)}
+                for key,value in expected_config.items()
+                if generated_map.get(key)!=value}
+    assert not mismatches, f"generated H700 serial config mismatch: {mismatches}"
     focused_files=[
         "arch/arm/mach-sunxi/board.c",
         "arch/arm/mach-sunxi/clock.c",
@@ -64,7 +82,7 @@ def main():
       "source_pins":{"uboot":"5508406582f6f7120dce0c4b3059819a41788db2","baseos":"cbe253a43f46cf551cc9a6c79a84015bde3686cf"},
       "builder":{"path":str(builder.relative_to(baseos)),"uses_h700_defconfig":True},
       "defconfig":{"path":"configs/anbernic_rg35xx_h700_defconfig","uart_related_lines":config_lines},
-      "generated_config":{"available":generated.is_file(),"uart_related_lines":generated_lines},
+      "generated_config":{"available":generated.is_file(),"uart_related_lines":generated_lines,"asserted_values":expected_config},
       "uboot_source_matches":uboot_matches,
       "baseos_source_matches":baseos_matches,
       "conclusion":"Source inventory only. Do not infer BL33-entry baud divisor, clock gate, or PH0/PH1 pad mux unless the matching initialization path and ordering are explicitly established.",
