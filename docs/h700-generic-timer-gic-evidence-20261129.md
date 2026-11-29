@@ -25,7 +25,7 @@ The matching BaseOS H700 Linux 4.9 boot log reports:
 - `arch_sys_counter` at 24 MHz and a 56-bit sched_clock.
 - All four Cortex-A53 CPUs started at EL1.
 
-This supports that the Linux runtime on the observed H700 software stack uses the ARM architected virtual timer at 24 MHz. It is **not** proof that the BL31-to-BL33 entry state permits EL1 reads of `CNTVCT_EL0` / `CNTFRQ_EL0`, nor that the Linux DT PPI wiring and GIC ownership/configuration can be reused by LK.
+This establishes that the Linux runtime on the observed H700 software stack uses the ARM architected virtual timer at 24 MHz. At the time this section was first written, the matched BL31 entry-register trace had not yet been incorporated. The later section **Matched BL31 timer-access handoff** supersedes the earlier uncertainty about the AArch32 EL1 read-only counter access. Linux's DT PPI wiring and GIC ownership/configuration still cannot be reused by LK without separate qualification.
 
 ## RG34XX-specific DTB dump cross-check
 
