@@ -1,3 +1,12 @@
+## 2026-11-29 Boot0 candidate startup-stub call-chain and complete Thumb RVBAR replay
+
+- Added a second bounded CFG walk from candidate ARM stub `0x22300` (eGON entry `0x20400` remains separately traced). Candidate stub sets CPSR/SCTLR, SP=`0x58000`, calls `0x22340`, then `BLX 0x2bddc` at `0x2233c`.
+- Recovered direct path: `0x2233c BLX 0x2bddc` → `0x2be08 BL 0x23224` → `0x23234/0x2323a BL 0x231e0` (CPU2/CPU3 helper calls, gated by bit29 at `0x03006248`).
+- In the same parent function, `0x2bed2` conditionally calls `0x23188` if stack output `[sp,#0xc]` is nonzero. The value is the third out-parameter from `0x2bc34`; meaning/runtime value unresolved.
+- Corrected the Thumb routine's true entry: `0x23188`, with `0x231a0` only its continuation. It reads `0x03000024`, writes caller R0 to selected RVBAR low word (`0x08100040` or `0x09010040`), writes zero to corresponding high word (`0x08100044` or `0x09010044`), then modeled RMR=3/WFI. Full-entry Unicorn replay passed four selector/payload cases.
+- eGON entry CFG from `0x20400` does not reach candidate stub/CPU functions (230 decoded instructions). No direct call or exact pointer to `0x22300`/`0x22304` was found. The stub's external entry source is unknown; its downstream call chain is conditional evidence, not proof of normal-boot execution. ARM path `0x31100` remains unreferenced/unreached by this candidate CFG.
+- [BL31 static audit #46267340808](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46267340808) passed the full-entry replay and CFG scans. No hardware or MMIO access occurred; all gates remain closed.
+
 ## 2026-11-29 Boot0 direct-call and function-pointer cross-reference
 
 - Added whole-image Thumb/ARM aligned candidate scan and exact little-endian pointer search to `scripts/audit-rg34xx-boot0-handoff.py`.
