@@ -30,6 +30,18 @@ class CpuResetBitTests(unittest.TestCase):
             with self.subTest(core=core):
                 self.assertTrue(MODULE.cpu_reset_bit_asserted(reset_default & ~(1 << core), core))
 
+    def test_h616_rvbar_high_register_map_uses_eight_byte_stride(self) -> None:
+        expected = {0: 0x09010044, 1: 0x0901004C, 2: 0x09010054, 3: 0x0901005C}
+        for core, address in expected.items():
+            with self.subTest(core=core):
+                self.assertEqual(MODULE.h616_rvbar_hi_register_address(core), address)
+
+    def test_rvbar_high_register_map_rejects_invalid_core(self) -> None:
+        for core in (-1, 4, True, 1.5):
+            with self.subTest(core=core):
+                with self.assertRaises(ValueError):
+                    MODULE.h616_rvbar_hi_register_address(core)
+
     def test_invalid_core_is_rejected(self) -> None:
         for core in (-1, 4, True, 1.5):
             with self.subTest(core=core):
