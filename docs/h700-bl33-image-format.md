@@ -81,6 +81,8 @@ binaries or unverified headers. If Boot0, BL31, native SPL or the p4+40 MiB
 firmware package changes, re-extract and re-qualify the header before
 changing the pin.
 
+For the Milestone A no-heap diagnostic only, the target-address overlay regression now checks both the 32 KiB raw-file extent and the runtime `_end`/BSS boundary against `0x4a008000`; it also checks the complete 8 KiB exception/SVC stack is contained in that slot. This narrows the minimal proof-of-life memory requirement to the already assigned BL33 slot. It does not qualify the full Linkslot runtime, allocate the low-DRAM application arena, or approve device execution.
+
 ## 4. Matched native SPL / firmware rebuild for a small LK diagnostic
 
 > **M1 safety warning:** the example `build-release.py` invocation below runs the pinned BaseOS raw-capsule v2 release path: native build, SPL build and outer capsule all use `raw_capsule=True`. That path still has RTC GP14/GP15 and watchdog side effects. It is suitable only for host-side reproduction/accounting of the existing release format; it does **not** produce an M1 one-shot capsule and its output must not be written to TF1. See [M1 one-shot capsule audit](m1-oneshot-capsule-audit.md#45-standard-release-driver-is-not-an-m1-one-shot-builder-2026-11-28).
