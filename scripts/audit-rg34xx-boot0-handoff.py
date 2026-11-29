@@ -58,6 +58,7 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
     reads: list[dict[str, object]] = []
     returned: list[int] = []
     reset_args: list[list[int]] = []
+    invalid_accesses: list[dict[str, object]] = []
 
     def code_hook(uc, address, size, _data):
         instruction = struct.unpack("<I", uc.mem_read(address, 4))[0] if size == 4 else 0
@@ -88,8 +89,23 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
             uc.reg_write(a.UC_ARM_REG_R0, 0)
             uc.reg_write(a.UC_ARM_REG_PC, uc.reg_read(a.UC_ARM_REG_LR))
 
+    def invalid_memory_hook(uc, access, address, size, value, _data):
+        invalid_accesses.append({
+            "pc": hex(uc.reg_read(a.UC_ARM_REG_PC)),
+            "address": hex(address),
+            "size": size,
+            "value": hex(value),
+            "access": access,
+        })
+        return False
+
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
-    machine.emu_start(0x2AC35, 0x58000, count=5_000_000)
+    machine.hook_add(u.UC_HOOK_MEM_WRITE_UNMAPPED, invalid_memory_hook)
+    try:
+        machine.emu_start(0x2AC35, 0x58000, count=5_000_000)
+    except u.UcError as exc:
+        detail = invalid_accesses[-1] if invalid_accesses else {"pc": hex(machine.reg_read(a.UC_ARM_REG_PC))}
+        raise RuntimeError(f"Boot0 TOC1 emulation failed: {exc}; invalid access={detail}") from exc
     if returned != [0]:
         raise RuntimeError(f"Boot0 TOC1 loader did not return successfully: {returned!r}")
     entries = struct.unpack("<3I", machine.mem_read(0x34000, 12))
