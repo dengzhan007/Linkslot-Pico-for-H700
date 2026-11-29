@@ -294,8 +294,12 @@ def trace_entry_reachable_control_flow(
     entry = entry_address
     end = BOOT0_LOAD_BASE + len(boot0)
     targets = {
-        0x231A0: "thumb_rvbar_selector_rmr",
+        0x23188: "thumb_rvbar_rmr_function_entry",
+        0x231A0: "thumb_rvbar_selector_rmr_continuation",
         0x231E0: "cpu2_cpu3_helper",
+        0x23224: "cpu2_cpu3_helper_wrapper",
+        0x2BDDC: "cpu2_cpu3_parent_function",
+        0x2BE08: "cpu2_cpu3_entry_caller",
         0x31100: "arm_selector_rmr",
     }
     decoders = {
