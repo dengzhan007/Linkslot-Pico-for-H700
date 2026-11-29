@@ -58,7 +58,7 @@ def main(source: Path, destination: Path) -> None:
         "package_sha256": state["package_sha256"],
         "boot0_sha256": state["boot0_sha256"],
         "eret": eret,
-        "explicit_el1_writes": {name: hex(writes[name]) for name in EXPECTED_WRITES},
+        "explicit_system_register_writes": {name: hex(writes[name]) for name in EXPECTED_WRITES},
         "sctlr_el1_mmu_dcache_icache": {
             name: "disabled" for name in controlled_bits
         },
