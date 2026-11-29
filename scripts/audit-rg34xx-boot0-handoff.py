@@ -150,7 +150,8 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
     Boot0 mixes code/data and ARM/Thumb states, so matches require manual context.
     """
     targets = {
-        0x231A0: "thumb_rvbar_selector_rmr",
+        0x23188: "thumb_rvbar_rmr_function_entry",
+        0x231A0: "thumb_rvbar_selector_rmr_continuation",
         0x231E0: "cpu2_cpu3_helper",
         0x23224: "cpu2_cpu3_helper_wrapper",
         0x2BE08: "cpu2_cpu3_helper_entry_caller",
