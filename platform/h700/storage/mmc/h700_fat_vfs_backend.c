@@ -5,6 +5,7 @@
 #define H700_FAT_VFS_DIR_MAGIC      0x48374449u
 
 static struct h700_fat_vfs *g_provider;
+static const struct h700_fat_vfs_install_context *g_installed_context;
 
 static const char *const g_allowed_roots[] = {
     "Games", "BIOS", "Saves", "States", "System", "linkSlot"
@@ -607,4 +608,42 @@ enum h700_fat_vfs_bootstrap_result h700_fat_vfs_scan_partition_and_install(
         return H700_FAT_VFS_BOOTSTRAP_INSTALL_FAILED;
 
     return H700_FAT_VFS_BOOTSTRAP_OK;
+}
+
+
+/*
+ * Adapter for H700RuntimeServicesV1.vfs.install. The runtime bootstrap may
+ * retry after a static-core open failure; preserve the one-shot card/VFS
+ * installation but make the same immutable context idempotent.
+ */
+bool h700_fat_vfs_install_service(void *context)
+{
+    const struct h700_fat_vfs_install_context *config =
+        (const struct h700_fat_vfs_install_context *)context;
+
+    if (config == 0 || config->provider == 0)
+        return false;
+
+    if (g_installed_context != 0) {
+        return g_installed_context == config &&
+               g_provider == config->provider &&
+               provider() != 0;
+    }
+
+    if (g_provider != 0)
+        return false;
+
+    if (h700_fat_vfs_scan_partition_and_install(
+            config->provider,
+            config->device,
+            config->scan_config,
+            config->partitions,
+            config->partition_capacity,
+            config->partition_name,
+            config->mount_prefix,
+            config->scan_result) != H700_FAT_VFS_BOOTSTRAP_OK)
+        return false;
+
+    g_installed_context = config;
+    return true;
 }
