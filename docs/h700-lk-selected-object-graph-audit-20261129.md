@@ -10,7 +10,7 @@ This is a source-level reconstruction of the root object/module selection for pi
 - H700 platform rules: platform/h700/rules.mk
 - H700 target rules: target/rg34xx_h700/rules.mk
 
-It is **not** a complete translation-unit compile, final link, or undefined-symbol inventory. The expanded GNU Make root graph has now been captured in a disposable worktree by Linkslot LK Rust feasibility #46276869020 @ `b293a92c`; artifact `linkslot-lk-rust-feasibility-46276869020` contains `h700-lk-object-graph.txt` (SHA-256 `8107c6198272981b65c55f1645d4aeef2f0b0352f9a8ad6b37960d0b0316fb88`). No claim is made that the selected object set compiles or links.
+It is **not** a complete translation-unit compile, final link, or undefined-symbol inventory. Both the default H700 GNU Make graph and the `H700_MINIMAL_BOOT=yes` graph have now been captured in disposable worktrees. Linkslot LK Rust feasibility #46282726803 @ `a8c778e3`, project-guard step 21, passed the minimal-mode assertions: `H700_MINIMAL_BOOT` reaches `DEFINES`, while `BOOTOBJS`, `OBJS`, `ALLOBJS`, `MODULES`, and `ALLMODULES` remain unchanged. The probe is variable expansion only; no objects were compiled or linked.
 
 The checked-in H700 project fragment currently sets H700_BUILD=yes, TARGET=rg34xx_h700, TOOLCHAIN_PREFIX=arm-none-eabi-, ENABLE_THUMB=true, and USE_DTB_NO_DWS=yes. It does not set DEVICE_TREE_SUPPORT, so the app/rules.mk libfdt/libufdt conditional is not enabled by this project fragment. The object-graph probe records the effective variables rather than assuming this from source fragments alone.
 
@@ -25,6 +25,14 @@ The CI artifact records the effective GNU Make variables from the pinned LK chec
 - Compiler flags in the captured graph include `-mcpu=cortex-a53`, `-mfpu=neon-vfpv4`, `-mfloat-abi=softfp`, and Thumb-2 C flags. The graph selects `arm-none-eabi-gcc` / `arm-none-eabi-ld`.
 
 **Safety/interpretation limits:** the guard passes `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE=0x12340000`, and `H700_MEMSIZE=0x00010000` only as sentinel parser fixtures inside a disposable worktree; it runs a custom variable-print target and confirms no `build-rg34xx_h700` directory or image is created. These values are not RG34XX memory-map claims or approval. The captured graph does not define `H700_MINIMAL_BOOT`, so it describes the default H700 project selection, not a separate minimal-mode build configuration.
+## 2026-11-29 minimal-mode graph comparison — host-only result
+
+The new CI probe runs the same sentinel-only print target twice, with and without `H700_MINIMAL_BOOT=yes`. The macro appears in the minimal graph's `DEFINES`; the selected `BOOTOBJS`, `OBJS`, `ALLOBJS`, `MODULES`, and `ALLMODULES` values are identical between the two configurations.
+
+**Interpretation:** `H700_MINIMAL_BOOT` selects the reduced `kmain` control-flow at compile time; it does not prune the default 86-object project graph. That does not invalidate the already-closed Milestone A reduced link: the separate minimal-link regression explicitly links the extracted minimal `kmain` with the real pinned CRT0, exception vectors, H700 board hook, logger/debug backend and `arch_disable_ints`, with no unresolved symbols. The full default LK graph is for normal runtime, not the minimal A proof.
+
+**Classification:** full 86-object compile-only and per-object `nm -u` inventory are **B-deferred**. Do not run them as an A prerequisite. Revisit when Milestone B normal LK scheduler/timer/GIC/runtime integration begins.
+
 ## Root selection reconstructed from pinned make rules
 
 | Selection layer | Pinned/default selection | H700 overlay disposition | Current H700 implication |
@@ -38,7 +46,7 @@ The CI artifact records the effective GNU Make variables from the pinned LK chec
 | Application | app/app.o; optional FDT modules conditional on DEVICE_TREE_SUPPORT | Retained; optional modules remain configuration-dependent | Exact project configuration is required before claiming a complete graph |
 | H700 platform | Explicit objects in platform/h700/rules.mk | Added | Includes silent debug ABI backend, policy/runtime services, read-only timer provider, input/display policy, memory/PIO mapping and probe objects |
 
-The pinned top-level makefile includes project, target, device, platform, architecture, PAL/common, shared platform/target, kernel and app rules before recursively expanding MODULES. The overlay suppresses MediaTek PAL/common and MTK device modules, but does not remove generic kernel, ARM architecture, shared platform, target-display, app, or selected library code.
+The pinned top-level makefile includes project, target, device, platform, architecture, PAL/common, shared platform/target, kernel and app rules before recursively expanding MODULES. The overlay suppresses MediaTek PAL/common and MTK device modules, but does not remove generic kernel, ARM architecture, shared platform, target-display, app, or selected library code. This default object set is not the Milestone A minimal-link input.
 
 ## Toolchain and CPU code-generation discrepancy
 
@@ -61,12 +69,12 @@ Next action: compile a minimal freestanding AArch32 probe with the exact pinned 
 - H700 input, display refresh policy, memory description, PIO mapping and Data Abort/SYS_CFG helper objects are present in the explicit platform object list; their inclusion does not authorize peripheral access.
 - The H700 PI12 LED service is compiled with physical access disabled in production rules. The layout test's local opt-in is only a compile/link fixture.
 
-### Known unresolved platform contract
+### Known unresolved platform contract — B-deferred for normal LK runtime
 
-- kernel/timer.c::timer_init() requires platform_set_periodic_timer() and the LK timer callback path. The H700 platform does not yet implement this ABI.
-- Generic LK consumers also require current_time(), current_time_hires(), mdelay(), udelay(), and platform_tick_rate(). The existing H700 counter API is separate and must not be treated as satisfying these names without an audited adapter.
+- `kernel/timer.c::timer_init()` requires `platform_set_periodic_timer()` and the LK timer callback path. The H700 platform does not yet implement this ABI; the reduced Milestone A `kmain` bypasses `timer_init()`.
+- Generic LK consumers also require `current_time()`, `current_time_hires()`, `mdelay()`, `udelay()`, and `platform_tick_rate()`. The existing H700 counter API is separate and must not be treated as satisfying these names without an audited adapter.
 - The pinned MT6785 timer implementation is not a candidate provider: it programs GPT5 and MTK GIC registers and uses MTK-specific IRQ acknowledgment. No fake timer, MTK shim, or speculative PPI/GIC reconfiguration is acceptable.
-- The H700 platform_halt() backend is present, but silent behavior means panic diagnostics are not externally observable.
+- The H700 `platform_halt()` backend is present, but silent behavior means panic diagnostics are not externally observable; external observation remains the separate Milestone A A-risk.
 
 ### Excluded MTK-only dependencies
 
@@ -82,17 +90,15 @@ Next action: compile a minimal freestanding AArch32 probe with the exact pinned 
 - The 2026-11-29 CI success for scripts/test-h700-lk-overlay.py proves the specific overlay regression, including ARM/Thumb-2 compile and symbol probes for the H700 debug backend and generic logger. It does not compile every selected object or resolve the full image's undefined symbols.
 - The AArch32/AArch64 H700 HAL compile workflow is a separate selected-object compile matrix; it is not a full LK link.
 
-## Next static-audit work
+## Next action and stopping condition
 
-1. **已闭合（host-only）：** exact H700 project make configuration and expanded `BOOTOBJS/OBJS/ALLOBJS/ALLMODULES` graph captured in run #46276869020, artifact `h700-lk-object-graph.txt`. The sentinel-only custom target emitted no build files; it did not bypass or change the production memory gate.
-2. **进行中：** compile every selected C/assembly translation unit in compile-only mode using the exact pinned include paths and defines. Keep this separate from any link step; retain the sentinel fixture only in the disposable host worktree.
-3. **未开始：** collect `arm-none-eabi-nm -u` for every compiled object and produce a machine-readable per-object undefined-symbol table. Classify each symbol as (a) H700 provider, (b) intentionally excluded MTK-only service, (c) generic LK runtime/library provider, or (d) unsupported/unknown. Also capture a second variable graph with `H700_MINIMAL_BOOT=yes` and assert the expected define.
-4. Resolve only source-proven H700 contracts. In particular, do not close the scheduler timer gap with a stub, and do not mark the graph complete while GIC/interrupt and memory-layout requirements remain open.
-5. Re-run the full CI matrix after any source or make-graph change and record exact commit/run IDs.
+- **Closed:** default and `H700_MINIMAL_BOOT=yes` make-variable graphs captured; minimal-mode define propagation and unchanged object lists asserted in Linkslot LK Rust feasibility #46282726803 @ `a8c778e3` (project-guard step 21).
+- **Stop this A-risk audit here.** The full 86-object compile-only and per-object `nm -u` inventory are B-deferred; they are not prerequisites for the already-closed reduced Milestone A link.
+- Resume the full graph audit only when Milestone B normal LK runtime work begins, with exact pinned toolchain and per-object pass/fail outputs. Do not use sentinel values for a target link or to bypass memory approval.
 
 ## Evidence boundary and safety state
 
-An expanded root make graph has been produced (85 `OBJS` + 1 `BOOTOBJS`, five `ALLMODULES`); no complete translation-unit compile, final link, or full undefined-symbol inventory has been produced yet. No firmware, Boot0, TOC1, TF storage or device payload was written or executed. No hardware MMIO, timer/GIC, RTC/WDT, fuse, PMIC or GPIO operation was performed by this audit.
+Default and minimal-mode expanded root make graphs have been produced (85 `OBJS` + 1 `BOOTOBJS`, five `ALLMODULES`; the selected object lists are identical). No full default LK translation-unit compile, final link, or undefined-symbol inventory has been produced; those are B-deferred and not required for Milestone A. No firmware, Boot0, TOC1, TF storage or device payload was written or executed. No hardware MMIO, timer/GIC, RTC/WDT, fuse, PMIC or GPIO operation was performed by this audit.
 
 Safety state remains:
 
