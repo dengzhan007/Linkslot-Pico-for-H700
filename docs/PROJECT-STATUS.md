@@ -1,3 +1,14 @@
+## 2026-11-29 RG34XX DTB timer/GIC cross-check
+
+- Found a public decompiled RG34XX DTB dump in macromorgan's [RG34XX gist](https://gist.github.com/macromorgan/3e12146a63b53c5b61e4e3c7d4547a0e). Unlike the earlier family-only `sun50iw9p1.dtsi` reference, this dump contains an RG34XX-labelled target DTB excerpt.
+- The dump declares GICv2-compatible `arm,cortex-a15-gic` / `arm,cortex-a9-gic` at `interrupt-controller@03020000`; distributor `0x03021000/0x1000`, CPU interface `0x03022000/0x2000`, and two additional regions `0x03024000/0x2000`, `0x03026000/0x2000`. GIC maintenance interrupt is PPI 9.
+- Its `timer_arch` node uses `arm,armv8-timer`, directly references the GIC phandle, lists PPI IDs 13/14/11/10, and sets `clock-frequency=0x16e3600` (24 MHz). The root interrupt-parent is a separate `allwinner,sunxi-wakeupgen` node. This is now board-specific Linux-DTB evidence, but not yet byte-verified against the project's own captured RG34XX DTB.
+- The same gist's bootlog prints a BL31 normal-world exit and a next-image SPSR value, but this is not a validated Linkslot BL33 handoff capture. Do not infer the Linkslot entry EL or timer access controls from it.
+- Updated [H700 Generic Timer and GIC evidence review](h700-generic-timer-gic-evidence-20261129.md). Next evidence task is to compare this public dump with the project's own captured target DTB by SHA-256 and normalized FDT properties, then inspect the matching Allwinner wakeupgen/GICv2 and BL31 source for ownership/security state.
+- H700 boot audit tools [run #46256182959](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46256182959) completed successfully (Windows PowerShell and host-tools jobs). This run validates the existing host audit tools; it does not validate hardware timer/GIC behavior.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO/system-register probe, SMC/PSCI call, payload execution, device I/O, media/firmware write, or hardware application occurred.
+
 
 ## 2026-11-29 H700 Generic Timer / GIC evidence boundary
 
