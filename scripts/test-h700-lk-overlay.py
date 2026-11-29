@@ -454,6 +454,13 @@ void thread_preempt(void) { }
         if not any(line.split() and line.split()[-1] == required for line in debug_symbols.splitlines()):
             raise RuntimeError("H700 debug backend object missing LK ABI symbol: " + required)
 
+    arch_ops_source = lk / "arch/arm/ops.S"
+    arch_ops_obj = out / "lk-arch-ops.o"
+    run(
+        ["clang", *flags, "-c", str(arch_ops_source), "-o", str(arch_ops_obj)],
+        out / "lk-arch-ops-compile.log",
+    )
+
     h700_generic_debug_obj = out / "h700-generic-debug.o"
     run(
         ["clang", *flags, "-DH700_BUILD=1", "-ffunction-sections", "-fdata-sections",
@@ -546,6 +553,7 @@ SECTIONS
             str(minimal_kmain_obj),
             str(target_init_obj),
             str(h700_debug_obj),
+            str(arch_ops_obj),
             str(h700_generic_debug_obj),
             str(stubs_obj),
             str(thumb_fault_obj),
@@ -565,7 +573,7 @@ SECTIONS
     linked_symbols = {line.split()[-1] for line in nm.splitlines() if line.split()}
     if "kmain" not in linked_symbols or "h700_minimal_boot" not in linked_symbols:
         raise RuntimeError("full CRT0/vector link must include the extracted minimal kmain and real H700 board hook")
-    for required in ("_dputs", "_dputc", "dgetc", "platform_halt"):
+    for required in ("_dputs", "_dputc", "dgetc", "platform_halt", "arch_disable_ints"):
         if required not in linked_symbols:
             raise RuntimeError("minimal path must link the real default-off H700 debug backend: " + required)
     if "h700_uart0_putc_inherited" in linked_symbols:
@@ -698,7 +706,7 @@ SECTIONS
         "- The generated LK make rules exclude MTK platform/common, platform/pal, MTK dev modules and MTK target/init.c when H700_BUILD=yes; H700 must provide its own platform/target module lists.\n",
         "- Synthetic bytes +4..+0x63f replace cleanly without changing the first BL33 branch; the synthetic bytes are not a vendor header.\n\n",
         "## Explicit limits\n\n",
-        "- This links the actual modified GammaOS LK CRT0, original exception assembly, extracted minimal kmain, real target/rg34xx_h700/init.c board hook, and the real generic logger + H700 default-off debug backend. Only the unused heap-service lifecycle callback is stubbed; the opt-in UART0 MMIO writer is absent. It is not the full LK kernel/platform build and is not a bootable image.\n",
+        "- This links the actual modified GammaOS LK CRT0, original exception assembly, extracted minimal kmain, real target/rg34xx_h700/init.c board hook, and the real generic logger + H700 default-off debug backend. Only the unused heap-service lifecycle callback is stubbed; the real pinned LK arch_disable_ints is linked, and the opt-in UART0 MMIO writer is absent. It is not the full LK kernel/platform build and is not a bootable image.\n",
         "- The flat raw file is checked against the current 32 KiB native loader file extent; the test still uses stubs and does not construct a real vendor-header/firmware package.\n",
         "- The 0x4a000000..0x4a0e0000 boundary is only the previously researched BaseOS loader image bound; it is not an approved RAM allocation or payload arena.\n",
         "- The overlay intentionally does not set ACTLR.SMP, release or park secondary CPUs, choose H700 MMU/heap/stack ranges, initialize GIC/CCU/GPIO/SD, or implement console/RTC services.\n",
