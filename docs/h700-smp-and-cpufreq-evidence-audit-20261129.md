@@ -41,3 +41,15 @@ This is analysis of a user-supplied read-only Linux inventory. It does not autho
 The current H700 CPU-performance policy/service/runtime objects are policy plumbing only: they validate and expose the selected board profile and request state. They do not currently implement a hardware frequency transition or direct PLL/CCU register writes. This is an appropriate boundary for the feasibility phase.
 
 The Linux inventory's single policy affecting CPUs 0–3 is consistent with keeping the future API cluster-scoped. The next implementation should add a platform-owned cluster request provider only after the actual H700 clock/OPP contract, firmware ownership, voltage coupling, thermal limits and safe transition sequence are established. Do not add direct register writes to the Rust frontend or map the Linux OPP list directly into a fixed LK table.
+
+
+## Pinned LK startup-source cross-check
+
+Pinned source: `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`.
+
+- `arch/arm/crt0.S::_start/reset` follows one current-CPU boot path: it records the boot argument, configures the current processor's exception-mode stacks, copies data/clears BSS, and calls `kmain()`. The inspected path contains no MPIDR-based CPU-index gate, no secondary-core parking loop, no PSCI CPU_ON/CPU_OFF handling, and no per-core startup rendezvous.
+- Its only explicit SMP-bit manipulation is guarded by `ARM_CPU_CORTEX_A7`; the H700 build targets Cortex-A53, so this code does not establish A53 secondary-core state.
+- `kernel/main.c::kmain()` initializes the current LK execution context and starts the generic scheduler/bootstrap threads. It does not establish that CPUs 1–3 are parked. `arch/arm/arch.c` performs current-core cache/MMU/vector/NEON setup and contains no secondary-core parking contract.
+- The pinned MTK `platform/mt6785/platform.c` has platform-specific interrupt/timer and multi-cluster cache routines, but this MT6785 implementation is not selected by the H700 overlay and is not valid evidence for the Allwinner H700 secondary-core state. Do not port its register operations.
+
+**Disposition:** the pinned LK startup source supplies no CPU0-only proof. It also does not prove that CPUs 1–3 are executing. The state at BL31→BL33 handoff and throughout LK remains unknown until a matched BL31 source/config audit or a separately authorized read-only per-core handoff observation establishes it. Keep the allocator/newlib CPU0-only gate closed; do not infer a safe single-core runtime from the absence of secondary startup code.
