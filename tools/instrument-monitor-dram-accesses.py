@@ -93,6 +93,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--seed-uart0-inherited", action="store_true")
     args = parser.parse_args()
     source = args.source.read_text()
     if source.count(ANCHOR) != 1:
@@ -103,10 +104,32 @@ def main():
         raise SystemExit("pinned verifier UART write hook missing or ambiguous")
     patched = source.replace(ANCHOR, INJECTION).replace(STATE_ANCHOR, STATE_REPLACEMENT)
     patched = patched.replace(UART_WRITE_ANCHOR, UART_WRITE_REPLACEMENT)
+    if args.seed_uart0_inherited:
+        seed_anchor = '    m.mem_write(0x03021004, struct.pack("<I", 4))  # 160 GIC interrupts'
+        if patched.count(seed_anchor) != 1:
+            raise SystemExit("pinned verifier CCU/UART seed anchor missing or ambiguous")
+        seed = seed_anchor + """
+    # Synthetic SPL-inherited UART0 state, derived from pinned H700 SPL sources.
+    # CCU APB2 gate bit 0 + reset-deassert bit 16; UART0 divisor 13/0, LCR 8N1.
+    m.mem_write(0x0300190c, struct.pack("<I", 0x00010001))
+    m.mem_write(0x05000000, struct.pack("<I", 13))
+    m.mem_write(0x05000004, struct.pack("<I", 0))
+    m.mem_write(0x0500000c, struct.pack("<I", 0x03))
+"""
+        patched = patched.replace(seed_anchor, seed)
+        if patched.count("    uart_lcr = None") != 1:
+            raise SystemExit("UART LCR tracker seed anchor missing or ambiguous")
+        patched = patched.replace("    uart_lcr = None", "    uart_lcr = 0x03")
     state_line = '    state["dram_data_access_count"] = sum(item["count"] for item in dram_accesses.values())'
     if patched.count(state_line) != 1:
         raise SystemExit("instrumented verifier DRAM state anchor missing or ambiguous")
     patched = patched.replace(state_line, state_line + '\n    state["uart_write_trace"] = uart_write_trace')
+    if args.seed_uart0_inherited:
+        patched = patched.replace(
+            '    state["uart_write_trace"] = uart_write_trace',
+            '    state["uart_write_trace"] = uart_write_trace\n'
+            '    state["uart0_seed"] = {"ccu_gate_reset": "0x00010001", "dll": 13, "dlh": 0, "lcr": "0x03", "input_clock_hz": 24000000, "baud": 115200, "kind": "synthetic U-Boot SPL-derived model input, not a silicon readback"}'
+        )
     if "dram_data_access_trace" not in patched or 'dram_hook("read")' not in patched:
         raise SystemExit("DRAM trace instrumentation patch incomplete")
     args.destination.write_text(patched)
