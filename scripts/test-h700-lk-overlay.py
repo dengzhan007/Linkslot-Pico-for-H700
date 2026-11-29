@@ -163,7 +163,7 @@ def main() -> None:
     arch_text = overlay_arch_c.read_text(encoding="utf-8")
     if "set_vector_base((addr_t)__lk_vectors_start);" not in arch_text:
         raise RuntimeError("arch.c does not preserve the relocated H700 vector base")
-    if "extern char __lk_vectors_start[];\\n\\tset_vector_base" in arch_text:
+    if "extern char __lk_vectors_start[];\n\\tset_vector_base" in arch_text:
         raise RuntimeError("arch.c VBAR declaration was emitted with literal escape characters")
     if "\n\tset_vector_base((addr_t)__lk_vectors_start);" not in arch_text:
         raise RuntimeError("arch.c VBAR declaration and assignment must be split by a real newline and tab")
@@ -178,12 +178,12 @@ def main() -> None:
 
     kernel_main_text = overlay_kernel_main.read_text(encoding="utf-8")
     generic_debug_text = overlay_generic_debug.read_text(encoding="utf-8")
-    if "#ifndef H700_BUILD\\n#include <platform/mt_gpt.h>\\n#endif" not in kernel_main_text:
+    if "#ifndef H700_BUILD\n#include <platform/mt_gpt.h>\n#endif" not in kernel_main_text:
         raise RuntimeError("H700 kmain must exclude the MTK GPT header without changing non-H700 builds")
-    if kernel_main_text.count("#ifndef H700_BUILD\\n\\tboot_time = get_timer(0);\\n#endif") != 2:
+    if kernel_main_text.count("#ifndef H700_BUILD\n\\tboot_time = get_timer(0);\n#endif") != 2:
         raise RuntimeError("both early kmain GPT calls must be excluded only for H700")
     for mtk_header in ("<platform/mt_gpt.h>", "<platform/mt_rtc.h>", "<platform/ram_console.h>"):
-        if "#ifndef H700_BUILD\\n" not in generic_debug_text or mtk_header not in generic_debug_text:
+        if "#ifndef H700_BUILD\n" not in generic_debug_text or mtk_header not in generic_debug_text:
             raise RuntimeError("generic logger MTK include is not retained behind H700 guard: " + mtk_header)
     if "rtc_get_time(&tm);" not in generic_debug_text or "get_timer(boot_time)" not in generic_debug_text:
         raise RuntimeError("non-H700 logger RTC/GPT behavior was unexpectedly removed")
@@ -822,13 +822,13 @@ SECTIONS
         "- Diagnostic kmain calls the real LK arch_early_init() first, then the real H700 target_early_init() hook; the latter calls the real PI12 service.\n",
         "- The diagnostic-only Thumb Data Abort handler attempts only the existing exact SYS_CFG probe matcher; any unmatched fault (including a PI12 read or write abort) enters a non-returning WFI fail-stop.\n",
         "- This adds no generic abort skip/retry and does not expand the matcher to PIO; the expected recovery from a failed PI12 access is operator power-off and test-card swap.\n",
-        "- Pinned LK arch.c and H700 early-MMU/PIO/LED C services use Thumb-2; FPEXC uses VMRS/VMSR, while the exception vector and fixed SYS_CFG probe remain A32.\\n",
+        "- Pinned LK arch.c and H700 early-MMU/PIO/LED C services use Thumb-2; FPEXC uses VMRS/VMSR, while the exception vector and fixed SYS_CFG probe remain A32.\n",
         "- The H700 platform-header shim supplies only DRAM_PHY_ADDR=0x40000000 required by the generic pinned LK mmu.c; no MTK platform register implementation is linked.\n",
         "- This disposable layout ELF explicitly opts into PI12 MMIO for link validation; production H700 rules keep the physical access macro undefined/disabled.\n",
         "\n### Explicit limits\n\n",
         "- This is a minimal layout regression, not a bootable image or a full LK target. It deliberately omits thread_init_early(), the vendor-specific platform_early_init(), GIC/timer/console, heap, storage and the rest of kmain().\n",
         "- APB1/PIO clock state at the BL33 handoff is not proven by this link test. The LED service does not alter CCU/APB1; do not execute this payload until the early PIO bus-clock and physical memory ownership gates are separately closed.\n",
-        "- The 32 KiB check is raw-file size only. _end/BSS, the 8 KiB early stack and 16 KiB translation table are runtime memory; automated non-overlap checks do not grant ownership of the [0x4a000000,0x4a0e0000) range against Boot0/BL31.\\n",
+        "- The 32 KiB check is raw-file size only. _end/BSS, the 8 KiB early stack and 16 KiB translation table are runtime memory; automated non-overlap checks do not grant ownership of the [0x4a000000,0x4a0e0000) range against Boot0/BL31.\n",
         "- No vendor header or firmware/SPL pair was generated, no SD/Boot0/TOC1 was written, and no MMIO register was accessed on device.\n",
     ]
     (out / "H700_EARLY_LED_LAYOUT.md").write_text("".join(early_report), encoding="utf-8")
