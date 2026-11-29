@@ -94,7 +94,7 @@ The verifier executed the matched monitor binary from the actual TOC1 package to
 
 | Register / field | Explicit final write observed before ERET |
 |---|---:|
-| `SCR_EL3` | `0x30` (Non-secure lower world; AArch32 lower state) |
+| `SCR_EL3` | `0x31` (NS=1, RW=0: Non-secure AArch32 lower state) |
 | `SPSR_EL3` | `0x1d3` (AArch32 SVC, ARM state, A/I/F masked) |
 | `ELR_EL3` | `0x4a000000` |
 | `SCTLR_EL1` | `0x30c00820` |
