@@ -50,3 +50,17 @@ Neither parsed JSON contains `work_led`, `low_pwr_led`, `gpio-leds`, or PI11/PI1
 The community RG34XX DTS text in the Gist explicitly declares `work_led = <... bank-I pin-12 ...>` and `low_pwr_led = <... bank-I pin-11 ...>`; its GPIO debug dump labels the same pins `work_led_ctl` and `low_pwr_led_ctl`. That dual declaration/runtime naming is stronger than borrowing the RG35XX DTS, but it is still a separate community capture. The kernel log also shows `set_my_work_lowpwr_led` with `my_led_status=0`; without the function source or multiple state observations, this does not establish the LED state machine or active polarity.
 
 **Updated conclusion:** do not treat PI12 as the power LED. PI12 is the best-supported *work/status LED candidate*; PI11 is the low-power LED candidate and must not be repurposed as a generic boot LED. Both remain default-off pending exact-target source/board reconciliation and separately approved access qualification.
+
+
+## Independent RG34XX package-DTS corroboration
+
+A further cross-check found two separately maintained RG34XX-specific package DTS files, both assigning the same vendor properties:
+
+- [MustardOS/internal `device/rg34xx-h/package/sunxi.dts`](https://github.com/MustardOS/internal/blob/4bfcc83368a79940c8f6cbc64f04b4d8de1fd7de/device/rg34xx-h/package/sunxi.dts), blob `64cad2f59b9596dfe6d31e0b52d4f682b1081b4c`, lines 2838–2839.
+- [Knulli `package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts`](https://github.com/knulli-cfw/knulli-linux/blob/57afa662009641d181f57241bcc480119b131530/package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts), blob `4c5b7c804ffc1ddf847071285ce4960dd12b9750`, lines 2838–2839.
+
+Both specify `work_led = <0x4b 0x08 0x0c ...>` (PIO Bank I pin 12 / PI12) and `low_pwr_led = <0x4b 0x08 0x0b ...>` (PIO Bank I pin 11 / PI11). This independently corroborates the community RG34XX dump's `work_led_ctl` / `low_pwr_led_ctl` GPIO labels. It is no longer reasonable to describe PI12 as the low-power or dedicated power LED based on the available board DTS evidence.
+
+The original kernel's `set_my_work_lowpwr_led` implementation is still not located, and these package DTS files do not establish the electrical LED color/polarity or prove the exact running board's revision. The project's normalized target FDT reports still omit these vendor property names. Keep the existing MMIO path default-off until the exact runtime/board and SPC access gates are separately resolved.
+
+**Recommended semantic correction for future code:** PI12 should be called the *work/status LED candidate*; PI11 should be called the *low-power LED candidate*. Do not repurpose PI11 for generic boot/game status. No source code changed in this audit.
