@@ -1,3 +1,11 @@
+## 2026-11-29 UART0 monitor path machine-checked (#16 PASS)
+
+- [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the matched monitor's UART0 console markers and register writes: IER=0, FCR=7, LCR=3 (8N1), MCR=3 at UART0 base 0x05000000.
+- The trace shows BL31 does not program the baud divisor. It does not prove physical PH0/PH1 mux, UART clock, or pad state at BL33 entry.
+- Existing read-only Linux reports independently show ttyS0 at 115200, PH0/PH1 UART0 mux, APB2/UART0 24 MHz. This is post-boot state only.
+- The next bounded static task is to trace the inherited UART divisor/clock/pinmux through Boot0 → native SPL → BL31. No MMIO/pad probing or hardware action.
+- The prior #15 failure was a Python syntax error from a missing newline in the assertion script; fixed in #16, which passed. No firmware or hardware action occurred.
+
 ## 2026-11-29 Milestone A memory scope narrowed: minimal path fits BL33 slot
 
 - Matched BL31 pre-ERET data-access trace [#14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46236819174) passed: 47,799 reads/writes all in reserved monitor window `0x48000000..0x49000000`; none in low candidate `0x40080000..0x42000000`. This is Unicorn CPU data-access evidence for the mapped 256 MiB and first-ERET path only, not DMA/secure-world/silicon qualification.
