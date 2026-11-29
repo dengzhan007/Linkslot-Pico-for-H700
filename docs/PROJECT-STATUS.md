@@ -4230,3 +4230,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - This removes one avoidable pre-VBAR data access in the host-linked entry sequence. It does not qualify silicon exception delivery, memory ownership, a visible output provider, or a bootable image. No target code was executed and no firmware/media/hardware writes occurred.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 LK project-guard regression reconciled
+
+- Full feasibility run [46248520940](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520940) exposed a stale host-test expectation in `scripts/test-h700-lk-project-guard.py`: it expected exactly two PI12 opt-in guards in `target/rg34xx_h700/init.c`, while the current minimal-entry hook plus `target_early_init()` and `target_init()` correctly contain three guarded call sites. The failure was in the assertion fixture, not a compiler/link failure or target behavior.
+- Updated the guard to require all three call sites remain behind `H700_RG34XX_PI12_EARLY_ACCESS_ENABLE`; production build rules still do not define the opt-in macro. Fix commit: `30d3da509f66f666d48c1204de1a6c089f248299`.
+- Follow-up full Linkslot feasibility run [46248989567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248989567) has passed the previously failing project/memory fail-closed guard step. The broader cross-compile job is still running; do not claim the entire workflow passed until its final conclusion is checked.
+- No hardware authorization or code execution state changed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
