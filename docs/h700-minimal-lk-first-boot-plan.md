@@ -82,7 +82,7 @@ The bounded memory-ownership reconciliation is complete and recorded in `docs/h7
 
 The earlier open question is closed for the exact matched RG34XX monitor/Boot0/TOC1 path at the binary-backed Unicorn execution level. [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the actual ERET tuple and explicit EL1 register writes. `SCTLR_EL1=0x30c00820` has M/C/I clear; `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, and `ELR_EL3=0x4a000000` are also explicitly written. The verifier is binary-backed but remains an emulator, not physical silicon qualification. `VBAR_EL1=0` at ERET, so the wrapper must install vectors before any operation that could fault.
 
-The matched monitor trace now records 387 ordered UART0 writes at `0x05000000`: MCR=`3`, DLAB sequence `LCR=0x80`, `DLH=0`, `DLL=13`, then `LCR=0`/`3` (8N1), FCR=`7`, IER=`0`, and the expected BL31 exit/next-image console markers. Divisor 13 would yield ~115384.6 baud with a 24 MHz input clock, but the actual BL33-entry clock and physical PH0/PH1 pad route remain unproven.
+The matched monitor trace records 387 ordered UART0 writes at `0x05000000`: MCR=`3`, DLAB sequence `LCR=0x80`, `DLH=0`, `DLL=13`, then `LCR=0`/`3` (8N1), FCR=`7`, followed by THR console output. **There is no IER write in this fallback trace**; the earlier `IER=0` label was incorrect because offset `+0x04` aliases DLH while DLAB is set. Divisor 13 would yield ~115384.6 baud with a 24 MHz input clock, but the actual BL33-entry clock and physical PH0/PH1 pad route remain unproven.
 
 This does not authorize a target image, firmware write, payload execution, or hardware application. The no-heap minimal path is separately constrained to the existing 32 KiB BL33 slot; full runtime DRAM allocation remains unapproved.
 
@@ -99,7 +99,7 @@ The low-DRAM interval remains unapproved and may still be needed for the full Li
 ## 2026-11-29 UART0 proof-of-life candidate narrowed
 
 The unseeded matched BL31 binary trace [#23](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239502514) exercises the monitor fallback branch because the emulator's CCU gate/reset state is zero-filled. It emits the expected exit/next-image messages through UART0 at `0x05000000` and writes:
-- `UART0+0x04 = 0` (IER disabled)
+- `UART0+0x04 = 0` (DLH while DLAB=1; this is not an IER write)
 - `UART0+0x08 = 7` (FCR)
 - `UART0+0x0c = 3` (LCR: 8N1)
 - `UART0+0x10 = 3` (MCR)
@@ -124,3 +124,9 @@ Dedicated fast regression [H700 minimal LK link regression #2](https://github.co
 - The default link asserts that the optional `h700_uart0_putc_inherited` MMIO writer is absent
 
 This is a host link/layout proof only. It does not create a vendor-header package, approve a DRAM allocation, qualify hardware, or authorize a device test.
+
+## 2026-11-29 UART trace correction and inherited-state result
+
+The audit script was corrected in commit `e9cdb2747a6dc7d06208c65e1e9926ff0b6a4274` to report DLH rather than IER for the fallback write at offset +0x04 while DLAB=1. H700 BL31-to-BL33 entry-state audit #29 [run 46241929067](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46241929067) passed on that correction; #30 [run 46241932616](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46241932616) also passed after the documentation update. Its artifact confirms `dlh=0`, `ier_write_observed=false`, DLL=13, FCR=7, LCR=3, MCR=3 and 387 ordered fallback writes.
+
+The same artifact confirms the separate synthetic SPL-inherited path: 380 THR writes, no DLL/DLH rewrite, no DLAB enable, no CCU gate/reset rewrite and no APB2 clock rewrite. The synthetic seed is still not a physical register readback. The default LK build still excludes `h700_uart0_putc_inherited`; the opt-in writer remains disabled. UART M1-S1 is open only for physical access/pad/clock qualification, not for more monitor-branch reverse engineering.
