@@ -1,6 +1,6 @@
 # RG34XX Milestone A: minimal LK proof-of-life path
 
-**Status:** minimal control-flow implementation and combined minimal-kmain + real CRT0/vector host-link closure complete. Not a bootable candidate and not hardware authorization.  
+**Status:** minimal control-flow implementation, combined minimal-kmain + real CRT0/vector host-link closure, and matched BL31-to-BL33 EL1 MMU/cache handoff proof complete. Still not a bootable candidate and not hardware authorization.  
 **Pinned LK:** `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`
 
 ## Decision
@@ -42,7 +42,7 @@ Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platfor
 | Exact BL33 entry address and image header/entry packaging | **A-blocker** | Must prove the actual package invokes the expected A32 entry and does not collide with BL31/loader metadata |
 | Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **A-blocker** | CRT0 writes/clears these ranges before `kmain`; no safe placement is approved yet |
 | DRAM ownership and non-overlap with monitor, handoff records, display/DMA and unknown reservations | **A-blocker** | Existing Linux memblock is not a free-RAM map for the replacement BL33 runtime |
-| CPU mode / entry register and cache/MMU contract | **A-blocker** | Current evidence gives AArch32 SVC and SPSR `0x1d3`, but not every incoming register or all relevant CP15/cache state |
+| CPU mode / entry register and cache/MMU contract | **Partially closed for matched path** | Actual matched BL31 binary in Unicorn explicitly writes `SCR_EL3=0x30`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, and `SCTLR_EL1=0x30c00820` (M/C/I clear); explicit zero writes cover TTBR0/1, TCR, MAIR/AMAIR, ACTLR, CPACR and VBAR. See the 2026-11-29 ERET audit. This is not physical silicon qualification; VBAR is zero until the wrapper installs it.
 | Minimal `kmain` that does not call the normal scheduler path | **A-implementation** | Can be implemented and host-checked without a GIC/timer provider |
 | Diagnostic output path | **A-risk** | UART0 is the best-supported candidate (SPL configures it; exact monitor has a reuse path), but target BL33 access state, SPC fuse effect and physical non-SP pad route are not proven |
 | GIC + 10 ms scheduler timer | **B-deferred** | Needed by normal LK kernel path; bypassed by minimal `kmain` |
@@ -83,3 +83,10 @@ The bounded memory-ownership reconciliation is complete and recorded in `docs/h7
 The package/branch/vector source audit is complete and recorded in `docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md`. The 32 KiB package geometry and SPL header patch offsets are consistent. BL31 ERET to `0x4a000000` with `SPSR=0x1d3` is established, but the actual AArch32 BL33 SCTLR/TTBR0/TTBCR/DACR/VBAR/ACTLR and cache state are not captured by the matched monitor verifier. SPL's EL3 cache/MMU shutdown happens before BL31 reset and cannot establish the later BL33 EL1 state.
 
 **Next single gate:** establish the exact matched BL31 ERET-delivered AArch32 CP15/cache/MMU state from source/binary-backed control flow, or identify the exact separately approved fault-contained entry-capture procedure. Do not insert speculative CP15 reads into the entry wrapper, do not use post-Linux state as a substitute, and do not expand to unrelated platform services. Hardware capture remains unauthorized.
+
+
+## Matched BL31 handoff update — 2026-11-29
+
+The previous EL1 cache/MMU uncertainty is now closed for the pinned RG34XX monitor/Boot0/TOC1 path at the binary-backed emulation level. CI run [#2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235476497) executes the actual matched monitor and asserts the explicit EL1 writes before ERET. In particular, `SCTLR_EL1=0x30c00820` has M/C/I clear. This removes the need to assume the vendor monitor preserves an enabled EL1 MMU/cache state.
+
+This does not close DRAM ownership, target placement, UART diagnostic output, or physical qualification. `VBAR_EL1=0` at ERET, so the existing early vector installation must remain ahead of any operation that could fault. No target image, firmware write, payload execution, or hardware application is authorized.
