@@ -1,3 +1,9 @@
+## 2026-11-29 UART0 ordered-trace correction
+
+- Inspected the downloadable artifact from H700 BL31-to-BL33 audit #28 (run 46240058468). Its ordered trace disambiguates the UART register aliases: with LCR.DLAB=1, the monitor writes DLH(+0x04)=0 and DLL(+0x00)=13. It does not write IER in this fallback sequence. The prior `IER=0` label was incorrect and has been corrected in `tools/audit-monitor-entry-state.py`.
+- Fallback trace order: MCR=3; LCR=0x80; DLH=0; DLL=13; LCR=0 then 3; FCR=7; then 380 THR byte writes including the final BL33 entry/SPSR notices.
+- In the synthetic inherited-state trace, the monitor performs 380 THR writes and does not rewrite DLL/DLH, CCU UART gate/reset or APB2 clock. The seed (gate/reset=0x00010001, DLL=13, DLH=0, LCR=3, nominal input 24 MHz) is source-derived model input, not a silicon readback.
+- The correction is a semantic precision fix; it does not alter the hardware qualification status. UART output remains disabled by default, and no image write or hardware action occurred.
 ## 2026-11-29 minimal LK fast link regression — real debug/halt path included
 
 - Dedicated fast workflow [H700 minimal LK link regression #2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240642078) passed at commit `e30f3f55b916946fd63483f67d3eea38429ebd3f`.
