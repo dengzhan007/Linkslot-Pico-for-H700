@@ -780,6 +780,8 @@ jobs:
           if [ -d "$CPUFLAGS" ]; then
             cp -a "$CPUFLAGS" "$DST/lk-cpu-flags"
           fi
+          MISSING="$DST/MISSING-ARTIFACTS.txt"
+          : > "$MISSING"
           for name in \
             m1-spl-preflight.elf \
             m1-spl-preflight.bin \
@@ -790,9 +792,17 @@ jobs:
             m1-spl-reachable-callgraph.json \
             M1-LINKED-CONTRACT.json \
             m1-spl-build.log; do
-            test -s "$SRC/$name"
-            cp "$SRC/$name" "$DST/"
+            if [ -s "$SRC/$name" ]; then
+              cp "$SRC/$name" "$DST/"
+            else
+              printf '%s\\n' "$name" >> "$MISSING"
+            fi
           done
+          if [ ! -s "$MISSING" ]; then
+            rm -f "$MISSING"
+          else
+            echo "::warning::Some M1 review files were not generated because an earlier build/audit step may have failed."
+          fi
           if [ -f build/audit-work/linkslot-1.0.49/REPORT.md ]; then
             cp build/audit-work/linkslot-1.0.49/REPORT.md "$DST/"
           fi
@@ -804,7 +814,7 @@ jobs:
           if [ -s "$GUARD_REPORT" ]; then
             cp "$GUARD_REPORT" "$DST/h700-lk-project-guard-report.md"
           fi
-          (cd "$DST" && sha256sum * > SHA256SUMS.txt)
+          (cd "$DST" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
           du -ah "$DST" | sort -h
 
       - name: Upload maps, ELFs, logs and report
