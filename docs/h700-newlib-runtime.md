@@ -89,3 +89,14 @@ A host test or successful link does not prove the real LK heap, CPU rendezvous, 
 - No SD/FAT service, ROM runtime, device test or payload execution.
 
 These are separate bring-up tasks and must not be replaced by libnosys dummy syscalls.
+
+
+## Superseding storage/runtime status — 2026-11-29
+
+The older "No SD/FAT service" bullet above is superseded. The repository now has a host-tested, read-only H700 SDC0/CMD17/GPT/FAT16/FAT32/exFAT/Libretro VFS provider; see [the current read-only VFS runtime integration audit](h700-readonly-vfs-runtime-integration-audit-20261129.md).
+
+The provider is not yet linked into `platform/h700/rules.mk` or called by `target_init()`. It supports ROM/BIOS reads and directory enumeration only. Write, flush, remove, rename, truncate and mkdir fail; the block adapter has no CMD24 write method. It therefore cannot persist mGBA battery saves or save states.
+
+The Rust `H700RuntimeServicesV1` aggregate currently carries time/input/VFS only, and `slot-lk-runtime::bootstrap()` does not install the H700 newlib adapter. The adapter must be installed after the heap/single-core gates and before the static mGBA core calls `retro_init()`. The target-owned service descriptor and startup call site remain missing.
+
+Host storage regression coverage passed in [H700 AArch32/AArch64 compile check #46216726267](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46216726267). It uses synthetic media and fake controller registers, not a physical card or real PIO/MMC hardware.
