@@ -20,7 +20,7 @@ The exact live captures are preserved in reports branch
 KNULLI's H700 firmware-extraction guide says Boot0 is typically located at either 8 KiB or 256 KiB, and specifically says stock firmware uses the 8 KiB position:
 https://knulli.org/guides/firmware-extraction/h700-firmware-extract/
 
-This independently matches the two locations used by our collector. It supports classifying LBA 16 / 8 KiB as the stock-position candidate and LBA 512 / 256 KiB as the alternate-position candidate.
+This independently matches the two locations used by our collector. It supports classifying LBA 16 / 8 KiB as the stock-position candidate and LBA 512 / 256 KiB as the alternate-position candidate. Scope caveat: that guide's explicit device list names RG35XX Plus, RG35XX H and RG35XX 2024, not RG34XX. Treat it as H700-family corroboration, not an RG34XX-specific BootROM specification.
 
 Generic Allwinner documentation also describes the common 8 KiB location and, on many newer implementations, an alternate location. The exact alternate offset is not uniform across all documentation or SoC generations:
 - U-Boot Allwinner board documentation: https://docs.u-boot.org/en/latest/board/allwinner/sunxi.html
