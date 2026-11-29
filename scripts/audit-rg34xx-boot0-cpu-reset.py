@@ -20,6 +20,8 @@ SID_BASE = 0x03006000
 SID_SIZE = 0x1000
 H616_CPUCFG_BASE = 0x09010000
 H616_RVBAR_HI_BASE = H616_CPUCFG_BASE + 0x0044
+SUN50IW9P1_CPUXCFG_BASE = 0x09010000
+SUN50IW9P1_CPU_SUBSYS_CTRL_BASE = 0x08100000
 
 
 def h616_rvbar_hi_register_address(core: int) -> int:
@@ -27,6 +29,18 @@ def h616_rvbar_hi_register_address(core: int) -> int:
     if isinstance(core, bool) or not isinstance(core, int) or not 0 <= core <= 3:
         raise ValueError("core must be an integer from 0 through 3")
     return H616_RVBAR_HI_BASE + core * 8
+
+
+def sun50iw9p1_rvbar_high_address(selector_value: int) -> int:
+    """Return the SUN50IW9P1 family-reference RVBAR0_H address."""
+    if isinstance(selector_value, bool) or not isinstance(selector_value, int):
+        raise TypeError("selector_value must be an integer")
+    base = (
+        SUN50IW9P1_CPU_SUBSYS_CTRL_BASE
+        if (selector_value & 0x7) == 0x2
+        else SUN50IW9P1_CPUXCFG_BASE
+    )
+    return base + 0x44
 
 
 def u32(raw: bytes, offset: int) -> int:
@@ -240,6 +254,20 @@ def main() -> int:
             "rvbar_high_register": "0x09010044 (manual names RVBARADDR0_H / CPU0 high word)",
             "rvbar_high_action": "OR the one-hot core mask into 0x09010044; H616 map identifies this as CPU0 RVBARADDR0_H, not the selected CPU2/CPU3 high-word register",
             "h616_rvbar_high_registers": { "cpu%d" % core: "0x%08x" % h616_rvbar_hi_register_address(core) for core in range(4) },
+            "sun50iw9p1_family_reference": {
+                "source": "MYIR-ALLWINNER/brandy-2.0 cpu_ncat.h at 5a77bc013b189f055a567656d28980c72334a32f",
+                "symbol": "RVBARADDR0_H",
+                "selector_register": "0x03000024 (SYSCRL + 0x24)",
+                "selector_condition": "(value & 0x7) == 0x2",
+                "selected_address": "0x08100044",
+                "otherwise_address": "0x09010044",
+                "scope": "SUN50IW9P1 family source reference; not exact RG34XX Boot0 source/build or H700 silicon readback",
+            },
+            "captured_boot0_addressing": {
+                "literal_address": "0x09010044",
+                "uses_dynamic_SYSCRL_selector_in_helper": False,
+                "interpretation": "captured helper uses fixed CPUXCFG-window literal; whether this is correct for RG34XX selector/alias state is unknown",
+            },
             "h700_rvbar_register_alias_semantics": "NOT_VERIFIED",
             "reset_register": "0x09010000 (C0_RST_CTRL)",
             "reset_action": "write C0_RST_CTRL & ~(1 << core), asserting reset for selected CPU[3:0] bit",
