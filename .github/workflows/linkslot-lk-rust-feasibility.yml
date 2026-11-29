@@ -50,6 +50,8 @@ on:
       - "scripts/build-m1-spl-preflight.py"
       - "scripts/audit-m1-spl-disassembly.py"
       - "scripts/audit-m1-spl-linked-contract.py"
+      - "scripts/audit-m1-spl-geometry-only.py"
+      - "scripts/test-m1-spl-geometry-only.py"
       - "scripts/test-audit-m1-spl-linked-contract.py"
       - "platform/h700/boot/baseos_m1_preflight.c"
       - "tests/m1_oneshot_capsule_a32_fixture.c"
@@ -103,6 +105,8 @@ on:
       - "tests/test_m1_native_attempt_state.c"
       - "scripts/test-m1-oneshot-capsule-selection.py"
       - "scripts/test-m1-oneshot-capsule-a32.py"
+      - "scripts/audit-m1-spl-geometry-only.py"
+      - "scripts/test-m1-spl-geometry-only.py"
       - "tests/m1_oneshot_capsule_a32_fixture.c"
       - "tests/test_m1_oneshot_selection_model.c"
       - "scripts/audit-h700-lk-timer-prerequisites.py"
@@ -392,6 +396,19 @@ jobs:
           assert m["candidate_eligible"] is False
           print("PASS: link-only geometry fixture retains actual M1 SRAM objects without an executable board/MMC path")
           PY
+
+      - name: Audit M1 geometry-only SPL reachable entry and store instructions
+        run: |
+          python3 scripts/test-m1-spl-geometry-only.py
+          python3 scripts/audit-m1-spl-disassembly.py \
+            --disassembly build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/m1-spl-preflight.disasm.txt \
+            --output build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/m1-spl-geometry-only-callgraph.json
+          python3 scripts/audit-m1-spl-geometry-only.py \
+            --manifest build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/m1-spl-preflight-manifest.json \
+            --callgraph build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/m1-spl-geometry-only-callgraph.json \
+            --nm build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/m1-spl-preflight.nm.txt \
+            --disassembly build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/m1-spl-preflight.disasm.txt \
+            --output build/audit-work/linkslot-1.0.49/m1-spl-geometry-only/M1-GEOMETRY-CONTRACT.json
 
       - name: Build AArch32 M1 selector ELF fixture (not a Boot0 capsule)
         run: python3 scripts/test-m1-oneshot-capsule-a32.py --clang clang --readelf readelf --nm nm
@@ -806,6 +823,26 @@ jobs:
           if [ -f build/audit-work/linkslot-1.0.49/REPORT.md ]; then
             cp build/audit-work/linkslot-1.0.49/REPORT.md "$DST/"
           fi
+
+          GEOM=build/audit-work/linkslot-1.0.49/m1-spl-geometry-only
+          for pair in \
+            "m1-spl-preflight.elf:m1-spl-geometry-only.elf" \
+            "m1-spl-preflight.bin:m1-spl-geometry-only.bin" \
+            "m1-spl-preflight.map:m1-spl-geometry-only.map" \
+            "m1-spl-preflight.nm.txt:m1-spl-geometry-only.nm.txt" \
+            "m1-spl-preflight.disasm.txt:m1-spl-geometry-only.disasm.txt" \
+            "m1-spl-preflight-manifest.json:m1-spl-geometry-only-manifest.json" \
+            "m1-spl-geometry-only-callgraph.json:m1-spl-geometry-only-callgraph.json" \
+            "M1-GEOMETRY-CONTRACT.json:M1-GEOMETRY-CONTRACT.json" \
+            "m1-spl-build.log:m1-spl-geometry-only-build.log"; do
+            src_name="${pair%%:*}"
+            dst_name="${pair#*:}"
+            if [ -s "$GEOM/$src_name" ]; then
+              cp "$GEOM/$src_name" "$DST/$dst_name"
+            else
+              printf '%s\\n' "$dst_name" >> "$MISSING"
+            fi
+          done
           GRAPH=build/audit-work/linkslot-1.0.49/h700-lk-project-guard/OBJECT-GRAPH.txt
           if [ -s "$GRAPH" ]; then
             cp "$GRAPH" "$DST/h700-lk-object-graph.txt"
