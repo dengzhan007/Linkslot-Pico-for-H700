@@ -213,6 +213,39 @@ class TestRG34XXStockTOC1(unittest.TestCase):
         self.assertEqual(pmu["compatible"].rstrip(b"\0"), b"x-powers,axp2202")
         self.assertEqual(be32(pmu["reg"]), 0x34)
 
+    def test_rg34xx_gicv2_and_architected_timer_topology(self) -> None:
+        # Decode the pinned RG34XX TOC1 DTB, not a platform-family DTS.
+        gic = self.fdt["/interrupt-controller@03020000"]
+        self.assertEqual(
+            gic["compatible"].rstrip(bytes([0])),
+            b"arm,cortex-a15-gic\\0arm,cortex-a9-gic",
+        )
+        self.assertEqual(be32(gic["#interrupt-cells"]), 3)
+        self.assertIn("interrupt-controller", gic)
+        self.assertEqual(
+            struct.unpack(">16I", gic["reg"]),
+            (
+                0, 0x03021000, 0, 0x1000,
+                0, 0x03022000, 0, 0x2000,
+                0, 0x03024000, 0, 0x2000,
+                0, 0x03026000, 0, 0x2000,
+            ),
+        )
+        self.assertEqual(struct.unpack(">3I", gic["interrupts"]), (1, 9, 0xF04))
+        self.assertEqual(be32(gic["phandle"]), 0x8E)
+
+        wakeupgen = self.fdt["/interrupt-controller@0"]
+        self.assertEqual(wakeupgen["compatible"].rstrip(bytes([0])), b"allwinner,sunxi-wakeupgen")
+        self.assertEqual(be32(wakeupgen["phandle"]), 1)
+        self.assertEqual(be32(self.fdt["/"]["interrupt-parent"]), 1)
+
+        timer = self.fdt["/timer_arch"]
+        self.assertEqual(timer["compatible"].rstrip(bytes([0])), b"arm,armv8-timer")
+        self.assertEqual(be32(timer["interrupt-parent"]), be32(gic["phandle"]))
+        timer_irqs = struct.unpack(">12I", timer["interrupts"])
+        self.assertEqual(tuple(timer_irqs[i + 1] for i in range(0, 12, 3)), (13, 14, 11, 10))
+        self.assertEqual(tuple(timer_irqs[i] for i in range(0, 12, 3)), (1, 1, 1, 1))
+        self.assertEqual(be32(timer["clock-frequency"]), 24_000_000)
     def test_rg34xx_dram_gpio_straps_and_lpddr_profiles(self) -> None:
         selector = self.fdt["/soc@03000000/dram_select_para"]
         self.assertEqual(be32(selector["select_mode"]), 1)  # GPIO auto-detection mode
