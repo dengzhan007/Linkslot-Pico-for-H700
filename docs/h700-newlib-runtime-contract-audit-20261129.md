@@ -28,10 +28,10 @@ Static source review of `platform/h700/runtime/newlib_syscalls.c`, `newlib_sysca
 | `_gettimeofday` | delegates to RTC callback; unavailable until provider is installed | wall-clock RTC |
 | `_getpid` | fixed token 1; does not imply process isolation | none |
 | `_kill` | unsupported; reports `ENOSYS` for PID 1 | none |
-| `_exit` | invokes fatal callback if installed, then non-returning IRQ-masked halt | verified fatal/panic policy |
+| `_exit` | invokes fatal callback if installed, then loops on `WFI`; the fallback loop does **not** mask IRQs | verified fatal/panic policy |
 | `_sbrk` | always fails with `ENOMEM` | none; do not enable a second heap |
 
-Console callbacks use synchronous byte-count semantics. They must not report more bytes than requested; negative results are mapped to `EIO` if the callback did not set errno. A future UART implementation must document blocking behavior, panic/IRQ-context safety and partial-write semantics.
+Console callbacks use synchronous byte-count semantics. They must not report more bytes than requested; negative results are mapped to `EIO` if the callback did not set errno. A future UART implementation must document blocking behavior, panic/IRQ-context safety and partial-write semantics. The fallback `stop_forever()` in `newlib_syscalls.c` is only a repeated `WFI`; it does not execute `cpsid` or otherwise mask IRQs. A fatal callback must define its own terminal-state/interrupt policy if one is required, and the fallback must not be described as an IRQ-masked halt.
 
 ### Keep wall-clock and monotonic time separate
 
