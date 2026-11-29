@@ -1,3 +1,12 @@
+## 2026-11-29 matched BL31 DRAM access trace (#14 PASS)
+
+- Instrumented the pinned BaseOS monitor verifier in the CI workspace to capture BL31 data reads/writes through the first ERET; no upstream BaseOS file was changed.
+- [Run #14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46236819174) passed with 47,799 accesses (22,513 reads / 25,286 writes). All observed accesses were in reserved BL31 window `0x48000000..0x49000000`; none touched candidate interval `0x40080000..0x42000000`.
+- Observed zero-fill instructions at PC `0x4801610c` and tail at `0x4801611c` wrote `[0x4801b300,0x4803d8f8)` and `[0x48040000,0x480400e0)`. This is direct execution-trace evidence, not symbol attribution.
+- Trace covers only mapped `0x40000000..0x50000000`, CPU data reads/writes, and the initial BL31 path through ERET. DMA, upper 768 MiB, cache aliases, post-ERET secure services and physical silicon remain outside scope. No allocation approval follows.
+- Added exact zero-fill segment reporting to `tools/audit-monitor-dram-accesses.py`; CI also passes.
+- Safety flags remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
 ## 2026-11-29 matched BL31 → BL33 EL1 handoff gate closed (binary-backed emulation; SCR assertion corrected)
 
 - Added `.github/workflows/h700-monitor-entry-state.yml`, using the exact RG34XX read-only evidence in reports branch (`rg34xx-inventory-20261128-2356-bootfmt`) and BaseOS-MultiFrontend source pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
