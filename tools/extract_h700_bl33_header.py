@@ -23,22 +23,33 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def extract_vendor_header(toc1: bytes) -> tuple[bytes, dict]:
-    parsed = parse_toc1(toc1)
-    if parsed["package_sha256"] != TOC1_SHA256:
-        raise Toc1Error(f"TOC1 package SHA-256 mismatch: {parsed['package_sha256']}")
-    uboot = next((item for item in parsed["items"] if item["name"] == "u-boot"), None)
-    if uboot is None:
-        raise Toc1Error("pinned TOC1 package has no u-boot item")
-    if sha256(uboot["data"]) != UBOOT_ITEM_SHA256:
-        raise Toc1Error("TOC1 u-boot item SHA-256 mismatch")
-    if len(uboot["data"]) < HEADER_END:
+def extract_header_from_uboot_payload(uboot_payload: bytes) -> bytes:
+    if len(uboot_payload) < HEADER_END:
         raise Toc1Error("TOC1 u-boot item is shorter than the vendor-header source range")
-    header = uboot["data"][HEADER_START:HEADER_END]
+    header = uboot_payload[HEADER_START:HEADER_END]
     if len(header) != HEADER_BYTES:
         raise Toc1Error("extracted vendor-header length mismatch")
     if header[:5] != b"uboot":
         raise Toc1Error("extracted vendor-header does not begin with the expected uboot magic")
+    return header
+
+
+def extract_vendor_header(
+    toc1: bytes,
+    *,
+    expected_toc1_sha256: str | None = TOC1_SHA256,
+    expected_uboot_sha256: str | None = UBOOT_ITEM_SHA256,
+) -> tuple[bytes, dict]:
+    parsed = parse_toc1(toc1)
+    if expected_toc1_sha256 is not None and parsed["package_sha256"] != expected_toc1_sha256:
+        raise Toc1Error(f"TOC1 package SHA-256 mismatch: {parsed['package_sha256']}")
+    uboot = next((item for item in parsed["items"] if item["name"] == "u-boot"), None)
+    if uboot is None:
+        raise Toc1Error("pinned TOC1 package has no u-boot item")
+    uboot_sha = sha256(uboot["data"])
+    if expected_uboot_sha256 is not None and uboot_sha != expected_uboot_sha256:
+        raise Toc1Error("TOC1 u-boot item SHA-256 mismatch")
+    header = extract_header_from_uboot_payload(uboot["data"])
     manifest = {
         "format": "RG34XX H700 BL33 vendor header template",
         "host_only": True,
@@ -49,7 +60,7 @@ def extract_vendor_header(toc1: bytes) -> tuple[bytes, dict]:
             "toc1_sha256": parsed["package_sha256"],
             "toc1_bytes": parsed["package_bytes"],
             "item": "u-boot",
-            "item_sha256": UBOOT_ITEM_SHA256,
+            "item_sha256": uboot_sha,
             "slice_start": hex(HEADER_START),
             "slice_end": hex(HEADER_END),
             "slice_end_exclusive": True,
