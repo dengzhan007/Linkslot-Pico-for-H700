@@ -288,7 +288,7 @@ def scan_direct_call_xrefs(boot0: bytes, address_delta: int = 0) -> dict:
 
     return {
         "method": "scan each aligned halfword (Thumb) and word (ARM) for direct BL/BLX targets; byte-search for exact function-pointer literals",
-        "scope": "entire 128 KiB primary Boot0 byte image, including data; matches are candidates only",
+        "scope": "entire supplied Boot0 image, including data; matches are candidates only",
         "targets": {name: hex(address) for address, name in targets.items()},
         "matches": found,
         "exact_function_pointer_literals": pointer_matches,
@@ -306,7 +306,7 @@ def trace_entry_reachable_control_flow(
     address_delta: int = 0,
     max_instructions: int = 50000,
 ) -> dict:
-    """Bounded static CFG walk from the eGON primary entry (ARM at 0x20400).
+    """Bounded static CFG walk from a supplied ARM entry address.
 
     Direct branches/calls are followed. Register-indirect transfers are recorded
     as unresolved edges; they are never guessed or executed.
@@ -439,6 +439,9 @@ def verify(
     checksum = sum(struct.unpack(f"<{len(boot0) // 4}I", checked)) & 0xFFFFFFFF
     if checksum != struct.unpack_from("<I", boot0, 12)[0]:
         raise RuntimeError("captured primary Boot0 eGON checksum is invalid")
+    primary_entry = egon_entry_address(boot0)
+    if primary_entry != 0x20400:
+        raise RuntimeError(f"primary Boot0 entry changed: {primary_entry:#x}")
 
     selectors = (0, 1, 2, 3, 7, 10)
     cases = [run_case(boot0, selector) for selector in selectors]
@@ -508,6 +511,7 @@ def verify(
             "sha256": digest,
             "load_base": hex(BOOT0_LOAD_BASE),
             "egon_checksum_valid": True,
+            "egon_entry": hex(primary_entry),
         },
         "routine": {
             "function_entry": "0x23188",
