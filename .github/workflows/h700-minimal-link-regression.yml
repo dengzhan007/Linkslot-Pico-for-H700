@@ -13,6 +13,11 @@ on:
       - "platform/h700/uart0_inherited.h"
       - "target/rg34xx_h700/init.c"
       - "target/rg34xx_h700/rules.mk"
+      - "scripts/package-h700-bl33.py"
+      - "scripts/test-package-h700-bl33.py"
+      - "tools/extract_h700_bl33_header.py"
+      - "tools/parse_h700_toc1.py"
+      - "tools/test_extract_h700_bl33_header.py"
   workflow_dispatch:
 
 permissions:
@@ -58,3 +63,56 @@ jobs:
             --lk-source .ci/lk-reference \
             --overlay build/minimal-link/h700-lk-overlay \
             --out build/minimal-link/result
+
+      - name: Fetch pinned read-only RG34XX TOC1 header source
+        run: |
+          git fetch --filter=blob:none --no-tags --depth=1 origin refs/heads/reports:refs/remotes/origin/reports
+          mkdir -p build/minimal-link/header-source
+          git show refs/remotes/origin/reports:reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-package.bin \
+            > build/minimal-link/header-source/toc1-package.bin
+          python3 tools/extract_h700_bl33_header.py \
+            --toc1 build/minimal-link/header-source/toc1-package.bin \
+            --output-dir build/minimal-link/header-source/output
+
+      - name: Run BL33 package regressions and wrap real minimal-link raw output
+        run: |
+          python3 scripts/test-package-h700-bl33.py
+          python3 scripts/package-h700-bl33.py \
+            --lk-raw build/minimal-link/result/lk-bl33-overlay-layout.bin \
+            --reference-header build/minimal-link/header-source/output/vendor-header-template.bin \
+            --reference-header-manifest build/minimal-link/header-source/output/manifest.json \
+            --output build/minimal-link/result/lk-bl33-overlay-layout-packaged.bin
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("build/minimal-link/result")
+          report = json.loads((root / "lk-bl33-overlay-layout-packaged.bin.manifest.json").read_text())
+          assert report["not_installable"] is True
+          assert report["not_hardware_validated"] is True
+          assert report["reference_header_sha256"] == "35144ff52b277e81a67998fe148ab8be018ed8f2ee0cfbece4a97220319904c7"
+          assert report["fits_active_loader_extent"] is True
+          result = {
+              "artifact_class": "stub-linked minimal LK packaging regression",
+              "bootable": False,
+              "installable": False,
+              "hardware_validated": False,
+              "device_io_performed": False,
+              "raw_lk_sha256": report["raw_lk_sha256"],
+              "wrapped_image_sha256": report["output_sha256"],
+              "wrapped_image_bytes": report["output_bytes"],
+              "reference_header_sha256": report["reference_header_sha256"],
+          }
+          (root / "packaging-integration.json").write_text(json.dumps(result, indent=2) + "\n")
+          print(json.dumps(result, indent=2))
+          PY
+          (cd build/minimal-link/result && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
+
+      - name: Upload non-installable minimal LK BL33 packaging regression
+        uses: actions/upload-artifact@v4
+        with:
+          name: h700-minimal-lk-bl33-packaging-${{ github.run_id }}
+          path: |
+            build/minimal-link/result/
+            build/minimal-link/header-source/output/
+          if-no-files-found: error
+          retention-days: 14
