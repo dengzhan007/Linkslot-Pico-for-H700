@@ -432,3 +432,7 @@ The opt-in object and compile define are owned by `platform/h700/rules.mk`, not 
 ## 2026-11-29 emulator branch correction
 
 The ordered BL31 trace from run #23 is the monitor's **fallback** UART setup, because the default Unicorn verifier leaves CCU gate/reset MMIO zero-filled. It shows DLAB=1, DLH=0, DLL=13, then LCR=3 and console output, and the monitor writes `0x0300190c=0x00010001`. This is not evidence of the actual SPL-inherited divisor at BL33 entry. The static SPL source/config indicates the real path should have UART0 gate/reset enabled, causing the monitor's existing-gate reuse branch to skip divisor programming. A second seeded emulator run is being added to exercise that branch; until it passes, inherited-state reuse remains unproven at the emulator level. No physical UART/MMIO action is authorized.
+
+## 2026-11-29 seeded monitor UART0 reuse-path result
+
+[BL31 audit #28](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240058468) passes a second monitor execution with synthetic SPL-derived state (`0x0300190c=0x00010001`, DLL=13, DLH=0, LCR=3). The monitor emits console output without rewriting CCU gate/reset, APB2 clock, DLL/DLH or enabling DLAB. The unseeded run separately covers the monitor fallback branch. This validates both monitor branches in Unicorn; it does not prove physical BL33-entry registers or pad access. The opt-in writer remains default-off and M1-S1 remains OPEN.
