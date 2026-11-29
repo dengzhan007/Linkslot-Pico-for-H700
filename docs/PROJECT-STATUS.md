@@ -4286,3 +4286,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - **T1 disposition:** the producer is linked and verified, but no safe return or external observation channel exists. CPU-only snapshot/WFI remains non-observable; PI12 and UART0 retain their separate hardware qualification gates. Do not add guessed scratch addresses or MMIO probes to manufacture an observation path.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, device MMIO/SMC, firmware/media write, or hardware application occurred.
+
+
+## 2026-11-29 PI12 SPC cross-check: generic H616 map does not explain target 0x030080e0 write
+
+- Pinned ARM TF-A reference commit `87cc230066271910096e025cf07376dba6c361d8`: H616 `sunxi_mmap.h` sets SPC base `0x03008000`; `sunxi_spc.h` defines 14 ports with status/set/clear offsets `0x00/0x04/0x08 + 0x10*p`. The last documented port (p=13) ends at offsets `0xd0/0xd4/0xd8`; the target monitor's extra write at offset `0xe0` is not assigned by this generic header.
+- The H616 User Manual says SPC is always secure and only a secure CPU can access it. This reinforces that BL33 must not attempt to inspect or modify SPC directly.
+- **No target mapping inferred:** H616 reference definitions are not proof of the H700/sun50iw9p1 vendor extension. The `0x030080e0` write may be target-specific or another register; its semantics and effect on PIO security remain unknown. Do not read/write it, guess a decode-port index, or infer that PIO is Non-secure.
+- PI12 remains default-off. APB1/PIO clock state at BL33 entry, effective NS access, abort behavior and LED polarity remain open. The full reasoning and pinned links are in `docs/m1-bl33-diagnostic.md`.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, SPC/PIO MMIO, SMC, fuse/SID access, or media write occurred.
