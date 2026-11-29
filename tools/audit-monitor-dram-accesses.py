@@ -56,6 +56,24 @@ def main(source: Path, destination: Path) -> None:
             "last_address": hex(max(int(item["last"], 16) for item in zero_loop)),
             "pages": len({item["page"] for item in zero_loop}),
         }
+    zero_tail = [
+        item for item in trace
+        if item["kind"] == "write" and item["pc"] == "0x4801611c"
+        and item.get("instruction") == "strb wzr, [x0], #1"
+    ]
+    zero_segments = []
+    for item in sorted(zero_loop + zero_tail, key=lambda x: int(x["first"], 16)):
+        first, last = int(item["first"], 16), int(item["last"], 16)
+        if zero_segments and first <= zero_segments[-1]["end"] + 1:
+            zero_segments[-1]["end"] = max(zero_segments[-1]["end"], last)
+            zero_segments[-1]["access_events"] += item["count"]
+        else:
+            zero_segments.append({"start": first, "end": last, "access_events": item["count"]})
+    zero_segments = [
+        {"start": hex(item["start"]), "end_exclusive": hex(item["end"] + 1),
+         "bytes": item["end"] - item["start"] + 1, "access_events": item["access_events"]}
+        for item in zero_segments
+    ]
     report = {
         "result": "PASS",
         "evidence_class": "matched BL31 binary executed in Unicorn; data reads/writes only",
@@ -85,6 +103,7 @@ def main(source: Path, destination: Path) -> None:
             if int(item["first"], 16) >= bl31_start and int(item["last"], 16) < bl31_end),
         "outside_matched_bl31_window_accesses": outside_bl31,
         "observed_zero_fill_loop": zero_loop_summary,
+        "observed_zero_fill_segments": zero_segments,
         "accessed_4k_pages": pages,
         "limitations": [
             "Unicorn data-access trace is not a physical H700 bus trace",
