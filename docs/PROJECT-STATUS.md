@@ -1,3 +1,9 @@
+## 2026-11-29 UART register-alias fix verified by CI
+
+- Corrected `tools/audit-monitor-entry-state.py`: offset `UART0+0x04` is DLH while LCR.DLAB=1, not IER. The updated report explicitly states `ier_write_observed=false`.
+- BL31 audit #29 [run 46241929067](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46241929067) passed on the code fix; audit #30 [run 46241932616](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46241932616) passed on the documentation update. Audit artifact #30 confirms DLH=0, DLL=13, no IER write, FCR=7, LCR=3, MCR=3, and the expected final monitor console markers.
+- The synthetic inherited-state branch in the same artifact emits 380 THR bytes and does not rewrite DLL/DLH, DLAB, CCU UART gate/reset or APB2 clock. This is a Unicorn model with a source-derived synthetic seed, not physical MMIO readback.
+- The default minimal LK link continues to exclude the optional UART0 MMIO writer. M1-S1 physical pad/access/clock qualification remains open; no hardware action or image write was performed.
 ## 2026-11-29 UART0 ordered-trace correction
 
 - Inspected the downloadable artifact from H700 BL31-to-BL33 audit #28 (run 46240058468). Its ordered trace disambiguates the UART register aliases: with LCR.DLAB=1, the monitor writes DLH(+0x04)=0 and DLL(+0x00)=13. It does not write IER in this fallback sequence. The prior `IER=0` label was incorrect and has been corrected in `tools/audit-monitor-entry-state.py`.
