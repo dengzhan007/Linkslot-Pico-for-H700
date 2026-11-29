@@ -213,13 +213,17 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
     }
 
 
-def trace_entry_reachable_control_flow(boot0: bytes, max_instructions: int = 50000) -> dict:
+def trace_entry_reachable_control_flow(
+    boot0: bytes,
+    entry_address: int = BOOT0_LOAD_BASE + 0x400,
+    max_instructions: int = 50000,
+) -> dict:
     """Bounded static CFG walk from the eGON primary entry (ARM at 0x20400).
 
     Direct branches/calls are followed. Register-indirect transfers are recorded
     as unresolved edges; they are never guessed or executed.
     """
-    entry = BOOT0_LOAD_BASE + 0x400
+    entry = entry_address
     end = BOOT0_LOAD_BASE + len(boot0)
     targets = {
         0x231A0: "thumb_rvbar_selector_rmr",
@@ -345,6 +349,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
     arm_cases = [run_arm_case(boot0, selector) for selector in arm_selectors]
     call_xrefs = scan_direct_call_xrefs(boot0)
     entry_cfg = trace_entry_reachable_control_flow(boot0)
+    arm_startup_stub_cfg = trace_entry_reachable_control_flow(boot0, entry_address=0x22300)
     report = {
         "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
         "execution_scope": "host-only Unicorn emulation of a bounded function from the exact captured Boot0; RMR read/write are modeled; no target hardware or MMIO was accessed",
@@ -369,6 +374,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
         "arm_state_reset_path_cases": arm_cases,
         "direct_call_xrefs": call_xrefs,
         "entry_reachable_control_flow": entry_cfg,
+        "arm_startup_stub_reachable_control_flow": arm_startup_stub_cfg,
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
                 "address": "0x231e0",
