@@ -505,7 +505,7 @@ def main() -> None:
             raise RuntimeError(
                 "H700 object-graph output is incomplete:\\n" + graph_result.stdout[-10000:]
             )
-        graph_text = "\\n".join(graph_lines) + "\\n"
+        graph_text = "\n".join(graph_lines) + "\n"
         (out / "OBJECT-GRAPH.txt").write_text(graph_text, encoding="utf-8")
         if "platform/h700/debug.o" not in graph_text:
             raise RuntimeError("expanded H700 graph omits platform/h700/debug.o")
