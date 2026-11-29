@@ -363,7 +363,7 @@ void thread_preempt(void) { }
     run(
         ["clang", *flags, "-I", str(lk / "include"),
          "-I", str(lk / "arch/arm/include"),
-         "-std=c11", "-c", str(h700_debug_source), "-o", str(h700_debug_obj)],
+         "-D_SIZE_T_DEFINED_=1", "-std=c11", "-c", str(h700_debug_source), "-o", str(h700_debug_obj)],
         out / "h700-debug-backend-compile.log",
     )
     debug_symbols = run(["llvm-nm", "-g", "--defined-only", str(h700_debug_obj)])
@@ -375,7 +375,7 @@ void thread_preempt(void) { }
     run(
         ["clang", *flags, "-DH700_BUILD=1",
          "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
-         "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_obj)],
+         "-D_SIZE_T_DEFINED_=1", "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_obj)],
         out / "h700-generic-debug-compile.log",
     )
     generic_undefined = run(["llvm-nm", "-u", str(h700_generic_debug_obj)])
