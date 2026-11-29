@@ -298,3 +298,19 @@ The same execution asserts:
 - `VBAR_EL1=0` at ERET; the LK wrapper must install its vector table before any potentially faulting operation.
 
 **Updated gate conclusion:** the generated config, native SPL build evidence, exact monitor binary path and emulator trace now form a coherent static/host-execution model for UART0 from SPL through the monitor to BL33. M1-S1 nevertheless remains **OPEN / NOT APPROVED**: no live BL33-entry register readback, target SPC/fuse qualification, PH0/PH1 physical pad-to-testpoint mapping, electrical validation or proof-of-life payload execution exists. Do not add the UART driver or change clock/reset/pinmux state until those gates are separately approved.
+
+
+## 2026-11-29 opt-in inherited-state UART0 writer candidate
+
+A minimal candidate now exists in `platform/h700/uart0_inherited.c/.h`:
+
+- Default build remains silent. `target/rg34xx_h700/rules.mk` adds the driver object and defines `H700_UART0_DEBUG_ENABLE` only when the explicit build variable `H700_UART0_DEBUG_ENABLE=yes` is supplied.
+- When explicitly compiled in, `_dputc` delegates to a bounded polling helper: read UART0 `USR` at `0x0500007c`, wait for `TFNF[1]`, then write the byte to `THR` at `0x05000000`.
+- The helper does not write DLL/DLH, IER, FCR, LCR, MCR, CCU, reset, or PIO. Polling is bounded (100,000 iterations by default); timeout drops the character.
+- `tools/test_h700_uart0_inherited.py` covers immediate-ready, delayed-ready, timeout, and disabled/no-MMIO behavior with mocked registers.
+
+Validation:
+- [H700 UART0 source audit #5](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239183123) passed, including the host tests and generated H700 defconfig assertions.
+- [H700 AArch32/AArch64 compile check #749](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239240919) passed AArch64, AArch32 ARM-state and AArch32 Thumb-2 compile jobs with the candidate source compiled.
+
+**Safety boundary:** this is a host-tested opt-in code candidate only. The build flag is not enabled in the default configuration, no target image was generated or run, and no UART MMIO was performed on the device. Do not set `H700_UART0_DEBUG_ENABLE=yes` until M1-S1 physical pad/access qualification and explicit hardware-test approval are complete. M1-S1 remains OPEN / NOT APPROVED.
