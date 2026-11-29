@@ -3546,3 +3546,14 @@ The pinned generic `platform/debug.c` is effectively empty. The MTK implementati
 - The preceding probe failure on `4d0f65e5` was the LK `size_t` guard conflict; `_SIZE_T_DEFINED_=1` was added. The VBAR literal-escape assertion issue was also corrected before these attempts.
 - Latest commit `948285aa02f313a0beed5c7945619aaf3450768e` adds the required ARM platform/CPU defines to the generic logger probe. Feasibility run `46216726253` is currently running; it has not yet reached the overlay compile step. H700 compile matrix `46216726267` is also running.
 - No overlay/debug regression is claimed as passed until the current run reaches and completes the compile/link step.
+
+
+### CI confirmation — 2026-11-29 (LK debug/logger probe)
+
+- Linkslot LK Rust feasibility run **46216726253** on code commit `948285aa02f313a0beed5c7945619aaf3450768e` completed **success**. The job log confirms `scripts/test-h700-lk-overlay.py` ran against pinned GammaOS LK `9bf1419a49e0af6dba8b05916df382c9c9c6d0a8` and returned successfully. This includes the updated H700 debug/logger ARM-state and Thumb-2 compile probes, LK ABI symbol checks, and generic logger undefined-symbol checks implemented by that script.
+- H700 AArch32/AArch64 compile workflow **46216726267** on the same code commit completed **success**. This remains the selected freestanding HAL compile matrix, not a full LK image build.
+- H700 boot-audit workflow **46216832180** on documentation commit `e12b2b09dd9aa4526418465b85463a4caa6b086d` completed **success**. Its skipped Boot0 disassembly/upload steps remain skipped, not passed.
+- The successful LK overlay regression still does **not** build the full LK kernel/platform/scheduler or produce a bootable image. It links the real pinned LK CRT0/exception assembly with minimal stubs; the generic logger/debug backend checks are compile/symbol probes only. Full selected-object graph and unresolved-symbol inventory remain open.
+- No memory-layout approval, candidate eligibility, hardware qualification, external proof-of-life channel, timer/GIC programming, or device execution follows from these CI results. PI12 remains default-off.
+
+Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
