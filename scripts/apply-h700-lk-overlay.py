@@ -316,7 +316,7 @@ def patch_faults(original: str) -> str:
         "{\n"
         "\tif (h700_data_abort_try_recover((void *)frame))\n"
         "\t\treturn 1;\n\n"
-        "\texception_die(frame, -8, \"data abort, halting\\n\");\n"
+        "\texception_die(frame, -8, \"data abort, halting\n\");\n"
         "\treturn 0;\n"
         "}"
     )
@@ -342,24 +342,24 @@ def patch_kernel_main(original: str) -> str:
     # Milestone A can exercise BL33 entry without bringing up the full LK
     # scheduler. Keep the normal path byte-for-byte when H700_MINIMAL_BOOT is
     # not selected; the minimal path calls only the board's bounded halt hook.
-    kmain_start = "void kmain(void)\\n{\\n"
+    kmain_start = "void kmain(void)\n{\n"
     if patched.count(kmain_start) != 1:
         raise RuntimeError("unexpected pinned kmain definition")
     minimal = (
-        "void kmain(void)\\n{\\n"
-        "#if defined(H700_BUILD) && defined(H700_MINIMAL_BOOT)\\n"
-        "    extern void h700_minimal_boot(void);\\n"
-        "    h700_minimal_boot();\\n"
-        "    for (;;) { __asm__ volatile(\"wfi\" ::: \"memory\"); }\\n"
-        "#else\\n"
+        "void kmain(void)\n{\n"
+        "#if defined(H700_BUILD) && defined(H700_MINIMAL_BOOT)\n"
+        "    extern void h700_minimal_boot(void);\n"
+        "    h700_minimal_boot();\n"
+        "    for (;;) { __asm__ volatile(\"wfi\" ::: \"memory\"); }\n"
+        "#else\n"
     )
     patched = patched.replace(kmain_start, minimal, 1)
-    end_marker = "\\n}\\n\\n\\nstatic int bootstrap2(void *arg)"
+    end_marker = "\n}\n\n\nstatic int bootstrap2(void *arg)"
     if patched.count(end_marker) != 1:
         raise RuntimeError("unexpected end of pinned kmain body")
     patched = patched.replace(
         end_marker,
-        "\\n#endif /* H700_BUILD && H700_MINIMAL_BOOT */\\n}\\n\\n\\nstatic int bootstrap2(void *arg)",
+        "\n#endif /* H700_BUILD && H700_MINIMAL_BOOT */\n}\n\n\nstatic int bootstrap2(void *arg)",
         1,
     )
     return patched
@@ -385,9 +385,9 @@ def patch_generic_debug(original: str) -> str:
         "\t\tprint_once = 1;\n"
         "\t\trtc_get_time(&tm);\n"
         "\t\tmemset(rtc_time_str, 0x0, sizeof(rtc_time_str));\n"
-        "\t\tsnprintf(rtc_time_str, sizeof(rtc_time_str), \"Current RTC time:[%d/%d/%d %d:%d:%d]\\n\",\n"
+        "\t\tsnprintf(rtc_time_str, sizeof(rtc_time_str), \"Current RTC time:[%d/%d/%d %d:%d:%d]\n\",\n"
         "\t\t\t\ttm.tm_year, tm.tm_mon, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);\n"
-        "\t\t_dputc('\\n');//let log store do init first\n"
+        "\t\t_dputc('\n');//let log store do init first\n"
         "\t\t_dputs(rtc_time_str);\n"
         "\t}\n"
     )
