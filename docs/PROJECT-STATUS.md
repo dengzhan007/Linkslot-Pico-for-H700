@@ -4219,3 +4219,14 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - The strict trace closes the binary question only. It does not establish live APB1 value, silicon SPC/fuse permission, PI12 board routing/electrical behavior or BL33 memory ownership. Keep PI12 opt-in default-off.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No device MMIO, payload execution, firmware/media write or hardware application occurred.
+
+
+## 2026-11-29 Milestone A entry hardening: no literal-pool load before VBAR
+
+- Code review identified an avoidable memory read in the first BL33 wrapper instructions: `ldr r0, =__lk_vectors_start` could load a literal-pool word before VBAR was installed. Replaced it with PC-relative `adr r0, __lk_vectors_start`, which assembles to an ADD/SUB-from-PC and needs no data-memory access.
+- Strengthened `scripts/test-h700-lk-overlay.py` to assert source ordering and inspect the final linked disassembly: PC-relative vector-address calculation must precede VBAR MCR, and no LDR may occur before the MCR. The actual link emits `0xe24f0038 sub r0, pc, #56` at `0x4a001030`, resolving to vector table `0x4a001000`; VBAR MCR is at `0x4a001034`, followed by ISB at `0x4a001038`.
+- H700 minimal LK link regression [run 46248520956](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520956) passed, including linked-image disassembly assertion and artifact [15304789112](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520956/artifacts/15304789112). H700 AArch32/AArch64/Thumb-2 + storage host checks [run 46248520952](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520952) also passed.
+- Code commits: `d484b1160fbcdcc13b441f2fe4f255a69876aa8e` (ADR entry sequence), `4d60500901e47ab8517fabd3e258aad690107749` (initial disassembly assertion), `e91666c37d04af6b534f158c37898fea49a75584` (assert actual encoded PC-relative ADD/SUB form).
+- This removes one avoidable pre-VBAR data access in the host-linked entry sequence. It does not qualify silicon exception delivery, memory ownership, a visible output provider, or a bootable image. No target code was executed and no firmware/media/hardware writes occurred.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
