@@ -89,3 +89,12 @@ A board-specific public RG34XX boot-log/device-tree capture was reviewed after t
 This conflicts with the current driver's description of PI12 as the power LED. The capture supports PI12 as a work/status-indicator candidate, but does not establish optical identity, board-revision universality, electrical polarity, or BL33-entry state. It is a community capture, not a fresh read-only capture from this project's exact target.
 
 **Disposition:** retain the PI12 implementation only as an unqualified, default-off candidate. Do not enable it, do not switch to PI11, and do not call PI12 the power LED until the exact target DTB and the original `low_pwr_led_ctl` / `work_led_ctl` consumers are reconciled. No source code or driver behavior was changed. Full evidence and follow-up are recorded in [`rg34xx-led-identity-crosscheck-20261129.md`](rg34xx-led-identity-crosscheck-20261129.md).
+
+
+## 7. Exact reports-branch DTB comparison — 2026-11-29
+
+The exact project inventory's normalized `live-fdt.json` (blob `76b17b3a0114d537418fb12c76ce028c85850a31`) and `toc1-extracted/dtb-report.json` (blob `344be3d8c9316ca784dcb1fb67fd6db27495b5ba`) contain no `work_led`, `low_pwr_led`, `gpio-leds`, or PI11/PI12 LED labels. This does not prove the raw DTBs lack vendor properties because the files are normalized reports, but it means the exact inventory has not independently validated the community mapping.
+
+The community RG34XX Gist's DTS text declares `work_led` on Bank I pin 12 and `low_pwr_led` on Bank I pin 11, and its runtime GPIO dump labels those as `work_led_ctl` and `low_pwr_led_ctl`. Its log contains one `set_my_work_lowpwr_led` message with `my_led_status=0`; the original function source and state transitions remain unavailable.
+
+**Disposition refined:** PI12 is a work/status LED candidate, not a proven power LED. PI11 is a low-power LED candidate and must not be repurposed as a generic boot indicator. Keep both out of the hardware path; no code change or MMIO occurred. See [`rg34xx-led-identity-crosscheck-20261129.md`](rg34xx-led-identity-crosscheck-20261129.md).
