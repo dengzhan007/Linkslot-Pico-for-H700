@@ -208,6 +208,112 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
     }
 
 
+def trace_entry_reachable_control_flow(boot0: bytes, max_instructions: int = 50000) -> dict:
+    """Bounded static CFG walk from the eGON primary entry (ARM at 0x20400).
+
+    Direct branches/calls are followed. Register-indirect transfers are recorded
+    as unresolved edges; they are never guessed or executed.
+    """
+    entry = BOOT0_LOAD_BASE + 0x400
+    end = BOOT0_LOAD_BASE + len(boot0)
+    targets = {
+        0x231A0: "thumb_rvbar_selector_rmr",
+        0x231E0: "cpu2_cpu3_helper",
+        0x31100: "arm_selector_rmr",
+    }
+    decoders = {
+        "arm": Cs(CS_ARCH_ARM, CS_MODE_ARM),
+        "thumb": Cs(CS_ARCH_ARM, CS_MODE_THUMB),
+    }
+    for decoder in decoders.values():
+        decoder.detail = True
+
+    pending = [(entry, "arm")]
+    visited: set[tuple[int, str]] = set()
+    reachable: dict[str, list[str]] = {name: [] for name in targets.values()}
+    indirect: list[dict[str, str]] = []
+    direct_edges: list[dict[str, str]] = []
+    decoded = 0
+    truncated = False
+
+    while pending:
+        address, state = pending.pop()
+        key = (address, state)
+        if key in visited or not (BOOT0_LOAD_BASE <= address < end):
+            continue
+        visited.add(key)
+        decoder = decoders[state]
+        offset = address - BOOT0_LOAD_BASE
+        ins = next(decoder.disasm(boot0[offset: min(offset + 4, len(boot0))], address, count=1), None)
+        if ins is None:
+            continue
+        decoded += 1
+        if decoded > max_instructions:
+            truncated = True
+            break
+        if address in targets:
+            reachable[targets[address]].append(f"{state}:{address:#x}")
+
+        mnemonic = ins.mnemonic.lower()
+        groups = set(ins.groups)
+        is_call = ins.group(2) or mnemonic.startswith("bl")
+        is_jump = ins.group(1)
+        is_return = ins.group(3) or mnemonic in ("bx", "pop", "ldm", "ldmia", "ldmfd")
+        next_address = address + ins.size
+
+        if is_call or is_jump:
+            immediate = None
+            if ins.operands and ins.operands[0].type == ARM_OP_IMM:
+                immediate = int(ins.operands[0].imm) & ~1
+            if immediate is not None:
+                next_state = state
+                if mnemonic.startswith("blx"):
+                    next_state = "thumb" if state == "arm" else "arm"
+                direct_edges.append({
+                    "from": f"{state}:{address:#x}",
+                    "to": f"{next_state}:{immediate:#x}",
+                    "kind": "call" if is_call else "branch",
+                    "mnemonic": mnemonic,
+                })
+                pending.append((immediate, next_state))
+                # Calls and conditional branches also have a fall-through path.
+                if is_call or mnemonic not in ("b", "b.w"):
+                    pending.append((next_address, state))
+            else:
+                operand = ins.op_str
+                indirect.append({
+                    "at": f"{state}:{address:#x}",
+                    "instruction": f"{mnemonic} {operand}",
+                    "kind": "indirect-call" if is_call else "indirect-transfer",
+                })
+                # Continue only for calls. An indirect jump/return has no safe
+                # statically known successor.
+                if is_call:
+                    pending.append((next_address, state))
+            continue
+
+        if is_return:
+            continue
+        pending.append((next_address, state))
+
+    return {
+        "entry": f"arm:{entry:#x}",
+        "method": "bounded recursive disassembly from eGON entry; direct branch/call edges followed; indirect edges recorded, never guessed",
+        "decoded_instruction_count": min(decoded, max_instructions),
+        "instruction_limit": max_instructions,
+        "truncated": truncated,
+        "reachable_target_functions": reachable,
+        "indirect_control_transfers": indirect[:500],
+        "indirect_control_transfer_count": len(indirect),
+        "direct_edge_count": len(direct_edges),
+        "limitations": [
+            "This is a conservative instruction-level walk, not a full decompiler or proof of semantic reachability.",
+            "It does not model computed PC writes, exception vectors, DMA/decompression, copied/relocated code, or code generated at runtime.",
+            "A missing target can still be reached through an unresolved indirect edge or relocated copy; a found target is a static path candidate, not proof that runtime conditions take it.",
+        ],
+    }
+
+
 def verify(boot0_path: Path, output_path: Path) -> dict:
     boot0 = boot0_path.read_bytes()
     digest = hashlib.sha256(boot0).hexdigest()
@@ -226,6 +332,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
     arm_selectors = (0, 1, 2, 0x100, 0x102)
     arm_cases = [run_arm_case(boot0, selector) for selector in arm_selectors]
     call_xrefs = scan_direct_call_xrefs(boot0)
+    entry_cfg = trace_entry_reachable_control_flow(boot0)
     report = {
         "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
         "execution_scope": "host-only Unicorn emulation of a bounded function from the exact captured Boot0; RMR read/write are modeled; no target hardware or MMIO was accessed",
@@ -249,6 +356,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
         "cases": cases,
         "arm_state_reset_path_cases": arm_cases,
         "direct_call_xrefs": call_xrefs,
+        "entry_reachable_control_flow": entry_cfg,
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
                 "address": "0x231e0",
