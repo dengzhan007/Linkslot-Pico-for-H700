@@ -188,21 +188,19 @@ int main(void)
     errno = 0;
     CHECK(h700_newlib_install(&bad) == -1 && errno == EINVAL,
           "reject incomplete platform services");
-    CHECK(h700_newlib_install_lk_bindings() == 0,
-          "install services through the real LK binding table");
     errno = 0;
-    CHECK(h700_newlib_install_lk_bindings() == 0,
-          "repeated identical LK binding installation is idempotent");
-
-    errno = 0;
-    CHECK(h700_test_malloc(16) == NULL && errno == ENOMEM,
-          "allocation blocked before LK heap_init");
+    CHECK(h700_newlib_install_lk_bindings() == -1 && errno == EBUSY,
+          "refuse adapter publication before heap_init");
     g_heap_ready = 1;
     errno = 0;
-    CHECK(h700_test_malloc(16) == NULL && errno == ENOMEM,
-          "allocation blocked while secondary CPUs are not parked");
+    CHECK(h700_newlib_install_lk_bindings() == -1 && errno == EBUSY,
+          "refuse adapter publication until secondary CPUs are parked");
 
     g_single_cpu = 1;
+    CHECK(h700_newlib_install_lk_bindings() == 0,
+          "install services through the real LK binding table after both gates");
+    CHECK(h700_newlib_install_lk_bindings() == 0,
+          "repeated identical LK binding installation is idempotent");
     reent._errno = 0;
     q = (char *)h700_test_calloc_r(&reent, 2, 16);
     CHECK(q != NULL && reent._errno == 0, "newlib _calloc_r uses LK allocator");
