@@ -55,6 +55,12 @@ The previous plan treated a real LK scheduler timer/GIC provider as a near-term 
 
 The reduced path still cannot be linked at a real target address or tested until the A-blockers above are closed. The current `H700_MEMORY_LAYOUT_APPROVED=false` guard is correct and remains in force.
 
+### Important link-closure qualification
+
+The source-level bypass proves only that the minimal `kmain` branch does not *execute* the normal scheduler initialization. It does not yet prove that a complete LK link can omit every timer/thread/GIC symbol. The pinned LK build uses `-ffunction-sections` and `-gc-sections`, which may discard unreachable normal-kernel sections, but the selected kernel objects and exception-vector references still need a real map/undefined-symbol audit. Until that minimal-mode link is checked, scheduler/GIC hardware initialization is **B-deferred**, while residual link dependencies remain an **A-risk**.
+
+The current H700 debug backend deliberately makes `_dputc()` silent. The minimal hook emits the marker through `_dputs()` and then halts, but this is not yet externally observable proof-of-life. A qualified output provider (UART0 is the best-supported candidate) is still required before a device test can demonstrate successful entry.
+
 ## Next bounded task
 
 Create a compile-time-only `H700_MINIMAL_BOOT` path in the pinned-LK overlay:
