@@ -46,7 +46,7 @@ def main() -> int:
     assert module.WORDS[0x48001D1C] == 0x53001E94
     assert module.WORDS[0x48001D20] == 0x35FFFEF4
     assert module.WORDS[0x48001D24] == 0x17FFFFD6
-    # RTC scratch value 0x0e dispatches the shared SYSTEM_RESET PMIC helper.
+    # RTC GP_DATA2 value 0x0e dispatches the shared SYSTEM_RESET PMIC helper.
     assert module.WORDS[0x48001ED4] == 0x97FFFF98
     assert module.WORDS[0x48001EF4] == 0x7100383F
     assert module.WORDS[0x48001EF8] == 0x54000081
@@ -199,7 +199,7 @@ def main() -> int:
     assert module.decode_bl_target(0x480025AC, module.WORDS[0x480025AC]) == 0x48015F14
     assert module.decode_bl_target(0x48002588, module.WORDS[0x48002588]) == 0x48001EC8
     assert module.decode_bl_target(0x4800259C, module.WORDS[0x4800259C]) == 0x48015F14
-    # System-off helper's RTC scratch transition: 0x07000108 value 0x0e -> 0x02.
+    # System-off helper's RTC GP_DATA2 transition: 0x07000108 value 0x0e -> 0x02.
     assert module.WORDS[0x48001ED8] == 0xD2802100
     assert module.WORDS[0x48001EE0] == 0xF2A0E000
     assert module.WORDS[0x48001EEC] == 0xB9400001
@@ -465,6 +465,11 @@ def main() -> int:
     assert module.ARM_SVC_NAME_ADDRESS == 0x48016AD9
     assert module.ARM_SVC_CHECKSUM_FIDS == (0x80000064, 0xC0000064)
     assert module.RTC_GP_DATA1_ADDRESS == 0x07000104
+    # GP_DATA2 is the next RTC data word; U-Boot's public FEL marker uses index 2 but a distinct 32-bit magic.
+    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["address"] == "0x07000108"
+    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["public_uboot_fel_use"]["index"] == 2
+    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["public_uboot_fel_use"]["magic"] == "0x5aa5a55a"
+    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["fel_match_assessment"].startswith("0x0e is not")
     mmio_address_words = {
         0x48010F98: 0xD2940102,
         0x48010FA0: 0xF2A08FE2,
