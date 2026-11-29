@@ -50,7 +50,7 @@ def main(source: Path, destination: Path) -> None:
 
     uart_registers = state["mmio_writes_except_gic_uart"]
     expected_uart_writes = {
-        "0x5000004": "0x0",  # IER
+        "0x5000004": "0x0",  # DLH while LCR.DLAB=1; IER is not written
         "0x5000008": "0x7",  # FCR
         "0x500000c": "0x3",  # LCR: 8 data bits, no parity, one stop bit
         "0x5000010": "0x3",  # MCR
@@ -105,7 +105,8 @@ def main(source: Path, destination: Path) -> None:
             "fallback_ccu_uart_gate_reset_write": mmio_writes["0x300190c"],
             "fallback_apb2_clock_write_observed": "0x3001524" in mmio_writes,
             "console_markers": list(console_markers),
-            "ier": uart_registers["0x5000004"],
+            "dlh": uart_registers["0x5000004"],
+            "ier_write_observed": any(item["register"] == "IER" for item in uart_trace),
             "fcr": uart_registers["0x5000008"],
             "lcr": uart_registers["0x500000c"],
             "mcr": uart_registers["0x5000010"],
