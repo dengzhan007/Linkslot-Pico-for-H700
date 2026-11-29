@@ -37,6 +37,25 @@ def main(source: Path, destination: Path) -> None:
         {"kind": kind, "page": hex(page), "count": count}
         for (kind, page), count in sorted(by_page.items())
     ]
+    bl31_start, bl31_end = 0x48000000, 0x49000000
+    outside_bl31 = [
+        item for item in trace
+        if int(item["first"], 16) < bl31_start or int(item["last"], 16) >= bl31_end
+    ]
+    zero_loop = [
+        item for item in trace
+        if item["pc"] == "0x4801610c" and item.get("instruction") == "stp xzr, xzr, [x0], #0x10"
+    ]
+    zero_loop_summary = None
+    if zero_loop:
+        zero_loop_summary = {
+            "instruction_pc": "0x4801610c",
+            "instruction": "stp xzr, xzr, [x0], #0x10",
+            "access_count": sum(item["count"] for item in zero_loop),
+            "first_address": hex(min(int(item["first"], 16) for item in zero_loop)),
+            "last_address": hex(max(int(item["last"], 16) for item in zero_loop)),
+            "pages": len({item["page"] for item in zero_loop}),
+        }
     report = {
         "result": "PASS",
         "evidence_class": "matched BL31 binary executed in Unicorn; data reads/writes only",
@@ -52,6 +71,7 @@ def main(source: Path, destination: Path) -> None:
             "emulator_dram_mapped": [hex(DRAM_START), hex(DRAM_END)],
             "physical_device_dram": "1 GiB; only the 256 MiB interval mapped by this verifier was traced",
             "candidate_interval": [hex(CANDIDATE_START), hex(CANDIDATE_END)],
+            "matched_bl31_reserved_window": [hex(bl31_start), hex(bl31_end)],
         },
         "access_counts": {
             "total": state["dram_data_access_count"],
@@ -60,6 +80,11 @@ def main(source: Path, destination: Path) -> None:
         },
         "candidate_interval_accesses": candidate,
         "candidate_interval_access_count": sum(x["count"] for x in candidate),
+        "matched_bl31_window_access_count": sum(
+            item["count"] for item in trace
+            if int(item["first"], 16) >= bl31_start and int(item["last"], 16) < bl31_end),
+        "outside_matched_bl31_window_accesses": outside_bl31,
+        "observed_zero_fill_loop": zero_loop_summary,
         "accessed_4k_pages": pages,
         "limitations": [
             "Unicorn data-access trace is not a physical H700 bus trace",
