@@ -375,7 +375,7 @@ void thread_preempt(void) { }
     run(
         ["clang", *flags, "-DH700_BUILD=1",
          "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
-         "-D_SIZE_T_DEFINED_=1", "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_obj)],
+         "-D_SIZE_T_DEFINED_=1", "-DARCH_ARM=1", "-DARM_CPU_CORTEX_A53=1", "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_obj)],
         out / "h700-generic-debug-compile.log",
     )
     generic_undefined = run(["llvm-nm", "-u", str(h700_generic_debug_obj)])
@@ -392,7 +392,7 @@ void thread_preempt(void) { }
     )
     h700_generic_debug_thumb_obj = out / "h700-generic-debug-thumb.o"
     run(
-        ["clang", *thumb_flags, "-DH700_BUILD=1", "-D_SIZE_T_DEFINED_=1",
+        ["clang", *thumb_flags, "-DH700_BUILD=1", "-D_SIZE_T_DEFINED_=1", "-DARCH_ARM=1", "-DARM_CPU_CORTEX_A53=1",
          "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
          "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_thumb_obj)],
         out / "h700-generic-debug-thumb-compile.log",
