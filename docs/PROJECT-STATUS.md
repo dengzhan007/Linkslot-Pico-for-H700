@@ -2,7 +2,7 @@
 
 - Added `platform/h700/uart0_inherited.c/.h`, a bounded polling-only candidate using UART0 `USR.TFNF` at `0x0500007c` and `THR` at `0x05000000`. No divisor, line-control, FIFO, clock, reset or pinmux writes.
 - `H700_UART0_DEBUG_ENABLE=yes` is required to add the object and connect `_dputc`; default remains silent and the object is not included by default.
-- Host tests passed in [UART source audit #5](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239410677): immediate ready, delayed ready, bounded timeout, and disabled/no-MMIO.
+- Host tests passed in [UART source audit #7](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239410677): immediate ready, delayed ready, bounded timeout, and disabled/no-MMIO.
 - [AArch32/AArch64 compile check #749](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239401302) passed AArch64, AArch32 ARM and Thumb-2 compilation with the candidate source enabled for compile-only validation.
 - This is not a hardware test. Do not enable the flag until M1-S1 pad/access qualification and explicit hardware-test approval. `hardware_applied=0`; no target image or device writes.
 
