@@ -1,3 +1,11 @@
+## 2026-11-29 runtime ABI v2 CI completion
+
+- Linkslot runtime workflow [run 46254024921](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024921) is now **completed / success** on the newlib/VFS/core ordering implementation.
+- Passed: Rust workspace tests (including all 9 \`slot-lk-runtime\` tests), AArch32/AArch64 C aggregate descriptor ABI and input queue compile, H700 software-renderer + Linkslot business overlay frontend compile, and CPU Performance QuickRow fail-closed App regression.
+- Separate newlib adapter host/AArch32 CI [run 46253891578](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46253891578) also passed against C sources identical by blob SHA to the current branch.
+- This closes the *host/CI-verifiable pre-core service ordering contract*, not the target integration. The board descriptor, real CPU0-only proof, console/RTC/fatal providers, early scheduler timer/GIC/PPI, and qualified target heap/memory ownership remain unresolved. Do not claim the first boot path is runnable based on these passes.
+- Details: [H700 newlib pre-core bootstrap ABI v2](h700-newlib-precore-bootstrap-abi-v2-20261129.md).
+
 ## 2026-11-29 pre-core newlib installation contract — ABI v2
 
 - Closed a concrete runtime-ordering gap: the Rust bootstrap previously installed VFS before core open but did not require the C newlib/LK-heap adapter. Aggregate runtime descriptor is now ABI v2 with a required newlib installer table.
