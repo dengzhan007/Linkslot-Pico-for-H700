@@ -261,3 +261,40 @@ M1-S1 remains **OPEN / NOT APPROVED** until the physical signal path and the
 required access state are independently qualified. G2/G3 remain OPEN and
 `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`.
 
+
+
+## 6. 2026-11-29 generated U-Boot config and matched monitor UART trace
+
+### 6.1 Generated H700 defconfig
+
+The new [H700 UART0 source audit #4](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239025207) checks out:
+- BaseOS native builder `cbe253a43f46cf551cc9a6c79a84015bde3686cf`
+- U-Boot source `5508406582f6f7120dce0c4b3059819a41788db2`
+
+It runs `make anbernic_rg35xx_h700_defconfig` and asserts the generated `.config` values:
+- `CONFIG_SPL_SERIAL=y`
+- `CONFIG_BAUDRATE=115200`
+- `CONFIG_CONS_INDEX=1`
+- `CONFIG_SYS_NS16550=y`
+- `CONFIG_UART0_PORT_F` is not set
+- `CONFIG_DEBUG_UART` is not set
+
+The generated config also reports `CONFIG_DM_SERIAL=y`; the native SPL reproduction build log independently records the legacy serial objects `spl/drivers/serial/serial.o`, `serial_ns16550.o` and `ns16550.o`. Do not conflate the global DM_SERIAL setting with the SPL's selected serial implementation. The exact BaseOS native builder's later config mutations are not reproduced by this standalone `make defconfig` step, but its source script only adjusts the documented SPL BSS/AXP options and does not modify these UART selections.
+
+### 6.2 Matched monitor execution trace
+
+The Linkslot [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) now machine-checks the exact monitor's UART0 output and register writes before ERET:
+- UART0 THR/console base: `0x05000000`; expected BL31 exit and next-image messages are present in the captured console.
+- `UART0+0x04` IER = `0`.
+- `UART0+0x08` FCR = `7`.
+- `UART0+0x0c` LCR = `3` (8N1).
+- `UART0+0x10` MCR = `3`.
+
+The monitor trace does not program the baud divisor; this agrees with the static existing-gate reuse branch at `0xbfa4`. The trace is execution of the matched monitor binary in Unicorn, not a physical UART register capture. It confirms the monitor's intended UART0 path and its local line-control setup, but it does not prove the actual PH0/PH1 pad mux, APB2/UART0 clock, or divisor at physical BL33 entry.
+
+The same execution asserts:
+- `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`.
+- `SCTLR_EL1=0x30c00820`, with M/C/I bits clear.
+- `VBAR_EL1=0` at ERET; the LK wrapper must install its vector table before any potentially faulting operation.
+
+**Updated gate conclusion:** the generated config, native SPL build evidence, exact monitor binary path and emulator trace now form a coherent static/host-execution model for UART0 from SPL through the monitor to BL33. M1-S1 nevertheless remains **OPEN / NOT APPROVED**: no live BL33-entry register readback, target SPC/fuse qualification, PH0/PH1 physical pad-to-testpoint mapping, electrical validation or proof-of-life payload execution exists. Do not add the UART driver or change clock/reset/pinmux state until those gates are separately approved.
