@@ -2,11 +2,12 @@
 
 ## Scope and evidence classes
 
-This review compares the H700/RG34XX runtime evidence already collected by the project with a publicly available `sun50iw9p1` Linux 4.9 source tree. The public tree is a silicon-family/platform reference, **not the exact Anbernic RG34XX vendor source**. It must not be promoted to exact-board proof.
+This review now includes a publicly posted decompiled RG34XX DTB dump, in addition to a `sun50iw9p1` Linux 4.9 family source tree and H700 runtime logs. The DTB dump is labelled RG34XX and contains the expected Anbernic board model; it is stronger board-specific evidence than a family DTS, but its provenance is a third-party 2024 gist rather than a hash-verified copy of the project's own captured target DTB. Keep that provenance distinction explicit.
 
 Pinned public source:
 - [sun50iw9p1.dtsi at CrealityTech/sonic_pad_os commit 7f37a7f](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/arch/arm64/boot/dts/sunxi/sun50iw9p1.dtsi)
 - [sun50iw9p1-pinctrl.dtsi at the same commit](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/arch/arm64/boot/dts/sunxi/sun50iw9p1-pinctrl.dtsi)
+- [RG34XX bootlog and decompiled target DTB gist](https://gist.github.com/macromorgan/3e12146a63b53c5b61e4e3c7d4547a0e) (created 2024-12-16; DTB excerpt is near the end of the gist)
 - [BaseOS H700 boot-speed kernel log at commit d299e271](https://github.com/pvaibhav/BaseOS/blob/d299e27139abf2b2f5e83489c2b8537405b5c9d0/experiments/h700-boot-speed/evidence/kernel-initcalls-full.dmesg)
 
 ## Source facts found
@@ -26,17 +27,34 @@ The matching BaseOS H700 Linux 4.9 boot log reports:
 
 This supports that the Linux runtime on the observed H700 software stack uses the ARM architected virtual timer at 24 MHz. It is **not** proof that the BL31-to-BL33 entry state permits EL1 reads of `CNTVCT_EL0` / `CNTFRQ_EL0`, nor that the Linux DT PPI wiring and GIC ownership/configuration can be reused by LK.
 
+## RG34XX-specific DTB dump cross-check
+
+The RG34XX gist includes a decompiled DTB section with these literal properties:
+
+- GIC node `interrupt-controller@03020000`, compatible `arm,cortex-a15-gic` / `arm,cortex-a9-gic`, with `interrupt-controller` and three interrupt cells.
+- GIC `reg` tuples resolve to:
+  - distributor: `0x03021000`, size `0x1000`;
+  - CPU interface: `0x03022000`, size `0x2000`;
+  - additional regions: `0x03024000`, size `0x2000`, and `0x03026000`, size `0x2000`.
+- GIC maintenance interrupt tuple is PPI 9.
+- `timer_arch` uses `arm,armv8-timer`, references the GIC phandle directly, and lists PPI IDs 13, 14, 11, 10 in that order. `clock-frequency = 0x16e3600` = 24,000,000 Hz.
+- The same DTB dump contains an `interrupt-controller@0` node compatible with `allwinner,sunxi-wakeupgen`; the root interrupt-parent points to this wakeupgen phandle, while the architected timer explicitly points to the GIC phandle.
+
+This substantially improves confidence in the *Linux DT description for the RG34XX board*. It does not establish that the posted dump is byte-identical to the exact target DTB in the project's inventory, nor does it establish the secure-world programming or BL33 ownership of those interfaces. The GIC node's presence and Linux binding are not an authorization to initialize it from LK.
+
+The bootlog portion of the same gist reports the BL31 normal-world exit and prints a next-image SPSR value, but it does not identify a validated Linkslot BL33 entry capture. Do not infer the Linkslot entry exception level or counter trap controls from that line. Linux later booting at EL1 only describes Linux's own entry/runtime state.
+
 ## Consequences for Linkslot LK
 
 1. Keep `h700_arch_timer_init()` uncalled by production startup until the BL31 handoff contract establishes the relevant EL2 controls (including whether EL1 physical/virtual counter and frequency-register accesses trap) and the observed EL1/EL2 execution state.
 2. The current timer provider is only a read-only counter reader. It does not configure a comparator, program a timer interrupt, or initialize the GIC. A monotonic clock provider is not a scheduler-tick provider.
-3. Do not select PPI 11/13/14/10 for LK based only on this family DTS. Linux's timer binding gives Linux a set of timer PPIs; it does not establish which interrupt is available to BL33/LK, its group/security state, priority, enable state, routing, or whether BL31 retains ownership.
+3. The board-specific Linux DT dump confirms the Linux timer PPI list (13/14/11/10), but do not select any of them for LK. Linux's binding does not establish which interrupt is available to BL33/LK, its group/security state, priority, enable state, routing, or whether BL31 retains ownership.
 4. Do not copy the GIC register bases or the MTK GammaOS LK GIC driver into H700 production code from this reference alone. The exact target FDT and vendor BL31 source/configuration must be reconciled first.
 5. The existing H700 LK platform still lacks a board-qualified early GIC and periodic timer provider. Keep the scheduler timer unimplemented and fail closed.
 
 ## Remaining evidence needed
 
-- Decode the original RG34XX target FDT's `interrupt-parent`, GIC compatible/reg ranges, and `arm,armv8-timer` property cells directly from the captured DTB (not only a normalized report).
+- Compare the third-party RG34XX DTB dump against the project's own captured target DTB by SHA-256 and normalized FDT property extraction; the current report inventory text does not yet prove byte identity.
 - Establish the exact BL31-to-BL33 exception level and relevant counter-access controls from matching firmware source or an independently validated handoff capture.
 - Establish GICv2 security/group/ownership and per-CPU interface state from matching target firmware source; do not probe it by speculative MMIO.
 - Only after those inputs exist, design separate host-verifiable contracts for a read-only time source and a periodic scheduler interrupt provider.
