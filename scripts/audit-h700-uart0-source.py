@@ -4,7 +4,7 @@ import argparse, json, re
 from pathlib import Path
 
 PATTERN = re.compile(r"DEBUG_UART|UART0|uart0|0x05000000|0x5000000|PH0|PH1|SUNXI_UART|serial_sunxi|apb2", re.I)
-SUFFIXES = {".c", ".h", ".S", ".dts", ".dtsi", ".defconfig", ".mk", ".Kconfig", ".yaml", ".txt"}
+SUFFIXES = {".c", ".h", ".S", ".dts", ".dtsi", ".defconfig", ".mk", ".yaml", ".txt"}
 SEARCH_DIRS = ["configs", "drivers/serial", "drivers/pinctrl/sunxi", "drivers/clk/sunxi", "arch/arm/mach-sunxi", "arch/arm/dts", "include/configs", "include"]
 
 def scan(root, paths, limit=300):
@@ -13,7 +13,7 @@ def scan(root, paths, limit=300):
         base=root/rel
         files=[base] if base.is_file() else sorted(base.rglob("*")) if base.exists() else []
         for path in files:
-            if not path.is_file() or path.suffix not in SUFFIXES or path.stat().st_size > 1_000_000: continue
+            if not path.is_file() or (path.suffix not in SUFFIXES and path.name != "Kconfig") or path.stat().st_size > 1_000_000: continue
             try: lines=path.read_text(errors="replace").splitlines()
             except OSError: continue
             hits=[i for i,line in enumerate(lines) if PATTERN.search(line)]
@@ -42,13 +42,29 @@ def main():
     assert "anbernic_rg35xx_h700_defconfig" in builder_text, "BaseOS builder no longer pins expected H700 defconfig"
     cfg=defconfig.read_text(errors="replace").splitlines()
     config_lines=[x for x in cfg if re.search(r"UART|SERIAL|SUNXI|DEBUG",x,re.I)]
-    uboot_matches=scan(uboot,SEARCH_DIRS)
+    generated=uboot/".config"
+    generated_lines=[]
+    if generated.is_file():
+        generated_lines=[x for x in generated.read_text(errors="replace").splitlines()
+                         if re.search(r"^(CONFIG_(DEBUG_UART|DEBUG_UART_BASE|DEBUG_UART_CLOCK|BAUDRATE|CONS_INDEX|UART0_PORT_F|SPL_SERIAL|DM_SERIAL|SERIAL|SYS_NS16550)|# CONFIG_(DEBUG_UART|UART0_PORT_F|SPL_SERIAL|DM_SERIAL|SERIAL))",x)]
+    focused_files=[
+        "arch/arm/mach-sunxi/board.c",
+        "arch/arm/mach-sunxi/clock.c",
+        "drivers/pinctrl/sunxi/pinctrl-sunxi.c",
+        "drivers/pinctrl/sunxi/Kconfig",
+        "drivers/clk/sunxi/clk_h616.c",
+        "drivers/serial/ns16550.c",
+        "drivers/serial/Kconfig",
+        "include/configs/sunxi-common.h",
+    ]
+    uboot_matches=scan(uboot,focused_files)
     baseos_matches=scan(baseos,["experiments/h700-boot-speed/spl/native-boot.c","experiments/h700-boot-speed/spl/build-early-mmc.py","experiments/h700-boot-speed/spl/native-cache-off.S"])
     report={
       "result":"PASS",
       "source_pins":{"uboot":"5508406582f6f7120dce0c4b3059819a41788db2","baseos":"cbe253a43f46cf551cc9a6c79a84015bde3686cf"},
       "builder":{"path":str(builder.relative_to(baseos)),"uses_h700_defconfig":True},
       "defconfig":{"path":"configs/anbernic_rg35xx_h700_defconfig","uart_related_lines":config_lines},
+      "generated_config":{"available":generated.is_file(),"uart_related_lines":generated_lines},
       "uboot_source_matches":uboot_matches,
       "baseos_source_matches":baseos_matches,
       "conclusion":"Source inventory only. Do not infer BL33-entry baud divisor, clock gate, or PH0/PH1 pad mux unless the matching initialization path and ordering are explicitly established.",
