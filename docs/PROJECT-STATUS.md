@@ -3524,3 +3524,9 @@ The pinned generic `platform/debug.c` is effectively empty. The MTK implementati
 - CI on commit `6d2851cd8931c5378c77011c57afa1fa71fe77af`: Linkslot LK feasibility run `46215594646` was in progress at the time of this entry; H700 compile/storage run `46215594639` was in progress. The previous H700 compile run `46215540267` completed success, but it predates the final tab-matcher correction and does not validate the latest overlay changes.
 - Evidence boundary: the new debug backend is not a UART/LED proof-of-life mechanism; no physical console, RTC, timer IRQ, GIC, MMIO, or device execution is qualified by these source changes. Full LK object compilation and undefined-symbol inventory remain pending.
 - Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no firmware, TF, Boot0 or TOC1 writes, payload execution, or hardware register writes.
+
+
+### 2026-11-29 LK timer ABI dependency clarification
+
+- Added [H700 LK platform timer ABI gap audit](h700-lk-platform-timer-abi-gap-audit-20261129.md). The pinned generic LK requires a periodic 10 ms scheduler tick via `platform_set_periodic_timer()`, monotonic `current_time()`, high-resolution `current_time_hires()`, and delay/tick-rate APIs. The current H700 Generic Timer provider is read-only and uses a separate API; it is not an LK scheduler timer.
+- The MT6785 timer implementation uses GPT5 + MTK GIC and writes timer/IRQ registers; it is not reusable on H700. PPI27 remains an investigation candidate only. A future scheduler tick requires proof of BL31→BL33 counter access, timer PPI routing, GIC Group1NS ownership and interrupt acknowledgment semantics before any programming.
