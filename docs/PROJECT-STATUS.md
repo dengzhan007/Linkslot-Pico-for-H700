@@ -3848,3 +3848,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - H700 Boot Audit #2067 completed successfully on this documentation head (`de9eabce2dfaaebdd3fc31b9c2efd71026959043`); both host-tools and Windows PowerShell syntax jobs passed. This is tooling/documentation validation only.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, MMIO/SMC or PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing, or hardware application.
+
+
+### 2026-11-29 BL33 entry-context audit: snapshot scope corrected
+
+- Reviewed the exact H700 overlay generator `scripts/apply-h700-lk-overlay.py`, overlay regression `scripts/test-h700-lk-overlay.py`, entry snapshot C ABI and its host test, and the Boot0/SPL/BL31 startup audit.
+- The current CRT0 wrapper captures original SP, LR, R4 and CPSR before changing VBAR or entering LK reset. It then publishes these four words after BSS clear and writes the magic word last. This is a narrow software entry breadcrumb, not a complete register/security/CPUCFG snapshot.
+- The recorded CPSR value `0x1d3` decodes to AArch32 SVC mode (`M[4:0]=0x13`) with IRQ and FIQ masked. This is consistent with the matched monitor's BL33 return contract. CPSR alone does not reveal Secure/Non-secure state, EL3 ownership, MMU/cache state, GIC routing or secondary-core status.
+- The current entry capture does not preserve R0–R3/R8–R12, SCTLR, SCR, CPUCFG reset/status/RVBAR, or per-core execution state. Do not describe it as an entry-state audit sufficient for CPU0-only qualification. Extending it requires a separately reviewed CRT0 ABI change that preserves original registers before scratch use and handles BSS clearing correctly; no such code change was made.
+- Corrected `docs/h700-a53-single-core-startup-audit.md` opening status and added a reconciliation section: CPU0-only initial handoff is a hypothesis/design constraint; CPU1–CPU3 state is UNKNOWN at BL33 entry and throughout LK lifetime. Earlier “probable hold-off” language must not be treated as a hardware qualification.
+- No PSCI call, SMC, MMIO, register probe, payload execution, boot-media write or hardware application was performed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
