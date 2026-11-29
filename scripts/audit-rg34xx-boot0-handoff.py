@@ -60,8 +60,14 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
     returned: list[int] = []
     reset_args: list[list[int]] = []
     invalid_accesses: list[dict[str, object]] = []
+    call_log: list[dict[str, object]] = []
 
     def code_hook(uc, address, size, _data):
+        if address in (0x2AC18, 0x22880, 0x22958, 0x23880, 0x23958):
+            call_log.append({
+                "pc": hex(address),
+                "r0_r3": [hex(uc.reg_read(a.UC_ARM_REG_R0 + i)) for i in range(4)],
+            })
         instruction = struct.unpack("<I", uc.mem_read(address, 4))[0] if size == 4 else 0
         if instruction == 0x2F50EE1C:
             # Model the vendor RMR read while preserving the real instruction flow.
@@ -97,6 +103,7 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
             "size": size,
             "value": hex(value),
             "access": access,
+            "r4_r7": [hex(uc.reg_read(a.UC_ARM_REG_R0 + i)) for i in range(4, 8)],
         })
         return False
 
@@ -116,7 +123,7 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
         ]
         raise RuntimeError(
             f"Boot0 TOC1 emulation failed: {exc}; invalid access={detail}; "
-            f"nearby instructions={nearby}"
+            f"nearby instructions={nearby}; calls={call_log}; block_reads={reads}"
         ) from exc
     if returned != [0]:
         raise RuntimeError(f"Boot0 TOC1 loader did not return successfully: {returned!r}")
