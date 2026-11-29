@@ -118,7 +118,7 @@ def main(source: Path, destination: Path) -> None:
             "Unicorn execution is not a physical H700 silicon observation",
             "cache-maintenance effects and cache topology are emulator-modeled",
             "UART0 console and register writes are emulator-observed; this does not prove physical pad/clock state at BL33 entry",
-            "the monitor does not program the UART baud divisor in the captured trace",
+            "the UART divisor is observed, but the actual UART input clock and physical pad/pinmux state at BL33 entry are not established by this trace",
             "this result does not qualify DRAM ownership, an LK image, or hardware application",
         ],
     }
