@@ -176,9 +176,9 @@ pub struct H700RuntimeSession<'a, C> {
 }
 
 impl<'a, C> H700RuntimeSession<'a, C> {
-    /// Validate every descriptor first, install VFS second, then open the
+    /// Validate every descriptor first, install newlib and VFS, then open the
     /// static core. The core opener (which calls retro_init) cannot run before
-    /// VFS installation succeeds.
+    /// both C runtime services are installed.
     ///
     /// If core opening fails, the process-lifetime VFS backend remains installed.
     /// The installer must therefore be idempotent for a later bootstrap retry.
@@ -421,6 +421,7 @@ mod tests {
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum StartupEvent {
+        NewlibInstall,
         VfsInstall,
         CoreOpen,
         CoreDrop,
@@ -429,6 +430,12 @@ mod tests {
     struct InstallState {
         events: Rc<RefCell<Vec<StartupEvent>>>,
         succeeds: bool,
+    }
+
+    unsafe extern "C" fn install_newlib(context: *mut c_void) -> bool {
+        let state = unsafe { &mut *context.cast::<InstallState>() };
+        state.events.borrow_mut().push(StartupEvent::NewlibInstall);
+        state.succeeds
     }
 
     unsafe extern "C" fn install_vfs(context: *mut c_void) -> bool {
@@ -457,6 +464,12 @@ mod tests {
             struct_size: size_of::<H700RuntimeServicesV1>() as u32,
             time: time_service(clock),
             input: input_service(queue),
+            newlib: H700NewlibServiceV1 {
+                abi_version: H700_NEWLIB_SERVICE_ABI_VERSION,
+                struct_size: size_of::<H700NewlibServiceV1>() as u32,
+                context: (install_state as *mut InstallState).cast(),
+                install: Some(install_newlib),
+            },
             vfs: H700VfsServiceV1 {
                 abi_version: H700_VFS_SERVICE_ABI_VERSION,
                 struct_size: size_of::<H700VfsServiceV1>() as u32,
@@ -486,7 +499,7 @@ mod tests {
         let services = runtime_services(&mut clock, &mut queue, &mut install_state);
 
         let session = H700RuntimeSession::bootstrap(&services, || {
-            assert_eq!(events.borrow().as_slice(), &[StartupEvent::VfsInstall]);
+            assert_eq!(events.borrow().as_slice(), &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall]);
             events.borrow_mut().push(StartupEvent::CoreOpen);
             Ok::<_, u8>(TestCore { events: events.clone() })
         })
@@ -494,14 +507,31 @@ mod tests {
 
         assert_eq!(
             events.borrow().as_slice(),
-            &[StartupEvent::VfsInstall, StartupEvent::CoreOpen]
+            &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall, StartupEvent::CoreOpen]
         );
         assert_eq!(session.core().events.borrow().len(), 2);
         drop(session);
         assert_eq!(
             events.borrow().as_slice(),
-            &[StartupEvent::VfsInstall, StartupEvent::CoreOpen, StartupEvent::CoreDrop]
+            &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall, StartupEvent::CoreOpen, StartupEvent::CoreDrop]
         );
+    }
+
+    #[test]
+    fn bootstrap_never_opens_core_when_newlib_install_fails() {
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let mut install_state = InstallState { events: events.clone(), succeeds: false };
+        let mut clock = ClockState { now: 0 };
+        let mut queue = empty_queue();
+        let services = runtime_services(&mut clock, &mut queue, &mut install_state);
+        let mut core_opened = false;
+        let result = H700RuntimeSession::<TestCore>::bootstrap(&services, || {
+            core_opened = true;
+            Ok::<TestCore, u8>(TestCore { events: events.clone() })
+        });
+        assert_eq!(result.err(), Some(H700BootstrapError::NewlibInstallFailed));
+        assert!(!core_opened);
+        assert_eq!(events.borrow().as_slice(), &[StartupEvent::NewlibInstall]);
     }
 
     #[test]
@@ -523,7 +553,7 @@ mod tests {
 
         assert_eq!(result.err(), Some(H700BootstrapError::VfsInstallFailed));
         assert!(!core_opened);
-        assert_eq!(events.borrow().as_slice(), &[StartupEvent::VfsInstall]);
+        assert_eq!(events.borrow().as_slice(), &[StartupEvent::NewlibInstall]);
     }
 
     #[test]
@@ -580,6 +610,24 @@ mod tests {
             Some(H700BootstrapError::ServicesStructTooSmall)
         );
         services.struct_size = size_of::<H700RuntimeServicesV1>() as u32;
+        services.newlib.abi_version += 1;
+        assert_eq!(
+            H700RuntimeSession::<()>::bootstrap(&services, || Ok::<(), u8>(())).err(),
+            Some(H700BootstrapError::NewlibVersionMismatch)
+        );
+        services.newlib.abi_version = H700_NEWLIB_SERVICE_ABI_VERSION;
+        services.newlib.struct_size = 1;
+        assert_eq!(
+            H700RuntimeSession::<()>::bootstrap(&services, || Ok::<(), u8>(())).err(),
+            Some(H700BootstrapError::NewlibStructTooSmall)
+        );
+        services.newlib.struct_size = size_of::<H700NewlibServiceV1>() as u32;
+        services.newlib.install = None;
+        assert_eq!(
+            H700RuntimeSession::<()>::bootstrap(&services, || Ok::<(), u8>(())).err(),
+            Some(H700BootstrapError::MissingNewlibInstaller)
+        );
+        services.newlib.install = Some(install_newlib);
         services.vfs.abi_version += 1;
         assert_eq!(
             H700RuntimeSession::<()>::bootstrap(&services, || Ok::<(), u8>(())).err(),
