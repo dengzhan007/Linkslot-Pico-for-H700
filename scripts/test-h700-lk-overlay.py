@@ -217,6 +217,7 @@ def main() -> None:
     kmain_source = out / "h700-minimal-kmain.c"
     kmain_source.write_text(
         "#define H700_BUILD 1\n#define H700_MINIMAL_BOOT 1\n"
+        "void h700_minimal_boot(void);\n"
         + kernel_main_text[kmain_start:kmain_end] + "\n",
         encoding="utf-8",
     )
