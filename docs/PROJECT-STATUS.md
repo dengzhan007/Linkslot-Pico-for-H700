@@ -3950,3 +3950,12 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - H700 compile check #738 (run `46231421321`) passed the pre-existing storage-host and freestanding-object jobs, but it did not execute the new extracted-kmain test. It must not be counted as validation of the minimal-kmain branch.
 - The new regression compiles and relocatably links only the extracted minimal kmain() plus a stub board hook. It is deliberately not a full LK link, target-address ELF, bootable image, or device proof.
 - Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+## 2026-11-29 minimal-kmain stub fixture newline correction
+
+- Follow-up inspection of Linkslot LK Rust #1143 (run `46231872052`) showed the extracted `kmain()` itself compiled and exposed exactly the expected `h700_minimal_boot` dependency; the test then failed while compiling its generated board-hook stub because the Python fixture emitted a literal backslash-plus-`n` instead of a line terminator.
+- Corrected `scripts/test-h700-lk-overlay.py` so the generated C stub ends with an actual newline. Fix commit: `d8cb1a4dd6e9591e83c316e01fef22a40abe1161`.
+- Fresh CI #741 (run `46232325023`) and Linkslot LK Rust #1144 (run `46232325035`) have started on that exact commit. Their results are pending; no pass is claimed yet. The previous #1143 failure remains a test-fixture failure, not evidence of a target-code defect.
+- H700 boot audit tools #2085 (run `46231929571`) completed successfully on docs commit `a0726a931badbc409ae90af3c83fbf800c141c50`; host-tools and Windows PowerShell tests passed. This is unrelated audit-tool regression coverage, not target LK validation.
+- The minimal-kmain check still only compiles the extracted function and relocatably links it against a stub board hook. It does not establish a complete LK object-graph link, target-address memory layout, bootable image, externally observable output, or device proof.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`; no firmware/media writes, payload execution, MMIO/SMC/PSCI experiments or hardware application.
