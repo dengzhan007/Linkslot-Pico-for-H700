@@ -36,3 +36,17 @@ Therefore **do not relabel PI12 as the power LED or enable the PI12 MMIO path** 
 This is a documentation/source-evidence update only. No driver behavior changed; no GPIO was read or written; no target payload, image, firmware, or media was built or applied. The existing fail-closed flags remain:
 
 `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## Exact project inventory cross-check
+
+The project's reports branch was checked as a second, target-specific source:
+
+- `reports/rg34xx-inventory-20261128-2356-bootfmt/live-fdt.json` (blob `76b17b3a0114d537418fb12c76ce028c85850a31`)
+- `reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/dtb-report.json` (blob `344be3d8c9316ca784dcb1fb67fd6db27495b5ba`)
+
+Neither parsed JSON contains `work_led`, `low_pwr_led`, `gpio-leds`, or PI11/PI12 LED labels. This means the exact captured FDT reports do not independently confirm the community mapping. It does **not** prove the raw DTBs lack vendor properties: the reports are normalized JSON, and the inventory's own note limits the result to static declarations. Treat the Gist's mapping as a strong RG34XX-specific lead, not as a substitute for decoding the exact raw DTB or tracing the original kernel consumers.
+
+The community RG34XX DTS text in the Gist explicitly declares `work_led = <... bank-I pin-12 ...>` and `low_pwr_led = <... bank-I pin-11 ...>`; its GPIO debug dump labels the same pins `work_led_ctl` and `low_pwr_led_ctl`. That dual declaration/runtime naming is stronger than borrowing the RG35XX DTS, but it is still a separate community capture. The kernel log also shows `set_my_work_lowpwr_led` with `my_led_status=0`; without the function source or multiple state observations, this does not establish the LED state machine or active polarity.
+
+**Updated conclusion:** do not treat PI12 as the power LED. PI12 is the best-supported *work/status LED candidate*; PI11 is the low-power LED candidate and must not be repurposed as a generic boot LED. Both remain default-off pending exact-target source/board reconciliation and separately approved access qualification.
