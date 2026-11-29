@@ -18,6 +18,8 @@ Bounded source and emulator-harness audit of the active RG34XX non-SP A32 BL33 p
 
 No hardware state was read in this audit. No firmware/media write, payload execution, MMIO/SMC/PSCI experiment, or device action was performed.
 
+**Evidence update:** Sections 2–5 below preserve the initial audit state. Section 6 supersedes their open question about the matched BL31 ERET-delivered EL1 MMU/cache state; the exact matched binary path is now asserted by CI. Other safety and memory-placement gates remain open.
+
 ## 1. Package geometry: supported by source and byte-level evidence
 
 The deployed active firmware manifest identifies the current A32 loader extent as 32,768 bytes at destination `0x4a000000`; the active loader SHA-256 is pinned as `48b2a837ac5d8daad8f524c976f2b3911d26a838f8b68fa695e3283412dd8590`. Its first A32 instruction is `0xea0003fe`, which branches to `0x4a001000`; bytes +4..+8 contain `uboot`.
@@ -41,7 +43,7 @@ The matched active-chain evidence establishes:
 - current loader first branch reaches `0x4a001000`;
 - the wrapper relocates the exception vector table to +0x1000 and writes VBAR before continuing into the pinned LK reset path.
 
-BaseOS `verify-monitor.py` executes the matched monitor in Unicorn and asserts the final ERET entry and SPSR. Its ERET record contains entry, SPSR, and x0..x3. The verifier does **not** assert or publish the BL33 AArch32 values of SCTLR, TTBR0, TTBCR, DACR, VBAR, ACTLR, CPSR security state, or cache-maintenance state. The emulator's modeled EL3 register accesses and its later AArch64 Linux-entry proof are not an AArch32 BL33 CP15-state proof. The companion `arm64-system.py::SystemRegisters` model seeds `SCTLR_EL3`, `CLIDR_EL1`, `CCSIDR_EL1`, and `ID_AA64MMFR2_EL1`; other EL1 system-register reads default to zero unless the emulated monitor has explicitly written them. Those defaults are emulator inputs, not measured silicon reset values. The current verifier neither snapshots the model's EL1 register dictionary at the BL33 ERET nor asserts that its values match the physical handoff.
+BaseOS `verify-monitor.py` executes the matched monitor in Unicorn and asserts the final ERET entry and SPSR. Its ERET record contains entry, SPSR, and x0..x3. The verifier's original ERET record contains entry, SPSR and x0..x3; it also emits a `system_register_accesses` trace. The new Linkslot-side `tools/audit-monitor-entry-state.py` parses that trace and asserts the explicit EL1 writes before ERET (Section 6). The companion `arm64-system.py::SystemRegisters` model seeds `SCTLR_EL3`, `CLIDR_EL1`, `CCSIDR_EL1`, and `ID_AA64MMFR2_EL1`; other EL1 system-register reads default to zero unless the emulated monitor explicitly writes them. Those defaults are emulator inputs, not measured silicon reset values. The Section 6 assertions intentionally require explicit writes for the MMU/cache and translation registers, rather than treating default-zero values as evidence.
 
 ## 3. Cache/MMU handoff: what the SPL source actually proves
 
@@ -52,7 +54,7 @@ At the SPL-to-monitor transition, `native-cache-off.S::baseos_native_cache_off()
 4. executes DSB/ISB, TLBI ALLE3, IC IALLU, DSB/ISB;
 5. returns to the native SPL, which programs the monitor RVBAR and requests EL3 reset.
 
-This proves the native SPL's EL3 cache/MMU shutdown sequence before the monitor reset. It does **not** prove the later BL31 ERET-to-BL33 state: BL31 runs after that point and owns the exception return. In particular, do not infer that EL1 SCTLR.M/C/I are all clear when LK starts.
+This proves the native SPL's EL3 cache/MMU shutdown sequence before the monitor reset. By itself it does not prove the later BL31 ERET-to-BL33 state, because BL31 runs after that point and owns the exception return. The matched BL31 binary execution in Section 6 now separately establishes the ERET-delivered `SCTLR_EL1` value for this exact firmware path.
 
 The active A32 Linux loader later performs its own CP15 setup and its final Linux SMC path explicitly cleans data cache, disables SCTLR.M/C/I, invalidates TLB/I-cache and masks interrupts. Those operations happen in the loader's Linux handoff, not at its initial BL33 entry; they are not evidence of the state delivered to a replacement LK.
 
@@ -65,7 +67,9 @@ The active A32 Linux loader later performs its own CP15 setup and its final Linu
 
 **Bounded conclusion:** package/header/branch/vector geometry is source-consistent; BL31 entry PC and SPSR are established; the actual AArch32 BL33 MMU/cache/CP15 handoff contract remains unproven. This is a real Milestone A entry-environment blocker, not a reason to expand into GIC, RTC, storage, display or Linkslot features.
 
-## 5. Exact evidence needed to close this gate
+## 5. Original exact evidence needed to close this gate
+
+**Historical status:** option 1 below is now satisfied for the matched firmware path by the binary-backed Unicorn trace and machine-checked register writes in Section 6. The physical-capture alternative is not required to establish that emulator/source-backed result, but would be needed for direct silicon qualification.
 
 One of the following is required before claiming the entry contract is closed:
 
