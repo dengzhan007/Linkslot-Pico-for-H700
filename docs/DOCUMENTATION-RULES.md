@@ -112,6 +112,7 @@
 | 变化 | 必须同步更新 |
 |---|---|
 | 里程碑状态改变（A→B 等） | `CURRENT-STATE.md` §2/§3 + `INDEX.md` §0/§1.2 + 当日 journal |
+| **用户做出策略决策 / 授权决定** | `CURRENT-STATE.md` §4.1 + `INDEX.md` §3.4.1 + 当日 journal（必须写清"决策 ≠ 授权"的边界） |
 | 安全门任一值改变 | `CURRENT-STATE.md` §4 + `INDEX.md` §3.4 + 当日 journal（含授权来源） |
 | A-blocker 闭合或新增 | `CURRENT-STATE.md` §3 + `INDEX.md` §3.2/§8 + 当日 journal |
 | 上游基线版本变化 | `CURRENT-STATE.md` §5 + `INDEX.md` §3.5 + `upstream-baselines.md` + 当日 journal |
@@ -120,6 +121,8 @@
 | 结论被推翻 | 原文档就地标注（R2）+ 当日 journal |
 
 **单一事实源纪律：** 同一个数值（安全门、版本号、阻断项状态）在 `CURRENT-STATE.md` 与 `INDEX.md` 各出现一次，两处必须一致；`journal` 里的旧值不算不一致（它是历史）。
+
+> **反例（2026-11-29 实测）：** 两项用户决策只写在 `m1-owner-policy-audit-20261128.md` 里，`CURRENT-STATE.md` 与 `INDEX.md` 完全没提，结果接手方把它当成"仍未决策"并去问用户，报告也写错了。**只写在专题审计文档里等于没写**——专题审计是"证据来源"，不是"事实出口"。决策必须同时进 §4.1 与 §3.4.1。
 
 ---
 
