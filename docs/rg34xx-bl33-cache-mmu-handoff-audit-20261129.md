@@ -115,3 +115,19 @@ For `SCTLR_EL1=0x30c00820`, bits M[0], C[2], and I[12] are all clear. Importantl
 **Remaining limits:** this is execution of the actual binary in Unicorn, not a physical H700 register capture. The emulator's cache topology inputs (CLIDR/CCSIDR) and cache-maintenance effects remain modeled. `VBAR_EL1` is zero at ERET; the wrapper's early VBAR installation remains a critical first-instruction sequence, and no exception-safety claim is made before it completes. The monitor's console also reports its existing TSP fast-service initialization errors before it proceeds to ERET; the audit proves the observed handoff path, not successful TSP service initialization.
 
 This closes only the BL31-to-BL33 EL1 MMU/cache-state uncertainty for the pinned matched path. It does not approve a memory layout, produce a candidate image, prove a diagnostic UART route, qualify hardware, or authorize device writes or payload execution. Safety flags remain unchanged.
+
+## 7. Matched BL31 UART0 console path — 2026-11-29
+
+The same pinned Boot0/TOC1/BL31 Unicorn execution now asserts the UART0 register writes and final monitor console markers. Linkslot H700 BL31-to-BL33 entry-state audit #16 (https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) completed successfully on branch HEAD 34acaa598ecec3bc5e5e27632f04295f7f528b15. The prior #15 failed only because a newline was missing in the new Python assertion script; #16 reran after the syntax fix and passed.
+
+Observed before ERET in the matched monitor execution:
+- UART0 MMIO base: 0x05000000.
+- IER (+0x04) = 0x0.
+- FCR (+0x08) = 0x7.
+- LCR (+0x0c) = 0x3, corresponding to 8 data bits, no parity, one stop bit (8N1).
+- MCR (+0x10) = 0x3.
+- Captured monitor output includes Preparing for EL3 exit to normal world, Next image address = 0x4a000000, and Next image spsr = 0x1d3.
+
+This proves the matched monitor's emulator-executed console path reaches UART0 and configures the listed control registers. It does not establish a programmed baud divisor in BL31 (none was observed), nor the physical APB clock, pinmux, pad route, or signal at BL33 entry. Linux's post-boot 24 MHz APB2 / ttyS0 115200 observation cannot be promoted to a BL33-entry guarantee. The minimal LK diagnostic provider must therefore remain disabled until a separate source-backed clock/divisor/pad audit or an explicitly approved, read-only physical qualification establishes the required settings.
+
+**Bounded status:** UART0 is now a stronger A-risk candidate than before, not a closed diagnostic path and not an A-blocker for the no-output minimal proof-of-life. Keep the first proof-of-life independent of console output; use a later controlled hardware test to qualify visible output only after all image and safety gates are met.
