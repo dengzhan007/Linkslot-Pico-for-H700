@@ -48,17 +48,15 @@ The new CI probe runs the same sentinel-only print target twice, with and withou
 
 The pinned top-level makefile includes project, target, device, platform, architecture, PAL/common, shared platform/target, kernel and app rules before recursively expanding MODULES. The overlay suppresses MediaTek PAL/common and MTK device modules, but does not remove generic kernel, ARM architecture, shared platform, target-display, app, or selected library code. This default object set is not the Milestone A minimal-link input.
 
-## Toolchain and CPU code-generation discrepancy
+## Toolchain and CPU code-generation discrepancy — resolved for H700 flags
 
-A separate source comparison found a real configuration mismatch that must be resolved before claiming the LK object graph is build-ready:
+The initial source comparison found that the pinned generic `arch/arm/rules.mk` Cortex-A53 branch appended `-mcpu=cortex-a9`. The H700 overlay now overrides that generic selection for the H700 target, and the evidence closes the flag-provenance question:
 
-- H700 `platform/h700/rules.mk` sets `ARM_CPU := cortex-a53`.
-- The pinned generic `arch/arm/rules.mk` enters its `ifeq ($(ARM_CPU),cortex-a53)` branch, defines `ARM_CPU_CORTEX_A53=1`, but currently appends `-mcpu=cortex-a9` to `CFLAGS`.
-- The project's independent H700 HAL compile matrix uses Clang with `--target=armv7a-none-eabi -mcpu=cortex-a53` for AArch32, and `--target=aarch64-none-elf -mcpu=cortex-a53` for AArch64.
+- H700 project graph reports `ARM_CPU=cortex-a53`, `-mcpu=cortex-a53`, `-mfpu=neon-vfpv4`, `-mfloat-abi=softfp`, and Thumb-2; the project guard explicitly rejects a residual `-mcpu=cortex-a9`.
+- Linkslot LK Rust feasibility #46282726803 @ `a8c778e3` artifact `15318244557` contains `lk-cpu-flags/REPORT.md`. GNU `arm-none-eabi-gcc 13.2.1` compiled freestanding Cortex-A53 ARM and Thumb probes, Cortex-A9 comparison probes, and `-march=armv7-a -mtune=cortex-a53` probes successfully.
+- The Cortex-A53 `-mcpu` probes report ELF `Tag_CPU_arch=v8`; the ARMv7-A + A53 tune probes report `Tag_CPU_arch=v7`. These are expected distinct architecture selections, not interchangeable compiler labels.
 
-This is not evidence of an immediate ABI or execution failure: Cortex-A53 supports the AArch32 ARMv7-A execution profile, so Cortex-A9 code generation is a conservative older-core target. It is nevertheless inconsistent with the declared H700 CPU and the HAL compile matrix, and may leave A53-specific scheduling/code-generation opportunities unused. Do not silently equate the two build profiles.
-
-Next action: compile a minimal freestanding AArch32 probe with the exact pinned LK GNU `arm-none-eabi` toolchain and `-mcpu=cortex-a53`, then compare compiler version, ABI flags, emitted attributes, and object compatibility with the existing `-mcpu=cortex-a9` path. If supported, patch the overlay conditionally for `H700_BUILD=yes` only, preserving the original non-H700 Cortex-A53 branch behavior for other projects. Add a regression assertion that the H700 graph uses the A53 target. No CPU tuning or architecture flag change is approved by this observation alone.
+**Conclusion:** H700's declared A53 code-generation flags are now source- and compile-probe-verified. This does not prove full LK object compilation, performance, or hardware execution, and it does not authorize additional CPU tuning.
 
 ## Known dependency classifications
 
