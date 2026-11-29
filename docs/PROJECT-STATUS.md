@@ -2,8 +2,8 @@
 
 - Added `platform/h700/uart0_inherited.c/.h`, a bounded polling-only candidate using UART0 `USR.TFNF` at `0x0500007c` and `THR` at `0x05000000`. No divisor, line-control, FIFO, clock, reset or pinmux writes.
 - `H700_UART0_DEBUG_ENABLE=yes` is required to add the object and connect `_dputc`; default remains silent and the object is not included by default.
-- Host tests passed in [UART source audit #5](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239183123): immediate ready, delayed ready, bounded timeout, and disabled/no-MMIO.
-- [AArch32/AArch64 compile check #749](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239240919) passed AArch64, AArch32 ARM and Thumb-2 compilation with the candidate source enabled for compile-only validation.
+- Host tests passed in [UART source audit #5](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239410677): immediate ready, delayed ready, bounded timeout, and disabled/no-MMIO.
+- [AArch32/AArch64 compile check #749](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239401302) passed AArch64, AArch32 ARM and Thumb-2 compilation with the candidate source enabled for compile-only validation.
 - This is not a hardware test. Do not enable the flag until M1-S1 pad/access qualification and explicit hardware-test approval. `hardware_applied=0`; no target image or device writes.
 
 ## 2026-11-29 matched BL31 UART0 trace and CI closure
@@ -995,7 +995,7 @@ Detailed audit: [rg34xx-rtc-soft-entry-twi-audit.md](rg34xx-rtc-soft-entry-twi-a
 **本轮 CPU runtime owner 最新代码提交：** `072793f8b4bfce00683aa3d303eee62613fe41ab`（7 个连续提交）  
 **本轮 Rust runtime bridge 最新代码提交：** `0d381d7ba66592b5ab64ba67e0b228039bb9eec0`  
 **本轮 H700 build graph / guard 最新代码提交：** `6e847c0121431c681062053c52f28824715e78a6`（platform OBJS）与 `ef07a0e06c1d55e2d2f49175d4e976e8337e1ee4`（project guard）。  
-**本轮 H700 target lifecycle hooks：** `target/rg34xx_h700/init.c` / `target/rg34xx_h700/rules.mk`；三种目标 ISA 编译由 #45392910394 验证通过。  
+**本轮 H700 target lifecycle hooks：** `target/rg34xx_h700/init.c` / `platform/h700/rules.mk`；三种目标 ISA 编译由 #45392910394 验证通过。  
 **本轮 CPU inventory/FDT parser：** 解析器与 provider argument 测试由 #45396816432 通过。  
 **本轮 CPU power collector missing-state 增强：** `273895925554446bff3eb3f61ca1dde093d15d03`；对应 safety regression 提交 `f2ea2b9d5611b5461546bc4f07fe014f9b4d80b2`，两平台 CI 均通过。  
 **本轮 SID 窄读取与解析器：** `tools/inspect_h700_sid_cells.py` / `tools/test_inspect_h700_sid_cells.py`；PowerShell runner 输出 `sid-cell-report.json`；Linux/Windows CI #45399902110 成功。  
@@ -1122,7 +1122,7 @@ Detailed audit: [rg34xx-rtc-soft-entry-twi-audit.md](rg34xx-rtc-soft-entry-twi-a
 - `docs/h700-cpux-clock-source-audit.md`：固定 `sun50iw9` vendor 时钟驱动审查，记录 PLL/mux 偏移、parent-switch 与 lock 参考序列、bit31/bit27 安全约束和 factor table 不可信限制；只作源码证据，不提供 MMIO 实现。
 - `scripts/collect-rg34xx-readonly-inventory.sh` 现额外输出 CPUX clock-summary 摘录；静态安全测试接入 H700 workflow，结果待确认。
 - `platform/h700/rules.mk`：已把 policy selector、C service ABI 和 static runtime owner 三个对象加入 LK `OBJS`；`scripts/test-h700-lk-project-guard.py` 检查对象项和对应 C 源文件。该项只建立 build graph，不代表完整 LK target 已链接。
-- `target/rg34xx_h700/init.c` / `target/rg34xx_h700/rules.mk`：提供 LK `kernel/main.c` 必须调用的 `target_early_init()` 与 `target_init()`，两者当前为空实现；`scripts/build-h700-objects.sh` 已将其加入 AArch64/AArch32 ARM/Thumb 编译矩阵。H700 overlay 排除 MTK generic `target/init.c`，project guard 验证 MTK boot app 不进入 H700 project。
+- `target/rg34xx_h700/init.c` / `platform/h700/rules.mk`：提供 LK `kernel/main.c` 必须调用的 `target_early_init()` 与 `target_init()`，两者当前为空实现；`scripts/build-h700-objects.sh` 已将其加入 AArch64/AArch32 ARM/Thumb 编译矩阵。H700 overlay 排除 MTK generic `target/init.c`，project guard 验证 MTK boot app 不进入 H700 project。
 - `platform/h700/power/tests/h700_cpu_performance_service_test.c`：服务 ABI、策略门控、遥测分离、温度 clamp、Boost gating 和错误 OPP 测试。
 - `scripts/test-h700-cpu-performance-service.sh`：主机测试入口。
 - `scripts/build-h700-objects.sh`：已将 Service C 源纳入 AArch64、AArch32 ARM-state、AArch32 Thumb-2 编译矩阵。
@@ -3603,7 +3603,7 @@ Next design decision for T1: keep the CPU-only snapshot/WFI image as a host-vali
 - Detailed review and staged acceptance criteria: [`docs/t1-lk-production-image-qualification-gap-20261129.md`](t1-lk-production-image-qualification-gap-20261129.md).
 - Safety unchanged: no payload execution, MMIO/SMC/HVC, PMIC/TWI/RTC/WDT access, media write or firmware flash. `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`; PI12 remains default-off.
 
-- Follow-up check of `target/rg34xx_h700/rules.mk` and `scripts/test-h700-lk-project-guard.py` confirms the production LK link is intentionally fail-closed: it requires explicit `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE`, and `H700_MEMSIZE`; the current guard only dry-runs the linker-script graph and verifies refusal cases. The disposable layout probe's 0x4a000000/0x4a0e0000 values are not memory authorization. Do not supply guessed values to force a full link. Memory ownership must be proven before production ELF qualification can proceed.
+- Follow-up check of `platform/h700/rules.mk` and `scripts/test-h700-lk-project-guard.py` confirms the production LK link is intentionally fail-closed: it requires explicit `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE`, and `H700_MEMSIZE`; the current guard only dry-runs the linker-script graph and verifies refusal cases. The disposable layout probe's 0x4a000000/0x4a0e0000 values are not memory authorization. Do not supply guessed values to force a full link. Memory ownership must be proven before production ELF qualification can proceed.
 
 
 ## 2026-11-29 latest-report cross-check: LK timer/GIC evidence
@@ -3644,7 +3644,7 @@ The practical ordering is therefore: retain CPU-only snapshot as a non-observabl
 
 - `scripts/build-h700-objects.sh` is an architecture compile-only check for selected H700 HAL objects in AArch32/AArch64 configurations. It explicitly does not link the full LK/HAL image or provide a C/C++ runtime.
 - `platform/h700/rules.mk` currently links selected H700 policy/runtime/storage objects; it does not yet supply the missing board-qualified GICv2 interrupt controller and LK scheduler-timer backend.
-- `target/rg34xx_h700/rules.mk` still blocks a normal production target build unless the memory approval flag and explicit memory base/size are supplied. This gate must not be bypassed with the BaseOS 1 MiB arena or Linux post-boot free-space arithmetic.
+- `platform/h700/rules.mk` still blocks a normal production target build unless the memory approval flag and explicit memory base/size are supplied. This gate must not be bypassed with the BaseOS 1 MiB arena or Linux post-boot free-space arithmetic.
 - The latest full `Linkslot LK Rust feasibility` run on this branch is #46209136590 at commit `2db6e951c42f4db4d2106034a9c333eeffec7b43`, completed successfully. The two latest H700 boot-audit runs #46214189631 and #46214197009 also completed successfully. These are host CI results; the H700 boot-audit workflow's skipped Boot0 disassembly/upload steps remain skipped and are not passes.
 
 ### Next static work
@@ -3950,7 +3950,7 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 ## 2026-11-29 selected LK object-graph follow-up
 
 - CI #2076 (run `46229036909`) completed success. `host-tools` and `windows-powershell` passed; optional stock Boot0 disassembly was skipped because its workflow condition/input was absent.
-- Compared the exact H700 make fragments with the pinned LK generic platform rules. `platform/h700/rules.mk` has no H700 `platform.o`, `init.o`, `timer.o`, or `gic.o`; pinned generic `platform/init.o` therefore supplies only weak empty lifecycle defaults. `target/rg34xx_h700/rules.mk` selects only its own `init.o`. The overlay removes MTK `dev/gic`; that driver depends on MTK-specific register-base/IRQ services and is not reusable as an H700 GIC implementation.
+- Compared the exact H700 make fragments with the pinned LK generic platform rules. `platform/h700/rules.mk` has no H700 `platform.o`, `init.o`, `timer.o`, or `gic.o`; pinned generic `platform/init.o` therefore supplies only weak empty lifecycle defaults. `platform/h700/rules.mk` selects only its own `init.o`. The overlay removes MTK `dev/gic`; that driver depends on MTK-specific register-base/IRQ services and is not reusable as an H700 GIC implementation.
 - Clarified a second verification limitation: `scripts/build-h700-objects.sh` compiles selected individual freestanding sources and checks object architecture; it does not run LK make, generate the complete selected object graph, or perform a full LK link. Standalone source compilation is not full HAL/LK build validation.
 - Extended `scripts/audit-h700-lk-timer-prerequisites.py` with source-shape guards for the H700 platform/target object lists and compile-only build script; the audit now fails if these current boundaries silently change.
 - Extended [H700 LK runtime installation-order audit](h700-lk-runtime-installation-order-audit-20261129.md) with selected-object graph findings and the safe future route to a make database/verbose object manifest, without opening the memory gate or attempting a guessed-address link.
