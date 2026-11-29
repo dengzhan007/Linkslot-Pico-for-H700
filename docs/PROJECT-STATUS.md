@@ -4163,3 +4163,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 Next: keep this packaging path as the baseline, then close the remaining minimum first-boot observability and exception/runtime prerequisites without reopening the already-closed UART source or header audits. Full Linkslot/mGBA remains a separate later stage.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+
+## 2026-11-29 minimal-entry PI12 proof-of-entry path (opt-in; validation pending)
+
+- Added a compile-time-gated call from `h700_minimal_boot()` to the existing RG34XX PI12 power-LED service. When explicitly compiled with `H700_RG34XX_PI12_EARLY_ACCESS_ENABLE=1`, this path attempts to set the active-high PI12 LED on before the minimal halt. This gives the first-boot stub a potential visible entry marker without enabling UART MMIO.
+- The flag remains **disabled by default** in the driver and is not set by the standard build. The normal minimal image still has no PI12 MMIO path and the optional code is not executed.
+- Extended `scripts/test-h700-lk-overlay.py` to compile both variants: assert the default target object has no LED-service dependency; compile the opt-in target object and the real PI12 service object, and assert the opt-in call/provider ABI exists. This is compile/link-contract validation only, not MMIO execution.
+- Validation is running in H700 minimal LK link regression #6 (run `46245445852`) and H700 AArch32/AArch64 compile check #758 (run `46245438509`). Do not mark this gate closed until both final conclusions are checked.
+- No change to hardware authorization: PI12 electrical mapping/readback and physical LED behavior remain unqualified. Do not set the opt-in flag or execute the payload on RG34XX without separate approval.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
