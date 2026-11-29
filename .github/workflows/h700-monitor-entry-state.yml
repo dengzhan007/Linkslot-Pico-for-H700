@@ -1,0 +1,55 @@
+name: H700 BL31 to BL33 entry-state audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/h700-monitor-entry-state.yml"
+      - "docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md"
+
+permissions:
+  contents: read
+
+jobs:
+  monitor-entry-state:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Linkslot audit branch
+        uses: actions/checkout@v4
+
+      - name: Checkout read-only RG34XX evidence
+        uses: actions/checkout@v4
+        with:
+          ref: reports
+          path: evidence
+
+      - name: Checkout pinned BaseOS monitor verifier
+        uses: actions/checkout@v4
+        with:
+          repository: dengzhan007/BaseOS-MultiFrontend
+          ref: cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          path: baseos
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install emulator dependencies
+        run: python -m pip install --disable-pip-version-check capstone unicorn
+
+      - name: Execute matched monitor to BL33 ERET in Unicorn
+        run: |
+          python baseos/experiments/h700-boot-speed/spl/verify-monitor.py \
+            evidence/reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-package.bin \
+            evidence/reports/rg34xx-inventory-20261128-2356-bootfmt/boot0-primary.bin \
+            monitor-entry-state.json
+
+      - name: Publish emulator trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rg34xx-bl31-eret-entry-state
+          path: monitor-entry-state.json
+          if-no-files-found: warn
+          retention-days: 14
