@@ -3,9 +3,18 @@
 > **这份文件是唯一入口。** 任何 agent（人或其他模型）接手本仓库时，读完本文件即可知道：
 > 仓库是什么、任务目标是什么、方案怎么走、验收怎么算、现在到哪一步、下一步做什么、哪些文件别读。
 >
-> 读完顺序：**本文件 → [CURRENT-STATE.md](CURRENT-STATE.md) → [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) → 动手前读 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。**
+> **必读四份（按序，全部必读）**
 >
-> **写任何文档之前，先读 [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md)（强制规则）。**
+> | # | 文档 | 作用 |
+> |---|---|---|
+> | 1 | **本文件** | 目标 / 方案 / 验收 / 进度 / 导航 |
+> | 2 | [CURRENT-STATE.md](CURRENT-STATE.md) | 单一事实源：阶段、安全门、已决策事项、阻断项 |
+> | 3 | [**DOCUMENTATION-RULES.md**](DOCUMENTATION-RULES.md) | **强制**：改任何文档前必读，含"一个事实只写一处""结论变更必须就地更正" |
+> | 4 | [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) | 工作轮次的边界与停止条件 |
+>
+> 动手前再读 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。
+>
+> **⚠️ 第 3 份是硬性要求，不是参考材料。** 提交任何文档改动（含本文件、`README.md`、`docs/journal/`、`reports` 分支报告）前，必须满足其 R9「提交前检查」四项。
 
 **更新：** 2026-11-29 23:00 (+08)　**工作分支：** `porting/linkslot-1.0.45-feasibility`　**HEAD：** `8032773c`
 

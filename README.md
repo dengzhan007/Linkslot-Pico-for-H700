@@ -1,6 +1,15 @@
 # Linkslot Pico for H700
 
-> **接手入口：** 先读 [仓库主索引](docs/INDEX.md)——仓库情况、任务目标、实施方案、验收标准、当前进度、文档导航一页看完。接着读 [当前状态（单一事实源）](docs/CURRENT-STATE.md)，它给出阶段、安全门、未闭合阻断项和下一步任务。过程证据与历史流水已按日拆分到 [docs/journal/](docs/journal/)。开始新的工作轮次前请先读这三处。
+> **接手本仓库：先读这四份（全部必读，第 3 份是强制规则）**
+>
+> | # | 文档 | 作用 | 什么时候读 |
+> |---|---|---|---|
+> | 1 | [**仓库主索引** `docs/INDEX.md`](docs/INDEX.md) | 仓库情况、任务目标、实施方案、验收标准、当前进度、文档导航，一页看完 | 每次接手的第一份 |
+> | 2 | [**当前状态** `docs/CURRENT-STATE.md`](docs/CURRENT-STATE.md) | 单一事实源：阶段、安全门、已决策事项、未闭合阻断项、下一步 | 读完索引立刻读 |
+> | 3 | [**文档编写与更新规则** `docs/DOCUMENTATION-RULES.md`](docs/DOCUMENTATION-RULES.md) | **强制性**：一个事实只写一处、结论变更必须就地更正、状态词表、提交前检查 | **改任何文档（含 README、journal、reports 报告）之前必读** |
+> | 4 | [执行准则 `docs/DEVELOPMENT-EXECUTION-PRINCIPLES.md`](docs/DEVELOPMENT-EXECUTION-PRINCIPLES.md) | 每个工作轮次的边界与停止条件 | 动手写代码/做审计前 |
+>
+> 过程证据与逐日流水在 [docs/journal/](docs/journal/)。**四份都是必读，第 3 份不要跳过**——本仓库历史上的主要问题就是文档被反复追加而无人就地更正。
 
 面向 Anbernic H700 系列掌机的低功耗裸机游戏平台，首台目标设备为 **Anbernic RG34XX（非 SP）**。
 
@@ -76,7 +85,10 @@ H700_ARCH=aarch32 H700_A32_STATE=thumb bash scripts/build-h700-objects.sh
 
 ## 重要设计文档
 
+- [仓库主索引（目标/方案/验收/进度/导航）](docs/INDEX.md)
 - [当前状态（阶段、安全门、阻断项、下一步）](docs/CURRENT-STATE.md)
+- [**文档编写与更新规则（强制）**](docs/DOCUMENTATION-RULES.md) — 改任何文档前必读
+- [执行准则（每轮工作的边界与停止条件）](docs/DEVELOPMENT-EXECUTION-PRINCIPLES.md)
 - [RG34XX 硬件基线](docs/rg34xx-hardware-profile.md)
 - [RG34XX 启动交接审计](docs/rg34xx-boot-handoff-audit.md)
 - [RG34XX 首轮实机只读 Inventory](docs/rg34xx-live-inventory-2026-11-22.md)

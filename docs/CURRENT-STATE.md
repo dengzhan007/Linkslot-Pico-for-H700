@@ -1,7 +1,7 @@
 # 当前状态（单一事实源）
 
 **更新：** 2026-11-29　**分支：** `porting/linkslot-1.0.45-feasibility`（分支名为历史遗留，目标源码基线为 Linkslot main 1.0.49）
-**用途：** 本文件回答"现在处于哪个阶段、还差什么、下一步做什么"。**新接手请先读 [INDEX.md](INDEX.md)**（仓库主索引：目标、方案、验收、进度、目录导航）。历史变更流水见 [docs/journal/](journal/)，路线与阶段验收见 [roadmap.md](roadmap.md)，执行准则见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)。
+**用途：** 本文件回答"现在处于哪个阶段、还差什么、下一步做什么"。**新接手请先读 [INDEX.md](INDEX.md)**（仓库主索引：目标、方案、验收、进度、目录导航），**改文档前必读 [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md)**。历史变更流水见 [docs/journal/](journal/)，路线与阶段验收见 [roadmap.md](roadmap.md)，执行准则见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)。
 
 > 说明：历史流水已于 2026-11-29 **按日拆分**到 `docs/journal/YYYY-MM-DD.md`，`PROJECT-STATUS.md` 与 `roadmap.md` 只保留结构化章节 + 索引。journal 是**过程与证据记录**，旧段落未就地更正；**任何冲突以本文件 + 最新日期的专题审计为准。**
 
@@ -106,6 +106,7 @@ hardware_applied            = 0
 
 **现行权威（读这些即可）：**
 - **接手入口：[INDEX.md](INDEX.md)**（仓库主索引：目标/方案/验收/进度/导航）
+- **文档规则（强制）：[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md)** — 改任何文档前必读
 - 目标与边界：[README.md](../README.md)、[architecture.md](architecture.md)、[decisions.md](decisions.md)
 - 执行准则：[DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)
 - 当前状态：本文件
@@ -122,7 +123,8 @@ hardware_applied            = 0
 **历史/已完成（不要据此推进新任务）：**
 - [kernel19-display-reverse-task.md](kernel19-display-reverse-task.md)、[kernel19-display-reverse-followup-task.md](kernel19-display-reverse-followup-task.md)、[kernel19-clock-factor-table-audit-task.md](kernel19-clock-factor-table-audit-task.md)：120 Hz 逆向的一次性派发单，已完成。
 - [linkslot-1.0.36-portability-audit.md](linkslot-1.0.36-portability-audit.md)、[linkslot-1.0.45-portability-update.md](linkslot-1.0.45-portability-update.md)、[linkslot-1.0.45-feature-preservation-matrix.md](linkslot-1.0.45-feature-preservation-matrix.md)：旧版本移植记录。
-- [m1-oneshot-capsule-audit.md](m1-oneshot-capsule-audit.md)、[m1-candidate-artifact-accounting.md](m1-candidate-artifact-accounting.md)、[m1-bl33-diagnostic.md](m1-bl33-diagnostic.md)、[m1-owner-policy-audit-20261128.md](m1-owner-policy-audit-20261128.md)：旧 M1 路线（自建 SPL/capsule/诊断 payload）。
+- [m1-oneshot-capsule-audit.md](m1-oneshot-capsule-audit.md)、[m1-candidate-artifact-accounting.md](m1-candidate-artifact-accounting.md)、[m1-bl33-diagnostic.md](m1-bl33-diagnostic.md)：旧 M1 路线（自建 SPL/capsule/诊断 payload），路线本身已不推进。
+- [m1-owner-policy-audit-20261128.md](m1-owner-policy-audit-20261128.md)：**注意它是混合性质**——文档前半的 M1 路线已作废，但其中 "Owner decisions" 一段（SPL Profile A、接受 stock RTC/WDT）**仍然有效**，是 §4.1 的出处。只取决策，不要按其 M1 路线推进。
 - [rg34xx-live-inventory-2026-11-22.md](rg34xx-live-inventory-2026-11-22.md)、[pvaibhav-slot-rg34xx-live-capture-2026-11-25.md](pvaibhav-slot-rg34xx-live-capture-2026-11-25.md)、[rg34xx-cpux-live-audit-2026-11-25.md](rg34xx-cpux-live-audit-2026-11-25.md)：早期实机只读采集，部分结论已被后续审计收窄。
 
 ## 8. 已知的文档级口径差异（不是工程矛盾，勿误读）
