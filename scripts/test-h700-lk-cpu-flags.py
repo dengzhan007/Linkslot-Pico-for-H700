@@ -70,10 +70,25 @@ def main() -> None:
             (out / f"{stem}.attributes.txt").write_text(attributes, encoding="utf-8")
             if "Tag_CPU_arch" not in attributes:
                 raise RuntimeError(f"{stem}: ELF attributes do not report Tag_CPU_arch")
+            cpu_name = next(
+                (line.split(":", 1)[1].strip().strip('"')
+                 for line in attributes.splitlines()
+                 if line.strip().startswith("Tag_CPU_name:")),
+                "",
+            )
+            if cpu_name.casefold() != cpu.casefold():
+                raise RuntimeError(
+                    f"{stem}: expected ELF Tag_CPU_name {cpu!r}, got {cpu_name!r}"
+                )
+            if state == "thumb" and "Tag_THUMB_ISA_use" not in attributes:
+                raise RuntimeError(f"{stem}: Thumb object lacks Tag_THUMB_ISA_use")
+            if state == "arm" and "Tag_ARM_ISA_use" not in attributes:
+                raise RuntimeError(f"{stem}: ARM-state object lacks Tag_ARM_ISA_use")
             reports.extend([
                 f"## {cpu} / {state}",
                 "",
                 f"- Compile: PASS (`{obj.name}`)",
+                f"- ELF CPU name: `{cpu_name}`",
                 f"- ELF attributes: `{stem}.attributes.txt`",
                 "",
             ])
