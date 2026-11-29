@@ -62,6 +62,11 @@ def main(source: Path, destination: Path) -> None:
     }
     assert not uart_mismatches, uart_mismatches
     uart_trace = state["uart_write_trace"]
+    mmio_writes = state["mmio_writes_except_gic_uart"]
+    assert not state.get("uart0_seed"), "baseline audit expects unseeded CCU model"
+    assert "0x300190c" in mmio_writes and "0x3001524" in mmio_writes, (
+        "baseline monitor execution did not expose CCU/APB2 fallback writes"
+    )
     divisor_writes = [item for item in uart_trace if item["register"] in ("DLL", "DLH")]
     ambiguous_divisor_writes = [
         item for item in uart_trace
@@ -98,6 +103,9 @@ def main(source: Path, destination: Path) -> None:
         "explicit_write_check": "all required registers were written before ERET",
         "uart0_monitor_path": {
             "base": "0x05000000",
+            "emulation_path": "unseeded CCU MMIO; monitor fallback UART configuration",
+            "fallback_ccu_uart_gate_reset_write": mmio_writes["0x300190c"],
+            "fallback_apb2_clock_write": mmio_writes["0x3001524"],
             "console_markers": list(console_markers),
             "ier": uart_registers["0x5000004"],
             "fcr": uart_registers["0x5000008"],
@@ -118,7 +126,8 @@ def main(source: Path, destination: Path) -> None:
             "Unicorn execution is not a physical H700 silicon observation",
             "cache-maintenance effects and cache topology are emulator-modeled",
             "UART0 console and register writes are emulator-observed; this does not prove physical pad/clock state at BL33 entry",
-            "the UART divisor is observed, but the actual UART input clock and physical pad/pinmux state at BL33 entry are not established by this trace",
+            "this is the unseeded emulator fallback branch, not the expected SPL-inherited UART0 reuse branch",
+            "the fallback divisor does not prove the actual SPL-programmed divisor or physical UART input clock at BL33 entry",
             "this result does not qualify DRAM ownership, an LK image, or hardware application",
         ],
     }
