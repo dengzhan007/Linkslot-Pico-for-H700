@@ -429,19 +429,20 @@ mod tests {
 
     struct InstallState {
         events: Rc<RefCell<Vec<StartupEvent>>>,
-        succeeds: bool,
+        newlib_succeeds: bool,
+        vfs_succeeds: bool,
     }
 
     unsafe extern "C" fn install_newlib(context: *mut c_void) -> bool {
         let state = unsafe { &mut *context.cast::<InstallState>() };
         state.events.borrow_mut().push(StartupEvent::NewlibInstall);
-        state.succeeds
+        state.newlib_succeeds
     }
 
     unsafe extern "C" fn install_vfs(context: *mut c_void) -> bool {
         let state = unsafe { &mut *context.cast::<InstallState>() };
         state.events.borrow_mut().push(StartupEvent::VfsInstall);
-        state.succeeds
+        state.vfs_succeeds
     }
 
     struct TestCore {
@@ -492,7 +493,8 @@ mod tests {
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut install_state = InstallState {
             events: events.clone(),
-            succeeds: true,
+            newlib_succeeds: true,
+            vfs_succeeds: true,
         };
         let mut clock = ClockState { now: 10 };
         let mut queue = empty_queue();
@@ -520,7 +522,7 @@ mod tests {
     #[test]
     fn bootstrap_never_opens_core_when_newlib_install_fails() {
         let events = Rc::new(RefCell::new(Vec::new()));
-        let mut install_state = InstallState { events: events.clone(), succeeds: false };
+        let mut install_state = InstallState { events: events.clone(), newlib_succeeds: false, vfs_succeeds: true };
         let mut clock = ClockState { now: 0 };
         let mut queue = empty_queue();
         let services = runtime_services(&mut clock, &mut queue, &mut install_state);
@@ -539,7 +541,8 @@ mod tests {
         let events = Rc::new(RefCell::new(Vec::new()));
         let mut install_state = InstallState {
             events: events.clone(),
-            succeeds: false,
+            newlib_succeeds: true,
+            vfs_succeeds: false,
         };
         let mut clock = ClockState { now: 0 };
         let mut queue = empty_queue();
