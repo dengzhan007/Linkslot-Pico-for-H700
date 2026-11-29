@@ -4210,3 +4210,12 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - This closes the static/binary-trace subtask. Do not repeat this audit absent a changed Boot0/TOC1/BL31 input. Remaining PI12 gate is external to this trace: separately approved read-only silicon/access qualification for APB1/PIO permission and non-SP board pad mapping, plus BL33 memory ownership approval. Keep the PI12 opt-in macro default-off.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No device MMIO, payload execution, firmware/media write or hardware application occurred.
+
+
+## 2026-11-29 PI12 strict APB1 read/write assertion and focused audit-doc repair
+
+- Tightened `tools/audit-monitor-pio-inheritance.py`: CI now fails on either an APB1_CFG read or write, not only writes. Strict H700 BL31-to-BL33 rerun [46247383311](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46247383311) passed; artifact [15304885793](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46247383311/artifacts/15304885793) reports baseline 29 events and synthetic UART-inherited 22 events, with APB1 reads/writes 0/0 and PIO Bank I accesses 0/0 in both.
+- Repaired `docs/rg34xx-pi12-bl33-inheritance-audit-20261129.md` as a focused 6 KiB audit. A repository-tree check had found that the file had accidentally become a ~755 KiB duplicate of the project tracker; it now contains the PI12 driver contract, pinned SPL source evidence, layout results, strict matched-BL31 trace results and the exact external qualification boundary.
+- The strict trace closes the binary question only. It does not establish live APB1 value, silicon SPC/fuse permission, PI12 board routing/electrical behavior or BL33 memory ownership. Keep PI12 opt-in default-off.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No device MMIO, payload execution, firmware/media write or hardware application occurred.
