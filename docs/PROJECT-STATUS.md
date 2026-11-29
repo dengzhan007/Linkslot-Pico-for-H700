@@ -3370,3 +3370,23 @@ This strategy supersedes the previous implication that all static audit work mus
 ### Authorization boundary — unchanged
 
 This strategy is a scheduling and engineering-priority change only. It does **not** authorize payload execution, firmware writes, TF/Boot0/TOC1 modification, MMIO/SMC/HVC, PMIC/TWI/RTC/WDT access, suspend/wake testing, or firmware flashing. Keep `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`. SPL Profile A and the dedicated RTC/WDT test-TF policy retain their previously recorded limited meanings; neither grants execution approval.
+
+
+## 2026-11-29 T1 review: A32 entry and proof-of-life observability gap
+
+- H700 boot audit #1981 (run `46211550895`, HEAD `42af56388b4a85adc18c461629c20639ab725662`) completed successfully; `host-tools` and `windows-powershell` both passed. This is host-side audit CI only.
+- Reconciled the early-test strategy with the existing `docs/m1-bl33-diagnostic.md`: the target production BL33 contract is AArch32 ARM-state SVC, entry/load base `0x4a000000`, not a generic AArch64 entry. The active 32 KiB loader file extent is a packaging boundary, not a blanket runtime memory allocation.
+- The existing `h700_bl33_entry_snapshot` is a five-word ABI (SP, LR, r4, CPSR, publish-last magic). Its current host test manually fills the global structure and validates the reader/layout; it does not prove the target CRT0 producer, final linked address, first-instruction capture, or an externally observable log/return path.
+- Pinned BaseOS A32 `native/entry32.S` sets SP to `0x4a0f0000`, clears BSS, calls `baseos_loader_boot`, then halts in WFI. It has no generic return-to-stock path. Its optional diagnostic checkpoints write RTC GP15 at `0x0700013c`; that path is not acceptable for the CPU-only/no-MMIO proof-of-life.
+- Therefore the CPU0/no-MMIO route is the preferred earliest *design target*, but it is not yet executable: the exact LK CRT0 producer, runtime memory ownership and a safe observation/return channel must first be established. Do not invent a scratch address or assume returning from `kmain`, branching back to the stock loader, or using the Linux-start SMC is valid.
+- PI12 remains a distinct externally visible M1 candidate that requires PIO/MMIO and its own qualification (APB1/PIO clock, BL31→BL33 security access, abort behavior, PI11 preservation and polarity). It must not be described as a no-MMIO test. UART0 remains optional and unauthorized for writes/pinmux/clock changes.
+- Detailed evidence and next T1 checks are recorded in `docs/m1-bl33-diagnostic.md`.
+
+### Immediate T1 work order
+
+1. Pin and inspect the exact LK A32 CRT0/entry assembly used by this branch; verify vector branches, entry capture before mode/VBAR/stack changes, BSS ordering and publish-last in the final linked disassembly.
+2. Trace the snapshot symbol's final address, BSS lifetime, writers/readers and any existing observation path.
+3. Establish a documented return or already-initialized log path that does not require MMIO; if none exists, keep CPU-only target execution blocked and qualify PI12 as a separate later peripheral step.
+4. Continue G2/G3 and the broader SPL/BL31 static audits in parallel.
+
+No authorization change: no target payload execution, no TF/Boot0/TOC1 writes, no MMIO/SMC/HVC, no PMIC/TWI/RTC/WDT access, no suspend/wake test and no firmware flashing. Keep `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`.
