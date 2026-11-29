@@ -1,3 +1,10 @@
+## 2026-11-29 minimal LK fast link regression — real debug/halt path included
+
+- Dedicated fast workflow [H700 minimal LK link regression #2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240642078) passed at commit `e30f3f55b916946fd63483f67d3eea38429ebd3f`.
+- The 32 KiB slot link now includes the pinned GammaOS LK CRT0, original exception vectors, extracted minimal `kmain`, real `target/rg34xx_h700/init.c`, real generic `_dputs`, real H700 default-off `_dputc`/`platform_halt`, and real pinned LK `arch_disable_ints` from `arch/arm/ops.S`. Only the unused heap-service lifecycle callback is stubbed.
+- ELF32/ARM entry `0x4a000000`; raw image 6,252 bytes; 26,516 bytes headroom in the 32 KiB loader extent; `_end=0x4a003890`; 8 KiB SVC/exception stack `[0x4a00186c,0x4a00386c)`; vectors `0x4a001000`; branch target `0x4a001024`.
+- The test asserts that the default link does not contain `h700_uart0_putc_inherited`; the optional UART writer remains disabled. This is a host link/layout proof, not a bootable vendor package or approved DRAM allocation.
+- The first attempt failed because LK `ops.S` uses `ARM_ISA_ARMV7` (uppercase V); the focused compile now passes that exact macro. A separate fast workflow avoids waiting through unrelated mGBA/M1 tasks for this gate.
 ## 2026-11-29 UART0 emulator branch classification corrected
 
 - The ordered UART trace from [BL31 entry-state audit #23](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239502514) records the monitor fallback sequence: MCR=3, LCR=0x80 (DLAB), DLH=0, DLL=13, LCR=0 then 3 (8N1), FCR=7, IER=0, then console output.
