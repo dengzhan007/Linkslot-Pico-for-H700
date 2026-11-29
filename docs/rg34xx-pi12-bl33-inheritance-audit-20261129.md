@@ -65,3 +65,14 @@ The first item may be advanced from the already captured matched BL31 trace and 
 `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
 
 No MMIO/SMC/PSCI experiment, firmware/media write, payload execution, hardware application, or device teardown was performed or authorized.
+
+
+## 5. Matched BL31 CCU/PIO trace extension (CI pending)
+
+The next static gate is implemented in the Linkslot branch:
+- `tools/instrument-monitor-dram-accesses.py` now records ordered CCU/PIO data reads and writes in `0x03000000..0x0301ffff` during the existing matched BL31 Unicorn execution through first ERET.
+- `tools/audit-monitor-pio-inheritance.py` checks the exact pinned TOC1/Boot0 hashes and ERET tuple, rejects any APB1_CFG write at `0x03001520`, and rejects any read/write of PI12 MUX1/DATA at `0x0300b124` / `0x0300b130`.
+- `.github/workflows/h700-monitor-entry-state.yml` runs this check for both baseline and synthetic UART-inherited runs and uploads the reports.
+
+The workflow change is committed, but its push-triggered run has not yet been independently observed. This section is a record of the test design, not a PASS result. The audit deliberately does not claim the live APB1 register value or PIO access permission from absence of BL31 writes. If the trace passes, it only closes the narrower question of whether the matched BL31 path itself accesses or rewrites these registers before ERET.
+
