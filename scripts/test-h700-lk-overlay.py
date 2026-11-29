@@ -339,7 +339,9 @@ def main() -> None:
 
     stubs = r'''volatile int critical_section_count = 1;
 volatile unsigned int h700_bl33_entry_snapshot[5];
-void h700_minimal_boot(void) { for (;;) { __asm__ volatile("wfi"); } }
+int _dputs(const char *text) { (void)text; return 0; }
+void platform_halt(void) { for (;;) { __asm__ volatile("wfi" ::: "memory"); } }
+void h700_lk_heap_service_mark_target_init_complete(void) { }
 void arm_undefined_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
 void arm_syscall_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
 void arm_prefetch_abort_handler(void *frame) { (void)frame; for (;;) { __asm__ volatile("wfi"); } }
@@ -391,6 +393,16 @@ void thread_preempt(void) { }
     crt_obj = out / "crt0-bl33-overlay.o"
     exc_obj = out / "exceptions.o"
     stubs_obj = out / "lk-bl33-stubs.o"
+    target_init_obj = out / "rg34xx-h700-init.o"
+    repo_root = Path(__file__).resolve().parents[1]
+    target_init_c = repo_root / "target/rg34xx_h700/init.c"
+    if not target_init_c.is_file():
+        raise RuntimeError("real RG34XX H700 target init source is missing")
+    run(
+        ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
+         "-std=c11", "-c", str(target_init_c), "-o", str(target_init_obj)],
+        out / "target-init-compile.log",
+    )
     run(
         ["clang", *flags, "-c", str(overlay_crt0), "-o", str(crt_obj)],
         out / "crt0-compile.log",
@@ -533,6 +545,7 @@ SECTIONS
             str(crt_obj),
             str(exc_obj),
             str(minimal_kmain_obj),
+            str(target_init_obj),
             str(stubs_obj),
             str(thumb_fault_obj),
             str(h700_abort_obj),
@@ -550,7 +563,10 @@ SECTIONS
         raise RuntimeError("overlay probe has unresolved symbols:\n" + undefined)
     linked_symbols = {line.split()[-1] for line in nm.splitlines() if line.split()}
     if "kmain" not in linked_symbols or "h700_minimal_boot" not in linked_symbols:
-        raise RuntimeError("full CRT0/vector link must include the extracted minimal kmain and its board hook")
+        raise RuntimeError("full CRT0/vector link must include the extracted minimal kmain and real H700 board hook")
+    for required in ("target_early_init", "target_init"):
+        if required not in linked_symbols:
+            raise RuntimeError("real H700 target lifecycle hook is missing: " + required)
 
     for required in (
         "h700_data_abort_try_recover",
@@ -676,7 +692,7 @@ SECTIONS
         "- The generated LK make rules exclude MTK platform/common, platform/pal, MTK dev modules and MTK target/init.c when H700_BUILD=yes; H700 must provide its own platform/target module lists.\n",
         "- Synthetic bytes +4..+0x63f replace cleanly without changing the first BL33 branch; the synthetic bytes are not a vendor header.\n\n",
         "## Explicit limits\n\n",
-        "- This links the actual modified GammaOS LK CRT0 and original exception assembly with tiny stubs. It is not the full LK kernel/platform build, does not include H700 platform or PAL service objects, and is not a bootable image.\n",
+        "- This links the actual modified GammaOS LK CRT0, original exception assembly, extracted minimal kmain, and real target/rg34xx_h700/init.c board hook. Only _dputs/platform_halt and the unused heap-service lifecycle callback are stubbed. It is not the full LK kernel/platform build and is not a bootable image.\n",
         "- The flat raw file is checked against the current 32 KiB native loader file extent; the test still uses stubs and does not construct a real vendor-header/firmware package.\n",
         "- The 0x4a000000..0x4a0e0000 boundary is only the previously researched BaseOS loader image bound; it is not an approved RAM allocation or payload arena.\n",
         "- The overlay intentionally does not set ACTLR.SMP, release or park secondary CPUs, choose H700 MMU/heap/stack ranges, initialize GIC/CCU/GPIO/SD, or implement console/RTC services.\n",
