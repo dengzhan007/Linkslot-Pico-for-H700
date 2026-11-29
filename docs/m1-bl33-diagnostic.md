@@ -258,3 +258,25 @@ This is only a link-map/layout check for the pinned CRT0/MMU objects. The `0x4a0
 ## 6. 退出条件与后续
 
 M1 的首个目标是独立 TF1 启动后通过 PI12 给出可观察信号；它只证明最小 BL33 控制流与该 LED 路径，不等于完整 LK、通用 DRAM、应用 arena 或 G2/G3 已获批准。M1 之后按路线图推进 HAL 垂直切片：先输入/显示/SD 读，再在文件系统/flush/断电风险审查后做受控写入。PMIC 完全关机、BL31 suspend/TWI、120 Hz 与 CPU DVFS 不会因 M1 通过而自动解冻。
+
+
+### 2026-11-29 early no-MMIO proof-of-life review
+
+The new project-level T0–T5 strategy adds an earlier CPU-only diagnostic workstream, but it does not silently replace the existing M1 PI12 proposal. These are different proof-of-life mechanisms:
+
+- **CPU-only / no-MMIO candidate:** preferred for the earliest execution because it avoids touching peripheral registers. It still needs a proven observation/return channel and an exact runtime memory owner. No approved channel or reusable scratch address is established yet.
+- **PI12 work-light candidate:** remains the existing M1 externally visible signal proposal. It requires PIO/MMIO access and therefore remains a separately gated peripheral test; it is not a no-MMIO test. APB1/PIO clock, BL31→BL33 access permission, abort behavior, PI11 preservation and polarity remain OPEN.
+- **UART0:** remains an optional later path; no UART writes, pinmux changes or clock changes are authorized.
+
+A review of the pinned BaseOS A32 `native/entry32.S` shows its current stock loader entry sets SP to `0x4a0f0000`, clears BSS, calls `baseos_loader_boot`, then enters a WFI loop. It has no generic return-to-stock hook. Its optional `BASEOS_NATIVE_DIAGNOSTIC` checkpoints write RTC GP15 (`0x0700013c`), so that diagnostic mode is explicitly **not** an acceptable no-MMIO proof-of-life implementation. The stock source is a control-flow reference, not permission to reuse its RTC writes.
+
+The existing `h700_bl33_entry_snapshot` C reader and host regression establish a five-word data ABI and publish-last magic convention. The host test manually populates the structure; it does **not** prove that the actual target CRT0 captures those values, that the BSS-backed record survives the full startup path, or that an external observer can retrieve it. Its comment identifies the intended CRT0 producer, but the producer implementation and exact linked placement still need to be traced in the pinned LK source and final A32 ELF/map.
+
+**Next T1 audit tasks:**
+
+1. Locate and pin the exact LK A32 CRT0/entry assembly used by this branch; verify the first-instruction capture, ARM-state vector branches, mode/interrupt assumptions, stack selection, BSS clear ordering and publish-last store in the final linked disassembly.
+2. Determine whether the diagnostic can safely return through a documented caller contract. Do not assume that returning from `kmain`, branching to the stock loader, or issuing the Linux-start SMC is valid.
+3. Trace the actual snapshot symbol address, BSS lifetime and all writers/readers. Do not use `0x4a300000` (native handoff record), `0x4a100000`/DTBO, `0x4a200000`/DTB, the active stack/table, or an unowned DRAM address as scratch.
+4. If no safe return/observation channel exists without MMIO, record that limitation and keep CPU-only execution blocked; separately finish PI12 qualification rather than relabeling it as no-MMIO.
+
+This review found no new hardware permission. No payload was executed, no device registers accessed, and no media changed.
