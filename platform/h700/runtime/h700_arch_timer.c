@@ -125,6 +125,8 @@ int h700_arch_timer_init(
     frequency_hz = read_counter_frequency();
     if (frequency_hz == 0u)
         return H700_ARCH_TIMER_EFREQUENCY;
+    if ((frequency_hz < H700_ARCH_TIMER_MIN_FREQUENCY_HZ) || (frequency_hz > H700_ARCH_TIMER_MAX_FREQUENCY_HZ))
+        return H700_ARCH_TIMER_ERANGE;
 
     start_count = read_virtual_counter();
 
@@ -138,4 +140,11 @@ int h700_arch_timer_init(
     service->monotonic_ms = h700_arch_timer_monotonic_ms;
 
     return H700_ARCH_TIMER_OK;
+}
+
+int h700_arch_timer_bind_runtime_services(h700_arch_timer_state_t *state, h700_runtime_services_v2_t *services)
+{
+    if ((state == (h700_arch_timer_state_t *)0) || (services == (h700_runtime_services_v2_t *)0))
+        return H700_ARCH_TIMER_EINVAL;
+    return h700_arch_timer_init(state, &services->time);
 }
