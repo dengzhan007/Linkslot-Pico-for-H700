@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Assert the matched RG34XX BL31 ERET path's explicit AArch32 EL1 setup."""
+import json
+import sys
+from pathlib import Path
+
+EXPECTED_PACKAGE_SHA256 = "e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604"
+EXPECTED_BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
+EXPECTED_ENTRY = "0x4a000000"
+EXPECTED_SPSR = "0x1d3"
+EXPECTED_WRITES = {
+    "sctlr_el1": 0x30C00820,
+    "actlr_el1": 0,
+    "cpacr_el1": 0,
+    "ttbr0_el1": 0,
+    "ttbr1_el1": 0,
+    "tcr_el1": 0,
+    "mair_el1": 0,
+    "amair_el1": 0,
+    "vbar_el1": 0,
+}
+
+
+def main(source: Path, destination: Path) -> None:
+    state = json.loads(source.read_text())
+    assert state["package_sha256"] == EXPECTED_PACKAGE_SHA256, state["package_sha256"]
+    assert state["boot0_sha256"] == EXPECTED_BOOT0_SHA256, state["boot0_sha256"]
+    assert not state["errors"], state["errors"]
+    assert len(state["eret"]) == 1, state["eret"]
+    eret = state["eret"][0]
+    assert eret["entry"] == EXPECTED_ENTRY, eret
+    assert eret["spsr"] == EXPECTED_SPSR, eret
+
+    writes = {}
+    for operation, register, value in state["system_register_accesses"]:
+        if operation == "msr":
+            writes[register] = value
+
+    missing = sorted(set(EXPECTED_WRITES) - set(writes))
+    assert not missing, f"EL1 registers lack explicit writes: {missing}"
+    mismatches = {
+        register: {"expected": hex(expected), "observed": hex(writes[register])}
+        for register, expected in EXPECTED_WRITES.items()
+        if writes[register] != expected
+    }
+    assert not mismatches, mismatches
+
+    sctlr = writes["sctlr_el1"]
+    controlled_bits = {"M": 1 << 0, "C": 1 << 2, "I": 1 << 12}
+    assert all((sctlr & bit) == 0 for bit in controlled_bits.values())
+
+    report = {
+        "result": "PASS",
+        "evidence_class": "matched vendor monitor binary executed in Unicorn",
+        "package_sha256": state["package_sha256"],
+        "boot0_sha256": state["boot0_sha256"],
+        "eret": eret,
+        "explicit_el1_writes": {name: hex(writes[name]) for name in EXPECTED_WRITES},
+        "sctlr_el1_mmu_dcache_icache": {
+            name: "disabled" for name in controlled_bits
+        },
+        "explicit_write_check": "all required registers were written before ERET",
+        "limitations": [
+            "Unicorn execution is not a physical H700 silicon observation",
+            "cache-maintenance effects and cache topology are emulator-modeled",
+            "this result does not qualify DRAM ownership, an LK image, or hardware application",
+        ],
+    }
+    destination.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: audit-monitor-entry-state.py INPUT.json OUTPUT.json")
+    main(Path(sys.argv[1]), Path(sys.argv[2]))
