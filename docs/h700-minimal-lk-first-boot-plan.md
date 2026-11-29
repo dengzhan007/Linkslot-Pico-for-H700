@@ -1,6 +1,6 @@
 # RG34XX Milestone A: minimal LK proof-of-life path
 
-**Status:** source-backed design finding; not a bootable candidate and not hardware authorization.  
+**Status:** minimal control-flow implementation complete; host validation passed for isolated kmain closure and is being extended to the combined CRT0/vector link. Not a bootable candidate and not hardware authorization.  
 **Pinned LK:** `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`
 
 ## Decision
@@ -33,7 +33,7 @@ The H700 CRT0 overlay already establishes the BL33 vector base before entering t
 - clears `[__bss_start, _end)`;
 - calls `kmain()`.
 
-Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platform_early_init()`, `target_early_init()`, constructors, heap, threads, DPC, `timer_init()`, `platform_init()`, `target_init()` and `apps_init()`. This is a proposed compile-time bring-up mode, not a change already implemented.
+Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platform_early_init()`, `target_early_init()`, constructors, heap, threads, DPC, `timer_init()`, `platform_init()`, `target_init()` and `apps_init()`. This compile-time bring-up mode is implemented behind H700_BUILD && H700_MINIMAL_BOOT; normal LK kmain remains the default when the opt-in define is absent.
 
 ## Milestone A dependency classification
 
@@ -61,22 +61,16 @@ The source-level bypass proves only that the minimal `kmain` branch does not *ex
 
 The current H700 debug backend deliberately makes `_dputc()` silent. The minimal hook emits the marker through `_dputs()` and then halts, but this is not yet externally observable proof-of-life. A qualified output provider (UART0 is the best-supported candidate) is still required before a device test can demonstrate successful entry.
 
+## Implementation status — 2026-11-29
+
+- Implemented opt-in H700_MINIMAL_BOOT in the pinned LK overlay. With both H700 defines present, kmain() calls only h700_minimal_boot() before normal LK initialization; non-minimal builds retain the normal path.
+- The RG34XX board hook emits the marker through _dputs() and halts. H700 _dputc() is silent, so the current hook is deterministic but not externally observable.
+- Linkslot LK Rust #1144 (run 46232325035, commit d8cb1a4) passed. Its regression compiled the exact extracted minimal kmain() and relocatably linked it against the sole board-hook stub. The pinned CRT0/vector overlay link also passed, but that link still used a placeholder kmain.
+- A follow-up regression now composes the extracted minimal kmain object with the actual pinned CRT0 and exception-vector objects in one no-undefined host link. It replaces the placeholder kmain with a non-returning h700_minimal_boot stub. Commit b92d2c37e647f0b6bfb0494ae7e4739c1a630def; CI result pending.
+- These are host-only compile/link checks. They do not approve the 0x4a000000 memory layout, produce an installable image, prove BL31 handoff, or make the diagnostic marker observable.
+
 ## Next bounded task
 
-Create a compile-time-only `H700_MINIMAL_BOOT` path in the pinned-LK overlay:
-- preserve the existing normal `kmain` unchanged when the define is absent;
-- route the minimal mode to a tiny no-heap/no-thread/no-timer entry function;
-- make the terminal state deterministic and non-returning;
-- initially use a host-testable diagnostic callback contract, with no MMIO implementation;
-- test that the generated minimal-mode source has no references to `timer_init`, `thread_init`, `dpc_init`, `heap_init`, `apps_init`, or peripheral MMIO.
+Complete the combined host link and verify that the minimal-mode object is the actual kmain reached by the CRT0 link, with no unresolved symbols and no scheduler/timer/GIC dependency. Stop after this single closure proof. Then return to the existing A-blockers: (1) safe BL33 image/BSS/CRT0 stack placement and DRAM ownership; (2) exact package/entry/cache/MMU contract; (3) externally observable diagnostic output. Do not expand into B/C runtime services.
 
-**Stop condition:** source/host checks prove the minimal path bypasses normal scheduler and runtime initialization, and both normal and minimal source variants remain compile-valid. Do not create a target-address ELF, image, or hardware payload while the memory-layout gate is closed. UART hardware output and any physical test remain separately gated.
-
-## Safety
-
-No device access, MMIO/SMC/PSCI operation, firmware write, media write, or payload execution was performed. The following gates remain unchanged:
-
-- `H700_MEMORY_LAYOUT_APPROVED=false`
-- `candidate_eligible=false`
-- `hardware_qualified=false`
-- `hardware_applied=0`
+**Stop condition:** combined host link passes and its map identifies the real minimal kmain and board-hook closure. No target-address image, firmware payload, or hardware action while the memory gate is closed. UART hardware output and any physical test remain separately gated.
