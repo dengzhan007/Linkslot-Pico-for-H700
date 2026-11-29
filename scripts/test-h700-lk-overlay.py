@@ -90,6 +90,8 @@ def main() -> None:
     overlay_exceptions = overlay / "files/arch/arm/exceptions.S"
     overlay_faults = overlay / "files/arch/arm/faults.c"
     overlay_rules = overlay / "files/arch/arm/rules.mk"
+    overlay_kernel_main = overlay / "files/kernel/main.c"
+    overlay_generic_debug = overlay / "files/lib/debug/debug.c"
     for path in (
         overlay_makefile,
         overlay_dev_rules,
@@ -99,6 +101,8 @@ def main() -> None:
         overlay_exceptions,
         overlay_faults,
         overlay_rules,
+        overlay_kernel_main,
+        overlay_generic_debug,
     ):
         if not path.is_file():
             raise RuntimeError("overlay replacement file missing: " + str(path))
@@ -171,6 +175,22 @@ def main() -> None:
         raise RuntimeError("Cortex-A53 FPEXC initialization must use two VMRS and two VMSR operations")
     if "p10, 7" in arch_text:
         raise RuntimeError("legacy MRC/MCR p10 FPEXC syntax must not remain in the H700 Cortex-A53 overlay")
+
+    kernel_main_text = overlay_kernel_main.read_text(encoding="utf-8")
+    generic_debug_text = overlay_generic_debug.read_text(encoding="utf-8")
+    if "#ifndef H700_BUILD\\n#include <platform/mt_gpt.h>\\n#endif" not in kernel_main_text:
+        raise RuntimeError("H700 kmain must exclude the MTK GPT header without changing non-H700 builds")
+    if kernel_main_text.count("#ifndef H700_BUILD\\n\\tboot_time = get_timer(0);\\n#endif") != 2:
+        raise RuntimeError("both early kmain GPT calls must be excluded only for H700")
+    for mtk_header in ("<platform/mt_gpt.h>", "<platform/mt_rtc.h>", "<platform/ram_console.h>"):
+        if "#ifndef H700_BUILD\\n" not in generic_debug_text or mtk_header not in generic_debug_text:
+            raise RuntimeError("generic logger MTK include is not retained behind H700 guard: " + mtk_header)
+    if "rtc_get_time(&tm);" not in generic_debug_text or "get_timer(boot_time)" not in generic_debug_text:
+        raise RuntimeError("non-H700 logger RTC/GPT behavior was unexpectedly removed")
+    if "ram_console_set_exp_type(AEE_EXP_TYPE_LK_CRASH);" not in generic_debug_text:
+        raise RuntimeError("non-H700 panic ram-console behavior was unexpectedly removed")
+    if generic_debug_text.count("#ifndef H700_BUILD") < 4:
+        raise RuntimeError("H700 logger must guard MTK headers, RTC, GPT timestamp and panic ram-console")
     rules_text = overlay_rules.read_text(encoding="utf-8")
     a53_branch = re.search(
         r"ifeq \(\$\(ARM_CPU\),cortex-a53\)(.*?)HANDLED_CORE := true",
