@@ -555,3 +555,16 @@ The latest `reports/rg34xx-inventory-20261128-2356-bootfmt/interrupts.txt` snaps
 PPI 27 (architected virtual timer) is the leading H700 LK candidate to investigate because it matches the target Linux route. It is not yet selected for implementation: BL31 must first be shown to hand BL33 the virtual timer interface, CNTVCT/CNTFRQ access, PPI 27 routing and GIC Group1NS ownership. PPI 30 (non-secure physical timer) is not an automatic fallback. If the expected ownership is absent, fail closed; do not change security groups or probe alternate timer PPIs.
 
 Keep the read-only monotonic counter provider separate from the scheduler tick. LK `timer_init()` needs a real periodic interrupt, timer compare/control programming and correct GIC IAR/EOI handling. The current counter reader alone does not satisfy that contract.
+
+
+
+## Residual MediaTek dependencies in generic LK objects
+
+The H700 overlay excludes the MTK PAL, `platform/common`, and MTK device modules, but a source audit of the pinned generic object graph found two remaining leaks:
+
+- `kernel/main.c` includes `platform/mt_gpt.h` and calls `get_timer(0)` at the start of normal `kmain()`, before any H700 platform hook. The H700 target does not provide the MT6785 include path or GPT implementation.
+- `lib/debug/debug.c` is included by generic `kernel/rules.mk` through `lib/debug`. It includes MTK GPT, RTC and ram-console headers; first `_dprintf()` calls `rtc_get_time()`, timestamps call `get_timer(boot_time)`, and `_panic()` calls `ram_console_set_exp_type()`. These interfaces are not provided by H700 rules, and the first logger call can precede `timer_init()`.
+
+Do not solve this by restoring MT6785 include directories or linking MTK timer/RTC code. The H700 overlay needs an explicit, regression-tested conditional for these generic paths: no MTK headers/calls under `H700_BUILD`, neutral/no timestamp before a qualified H700 clock exists, generic debug ABI retained, and fatal halt behavior preserved. Audit a real H700 `platform_halt()` implementation separately; never substitute a no-op that returns.
+
+This is currently source-level evidence only. The complete recursive make object graph and object-level unresolved-symbol set have not yet been generated. The next build step is a full selected-object compile-only audit, with no link target, no firmware output and no memory-range approval.
