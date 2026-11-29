@@ -179,14 +179,30 @@ def scan_direct_call_xrefs(boot0: bytes) -> dict:
                 "target": hex(target),
                 "bytes": boot0[offset:offset + ins.size].hex(),
             })
+    pointer_matches: dict[str, list[str]] = {}
+    for address, name in targets.items():
+        pointer_values = (address, address | 1)
+        locations: set[int] = set()
+        for value in pointer_values:
+            needle = struct.pack("<I", value)
+            cursor = 0
+            while True:
+                cursor = boot0.find(needle, cursor)
+                if cursor < 0:
+                    break
+                locations.add(BOOT0_LOAD_BASE + cursor)
+                cursor += 1
+        pointer_matches[name] = [hex(item) for item in sorted(locations)]
+
     return {
-        "method": "scan each aligned halfword (Thumb) and word (ARM) for direct BL/BLX targets",
+        "method": "scan each aligned halfword (Thumb) and word (ARM) for direct BL/BLX targets; byte-search for exact function-pointer literals",
         "scope": "entire 128 KiB primary Boot0 byte image, including data; matches are candidates only",
         "targets": {name: hex(address) for address, name in targets.items()},
         "matches": found,
+        "exact_function_pointer_literals": pointer_matches,
         "limitations": [
             "Boot0 mixes code and data; scanning all aligned offsets can decode data as instructions and produce false positives.",
-            "Indirect calls, function-pointer tables, tail branches, veneers outside the image, and caller mode/state transitions are not resolved.",
+            "Indirect calls, function-pointer tables with transformed/relocated values, tail branches, veneers outside the image, and caller mode/state transitions are not resolved. The exact-pointer byte search does not exclude encoded or computed targets.",
             "No match does not prove a routine is unreachable; a match does not prove the caller is on the normal boot path.",
         ],
     }
