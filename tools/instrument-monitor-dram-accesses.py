@@ -38,6 +38,17 @@ INJECTION = '''    # Capture data accesses to the emulator-mapped DRAM during BL
     m.hook_add(u.UC_HOOK_MEM_WRITE, write, begin=0x01000000, end=0x0a000000)
     m.hook_add(u.UC_HOOK_MEM_READ, dram_hook("read"), begin=0x40000000, end=0x4fffffff)
     m.hook_add(u.UC_HOOK_MEM_WRITE, dram_hook("write"), begin=0x40000000, end=0x4fffffff)
+
+    # Capture ordered CCU/PIO data accesses during the same matched BL31 run.
+    # This is emulator evidence through the first ERET, not silicon readback.
+    ccu_pio_accesses = []
+    def ccu_pio_read(machine, access, address, size, value, data):
+        if 0x03000000 <= address < 0x03020000:
+            ccu_pio_accesses.append({
+                "operation": "read", "pc": hex(machine.reg_read(a.UC_ARM64_REG_PC)),
+                "address": hex(address), "size": size, "value": hex(value)
+            })
+    m.hook_add(u.UC_HOOK_MEM_READ, ccu_pio_read, begin=0x03000000, end=0x0301ffff)
 '''
 
 UART_WRITE_ANCHOR = '''    def write(machine, access, address, size, value, data):
@@ -50,6 +61,11 @@ UART_WRITE_REPLACEMENT = '''    uart_write_trace = []
     uart_lcr = None
     def write(machine, access, address, size, value, data):
         nonlocal uart_lcr
+        if 0x03000000 <= address < 0x03020000:
+            ccu_pio_accesses.append({
+                "operation": "write", "pc": hex(machine.reg_read(a.UC_ARM64_REG_PC)),
+                "address": hex(address), "size": size, "value": hex(value)
+            })
         if 0x05000000 <= address <= 0x05000010 and address in (
             0x05000000, 0x05000004, 0x05000008, 0x0500000c, 0x05000010
         ):
@@ -88,6 +104,7 @@ STATE_REPLACEMENT = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), c
          for item in dram_accesses.values()],
         key=lambda item: (item["kind"], int(item["pc"], 16), int(item["page"], 16)))
     state["dram_data_access_count"] = sum(item["count"] for item in dram_accesses.values())
+    state["ccu_pio_access_trace"] = ccu_pio_accesses
 '''
 def main():
     parser = argparse.ArgumentParser()
