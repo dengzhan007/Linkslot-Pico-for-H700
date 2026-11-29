@@ -3897,3 +3897,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - New follow-up documentation commit records the weak-provider gap. No target runtime implementation or hardware access was added.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 selected LK object-graph follow-up
+
+- CI #2076 (run `46229036909`) completed success. `host-tools` and `windows-powershell` passed; optional stock Boot0 disassembly was skipped because its workflow condition/input was absent.
+- Compared the exact H700 make fragments with the pinned LK generic platform rules. `platform/h700/rules.mk` has no H700 `platform.o`, `init.o`, `timer.o`, or `gic.o`; pinned generic `platform/init.o` therefore supplies only weak empty lifecycle defaults. `target/rg34xx_h700/rules.mk` selects only its own `init.o`. The overlay removes MTK `dev/gic`; that driver depends on MTK-specific register-base/IRQ services and is not reusable as an H700 GIC implementation.
+- Clarified a second verification limitation: `scripts/build-h700-objects.sh` compiles selected individual freestanding sources and checks object architecture; it does not run LK make, generate the complete selected object graph, or perform a full LK link. Standalone source compilation is not full HAL/LK build validation.
+- Extended `scripts/audit-h700-lk-timer-prerequisites.py` with source-shape guards for the H700 platform/target object lists and compile-only build script; the audit now fails if these current boundaries silently change.
+- Extended [H700 LK runtime installation-order audit](h700-lk-runtime-installation-order-audit-20261129.md) with selected-object graph findings and the safe future route to a make database/verbose object manifest, without opening the memory gate or attempting a guessed-address link.
+- No hardware code, timer/GIC implementation, MMIO/SMC/PSCI access, firmware/media write or payload execution was performed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
