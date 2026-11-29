@@ -276,7 +276,7 @@ docs/
 
 - **已闭合的子项：** 最小 LK host link 6,252 B（真实 pinned CRT0/异常向量/`arch_disable_ints`）→ 固定 1,596 B TOC1 header → `scripts/package-h700-bl33.py` 输出 6,656 B host-only 包；entry/vector/header SHA/512 B alignment/32 KiB loader extent 均通过。该包 non-installable、not hardware validated。
 - **剩余问题：** 这份最小 raw 是否能通过受审计的 BaseOS native builder，与同一代 native SPL、firmware size/FNV/header hash 和 package manifest 配对。不得把完整正常 LK 86-object runtime graph/ELF 作为 A 的前置条件。
-- **做法：** 审查并复用不会触发标准 raw-capsule side-effect 路径的 host-only native pairing route；只在 disposable checkout 生成 NON-INSTALLABLE artifact，禁止写设备/执行 payload。内存布局与执行安全门仍独立关闭。
+- **做法：** 先静态审查 pinned BaseOS `build.py` / `build-release.py` / SPL builder 的 raw-capsule v2 所有权和 RTC/WDT side effects，确认它是否正好落在用户已接受的“仅限专用 test-TF 工作流”范围内，还是必须采用独立 M1 one-shot builder。确认后才在 disposable checkout 生成 NON-INSTALLABLE host artifact；不写设备、不执行 payload。内存布局与执行安全门仍独立关闭。
 - **pass：** 最小 raw/header/entry/32 KiB extent、native SPL 编译常量、firmware FNV/size、generation ID 与 manifest 同一代一致；产物仍标注 NON-INSTALLABLE / NOT FOR DEVICE。
 - **fail：** loader extent 越界、native constants/FNV/size 不一致、manifest generation mismatch，或必须修改 BL31/loader 元数据才能通过。
 
@@ -290,7 +290,7 @@ docs/
 
 ### 任务 3：完整 LK 正常运行时对象图 compile-only / undefined-symbol 审计（B-deferred）
 
-- **Milestone A 相关结论已闭合：** Linkslot LK Rust feasibility #46282726803 @ `a8c778e3` 的 project-guard step 21 同时捕获默认与 `H700_MINIMAL_BOOT=yes` 图；宏进入 `DEFINES`，但 85 个 `OBJS`、1 个 `BOOTOBJS`、86 个 `ALLOBJS`、5 个 `ALLMODULES` 完全不变。它只切换 `kmain` 编译路径，不裁剪完整对象图。
+- **Milestone A 相关结论已闭合：** Linkslot LK Rust feasibility #46282726803 @ `a8c778e3` 的 project-guard step 21 同时捕获默认与 `H700_MINIMAL_BOOT=yes` 图；artifact `15318244557` 中最小图 SHA-256 为 `f9475950dd4df8b59ac03ac65c382236d89567e925d8ba5f5740724020bafc47`。宏进入 `DEFINES`，但 85 个 `OBJS`、1 个 `BOOTOBJS`、86 个 `ALLOBJS`、5 个 `ALLMODULES` 完全不变。它只切换 `kmain` 编译路径，不裁剪完整对象图。
 - **为什么不再阻塞 A：** A 的 reduced link 已独立包含真实 pinned CRT0、异常向量、H700 board hook、logger/debug backend 与 `arch_disable_ints`，无未解析符号；全对象 compile-only 和 `nm -u` 只服务于 Milestone B 正常 scheduler/timer/GIC/runtime。
 - **后续：** Milestone B 启动时再 compile-only 构建 86 个对象，生成逐对象 undefined/defined symbol inventory 并分类 provider、MTK residual、generic LK dependency、unsupported/unknown。当前不继续此项，也不做最终 link。
 
