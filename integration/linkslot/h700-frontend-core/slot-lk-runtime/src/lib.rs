@@ -106,6 +106,19 @@ pub enum RuntimeInitError {
 
 
 pub const H700_VFS_SERVICE_ABI_VERSION: u32 = 1;
+pub type H700NewlibInstallFn = unsafe extern "C" fn(context: *mut c_void) -> bool;
+
+/// C-owned newlib/LK-heap adapter installer. Must fail until heap and CPU0
+/// ownership checks pass, and must be called before opening a Libretro core.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct H700NewlibServiceV1 {
+    pub abi_version: u32,
+    pub struct_size: u32,
+    pub context: *mut c_void,
+    pub install: Option<H700NewlibInstallFn>,
+}
+
 pub type H700VfsInstallFn = unsafe extern "C" fn(context: *mut c_void) -> bool;
 
 /// C-owned VFS backend installer. The callback must be idempotent: return true
@@ -120,7 +133,8 @@ pub struct H700VfsServiceV1 {
     pub install: Option<H700VfsInstallFn>,
 }
 
-pub const H700_RUNTIME_SERVICES_ABI_VERSION: u32 = 1;
+pub const H700_NEWLIB_SERVICE_ABI_VERSION: u32 = 1;
+pub const H700_RUNTIME_SERVICES_ABI_VERSION: u32 = 2;
 
 /// Aggregate C-owned service descriptor for the first LK runtime slice.
 ///
@@ -133,6 +147,7 @@ pub struct H700RuntimeServicesV1 {
     pub struct_size: u32,
     pub time: H700TimeServiceV1,
     pub input: H700InputServiceV1,
+    pub newlib: H700NewlibServiceV1,
     pub vfs: H700VfsServiceV1,
 }
 
@@ -140,6 +155,10 @@ pub struct H700RuntimeServicesV1 {
 pub enum H700BootstrapError<E> {
     ServicesVersionMismatch,
     ServicesStructTooSmall,
+    NewlibVersionMismatch,
+    NewlibStructTooSmall,
+    MissingNewlibInstaller,
+    NewlibInstallFailed,
     VfsVersionMismatch,
     VfsStructTooSmall,
     MissingVfsInstaller,
@@ -177,6 +196,13 @@ impl<'a, C> H700RuntimeSession<'a, C> {
         if (services.struct_size as usize) < size_of::<H700RuntimeServicesV1>() {
             return Err(H700BootstrapError::ServicesStructTooSmall);
         }
+        if services.newlib.abi_version != H700_NEWLIB_SERVICE_ABI_VERSION {
+            return Err(H700BootstrapError::NewlibVersionMismatch);
+        }
+        if (services.newlib.struct_size as usize) < size_of::<H700NewlibServiceV1>() {
+            return Err(H700BootstrapError::NewlibStructTooSmall);
+        }
+        let install_newlib = services.newlib.install.ok_or(H700BootstrapError::MissingNewlibInstaller)?;
         if services.vfs.abi_version != H700_VFS_SERVICE_ABI_VERSION {
             return Err(H700BootstrapError::VfsVersionMismatch);
         }
@@ -189,6 +215,10 @@ impl<'a, C> H700RuntimeSession<'a, C> {
         // fixed gesture action buffer; it does not drain input or start a core.
         let event_loop = H700EventLoop::new(&services.time, &services.input)
             .map_err(H700BootstrapError::Runtime)?;
+
+        if !unsafe { install_newlib(services.newlib.context) } {
+            return Err(H700BootstrapError::NewlibInstallFailed);
+        }
 
         if !unsafe { install(services.vfs.context) } {
             return Err(H700BootstrapError::VfsInstallFailed);
