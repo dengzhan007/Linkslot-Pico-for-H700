@@ -1,3 +1,12 @@
+## 2026-11-29 cbepx-me StockOS Modification reference audit
+
+- Reviewed \`cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification\` (main, observed head \`9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4\)). The upstream README explicitly supports RG34xx and RG34xx SP; this is a relevant StockOS userland reference, not an LK/BL31/kernel-source repository.
+- Confirmed its settings utility controls the work LED through \`/sys/class/power_supply/axp2202-battery/work_led\`, with StockOS-specific \`led_boot.cfg\` / \`led_launch.cfg\` policy markers. This reinforces that PI12 is exposed as a kernel-managed work LED in the running StockOS stack, but does not prove active polarity or permit direct BL33 MMIO. Prefer a validated kernel LED ABI if a Linux runtime is later present; no BL33 LED write is added.
+- Found userland power-policy keys \`power.key\`, \`power.lock\`, \`power.hdmi\`; their semantic values/implementation are not defined by the reviewed handler. System Monitor docs list CPU/GPU/VE/DDR and battery telemetry, useful as a future diagnostics checklist. No CPU-frequency control implementation was found in the reviewed tracked tree.
+- Explicitly excluded the repository's Gamma-kernel path: it uses \`dd\` to read/write \`/dev/mmcblk0p4\` and reboots. Do not invoke or port it. Also do not reuse its temporary SSH root/root credentials.
+- Full assessment: [StockOS Modification reference audit](reference-stockos-modification-audit-20261129.md).
+- Read-only review only: no scripts run, no StockOS image downloaded/modified, no TF/device access, no firmware/kernel writes or payload execution.
+
 ## 2026-11-29 exact RG34XX target-DTB LED decode — PASS
 
 - The original extracted target DTB is present in the reports branch and has now been decoded directly. Host-only workflow [RG34XX target DTB LED identity audit #1](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252763964) completed successfully, verifying SHA-256 \`c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1\`.
