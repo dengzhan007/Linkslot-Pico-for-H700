@@ -1,3 +1,11 @@
+## 2026-11-29 Milestone A memory scope narrowed: minimal path fits BL33 slot
+
+- Matched BL31 pre-ERET data-access trace [#14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46236819174) passed: 47,799 reads/writes all in reserved monitor window `0x48000000..0x49000000`; none in low candidate `0x40080000..0x42000000`. This is Unicorn CPU data-access evidence for the mapped 256 MiB and first-ERET path only, not DMA/secure-world/silicon qualification.
+- Tightened `scripts/test-h700-lk-overlay.py`: minimal target link must keep raw image <=32 KiB, `_end`/runtime BSS <=`0x4a008000`, and the 8 KiB exception/SVC stack entirely inside the active BL33 slot. Step 30 passed in Linkslot LK Rust feasibility #1147 (run [46237732146](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46237732146)); that step now compiles and links the real `target/rg34xx_h700/init.c` minimal hook, with only debug/halt and unused heap lifecycle APIs stubbed. Full workflow still running at update time.
+- Therefore the external low-DRAM application arena is not a prerequisite for the no-heap Milestone A proof-of-life. It remains unapproved and may be needed for the full Linkslot runtime/heap/cores.
+- UART0 is the current output candidate: read-only Linux captures show `0x05000000`, PH0/PH1 UART0 mux, 24 MHz APB2 clock and ttyS0 115200. This is post-boot state only, not BL33-entry proof; no output provider is enabled yet.
+- Updated `docs/h700-minimal-lk-first-boot-plan.md` and `docs/h700-bl33-image-format.md`. Safety flags unchanged; no image write, payload execution or hardware action.
+
 ## 2026-11-29 matched BL31 DRAM access trace (#14 PASS)
 
 - Instrumented the pinned BaseOS monitor verifier in the CI workspace to capture BL31 data reads/writes through the first ERET; no upstream BaseOS file was changed.
