@@ -51,3 +51,9 @@ This work is static/host-only. No payload execution, MMIO/SMC/HVC, PMIC/TWI/RTC/
 - `hardware_qualified=false`
 
 The unresolved PI12 APB1/SPC access gate is independent of the production LK link gap and remains default-off.
+
+## Additional fail-closed build-gate finding
+
+The current `target/rg34xx_h700/rules.mk` refuses a normal LK target build unless all three operator-supplied values are present and valid: `H700_MEMORY_LAYOUT_APPROVED=yes`, `H700_MEMBASE`, and `H700_MEMSIZE`. The project guard tests this refusal behavior and only dry-runs the generated linker-script target; it deliberately does not create build output. This is correct and must remain fail-closed.
+
+The separate layout probe's `0x4a000000` base and `0x4a0e0000` ceiling are test-fixture parameters and a researched upper bound, not an approved allocation. Do not pass guessed values merely to force a production link. The full production build is therefore gated not only by unresolved LK module dependencies, but also by the independent memory-ownership approval. Until a board-level memory map proves a BL33-slot-only runtime layout and its overlap/lifetime constraints, the production linker script must remain blocked.
