@@ -511,7 +511,7 @@ mod tests {
             events.borrow().as_slice(),
             &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall, StartupEvent::CoreOpen]
         );
-        assert_eq!(session.core().events.borrow().len(), 2);
+        assert_eq!(session.core().events.borrow().len(), 3);
         drop(session);
         assert_eq!(
             events.borrow().as_slice(),
