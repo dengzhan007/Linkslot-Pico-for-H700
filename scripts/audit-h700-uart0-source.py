@@ -132,8 +132,9 @@ def main():
         r"baseos_early_mmc\(\);\\n\\t?sunxi_board_init\(\)",
     ], "BaseOS native SPL build and handoff insertion")
     require(early_mmc, [
-        r"preloader_console_init",  # Not expected in this file; ordering is in board_init_f.
-    ], "unreachable")
+        r"baseos_vendor_handoff\\(card,result,NULL\\);",
+        r"baseos_vendor_handoff\\(card, result, stock\\);",
+    ], "BaseOS early-MMC native handoff")
     # The native handoff calls sunxi_board_init after board_init_f has already
     # initialized clock, pins and SPL serial; the monitor is entered afterward.
     require(native, [
