@@ -3928,3 +3928,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - No minimal-mode source change or target ELF was created in this round. Next bounded implementation is a compile-time `H700_MINIMAL_BOOT` overlay path with host checks proving that it bypasses scheduler/runtime calls. The real target linker gate remains closed until memory ownership is approved.
 - Current CI #1130 (run `46229317883`) is still running its existing full feasibility pipeline; it is not evidence of a Milestone A minimal boot.
 - Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 Milestone A minimal-mode implementation slice
+
+- Added opt-in `H700_MINIMAL_BOOT=yes` support to the generated pinned-LK overlay. With both `H700_BUILD` and `H700_MINIMAL_BOOT`, `kmain()` calls the board's `h700_minimal_boot()` hook before normal LK initialization; the default/non-H700 path retains the existing `kmain` body.
+- Added the board hook in `target/rg34xx_h700/init.c`: emit `H700_MINIMAL_LK_ENTRY` through LK's `_dputs()`, then enter the existing IRQ-masked, non-returning `platform_halt()`. The H700 `_dputc()` backend remains intentionally silent, so this is currently a compile-time control-flow slice, **not** an externally observable boot proof and not a bootable image.
+- Added overlay regression assertions for opt-in selection and preservation of the normal path. Added host-only ABI stubs to the heap lifecycle fixture so the target init file can still be linked in isolation.
+- [H700 AArch32/AArch64 compile check #737](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46230807953) passed both jobs: storage-host-regression and all freestanding object compile modes. This validates the host test harness and object compile matrix, not a complete LK link.
+- Linkslot LK Rust #1140 (run `46230807957`) is still running at the time of this update. Earlier #1138 failed on an overly strict test assertion for the marker string; #1136 had a pre-existing pinned-logger template regression caused by newline escaping. Both harness issues were corrected and the newer run is the validation attempt.
+- Link-closure qualification: pinned LK uses `-ffunction-sections/-gc-sections`, but we have not yet proven that the reduced kmain allows all scheduler/timer/GIC references to be discarded from the complete object graph. Scheduler/GIC hardware init is deferred for Milestone A; residual linker dependencies remain an A-risk pending a map/undefined-symbol check.
+- Remaining Milestone A blockers: (1) safe image+BSS+CRT0 stack placement and DRAM ownership; (2) exact BL33 packaging/entry/cache/MMU contract; (3) a qualified observable output provider. No real target-address ELF or payload has been built.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
