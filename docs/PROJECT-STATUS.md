@@ -4450,3 +4450,13 @@ Safety flags remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_e
 - **Disposition:** ABI/lifecycle integration is structurally compatible, but no production activation is made. The next code change should be a dormant, caller-owned service-builder helper with no invocation from target startup, plus AArch32/AArch64 disassembly checks and frequency-range tests. Runtime activation still requires an explicitly approved read-only target validation of nonzero `CNTFRQ` and monotonic progression; this is separate from enabling timer IRQs or the GIC.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, timer/GIC configuration, device MMIO/SMC, firmware/media write, or hardware application occurred.
+
+
+## 2026-11-29 dormant Generic Timer service binding and frequency guard
+
+- Added `h700_arch_timer_bind_runtime_services()`: it binds the read-only Generic Timer provider into the caller-owned aggregate runtime descriptor's `time` member and retains the caller-owned timer state. It is a dormant helper only; no target startup hook or production bootstrap invokes it.
+- Added fail-closed `CNTFRQ` sanity bounds of 1 MHz–100 MHz (inclusive), covering the board's independently evidenced 24 MHz clock while rejecting zero and implausible values. This is a defensive input range, not a replacement for target readback.
+- Extended host tests for lower/upper bounds, out-of-range rejection, caller-owned descriptor binding and monotonic progression. Added AArch32/AArch64 object-disassembly assertions for the exact read-only CNTVCT/CNTFRQ instructions and wired them into the architecture CI workflow.
+- Validation is pending on the resulting branch head. Even after CI passes, this closes only host and cross-toolchain evidence; it does not authorize calling the helper on hardware.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO, timer/GIC configuration, payload execution, firmware/media write, or hardware application occurred.
