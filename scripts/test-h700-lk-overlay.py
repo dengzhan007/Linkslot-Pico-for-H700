@@ -456,7 +456,7 @@ void thread_preempt(void) { }
 
     h700_generic_debug_obj = out / "h700-generic-debug.o"
     run(
-        ["clang", *flags, "-DH700_BUILD=1",
+        ["clang", *flags, "-DH700_BUILD=1", "-ffunction-sections", "-fdata-sections",
          "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
          "-D_SIZE_T_DEFINED_=1", "-DARCH_ARM=1", "-DARM_CPU_CORTEX_A53=1", "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_obj)],
         out / "h700-generic-debug-compile.log",
@@ -535,6 +535,7 @@ SECTIONS
             "armelf",
             "-static",
             "--no-undefined",
+            "--gc-sections",
             "-T",
             str(ld_script),
             "-Map=" + str(map_path),
