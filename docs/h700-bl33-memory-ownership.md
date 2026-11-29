@@ -802,3 +802,20 @@ Results for this exact execution:
 **Bounded interpretation:** this materially narrows the matched monitor's synchronous CPU data-access footprint during its initial BL31-to-BL33 path. It supports the conclusion that this path uses its own reserved monitor window and does not directly touch the low candidate interval before ERET.
 
 **Not established:** no statement is made about the upper 768 MiB not mapped in Unicorn, DMA/bus-master traffic, cache aliases, secure-world/TSP activity after ERET, alternate branches, or physical silicon behavior. A lack of direct CPU data accesses is not a memory-allocation grant. The low candidate interval remains unapproved; safety flags are unchanged.
+
+
+### 2026-11-28 RG34XX runtime ION/TEE and boot-partition metadata follow-up
+
+The read-only inventory at `reports/rg34xx-inventory-20261128-2356-bootfmt/` adds a second runtime snapshot of the ION/TEE state and a metadata-only view of the boot partitions.
+
+- The running kernel exports `CONFIG_CMA=y`, `CONFIG_DMA_CMA=y`, `CONFIG_OF_RESERVED_MEM=y`, `CONFIG_ION=y`, `CONFIG_TEE=y`, and `CONFIG_OPTEE=y`.
+- `/dev/ion` exists; `/dev/tee0` and `/dev/teepriv0` do not. The `ion-sunxi` platform driver directory contains a device symlink named `ion`, so the inventory supports that the platform device is bound to this driver.
+- ION debugfs exposes `sys_user`, `cma`, and `secure`. The secure heap snapshot has no current allocations; the CMA heap reports `[0x77c00000,0x7bc00000)`, 64 MiB total and 64,416 KiB free.
+- The filtered kernel log contains the standard OP-TEE `api uid mismatch`, but no `GET_DRM_INFO` success values or `drm config service not available` line. This is not proof that the vendor SMC was or was not called: the report is a runtime snapshot, not an instrumented SMC trace.
+- The separate `[0x7ec00000,0x7fc00000)` 16 MiB memblock reservation therefore remains unowned/unknown and excluded. The empty secure-heap allocation list does not identify its physical base or prove the range is free.
+
+The same report confirms the raw `p4` partition has GPT start sector 303,104 and length 131,072 sectors (64 MiB); `blkid -p` produced no filesystem signature. This establishes the partition format and capacity only, not an approved payload offset, vendor-header layout, or permission to write it.
+
+Evidence: [inventory README](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/README.md), [TEE/ION runtime snapshot](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/tee-ion-runtime.txt), [debugfs memory reservations](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/debugfs-memory-reservations.txt), and [boot partition metadata](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/boot-partition-metadata.txt).
+
+**Decision:** no memory range is promoted to allocatable; no p4 write is authorized. `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, and `hardware_applied=0` remain unchanged.
