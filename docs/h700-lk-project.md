@@ -541,3 +541,8 @@ does access PI15/PI14/PE6 before BL31, but this does not prove BL31 leaves
 APB1/PIO accessible at A32 BL33 entry. Linux later clock-summary data is not
 an entry-state substitute. Keep the gate closed until the exact handoff
 clock/access and physical-memory/secondary-core gates are closed.
+
+
+### 2026-11-29 latest reports-branch cross-check
+
+The 2026-11-28 23:56 inventory independently confirms the same live FDT GICv2 register windows and architected timer PPI declarations recorded above. Linux `/proc/interrupts` reports GIC INTID 27 as `arch_timer` on CPU0-CPU3, while the separate sun4i timer uses wakeupgen input 48. This strengthens the DT/Linux-runtime cross-check but does not establish the BL31-to-BL33 GIC Group1NS, PPI 27, or Generic Timer counter-access handoff. It is not authorization to initialize the timer or GIC from LK.
