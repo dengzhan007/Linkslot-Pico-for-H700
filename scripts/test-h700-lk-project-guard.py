@@ -469,6 +469,54 @@ def main() -> None:
             raise RuntimeError("linker variable probe unexpectedly created a build directory")
         summary.append("PASS linker-script-variable: resolves to the generated one-segment script")
 
+        # Expand the exact H700 make graph in this disposable worktree. The
+        # sentinel memory values above are parse fixtures only; this custom
+        # target prints variables and cannot build/link an image.
+        graph_command = [
+            "make",
+            "--no-print-directory",
+            "-f",
+            "makefile",
+            "PROJECT=rg34xx_h700",
+            "H700_MEMORY_LAYOUT_APPROVED=yes",
+            "H700_MEMBASE=0x12340000",
+            "H700_MEMSIZE=0x00010000",
+            "--eval=print-h700-object-graph: ; @printf '%s\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
+            "print-h700-object-graph",
+        ]
+        graph_result = run(graph_command, cwd=worktree)
+        if graph_result.returncode != 0:
+            raise RuntimeError(
+                "H700 object-graph variable expansion failed:\\n" + graph_result.stdout[-10000:]
+            )
+        graph_lines = [
+            line for line in graph_result.stdout.splitlines()
+            if line.startswith((
+                "TARGET=", "PLATFORM=", "ARCH=", "ARM_CPU=", "BOOTOBJS=",
+                "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES=", "DEFINES=",
+            ))
+        ]
+        required_graph_fields = (
+            "TARGET=", "PLATFORM=", "ARCH=", "BOOTOBJS=", "OBJS=",
+            "ALLOBJS=", "MODULES=", "ALLMODULES=",
+        )
+        if any(not any(line.startswith(field) for line in graph_lines)
+               for field in required_graph_fields):
+            raise RuntimeError(
+                "H700 object-graph output is incomplete:\\n" + graph_result.stdout[-10000:]
+            )
+        graph_text = "\\n".join(graph_lines) + "\\n"
+        (out / "OBJECT-GRAPH.txt").write_text(graph_text, encoding="utf-8")
+        if "platform/h700/debug.o" not in graph_text:
+            raise RuntimeError("expanded H700 graph omits platform/h700/debug.o")
+        if "target/rg34xx_h700/init.o" not in graph_text:
+            raise RuntimeError("expanded H700 graph omits target/rg34xx_h700/init.o")
+        if "platform/mt6785/" in graph_text or "dev/video" in graph_text or "dev/lcm" in graph_text:
+            raise RuntimeError("expanded H700 graph unexpectedly retains an excluded MTK object/module")
+        if (worktree / "build-rg34xx_h700").exists():
+            raise RuntimeError("object-graph variable probe unexpectedly created a build directory")
+        summary.append("PASS expanded-object-graph: exact H700 make variables captured; sentinel-only parse target emitted no build files")
+
         report = [
             "# RG34XX H700 LK project guard",
             "",
