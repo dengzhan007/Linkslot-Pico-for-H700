@@ -356,6 +356,33 @@ void thread_preempt(void) { }
         out / "h700-syscfg-probe-compile.log",
     )
 
+    # Compile the real H700 silent debug backend and patched generic logger
+    # against the pinned LK headers. No console/device backend is linked.
+    h700_debug_source = repo_root / "platform/h700/debug.c"
+    h700_debug_obj = out / "h700-debug-backend.o"
+    run(
+        ["clang", *flags, "-I", str(lk / "include"),
+         "-I", str(lk / "arch/arm/include"),
+         "-std=c11", "-c", str(h700_debug_source), "-o", str(h700_debug_obj)],
+        out / "h700-debug-backend-compile.log",
+    )
+    debug_symbols = run(["llvm-nm", "-g", "--defined-only", str(h700_debug_obj)])
+    for required in ("_dputc", "dgetc", "platform_halt"):
+        if not any(line.split() and line.split()[-1] == required for line in debug_symbols.splitlines()):
+            raise RuntimeError("H700 debug backend object missing LK ABI symbol: " + required)
+
+    h700_generic_debug_obj = out / "h700-generic-debug.o"
+    run(
+        ["clang", *flags, "-DH700_BUILD=1",
+         "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
+         "-std=c11", "-c", str(overlay_generic_debug), "-o", str(h700_generic_debug_obj)],
+        out / "h700-generic-debug-compile.log",
+    )
+    generic_undefined = run(["llvm-nm", "-u", str(h700_generic_debug_obj)])
+    for forbidden in ("get_timer", "rtc_get_time", "ram_console_set_exp_type"):
+        if forbidden in generic_undefined:
+            raise RuntimeError("H700 generic logger still has an MTK undefined symbol: " + forbidden)
+
 
     crt_symbols = run(["llvm-nm", "-g", "--defined-only", str(crt_obj)])
     for required in ("_start", "lk_bl33_entry", "__lk_vectors_start", "BOOT_ARGUMENT_LOCATION"):
