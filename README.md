@@ -1,5 +1,8 @@
 # Linkslot Pico for H700
 
+> **接手先读：** [接手报告：现状判定、文档结构重组与后续工作指令](reports/handover-and-doc-restructure-20261129/README.md)（2026-11-29）。它包含工作流变更（日志按日拆分、文档编写规则）、量化进度判定、最新提交差异、下一步有界任务与硬性纪律。
+
+
 面向 Anbernic H700 系列掌机的低功耗裸机游戏平台，首台目标设备为 **Anbernic RG34XX（非 SP）**。
 
 本项目以 GammaOS Pico / LK 的裸机运行架构为底层技术参考，以 [linkSlot](https://github.com/luguiyi/linkslot) 作为唯一前端和用户功能来源；不完整移植 GammaOS Pico 的前端，也不把现有 Linux Linkslot 二进制直接搬进 LK。

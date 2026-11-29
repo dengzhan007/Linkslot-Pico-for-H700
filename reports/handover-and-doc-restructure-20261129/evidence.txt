@@ -1,0 +1,145 @@
+# EVIDENCE — handover-and-doc-restructure-20261129
+# collected 2026-11-29 23:10..23:20 (+08) on the local clone; all commands read-only.
+# Revision boundary: structural measurements are taken at 8032773c (the last
+# commit before this round's docs restructuring), so the report's numbers are
+# reproducible. The one docs-only commit 728761bb is accounted for separately.
+
+## 1. branch and HEAD
+728761bb139312a9a216938547bf6c3de8e4b804 2026-11-29 23:04:31 +0800 docs: split daily logs into docs/journal, add master index and doc rules
+origin/main:    17df6f64
+origin/porting: 728761bb
+left-right main...porting: 2	2788
+
+## 2. main-only commits (not in porting)
+17df6f64 test: cover M1 geometry-only SPL isolation audit
+65c85159 audit: enforce inert M1 geometry-only SPL entry
+
+## 3. commit volume
+2026-11-29 total, at 8032773c : 620
+after 1c998420 (principles)   : 374
+including docs commit 728761bb: 621
+
+## 4. touched-directory histogram over 1c998420..8032773c
+    214 docs
+     91 scripts
+     44 tools
+     25 .github/workflows
+      8 platform/h700/runtime
+      7 target/rg34xx_h700
+      7 integration/linkslot/h700-frontend-core/slot-lk-runtime/src
+      6 platform/h700/runtime/tests
+      5 platform/h700
+      1 ci
+      1 README.md
+
+## 5. firmware-code delta over 1c998420..8032773c
+platform+integration+target: +354 -47
+docs/scripts/tools/workflows delta (same range):
+                           +6149 -142
+
+## 6. theme counts in commit subjects over 1c998420..8032773c
+boot0|spl2|rvbar|cpucfg|rmr|egon|selector : 71
+minimal lk|bl33|kmain|package            : 52
+
+## 7. doc-split dry run against the PRE-SPLIT revision (8032773c)
+{
+  "sources": {
+    "docs/PROJECT-STATUS.md": {
+      "lines": 4687,
+      "sections": 265,
+      "kept_in_master": 7,
+      "moved": 258
+    },
+    "docs/roadmap.md": {
+      "lines": 1389,
+      "sections": 48,
+      "kept_in_master": 5,
+      "moved": 39
+    }
+  },
+  "days": {
+    "2026-11-25": {
+      "total": 2,
+      "PROJECT-STATUS.md": 1,
+      "roadmap.md": 1,
+      "bytes": 22628
+    },
+    "2026-11-26": {
+      "total": 52,
+      "PROJECT-STATUS.md": 31,
+      "roadmap.md": 21,
+      "bytes": 141564
+    },
+    "2026-11-27": {
+      "total": 22,
+      "PROJECT-STATUS.md": 9,
+      "roadmap.md": 13,
+      "bytes": 134915
+    },
+    "2026-11-28": {
+      "total": 93,
+      "PROJECT-STATUS.md": 90,
+      "roadmap.md": 3,
+      "bytes": 235015
+    },
+    "2026-11-29": {
+      "total": 128,
+      "PROJECT-STATUS.md": 127,
+      "roadmap.md": 1,
+      "bytes": 290626
+    }
+  },
+  "deduped": [
+    {
+      "heading": "## 2026-11-28 M1 GPT partition discovery and bounded SRAM scratch",
+      "dropped_from": "docs/roadmap.md",
+      "kept_from": "docs/PROJECT-STATUS.md"
+    },
+    {
+      "heading": "## 2026-11-28 M1 SPL SRAM / separate-BSS source-layout audit",
+      "dropped_from": "docs/roadmap.md",
+      "kept_from": "docs/PROJECT-STATUS.md"
+    },
+    {
+      "heading": "## 2026-11-28 M1 runtime firmware provenance and DTB-tail validation",
+      "dropped_from": "docs/roadmap.md",
+      "kept_from": "docs/PROJECT-STATUS.md"
+    },
+    {
+      "heading": "## 2026-11-28 RG34XX partition geometry cross-check",
+      "dropped_from": "docs/roadmap.md",
+      "kept_from": "docs/PROJECT-STATUS.md"
+    }
+  ]
+}
+
+## 8. resulting sizes (after 728761bb)
+   231  39953 docs/PROJECT-STATUS.md
+   389  82736 docs/roadmap.md
+   249  15159 docs/INDEX.md
+   153   8701 docs/DOCUMENTATION-RULES.md
+  1022 146549 total
+   158 docs/journal/2026-11-25.md
+  1470 docs/journal/2026-11-26.md
+   877 docs/journal/2026-11-27.md
+  1339 docs/journal/2026-11-28.md
+  1660 docs/journal/2026-11-29.md
+  5504 total
+before:    4687  834225 /    1389  204273
+
+## 9. geometry-only contract divergence (porting vs main)
+porting audit script lines: 60
+main    audit script lines: 121
+ scripts/audit-m1-spl-geometry-only.py | 153 ++++++++++++++++++++++++----------
+ scripts/test-m1-spl-geometry-only.py  |  86 +++++++++++++------
+ 2 files changed, 167 insertions(+), 72 deletions(-)
+
+## 10. safety gates as written in docs/CURRENT-STATE.md
+62:H700_MEMORY_LAYOUT_APPROVED = false
+63:candidate_eligible          = false
+64:hardware_qualified          = false
+65:hardware_applied            = 0
+
+## 11. integrity check (no section body lost)
+see below: every H2 body of the two pre-split files must be found verbatim
+sections checked: 313, missing: 0
