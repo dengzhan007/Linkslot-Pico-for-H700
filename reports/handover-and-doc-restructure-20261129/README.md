@@ -69,7 +69,7 @@
 | 文档规模 | `docs/` 90 个 md；拆分前两主文件合计 6,076 行 / 1,038 KB |
 | CI workflow | 11 个（清单见 `docs/INDEX.md` §4） |
 | 上一提交 `8032773c` 的 CI | H700 boot audit / RG34XX BL31 memory audit 均 success |
-| `728761bb` 的 CI | 写作时 4 个 workflow `in_progress`（纯 docs 改动，因 `docs/**` 在 `paths:` 中而被触发） |
+| `728761bb` 的 CI | H700 boot audit / RG34XX BL31 memory audit / RG34XX target DTB LED 均 **success**；Linkslot LK Rust feasibility 写作时仍 `in_progress`（纯 docs 改动，因 `docs/**` 在 `paths:` 中被触发） |
 | 安全门 | `H700_MEMORY_LAYOUT_APPROVED=false`、`candidate_eligible=false`、`hardware_qualified=false`、`hardware_applied=0` |
 
 ---
