@@ -10,6 +10,9 @@ EXPECTED_ENTRY = "0x4a000000"
 EXPECTED_SPSR = "0x1d3"
 EXPECTED_WRITES = {
     "scr_el3": 0x31,
+    "hcr_el2": 0,
+    "cnthctl_el2": 3,
+    "cntvoff_el2": 0,
     "spsr_el3": 0x1D3,
     "elr_el3": 0x4A000000,
     "sctlr_el1": 0x30C00820,
@@ -99,6 +102,12 @@ def main(source: Path, destination: Path) -> None:
             name: "disabled" for name in controlled_bits
         },
         "explicit_write_check": "all required registers were written before ERET",
+        "generic_timer_access": {
+            "hcr_el2": "0x0",
+            "cnthctl_el2": "0x3",
+            "cntvoff_el2": "0x0",
+            "interpretation": "matched monitor explicitly clears HCR_EL2, enables PL1 physical counter/timer access, and sets virtual counter offset to zero; AArch32 CNTVCT remains a virtual-counter read, not a periodic interrupt provider",
+        },
         "uart0_monitor_path": {
             "base": "0x05000000",
             "emulation_path": "unseeded CCU MMIO; monitor fallback UART configuration",
