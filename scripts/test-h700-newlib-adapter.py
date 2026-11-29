@@ -113,8 +113,9 @@ def main():
                              if len(line.split()) >= 2}
     binding_undefined_names = {line.split()[-1] for line in binding_undefined.splitlines()
                                if len(line.split()) >= 2}
-    if "h700_newlib_install_lk_bindings" not in binding_defined_names:
-        raise RuntimeError("LK binding install entry missing")
+    required_binding_exports = {"h700_newlib_install_lk_bindings", "h700_newlib_service_install"}
+    if not required_binding_exports.issubset(binding_defined_names):
+        raise RuntimeError("LK binding install exports missing: " + repr(sorted(required_binding_exports - binding_defined_names)))
     required_lk = {"heap_alloc", "heap_free",
                    "h700_platform_heap_ready", "h700_platform_single_cpu_active",
                    "h700_platform_console_read", "h700_platform_console_write",
