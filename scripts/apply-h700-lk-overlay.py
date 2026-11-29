@@ -339,6 +339,29 @@ def patch_kernel_main(original: str) -> str:
         old_calls,
         "#ifndef H700_BUILD\n\tboot_time = get_timer(0);\n#endif",
     )
+    # Milestone A can exercise BL33 entry without bringing up the full LK
+    # scheduler. Keep the normal path byte-for-byte when H700_MINIMAL_BOOT is
+    # not selected; the minimal path calls only the board's bounded halt hook.
+    kmain_start = "void kmain(void)\\n{\\n"
+    if patched.count(kmain_start) != 1:
+        raise RuntimeError("unexpected pinned kmain definition")
+    minimal = (
+        "void kmain(void)\\n{\\n"
+        "#if defined(H700_BUILD) && defined(H700_MINIMAL_BOOT)\\n"
+        "    extern void h700_minimal_boot(void);\\n"
+        "    h700_minimal_boot();\\n"
+        "    for (;;) { __asm__ volatile(\"wfi\" ::: \"memory\"); }\\n"
+        "#else\\n"
+    )
+    patched = patched.replace(kmain_start, minimal, 1)
+    end_marker = "\\n}\\n\\n\\nstatic int bootstrap2(void *arg)"
+    if patched.count(end_marker) != 1:
+        raise RuntimeError("unexpected end of pinned kmain body")
+    patched = patched.replace(
+        end_marker,
+        "\\n#endif /* H700_BUILD && H700_MINIMAL_BOOT */\\n}\\n\\n\\nstatic int bootstrap2(void *arg)",
+        1,
+    )
     return patched
 
 
