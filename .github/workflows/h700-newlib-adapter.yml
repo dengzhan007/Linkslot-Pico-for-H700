@@ -9,7 +9,7 @@ on:
       - "platform/h700/runtime/**"
       - "scripts/test-h700-newlib-adapter.py"
   push:
-    branches: ["porting/linkslot-1.0.36-feasibility"]
+    branches: ["porting/linkslot-1.0.36-feasibility", "porting/linkslot-1.0.45-feasibility"]
     paths:
       - ".github/workflows/h700-newlib-adapter.yml"
       - "platform/h700/runtime/**"
