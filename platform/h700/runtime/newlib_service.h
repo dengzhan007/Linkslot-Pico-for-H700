@@ -20,4 +20,6 @@ typedef struct h700_newlib_service_v1 {
     h700_newlib_install_fn install;
 } h700_newlib_service_v1_t;
 
+bool h700_newlib_service_install(void *context);
+
 #endif /* H700_NEWLIB_SERVICE_H */
