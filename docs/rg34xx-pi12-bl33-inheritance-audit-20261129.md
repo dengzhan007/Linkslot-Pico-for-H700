@@ -80,3 +80,12 @@ The matched BL31 trace is closed; do not repeat it unless the pinned Boot0/TOC1/
 `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
 
 No device MMIO, SMC/PSCI experiment, firmware/media write, payload execution, hardware application or device teardown was performed or authorized.
+
+
+## 6. RG34XX LED identity cross-check — 2026-11-29
+
+A board-specific public RG34XX boot-log/device-tree capture was reviewed after this audit. Its GPIO dump labels GPIO 267 / PI11 as `low_pwr_led_ctl` and GPIO 268 / PI12 as `work_led_ctl`; the pinconf table independently maps 267→PI11 and 268→PI12. Source: [macromorgan/Bootlog — RG34XX](https://gist.github.com/macromorgan/3e12146a63b53c5b61e4e3c7d4547a0e).
+
+This conflicts with the current driver's description of PI12 as the power LED. The capture supports PI12 as a work/status-indicator candidate, but does not establish optical identity, board-revision universality, electrical polarity, or BL33-entry state. It is a community capture, not a fresh read-only capture from this project's exact target.
+
+**Disposition:** retain the PI12 implementation only as an unqualified, default-off candidate. Do not enable it, do not switch to PI11, and do not call PI12 the power LED until the exact target DTB and the original `low_pwr_led_ctl` / `work_led_ctl` consumers are reconciled. No source code or driver behavior was changed. Full evidence and follow-up are recorded in [`rg34xx-led-identity-crosscheck-20261129.md`](rg34xx-led-identity-crosscheck-20261129.md).
