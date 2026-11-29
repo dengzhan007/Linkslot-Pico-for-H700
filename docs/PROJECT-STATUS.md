@@ -1,3 +1,11 @@
+## 2026-11-29 exFAT end-to-end VFS bootstrap regression added
+
+- Extended `h700_sdc0_fat_vfs_bootstrap_test.c` to accept an optional raw exFAT partition image and inject its exact bytes into synthetic GPT p7 in the fake SD medium. The test still runs the normal SDC0 controller/card-identification state machine, CMD17-only block reader, primary GPT scan, p7 partition mount, H700 FAT VFS install, and Linkslot VFS v3 callbacks; only the p7 media contents differ.
+- The shared bootstrap assertions now exercise both FAT32 (existing synthetic fixture) and exFAT (real filesystem image): virtual-root directory enumeration, GBA ROM open/read, BIOS long-name enumeration/open/read, read-only access rejection, metadata mutation rejection, and zero SD write commands.
+- The bootstrap script creates a 7,167-sector exFAT image with `mkfs.exfat`, mounts it temporarily through the runner's Linux exFAT driver, seeds `GAMES/TITLE.GBA` and `BIOS/gba_bios.bin`, unmounts it, then runs both plain and ASan/UBSan variants against FAT32 and exFAT. CI installs `exfatprogs`; the temporary image is host-generated and is not a device image.
+- CI was triggered by the three source/workflow commits. Latest full branch-head H700 AArch32/AArch64 run is [#722](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225970708), currently pending at the time of this note. Linkslot LK Rust run [#1128](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225965656) is also pending. Do not count the exFAT VFS integration as validated until #722's `storage-host-regression` job completes successfully and its log confirms both exFAT invocations.
+- This is host-only fake-card validation. The fixture does not exercise a physical SD card, H700 MMC controller, LK target runtime, or hardware writes.
+
 ## 2026-11-29 CI completion update: Linkslot LK Rust #1127 and branch-head audit #2060
 
 - Rechecked the live Actions API rather than relying on the earlier in-progress snapshot. Linkslot LK Rust run [#1127](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225070113) is now **completed / success** on source commit `5b4459ad667b62f11a236b534a0a8b674e731134`. Both jobs passed; the `cross-compile` job completed all 102 steps with zero failed steps.
