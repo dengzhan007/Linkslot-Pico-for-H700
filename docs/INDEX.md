@@ -120,6 +120,18 @@ H700_UART0_DEBUG_ENABLE             = 未编译
 
 首次上机必须另过四道门（artifact / memory / observation / execution），见 [m1-observation-channel-decision-20261129.md](m1-observation-channel-decision-20261129.md)。
 
+### 3.4.1 已决策事项（**不是待办，不要重复询问**）
+
+| 决策 | 已选 | 边界 |
+|---|---|---|
+| M1 SPL profile | **Profile A**（复用现网 board-init，仅保留有 provenance 证明为必需的 PMIC/TWI 操作） | 不是 B（严格 no-PMIC）；禁止猜寄存器/投机改压/总线扫描 |
+| stock 原生 RTC/WDT 协议 | **接受**，但仅在受审计的专用 test-TF 工作流内 | attempt-pair 非原子，需独占固件所有权 + 串行化监督者；不是通用 RTC scratch |
+
+完整约束与已定位地址（RTC GP14 `0x07000138` / GP15 `0x0700013c` / retention `0x070001f8`、WDT `0x030090b0/b4/b8`）见 [m1-owner-policy-audit-20261128.md](m1-owner-policy-audit-20261128.md)。
+
+> **决策 ≠ 授权。** 上述两项不授权执行、不授权物理施加、不授权固件写入、不授权 payload 启动，安全门仍全关。
+
+
 ### 3.5 上游基线
 
 | 分支 | 版本 | 文件数 | 用途 |

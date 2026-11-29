@@ -69,6 +69,18 @@ hardware_applied            = 0
 
 任何首次上机测试必须另行通过四道门（见 [m1-observation-channel-decision-20261129.md](m1-observation-channel-decision-20261129.md)）：artifact gate / memory gate / observation gate / execution gate，并获得用户单独授权。
 
+## 4.1 已决策事项（不是待办，不要重复询问）
+
+两项长期悬置的策略问题已于 **2026-11-28 由用户决策**，完整约束见 [m1-owner-policy-audit-20261128.md](m1-owner-policy-audit-20261128.md)。
+
+| 决策 | 内容 | 边界（关键） |
+|---|---|---|
+| **SPL Profile A**（已选 A，不是 B） | 允许保留**仅由 pinned stock H700/Boot0/SPL 源与设备描述证明为必需**的 PMIC/TWI 初始化操作；每一项都需 provenance 记录（源文件+不可变版本+精确调用路径、控制器实例/基址与时钟复位 pinmux 前提、PMIC compatible/总线地址/寄存器地址/宽度/掩码值/读写语义、相对 DRAM training 的顺序、超时与 NACK/重试/fail-closed、必要性证据） | 禁止猜测的 PMIC 寄存器写、投机改压、无限总线扫描、运行期电源管理扩展。当前 M1 preflight ELF **仍是无 PMIC/TWI 的只读夹具**，不得被当作 Profile A 的 DRAM/上电初始化 SPL |
+| **接受 stock 原生 RTC/WDT 协议** | 仅在**受审计的专用 test-TF 工作流**内接受。已定位：RTC GP14 `0x07000138`（attempt cookie）、GP15 `0x0700013c`（attempt marker）、RTC retention `0x070001f8`（bit16 选择 outer capsule 恢复）、WDT control `0x030090b0`（reload `0x14af`）、config `0x030090b4`（置/读回 1）、mode `0x030090b8`（置/读回 `0xb1`） | 该 attempt-pair 实现**非原子**（先 cookie 后 marker + 读回检测），要求独占固件所有权 + 一个串行化 Linux 健康监督者；**不是通用 RTC scratch**。禁止把设备卡在反复重启或看门狗循环里，必须定义成功与中断两种清理回滚 |
+
+> **这两项是策略决策，不是执行授权。** 它们不授权执行、不授权物理施加、不授权固件写入、不授权 payload 启动。第 4 节四道门与四个安全门**仍然全关**。
+
+
 ## 5. 上游基线
 
 | 分支 | 版本 | 文件数 | 用途 |
