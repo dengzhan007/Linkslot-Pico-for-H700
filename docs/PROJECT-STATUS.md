@@ -3390,3 +3390,16 @@ This strategy is a scheduling and engineering-priority change only. It does **no
 4. Continue G2/G3 and the broader SPL/BL31 static audits in parallel.
 
 No authorization change: no target payload execution, no TF/Boot0/TOC1 writes, no MMIO/SMC/HVC, no PMIC/TWI/RTC/WDT access, no suspend/wake test and no firmware flashing. Keep `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, and `hardware_qualified=false`.
+
+
+### T1 evidence refinement: what the existing overlay CI already proves
+
+A further check of `scripts/apply-h700-lk-overlay.py`, `scripts/test-h700-lk-overlay.py` and `scripts/audit-lk-bl33-layout.py` refines the preceding gap statement:
+
+- The host overlay already patches the pinned GammaOS LK `arch/arm/crt0.S` to place vectors at BL33 +`0x1000`, capture CPSR/SP/LR before the VBAR write, preserve r4, and publish the five-word snapshot after BSS clear and before `kmain`.
+- The overlay regression checks the source transformation and ordering, and the linked layout regression checks the A32 entry/vector addresses, snapshot placement in linked BSS, 8 KiB early stack, 16 KiB translation table, non-overlap and 32 KiB raw file limit.
+- The early-LED layout regression also links the real pinned LK AArch32 MMU/CP15 path and H700 PI12 service, and checks that unmatched Data Abort faults fail-stop in WFI. It is a disposable host layout ELF, not a bootable full LK target.
+- Therefore it would be inaccurate to say there is no CRT0 producer evidence: the producer is generated and host-checked. The remaining gap is narrower and more important: no full final production LK ELF/image has yet been qualified as a matched package; no actual device execution has confirmed the captured register values; the BSS snapshot has no externally verified observation channel in the CPU-only WFI path; and the physical BL33 slot ownership / APB1-PI0 handoff conditions remain unresolved.
+- The current PI12 diagnostic provides an externally visible signal but is explicitly an MMIO path. Its existing fail-stop logic does not prove that the PIO access will succeed or that APB1 is enabled. It cannot be counted as a no-MMIO CPU-only test.
+
+Next design decision for T1: keep the CPU-only snapshot/WFI image as a host-validated control-flow baseline, but do not call it an observable proof-of-life. In parallel, close PI12's exact access prerequisites and prepare its independently gated single-bit diagnostic as the first externally observable test. If PI12 cannot be qualified from source/binary evidence, do not improvise a different peripheral; record that the first device test needs another already-initialized, proven observation channel.
