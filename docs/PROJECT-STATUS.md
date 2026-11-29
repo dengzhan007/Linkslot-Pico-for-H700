@@ -4460,3 +4460,11 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Validation is pending on the resulting branch head. Even after CI passes, this closes only host and cross-toolchain evidence; it does not authorize calling the helper on hardware.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO, timer/GIC configuration, payload execution, firmware/media write, or hardware application occurred.
+
+
+## 2026-11-29 Generic Timer binding validation update
+
+- The updated H700 architecture CI run [#46258371118](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258371118) passed its AArch32/AArch64 freestanding-object compilation job. Its disassembly assertions explicitly found AArch32 `MRRC p15,...,c14` / `MRC p15,...,c14,c0` and AArch64 `CNTVCT_EL0` / `CNTFRQ_EL0` reads.
+- The same run's host regression log passed the Generic Timer conversion/lifecycle, zero/out-of-range frequency rejection, and dormant caller-owned runtime binding tests. The overall host job was still running at the time of this entry; do not report the complete workflow as finished until its final conclusion is observed.
+- Earlier intermediate runs failed for two now-corrected harness issues: a legacy 32 Hz wrap fixture conflicted with the new 1 MHz lower bound, and the workflow invoked a Bash script using `sh`. The wrap fixture now tests a 1 ms wrap at 1 MHz, and the workflow invokes the disassembly script with Bash.
+- The service builder remains dormant and is not called from target startup. No production timer activation, IRQ/GIC setup, or hardware qualification is implied.
