@@ -136,3 +136,21 @@ The same artifact confirms the separate synthetic SPL-inherited path: 380 THR wr
 The source-level check that the optional writer uses the correct H700 UART IP offsets is closed. The pinned vendor driver confirms `USR=0x7c`, `TFNF=bit 1`, `THR=0x00`; its early console uses the same poll-then-write sequence. H700 UART0 source audit #9 [run 46239595332](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239595332) passed, including host tests for ready, timeout and disabled/no-MMIO paths.
 
 No further source-only UART driver work is currently justified. The remaining M1-S1 gap is physical BL33-entry qualification: UART MMIO/SPC access, active clock/divisor continuity and PH0/PH1 pad route. Those require a separately approved read-only hardware observation or a new exact matched firmware artifact; they are not closed by Linux runtime, source inference or Unicorn. The default minimal image must continue to omit the optional UART writer. Do not expand the Milestone A scope with unrelated peripheral bring-up.
+
+
+## 2026-11-29 pre-VBAR entry sequence hardened and linked-disassembly verified
+
+The first BL33 instructions previously loaded `__lk_vectors_start` using the assembler literal-pool form `ldr r0, =__lk_vectors_start` before writing VBAR. Although the matched handoff has MMU/cache disabled, this introduces an avoidable data-memory access before the exception vector base is installed. Replaced it with PC-relative `adr r0, __lk_vectors_start`; the address is within ADR range because the entry wrapper is adjacent to the +0x1000 vector table.
+
+The fast regression now checks both source and final linked disassembly: the vector address is formed using a PC-relative ADD/SUB from PC, no LDR appears before the VBAR MCR, and the MCR is followed by ISB. The actual linked bytes show:
+
+- `0x4a001024: mrs r5, apsr`
+- `0x4a001028: mov r6, sp`
+- `0x4a00102c: mov r7, lr`
+- `0x4a001030: 0xe24f0038  sub r0, pc, #56` → `r0=0x4a001000`
+- `0x4a001034: 0xee0c0f10  mcr p15, 0, r0, c12, c0, 0` (VBAR)
+- `0x4a001038: isb`
+
+The final linked disassembly has no memory load before VBAR installation. H700 minimal LK link regression [run 46248520956](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520956) passed, including the real CRT0/vector/minimal-kmain link and package artifact [15304789112](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520956/artifacts/15304789112). AArch32/AArch64/Thumb-2 compile plus storage-host regression [run 46248520952](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520952) also passed.
+
+This closes one avoidable pre-vector data-read risk in the source/linked-image path. It does not prove exception behavior on silicon, BL33 memory ownership, output observability, bootability, or hardware qualification. The artifact remains non-bootable/non-installable and no target payload was executed.
