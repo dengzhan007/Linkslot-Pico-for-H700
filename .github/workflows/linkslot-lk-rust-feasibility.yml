@@ -754,6 +754,10 @@ jobs:
           SRC=build/audit-work/linkslot-1.0.49/m1-spl-preflight
           DST=build/m1-review-artifacts
           mkdir -p "$DST"
+          CPUFLAGS=build/audit-work/linkslot-1.0.49/lk-cpu-flags
+          if [ -d "$CPUFLAGS" ]; then
+            cp -a "$CPUFLAGS" "$DST/lk-cpu-flags"
+          fi
           for name in \
             m1-spl-preflight.elf \
             m1-spl-preflight.bin \
