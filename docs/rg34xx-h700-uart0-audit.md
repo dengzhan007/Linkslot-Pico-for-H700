@@ -123,7 +123,7 @@ Until then:
 - do not touch CCU offset 0x90c;
 - do not reconfigure PH0/PH1;
 - do not assume that the Knulli DTS is the active BaseOS runtime FDT;
-- do not add a UART driver to platform/h700 yet.
+- Do not enable or execute the opt-in UART0 writer until M1-S1 physical pad/access qualification and explicit hardware-test approval are complete.
 
 ## 2026-11-27 LK translation-only UART0 aperture and runtime collector
 
