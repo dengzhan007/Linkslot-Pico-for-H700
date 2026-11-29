@@ -104,7 +104,7 @@
 |---|---|---|
 | BL33 打包**配对** | **A-blocker** | 工具在，但没有用当前 minimal LK 链接产物生成过一份包；没有证明"包内 entry == 链接后 A32 入口且不覆盖 BL31/loader 元数据" |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
-| 完整 LK 对象图 | A-risk | 只做了局部链接，递归 make 对象图与未解析符号清单未生成 |
+| H700 LK 选中对象编译/符号审计 | A-risk | 递归 make 图已捕获（85 `OBJS` + 1 `BOOTOBJS`、5 个 `ALLMODULES`）；尚未 compile-only 构建全部对象或生成逐对象 undefined-symbol 清单，且未捕获 `H700_MINIMAL_BOOT=yes` 配置图 |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
 | GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
 
@@ -252,7 +252,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 1. **BL33 打包配对闭环**（A-blocker）：用当前 minimal LK 链接产物跑 `scripts/package-h700-bl33.py`，断言包内 entry == 链接后 A32 入口、raw ≤ 32 KiB、header 可回读、不覆盖 BL31/loader 元数据，产出首份"结构完整但不可安装"的包。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
-3. **完整对象图审计**（A-risk）：生成递归 make 对象图与未解析符号清单，确认极简 `kmain` 不残留 timer/thread/GIC 符号。
+3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
 
 ---
