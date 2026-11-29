@@ -55,14 +55,23 @@ def main() -> None:
         "",
     ]
 
-    for cpu in ("cortex-a9", "cortex-a53"):
+    profiles = (
+        ("cortex-a9", ["-mcpu=cortex-a9"], "cortex-a9"),
+        ("cortex-a53", ["-mcpu=cortex-a53"], "cortex-a53"),
+        # Candidate keeps the AArch32 ISA floor at ARMv7-A while applying
+        # Cortex-A53 scheduling/tuning; do not assume it is equivalent to
+        # -mcpu=cortex-a53 until the emitted attributes are inspected.
+        ("armv7-a-mtune-cortex-a53",
+         ["-march=armv7-a", "-mtune=cortex-a53"], None),
+    )
+    for profile, cpu_flags, expected_cpu_name in profiles:
         for state, state_flags in (("arm", ["-marm"]), ("thumb", ["-mthumb"])):
-            stem = f"{cpu}-{state}"
+            stem = f"{profile}-{state}"
             obj = out / f"{stem}.o"
             compile_log = out / f"{stem}.compile.log"
             command = [
                 gcc, "-std=c11", "-O2", "-ffreestanding", "-fno-builtin",
-                "-Wall", "-Wextra", "-Werror", f"-mcpu={cpu}",
+                "-Wall", "-Wextra", "-Werror", *cpu_flags,
                 *state_flags, "-c", str(out / "probe.c"), "-o", str(obj),
             ]
             run(command, output=compile_log)
@@ -76,19 +85,25 @@ def main() -> None:
                  if line.strip().startswith("Tag_CPU_name:")),
                 "",
             )
-            if cpu_name.casefold() != cpu.casefold():
+            if expected_cpu_name and cpu_name.casefold() != expected_cpu_name.casefold():
                 raise RuntimeError(
-                    f"{stem}: expected ELF Tag_CPU_name {cpu!r}, got {cpu_name!r}"
+                    f"{stem}: expected ELF Tag_CPU_name {expected_cpu_name!r}, got {cpu_name!r}"
                 )
             if state == "thumb" and "Tag_THUMB_ISA_use" not in attributes:
                 raise RuntimeError(f"{stem}: Thumb object lacks Tag_THUMB_ISA_use")
             if state == "arm" and "Tag_ARM_ISA_use" not in attributes:
                 raise RuntimeError(f"{stem}: ARM-state object lacks Tag_ARM_ISA_use")
+            arch_line = next(
+                (line.strip() for line in attributes.splitlines()
+                 if line.strip().startswith("Tag_CPU_arch:")),
+                "Tag_CPU_arch: unavailable",
+            )
             reports.extend([
-                f"## {cpu} / {state}",
+                f"## {profile} / {state}",
                 "",
                 f"- Compile: PASS (`{obj.name}`)",
-                f"- ELF CPU name: `{cpu_name}`",
+                f"- ELF CPU name: `{cpu_name or 'not emitted'}`",
+                f"- {arch_line}",
                 f"- ELF attributes: `{stem}.attributes.txt`",
                 "",
             ])
