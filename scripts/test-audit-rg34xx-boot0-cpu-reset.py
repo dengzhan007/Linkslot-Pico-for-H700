@@ -36,6 +36,25 @@ class CpuResetBitTests(unittest.TestCase):
             with self.subTest(core=core):
                 self.assertEqual(MODULE.h616_rvbar_hi_register_address(core), address)
 
+    def test_sun50iw9p1_rvbar_window_selector(self) -> None:
+        # Only the low three bits matter; selector value 2 selects CPU_SUBSYS_CTRL.
+        for selector, expected in (
+            (0, 0x09010044),
+            (1, 0x09010044),
+            (2, 0x08100044),
+            (3, 0x09010044),
+            (7, 0x09010044),
+            (10, 0x08100044),
+        ):
+            with self.subTest(selector=selector):
+                self.assertEqual(MODULE.sun50iw9p1_rvbar_high_address(selector), expected)
+
+    def test_sun50iw9p1_selector_type_is_checked(self) -> None:
+        for selector in (True, 2.0, "2"):
+            with self.subTest(selector=selector):
+                with self.assertRaises(TypeError):
+                    MODULE.sun50iw9p1_rvbar_high_address(selector)
+
     def test_rvbar_high_register_map_rejects_invalid_core(self) -> None:
         for core in (-1, 4, True, 1.5):
             with self.subTest(core=core):
