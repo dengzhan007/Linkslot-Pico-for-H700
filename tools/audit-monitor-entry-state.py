@@ -48,8 +48,29 @@ def main(source: Path, destination: Path) -> None:
     }
     assert not mismatches, mismatches
 
-    sctlr = writes["sctlr_el1"]
-    controlled_bits = {"M": 1 << 0, "C": 1 << 2, "I": 1 << 12}
+    uart_registers = state["mmio_writes_except_gic_uart"]
+    expected_uart_writes = {
+        "0x5000004": "0x0",  # IER
+        "0x5000008": "0x7",  # FCR
+        "0x500000c": "0x3",  # LCR: 8 data bits, no parity, one stop bit
+        "0x5000010": "0x3",  # MCR
+    }
+    uart_mismatches = {
+        address: {"expected": value, "observed": uart_registers.get(address)}
+        for address, value in expected_uart_writes.items()
+        if uart_registers.get(address) != value
+    }
+    assert not uart_mismatches, uart_mismatches
+    console = state.get("console", "")
+    console_markers = (
+        "Preparing for EL3 exit to normal world",
+        "Next image address = 0x4a000000",
+        "Next image spsr = 0x1d3",
+    )
+    missing_console = [marker for marker in console_markers if marker not in console]
+    assert not missing_console, f"UART0 monitor console markers missing: {missing_console}"
+
+    sctlr = writes["sctlr_el1"]    controlled_bits = {"M": 1 << 0, "C": 1 << 2, "I": 1 << 12}
     assert all((sctlr & bit) == 0 for bit in controlled_bits.values())
 
     report = {
@@ -63,9 +84,22 @@ def main(source: Path, destination: Path) -> None:
             name: "disabled" for name in controlled_bits
         },
         "explicit_write_check": "all required registers were written before ERET",
+        "uart0_monitor_path": {
+            "base": "0x05000000",
+            "console_markers": list(console_markers),
+            "ier": uart_registers["0x5000004"],
+            "fcr": uart_registers["0x5000008"],
+            "lcr": uart_registers["0x500000c"],
+            "mcr": uart_registers["0x5000010"],
+            "lcr_interpretation": "8N1",
+            "baud_divisor_programmed_in_bl31_trace": False,
+            "clock_and_pinmux_state_proven": False,
+        },
         "limitations": [
             "Unicorn execution is not a physical H700 silicon observation",
             "cache-maintenance effects and cache topology are emulator-modeled",
+            "UART0 console and register writes are emulator-observed; this does not prove physical pad/clock state at BL33 entry",
+            "the monitor does not program the UART baud divisor in the captured trace",
             "this result does not qualify DRAM ownership, an LK image, or hardware application",
         ],
     }
