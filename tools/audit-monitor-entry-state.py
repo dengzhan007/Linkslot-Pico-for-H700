@@ -67,6 +67,11 @@ def main(source: Path, destination: Path) -> None:
         item for item in uart_trace
         if item["register"] in ("DLL-or-THR-ambiguous", "DLH-or-IER-ambiguous")
     ]
+    observed_divisor = [(item["register"], item["value"]) for item in divisor_writes]
+    assert observed_divisor == [("DLH", "0x0"), ("DLL", "0xd")], observed_divisor
+    assert not ambiguous_divisor_writes, ambiguous_divisor_writes
+    lcr_values = [item["value"] for item in uart_trace if item["register"] == "LCR"]
+    assert lcr_values[:3] == ["0x80", "0x0", "0x3"], lcr_values
     console = state.get("console", "")
     console_markers = (
         "Preparing for EL3 exit to normal world",
@@ -99,11 +104,14 @@ def main(source: Path, destination: Path) -> None:
             "lcr": uart_registers["0x500000c"],
             "mcr": uart_registers["0x5000010"],
             "lcr_interpretation": "8N1",
-            "baud_divisor_assessment": {
-                "divisor_writes_observed": divisor_writes,
-                "ambiguous_pre_lcr_writes": ambiguous_divisor_writes,
-                "trace_complete_for_uart_writes": not ambiguous_divisor_writes,
+            "baud_divisor": {
+                "DLH": "0x0",
+                "DLL": "0x0d",
+                "divisor": 13,
+                "uart_clock_at_BL33_entry": "not established by this trace",
+                "nominal_baud_if_24MHz_clock": "115384.6 baud (close to 115200; clock assumption is post-boot Linux evidence only)",
             },
+            "ordered_uart_write_count": len(uart_trace),
             "clock_and_pinmux_state_proven": False,
         },
         "limitations": [
