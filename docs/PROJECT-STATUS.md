@@ -3918,3 +3918,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - New issues must be classified A-blocker, A-risk, or B/C-deferred. Only proven A-blockers expand Milestone A. Audits must have a bounded question, conclusion, next action and stopping condition.
 - Progress reports will distinguish blocker removal from documentation/CI maintenance and state the remaining Milestone A blockers. A green host CI is not target-link or device proof.
 - Safety authorization remains unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. This policy does not authorize firmware writes, payload execution, MMIO/SMC/PSCI experiments or hardware application.
+
+
+## 2026-11-29 Milestone A scope reduction: scheduler/GIC deferred
+
+- Added [RG34XX Milestone A minimal LK proof-of-life plan](h700-minimal-lk-first-boot-plan.md) after reviewing pinned LK `kernel/main.c`, `kernel/timer.c`, `arch/arm/crt0.S`, and the H700 BL33 overlay.
+- Important scope correction: normal LK `kmain()` calls `timer_init()` before `platform_init()/target_init()`, and `timer_init()` unconditionally registers a 10 ms periodic platform timer. That is a real prerequisite for the **normal scheduler/runtime**, but not necessarily for a reduced first-entry proof. The existing CRT0 already establishes exception/SVC stacks, copies data, clears BSS, and calls `kmain()`; a compile-time minimal `kmain` can bypass architecture/platform init, heap, threads, DPC, timer, bootstrap threads and apps.
+- Reclassified GIC/scheduler timer as **B-deferred** for the reduced proof-of-life. The true Milestone A blockers are now focused on: BL33 packaging/entry contract, safe image+BSS+CRT0 stack placement and DRAM ownership, and the remaining entry/cache/MMU contract. UART0 remains an A-risk: source/binary evidence supports SPL setup and monitor reuse, but target access state and physical non-SP pad route remain unqualified.
+- No minimal-mode source change or target ELF was created in this round. Next bounded implementation is a compile-time `H700_MINIMAL_BOOT` overlay path with host checks proving that it bypasses scheduler/runtime calls. The real target linker gate remains closed until memory ownership is approved.
+- Current CI #1130 (run `46229317883`) is still running its existing full feasibility pipeline; it is not evidence of a Milestone A minimal boot.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
