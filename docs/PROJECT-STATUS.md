@@ -3445,3 +3445,12 @@ The reports branch HEAD `289d9511d237f4065037c0d7ce02276784c8a8e5`, inventory `r
 - This is a useful cross-check of the DT declaration and Linux's running configuration, not proof that BL31 hands the GIC distributor/CPU interface, Group1NS state, virtual timer PPI 27, or CNTVCT/CNTFRQ access to an AArch32 SVC BL33. Linux CPU0-CPU3 IRQ counts likewise do not qualify LK SMP.
 
 The implementation order remains: (1) establish BL31-to-BL33 security/EL2/counter/GIC ownership using a separately gated read-only LK diagnostic; (2) only then implement a strong H700 `platform_early_init()`, GICv2 `platform_irq()` with correct IAR/EOI semantics, Generic Timer time/delay and the LK periodic scheduler API; (3) retain single-core operation. No timer compare/control, GIC, PPI, security-group or secondary-core writes are permitted at this stage. The current host audit only checks the pinned LK source contract.
+
+
+## 2026-11-29 timer PPI selection refinement
+
+The reports-branch Linux IRQ snapshot gives the exact runtime line: GIC-0 INTID 27 (`arch_timer`) has nonzero counts on CPU0–CPU3 (11757, 1718, 1364, 719 in this capture); the distinct wakeupgen input 48 (`sun4i_timer0`) also has counts. This is stronger than the FDT declaration alone for identifying which timer Linux actually selected, but it remains a post-Linux observation.
+
+Implementation constraint refined: do not select PPI 30 merely because it is named the non-secure physical timer, and do not select PPI 27 merely because Linux used it. For the first LK timer backend, the architected virtual timer PPI 27 is the leading candidate to investigate because it matches the target Linux arch_timer route; its use is conditional on proving that BL31 hands the virtual timer interface, counter access, PPI 27 routing and GIC Group1NS ownership to the A32 BL33. If any of those are absent, the backend must fail closed rather than switch to another PPI or reconfigure security groups.
+
+The first LK implementation, once separately authorized, must keep the read-only CNTVCT/CNTFRQ monotonic provider distinct from the interrupt-driven scheduler tick. A working counter read alone cannot satisfy `timer_init()`; the periodic callback requires an actual timer compare/control path plus a correctly routed and acknowledged GIC interrupt. No such writes or target diagnostic have been performed.
