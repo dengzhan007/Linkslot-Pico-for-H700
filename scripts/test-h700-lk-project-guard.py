@@ -481,7 +481,7 @@ def main() -> None:
             "H700_MEMORY_LAYOUT_APPROVED=yes",
             "H700_MEMBASE=0x12340000",
             "H700_MEMSIZE=0x00010000",
-            "--eval=print-h700-object-graph: ; @printf '%s\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)'",
+            "--eval=print-h700-object-graph: ; @printf '%s\\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'TOOLCHAIN_PREFIX=$(TOOLCHAIN_PREFIX)' 'CC=$(CC)' 'LD=$(LD)' 'LINKER_SCRIPT=$(LINKER_SCRIPT)' 'MEMBASE=$(MEMBASE)' 'MEMSIZE=$(MEMSIZE)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
             "print-h700-object-graph",
         ]
         graph_result = run(graph_command, cwd=worktree)
@@ -493,7 +493,8 @@ def main() -> None:
             line for line in graph_result.stdout.splitlines()
             if line.startswith((
                 "TARGET=", "PLATFORM=", "ARCH=", "ARM_CPU=", "BOOTOBJS=",
-                "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES=",
+                "OBJS=", "ALLOBJS=", "MODULES=", "ALLMODULES=", "TOOLCHAIN_PREFIX=",
+                "CC=", "LD=", "LINKER_SCRIPT=", "MEMBASE=", "MEMSIZE=", "DEFINES=",
             ))
         ]
         required_graph_fields = (
@@ -511,6 +512,14 @@ def main() -> None:
             raise RuntimeError("expanded H700 graph omits platform/h700/debug.o")
         if "target/rg34xx_h700/init.o" not in graph_text:
             raise RuntimeError("expanded H700 graph omits target/rg34xx_h700/init.o")
+        if "TOOLCHAIN_PREFIX=arm-none-eabi-" not in graph_text:
+            raise RuntimeError("expanded H700 graph does not select the arm-none-eabi toolchain")
+        if "LD=arm-none-eabi-ld" not in graph_text:
+            raise RuntimeError("expanded H700 graph does not select the GNU ARM linker")
+        if "LINKER_SCRIPT=./build-rg34xx_h700/system-onesegment.ld" not in graph_text:
+            raise RuntimeError("expanded H700 graph does not select the generated one-segment linker script")
+        if "H700_RG34XX_PI12_EARLY_ACCESS_ENABLE" in graph_text:
+            raise RuntimeError("expanded production defines unexpectedly enable PI12 MMIO")
         if "platform/mt6785/" in graph_text or "dev/video" in graph_text or "dev/lcm" in graph_text:
             raise RuntimeError("expanded H700 graph unexpectedly retains an excluded MTK object/module")
         if (worktree / "build-rg34xx_h700").exists():
