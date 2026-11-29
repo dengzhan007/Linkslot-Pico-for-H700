@@ -34,3 +34,10 @@ No BL31 PSCI trace, per-core BL33 entry snapshot, or LK runtime rendezvous evide
 ## Safety boundary
 
 This is analysis of a user-supplied read-only Linux inventory. It does not authorize CPU power-control MMIO, PSCI calls from the candidate, firmware modification, boot-area writes, or a hardware test. No conclusion is made about secure-world ownership or BL31/EL3 timer/GIC access.
+
+
+## Existing CPU-performance code review
+
+The current H700 CPU-performance policy/service/runtime objects are policy plumbing only: they validate and expose the selected board profile and request state. They do not currently implement a hardware frequency transition or direct PLL/CCU register writes. This is an appropriate boundary for the feasibility phase.
+
+The Linux inventory's single policy affecting CPUs 0–3 is consistent with keeping the future API cluster-scoped. The next implementation should add a platform-owned cluster request provider only after the actual H700 clock/OPP contract, firmware ownership, voltage coupling, thermal limits and safe transition sequence are established. Do not add direct register writes to the Rust frontend or map the Linux OPP list directly into a fixed LK table.
