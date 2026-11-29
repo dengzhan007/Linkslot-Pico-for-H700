@@ -3538,3 +3538,11 @@ The pinned generic `platform/debug.c` is effectively empty. The MTK implementati
 - Linkslot feasibility workflow `46216391205` on the same commit: still running at the time of this update. It has passed the earlier M1 host/source checks and was building the isolated M1 SPL geometry fixture; the LK overlay compile/probe step has not yet run in this attempt.
 - The preceding overlay test attempts exposed two test-harness issues, not device failures: a literal-escape assertion was corrected, and the new LK-header compile probe now defines `_SIZE_T_DEFINED_` to avoid conflict with Clang's builtin `size_t`. The current workflow is the first run containing both corrections and the Thumb-2 compile coverage.
 - Do not treat earlier cancelled runs or partial steps as success. The new H700 logger/backend regression remains unqualified until the current feasibility run reaches and passes the overlay step.
+
+
+### CI correction — 2026-11-29
+
+- Feasibility run `46216391205` on `5bfa4623` has now completed **failure** at the new generic logger compile probe. The probe lacked the pinned LK platform defines `ARCH_ARM` and `ARM_CPU_CORTEX_A53`, causing the expected LK endian/CPU header checks to fail. This was a test-command configuration gap, not an H700 source compile result.
+- The preceding probe failure on `4d0f65e5` was the LK `size_t` guard conflict; `_SIZE_T_DEFINED_=1` was added. The VBAR literal-escape assertion issue was also corrected before these attempts.
+- Latest commit `948285aa02f313a0beed5c7945619aaf3450768e` adds the required ARM platform/CPU defines to the generic logger probe. Feasibility run `46216726253` is currently running; it has not yet reached the overlay compile step. H700 compile matrix `46216726267` is also running.
+- No overlay/debug regression is claimed as passed until the current run reaches and completes the compile/link step.
