@@ -276,7 +276,7 @@ docs/
 
 - **已闭合的子项：** 最小 LK host link 6,252 B（真实 pinned CRT0/异常向量/`arch_disable_ints`）→ 固定 1,596 B TOC1 header → `scripts/package-h700-bl33.py` 输出 6,656 B host-only 包；entry/vector/header SHA/512 B alignment/32 KiB loader extent 均通过。该包 non-installable、not hardware validated。
 - **剩余问题：** 这份最小 raw 是否能通过受审计的 BaseOS native builder，与同一代 native SPL、firmware size/FNV/header hash 和 package manifest 配对。不得把完整正常 LK 86-object runtime graph/ELF 作为 A 的前置条件。
-- **做法：** 先静态审查 pinned BaseOS `build.py` / `build-release.py` / SPL builder 的 raw-capsule v2 所有权和 RTC/WDT side effects，确认它是否正好落在用户已接受的“仅限专用 test-TF 工作流”范围内，还是必须采用独立 M1 one-shot builder。确认后才在 disposable checkout 生成 NON-INSTALLABLE host artifact；不写设备、不执行 payload。内存布局与执行安全门仍独立关闭。
+- **做法：** 静态审查 pinned BaseOS `build.py` / `build-release.py` / SPL builder：raw-capsule v2 外层 capsule 负责 GP14/GP15 attempt commit 与 WDT arm，内层 `BASEOS_RAW_CAPSULE` SPL 只验证 pair/WDT 并采用 payload；核对 failure/recovery 未闭合项是否满足用户已接受的“仅限专用 test-TF 工作流”及健康监督者要求。然后决定能否在 disposable checkout 生成 NON-INSTALLABLE host artifact，或需独立 M1 one-shot builder；不写设备、不执行 payload。内存布局与执行安全门仍独立关闭。
 - **pass：** 最小 raw/header/entry/32 KiB extent、native SPL 编译常量、firmware FNV/size、generation ID 与 manifest 同一代一致；产物仍标注 NON-INSTALLABLE / NOT FOR DEVICE。
 - **fail：** loader extent 越界、native constants/FNV/size 不一致、manifest generation mismatch，或必须修改 BL31/loader 元数据才能通过。
 
