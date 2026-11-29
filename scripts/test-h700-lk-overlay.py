@@ -163,7 +163,7 @@ def main() -> None:
     arch_text = overlay_arch_c.read_text(encoding="utf-8")
     if "set_vector_base((addr_t)__lk_vectors_start);" not in arch_text:
         raise RuntimeError("arch.c does not preserve the relocated H700 vector base")
-    if "extern char __lk_vectors_start[];\n\\tset_vector_base" in arch_text:
+    if "extern char __lk_vectors_start[];\n\tset_vector_base" in arch_text:
         raise RuntimeError("arch.c VBAR declaration was emitted with literal escape characters")
     if "\n\tset_vector_base((addr_t)__lk_vectors_start);" not in arch_text:
         raise RuntimeError("arch.c VBAR declaration and assignment must be split by a real newline and tab")
@@ -180,7 +180,7 @@ def main() -> None:
     generic_debug_text = overlay_generic_debug.read_text(encoding="utf-8")
     if "#ifndef H700_BUILD\n#include <platform/mt_gpt.h>\n#endif" not in kernel_main_text:
         raise RuntimeError("H700 kmain must exclude the MTK GPT header without changing non-H700 builds")
-    if kernel_main_text.count("#ifndef H700_BUILD\n\\tboot_time = get_timer(0);\n#endif") != 2:
+    if kernel_main_text.count("#ifndef H700_BUILD\n\tboot_time = get_timer(0);\n#endif") != 2:
         raise RuntimeError("both early kmain GPT calls must be excluded only for H700")
     for mtk_header in ("<platform/mt_gpt.h>", "<platform/mt_rtc.h>", "<platform/ram_console.h>"):
         if "#ifndef H700_BUILD\n" not in generic_debug_text or mtk_header not in generic_debug_text:
