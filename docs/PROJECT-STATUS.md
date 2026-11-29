@@ -1,3 +1,10 @@
+## 2026-11-29 CPU governor reference pattern from BaseOS
+
+- The pinned BaseOS charger helper enumerates all writable/readable \`policy*/scaling_governor\` nodes, saves each original governor, temporarily writes \`powersave\` while waiting for explicit charger-boot input, and restores the prior values before continuing.
+- This is a useful save/restore pattern for future CPU policy management (enumerate all policies, preserve per-policy values, restore exact prior state), but it is not a game-performance profile or proof of safe frequencies. Do not copy its charger-specific behavior or assume changing governor alone is sufficient.
+- The cbepx StockOS Modification repo does not provide CPU-frequency tuning in its reviewed tracked files. Current project CPU/DVFS work remains grounded in the target's read-only inventory and separate runtime/kernel interface audits.
+- Details: [StockOS Modification reference audit](reference-stockos-modification-audit-20261129.md).
+
 ## 2026-11-29 H700 work-LED sysfs semantics cross-checked
 
 - Cross-project source review confirms the same \`/sys/class/power_supply/axp2202-battery/{work_led,lowpwr_led}\` ABI in the StockOS modification utility, pvaibhav/BaseOS charger-boot helper (pinned \`d299e27139abf2b2f5e83489c2b8537405b5c9d0\`), and slot-cfw LED policy (pinned \`8fbc6084ece5bc9b4b18a0fb6ef423df21606f49\`).
