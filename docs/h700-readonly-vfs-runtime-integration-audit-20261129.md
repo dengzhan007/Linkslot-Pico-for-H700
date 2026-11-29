@@ -56,3 +56,14 @@ The implementation is host-regression tested with fake card/MMIO state. It is **
 ## Safety boundary
 
 No physical SD/MMC, PIO, CCU, PMIC or GIC access was performed for this audit. No target code was executed. The host tests use fake hardware and synthetic media. This document does not authorize controller MMIO, SD writes, firmware writes, payload execution or device testing.
+
+
+## 2026-11-29 follow-up: exFAT end-to-end bootstrap now passes
+
+The earlier host-verification paragraph above predates the exFAT image-fixture extension and is superseded as follows:
+
+- H700 AArch32/AArch64 run #724 (46226133030), source SHA `56ed034bbb7532f961284f7653456b24aa18f36f`, passed both workflow jobs.
+- The test script creates a real exFAT image with `mkfs.exfat`, inserts the expected nested GBA ROM and BIOS files, and supplies that image to the SDC0→CMD17→GPT p7→exFAT→Libretro VFS v3 host bootstrap.
+- The job log explicitly reports PASS for both FAT32 and exFAT read-only VFS bootstrap. It also runs FAT32 under ASan/UBSan and separate FAT/exFAT image regressions at 4 KiB and 128 KiB cluster sizes.
+- The earlier statement that a full exFAT-to-Libretro VFS fixture was absent is superseded. exFAT now has end-to-end **host fixture** coverage. This does not establish physical SDC0/TF-card operation or target startup integration.
+- Remaining target integration gaps are unchanged: no target-owned runtime descriptor, no `target_init()` storage/newlib installation path, no target link-graph inclusion, and no SMP/concurrency qualification. The backend remains read-only and is unsuitable for battery-save/state persistence.
