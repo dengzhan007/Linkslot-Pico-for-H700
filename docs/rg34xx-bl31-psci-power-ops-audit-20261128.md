@@ -238,3 +238,12 @@ The matched BL31's `0x480072c4` helper is only eight instructions long. It write
 The H616/H700-family DTS maps 0x030090a0 as the watchdog block; the BaseOS register inventory independently names these offsets `wdt_cfg`, `wdt_mode` and `wdt_ctrl`. The reset helper 0x48001d34 calls 0x480072c4 at 0x48001da0 when the PMU ID does not match AXP2202, then executes WFI at 0x48001da4. This is a SoC watchdog reset fallback, not a PMIC soft-poweroff routine and not an AXP2101 register-0x10 path.
 
 The adjacent function at 0x480071dc is a separate MMIO read-modify-write helper; it is not called by 0x480072c4 and has been removed from the PMIC audit windows. No watchdog or PMIC hardware action was performed.
+### RTC GP_DATA2 identity and unresolved 0x0e producer
+
+The SYSTEM_OFF selector address `0x07000108` is identified as RTC GP_DATA2 in the Allwinner RTC data-window convention, not as the calendar HHMMSS register. The public U-Boot source in `CrealityTech/sonic_pad_os` defines `SUNXI_RTC_DATA_BASE = SUNXI_RTC_BASE + 0x100` and implements indexed accesses as `SUNXI_RTC_DATA_BASE + index * 4`; for the `0x07000000` RTC-base lineage, index 2 resolves exactly to `0x07000108`. This makes the BL31 use of the address as a retained state word consistent with GP_DATA2 semantics.
+
+That same public U-Boot `rtc.c` assigns `RTC_FEL_INDEX = 2` and `EFEX_FLAG = 0x5AA5A55A`; `rtc_set_fel_flag()` writes that 32-bit magic and `rtc_clear_fel_flag()` writes zero. Thus the U-Boot FEL convention does reuse GP_DATA2, but BL31's selector value `0x0e` is not the documented FEL magic. The shared slot is evidence of possible state reuse, not evidence that the `0x0e` branch means FEL.
+
+The same U-Boot source uses index 6 for boot-mode flags and index 7 for bootcount. No public source found in this pass writes `0x0e` to GP_DATA2. The exact producer and semantic meaning of `0x0e` therefore remain unresolved; it may be set by a vendor-specific boot/recovery/firmware path not present in the public source lineage. Do not label it as FEL, recovery, charging, or standby without locating that writer.
+
+The audit JSON now names this path `rtc_gp_data2_restart_branch`, and the host regression pins the GP_DATA2 address and public FEL magic distinction. This is static source cross-reference only; no RTC MMIO read/write was performed.
