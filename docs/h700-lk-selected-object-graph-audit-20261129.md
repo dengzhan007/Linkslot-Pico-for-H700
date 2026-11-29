@@ -29,6 +29,18 @@ The checked-in H700 project fragment currently sets H700_BUILD=yes, TARGET=rg34x
 
 The pinned top-level makefile includes project, target, device, platform, architecture, PAL/common, shared platform/target, kernel and app rules before recursively expanding MODULES. The overlay suppresses MediaTek PAL/common and MTK device modules, but does not remove generic kernel, ARM architecture, shared platform, target-display, app, or selected library code.
 
+## Toolchain and CPU code-generation discrepancy
+
+A separate source comparison found a real configuration mismatch that must be resolved before claiming the LK object graph is build-ready:
+
+- H700 `platform/h700/rules.mk` sets `ARM_CPU := cortex-a53`.
+- The pinned generic `arch/arm/rules.mk` enters its `ifeq ($(ARM_CPU),cortex-a53)` branch, defines `ARM_CPU_CORTEX_A53=1`, but currently appends `-mcpu=cortex-a9` to `CFLAGS`.
+- The project's independent H700 HAL compile matrix uses Clang with `--target=armv7a-none-eabi -mcpu=cortex-a53` for AArch32, and `--target=aarch64-none-elf -mcpu=cortex-a53` for AArch64.
+
+This is not evidence of an immediate ABI or execution failure: Cortex-A53 supports the AArch32 ARMv7-A execution profile, so Cortex-A9 code generation is a conservative older-core target. It is nevertheless inconsistent with the declared H700 CPU and the HAL compile matrix, and may leave A53-specific scheduling/code-generation opportunities unused. Do not silently equate the two build profiles.
+
+Next action: compile a minimal freestanding AArch32 probe with the exact pinned LK GNU `arm-none-eabi` toolchain and `-mcpu=cortex-a53`, then compare compiler version, ABI flags, emitted attributes, and object compatibility with the existing `-mcpu=cortex-a9` path. If supported, patch the overlay conditionally for `H700_BUILD=yes` only, preserving the original non-H700 Cortex-A53 branch behavior for other projects. Add a regression assertion that the H700 graph uses the A53 target. No CPU tuning or architecture flag change is approved by this observation alone.
+
 ## Known dependency classifications
 
 ### H700 providers already selected
