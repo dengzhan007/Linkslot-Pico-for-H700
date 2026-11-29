@@ -1,3 +1,11 @@
+## 2026-11-29 RG34XX BootROM / Boot0 location correlation
+
+- Cross-checked the exact collector offsets: primary Boot0 is read from LBA 16 (8 KiB); secondary Boot0 is read from LBA 512 (256 KiB), each as a 128 KiB capture.
+- KNULLI's H700 firmware-extraction guide independently identifies 8 KiB and 256 KiB as the typical H700 Boot0 positions and says stock uses 8 KiB. This makes the primary capture the stronger normal-stock-path candidate and the secondary capture the alternate-position candidate.
+- Combined with the dual-image CFG result: the primary eGON entry `0x20400` does not reach the candidate CPU-startup stub; the alternate-position image entry `0x21300` does reach the CPU2/CPU3 helper wrapper and conditional RVBAR/RMR chain.
+- **Do not infer normal-boot SMP behavior from the alternate-position image.** Exact RG34XX BootROM fallback order and the image selected on the captured boot remain unverified. The secondary image's runtime gate values are also unknown.
+- Added [RG34XX BootROM / Boot0 location audit](rg34xx-bootrom-boot0-location-audit-20261129.md). No code, boot image, or hardware behavior changed. Safety gates remain closed.
+
 ## 2026-11-29 secondary Boot0 eGON entry-path audit
 
 - Audited both captured Boot0 images. Secondary capture contains a 64 KiB valid eGON image (SHA-256 `4701a85e4db7e8339b91b92f691a83cc954ec63a09369087c2e41d80eafa9f5d`) followed by 64 KiB zero padding; checksum valid.
