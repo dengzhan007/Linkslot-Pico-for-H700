@@ -54,6 +54,9 @@ jobs:
       - name: Run TOC1 parser tests
         run: python3 -m unittest discover -s tools -p "test_*.py" -v
 
+      - name: Verify captured RG34XX stock Boot0 report fixtures
+        run: python3 tools/test_rg34xx_stock_boot0_reports.py
+
       - name: Extract pinned RG34XX BL33 vendor-header template (host-only)
         run: |
           mkdir -p build/h700-bl33-header-source
