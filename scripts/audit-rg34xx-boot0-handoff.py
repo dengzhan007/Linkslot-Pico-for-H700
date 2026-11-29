@@ -9,6 +9,7 @@ import struct
 from pathlib import Path
 
 import unicorn as u
+from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
 from unicorn import arm_const as a
 
 BOOT0_BYTES = 131072
@@ -105,7 +106,18 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
         machine.emu_start(0x2AC35, 0x58000, count=5_000_000)
     except u.UcError as exc:
         detail = invalid_accesses[-1] if invalid_accesses else {"pc": hex(machine.reg_read(a.UC_ARM_REG_PC))}
-        raise RuntimeError(f"Boot0 TOC1 emulation failed: {exc}; invalid access={detail}") from exc
+        pc = int(detail["pc"], 16)
+        start = max(BOOT0_LOAD_BASE, pc - 16)
+        end = min(BOOT0_LOAD_BASE + len(boot0), pc + 20)
+        md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+        nearby = [
+            f"0x{ins.address:08x}: {ins.mnemonic} {ins.op_str}".rstrip()
+            for ins in md.disasm(boot0[start - BOOT0_LOAD_BASE:end - BOOT0_LOAD_BASE], start)
+        ]
+        raise RuntimeError(
+            f"Boot0 TOC1 emulation failed: {exc}; invalid access={detail}; "
+            f"nearby instructions={nearby}"
+        ) from exc
     if returned != [0]:
         raise RuntimeError(f"Boot0 TOC1 loader did not return successfully: {returned!r}")
     entries = struct.unpack("<3I", machine.mem_read(0x34000, 12))
