@@ -43,7 +43,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| BL33 entry 与镜像 header/entry 打包 | **A-blocker** | 尚未生成 vendor-header 包，未证明实际打包会调用期望的 A32 入口 |
+| BL33 entry 与镜像 header/entry 打包 | **A-blocker（工具已就绪）** | `scripts/package-h700-bl33.py` 已能按已核验的 native-loader header（`0x640` 区、32 KiB extent、A32 `B` 解码、参考 SHA）打包；但尚未用当前 minimal LK 链接产物生成配对包，也没有端到端证明"包内 entry == 链接后 A32 入口且不覆盖 BL31/loader 元数据" |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 选中对象图与未解析符号清单 | **A-risk** | 目前只做了局部链接；递归 make 对象图未生成 |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -76,7 +76,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **BL33 打包契约**：定义 vendor header + 32 KiB loader extent + entry 字段，host 校验"包内 entry == 链接后 A32 入口"，并断言不覆盖 BL31/loader 元数据。
+1. **BL33 打包契约闭环**：用当前 minimal LK 链接产物跑 `scripts/package-h700-bl33.py`，断言包内 header 的 entry 等于链接后 A32 入口、raw ≤ 32 KiB、解码头可回读、不覆盖 BL31/loader 元数据，并产出首份"结构完整但不可安装"的包。
 2. **完整选中对象编译审计**：生成 H700 递归对象图与未解析符号清单，确认极简 `kmain` 分支不残留 timer/thread/GIC 符号。
 3. **可观测通道资格化**（择一，静态优先）：PI12 需要 APB1/PIO handoff 值 + SPC decode-port/fuse 结论；UART0 需要 BL33 入口时钟与 PH0/PH1 物理通路证据。两者都不允许用推测的焊盘或猜测的 APB1/SPC 写入。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
