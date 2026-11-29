@@ -2,7 +2,7 @@
 
 ## Scope and evidence classes
 
-This review now includes a publicly posted decompiled RG34XX DTB dump, in addition to a `sun50iw9p1` Linux 4.9 family source tree and H700 runtime logs. The DTB dump is labelled RG34XX and contains the expected Anbernic board model; it is stronger board-specific evidence than a family DTS, but its provenance is a third-party 2024 gist rather than a hash-verified copy of the project's own captured target DTB. Keep that provenance distinction explicit.
+This review now includes a publicly posted decompiled RG34XX DTB dump, in addition to a `sun50iw9p1` Linux 4.9 family source tree and H700 runtime logs. The project now independently decodes its own pinned RG34XX TOC1 DTB in CI. The inventory DTB is 144,384 bytes with SHA-256 `c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1`; the CI audit verifies this hash, and the host unit test now asserts the GIC/timer topology directly from the parsed FDT. The third-party gist is a corroborating cross-reference, not the primary evidence.
 
 Pinned public source:
 - [sun50iw9p1.dtsi at CrealityTech/sonic_pad_os commit 7f37a7f](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/arch/arm64/boot/dts/sunxi/sun50iw9p1.dtsi)
@@ -40,7 +40,7 @@ The RG34XX gist includes a decompiled DTB section with these literal properties:
 - `timer_arch` uses `arm,armv8-timer`, references the GIC phandle directly, and lists PPI IDs 13, 14, 11, 10 in that order. `clock-frequency = 0x16e3600` = 24,000,000 Hz.
 - The same DTB dump contains an `interrupt-controller@0` node compatible with `allwinner,sunxi-wakeupgen`; the root interrupt-parent points to this wakeupgen phandle, while the architected timer explicitly points to the GIC phandle.
 
-This substantially improves confidence in the *Linux DT description for the RG34XX board*. It does not establish that the posted dump is byte-identical to the exact target DTB in the project's inventory, nor does it establish the secure-world programming or BL33 ownership of those interfaces. The GIC node's presence and Linux binding are not an authorization to initialize it from LK.
+This matches the independently decoded, hash-pinned project inventory DTB and is now covered by `test_rg34xx_gicv2_and_architected_timer_topology`. It establishes the DT description in the captured boot package, not the secure-world programming or BL33 ownership of those interfaces. The GIC node's presence and Linux binding are not an authorization to initialize it from LK.
 
 The bootlog portion of the same gist reports the BL31 normal-world exit and prints a next-image SPSR value, but it does not identify a validated Linkslot BL33 entry capture. Do not infer the Linkslot entry exception level or counter trap controls from that line. Linux later booting at EL1 only describes Linux's own entry/runtime state.
 
@@ -65,7 +65,7 @@ This matches the RG34XX DTB topology: root interrupt-parent points to WakeupGen,
 
 ## Remaining evidence needed
 
-- Compare the third-party RG34XX DTB dump against the project's own captured target DTB by SHA-256 and normalized FDT property extraction; the current report inventory text does not yet prove byte identity.
+- Obtain matching Allwinner BL31 source/build configuration or a validated read-only handoff capture that proves the BL33 exception level and timer counter-access controls.
 - Establish the exact BL31-to-BL33 exception level and relevant counter-access controls from matching firmware source or an independently validated handoff capture.
 - Establish GICv2 security/group/ownership and per-CPU interface state from matching target firmware source; do not probe it by speculative MMIO.
 - Only after those inputs exist, design separate host-verifiable contracts for a read-only time source and a periodic scheduler interrupt provider.
