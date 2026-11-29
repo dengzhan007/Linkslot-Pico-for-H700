@@ -10,20 +10,25 @@ PROBE = r"""
 #include <stddef.h>
 #include <stdint.h>
 #include "input_service.h"
+#include "newlib_service.h"
 #include "runtime_services.h"
 
 _Static_assert(sizeof(h700_input_event_t) == 4u, "input event ABI size");
 _Static_assert(sizeof(h700_time_service_v1_t) == 8u + 2u * sizeof(void *),
     "time service table size");
+_Static_assert(sizeof(h700_newlib_service_v1_t) == 8u + 2u * sizeof(void *),
+    "newlib service table size");
+_Static_assert(offsetof(h700_newlib_service_v1_t, install) == 8u + sizeof(void *),
+    "newlib install callback offset");
 _Static_assert(sizeof(h700_vfs_service_v1_t) == 8u + 2u * sizeof(void *),
     "VFS service table size");
 _Static_assert(offsetof(h700_vfs_service_v1_t, install) == 8u + sizeof(void *),
     "VFS install callback offset");
-_Static_assert(sizeof(h700_runtime_services_v1_t) ==
-    8u + sizeof(h700_time_service_v1_t) +
-    sizeof(h700_input_service_v1_t) + sizeof(h700_vfs_service_v1_t),
+_Static_assert(sizeof(h700_runtime_services_v2_t) ==
+    8u + sizeof(h700_time_service_v1_t) + sizeof(h700_input_service_v1_t) +
+    sizeof(h700_newlib_service_v1_t) + sizeof(h700_vfs_service_v1_t),
     "aggregate runtime service table size");
-_Static_assert(offsetof(h700_runtime_services_v1_t, time) == 8u,
+_Static_assert(offsetof(h700_runtime_services_v2_t, time) == 8u,
     "aggregate time service offset");
 _Static_assert(offsetof(h700_runtime_services_v1_t, input) ==
     8u + sizeof(h700_time_service_v1_t), "aggregate input service offset");
@@ -57,6 +62,10 @@ static size_t fake_drain(void *context, h700_input_event_t *out, size_t capacity
     return 1u;
 }
 
+static bool fake_newlib_install(void *context) {
+    return context != NULL;
+}
+
 static bool fake_vfs_install(void *context) {
     return context != NULL;
 }
@@ -73,7 +82,7 @@ size_t h700_input_abi_probe(const h700_input_service_v1_t *service) {
         + fake_drain(NULL, events, H700_INPUT_MAX_EVENTS);
 }
 
-bool h700_runtime_services_abi_probe(const h700_runtime_services_v1_t *services) {
+bool h700_runtime_services_abi_probe(const h700_runtime_services_v2_t *services) {
     if (services == NULL ||
         services->abi_version != H700_RUNTIME_SERVICES_ABI_VERSION ||
         services->struct_size < sizeof(*services) ||
@@ -81,10 +90,13 @@ bool h700_runtime_services_abi_probe(const h700_runtime_services_v1_t *services)
         services->time.monotonic_ms == NULL ||
         services->input.abi_version != H700_INPUT_ABI_VERSION ||
         services->input.drain == NULL ||
+        services->newlib.abi_version != H700_NEWLIB_SERVICE_ABI_VERSION ||
         services->vfs.abi_version != H700_VFS_SERVICE_ABI_VERSION) {
         return false;
     }
-    return services->vfs.install == fake_vfs_install &&
+    return services->newlib.install == fake_newlib_install &&
+        services->newlib.install(services->newlib.context) &&
+        services->vfs.install == fake_vfs_install &&
         services->vfs.install(services->vfs.context);
 }
 """
