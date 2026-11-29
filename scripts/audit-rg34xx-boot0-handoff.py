@@ -85,6 +85,7 @@ def run_arm_case(boot0: bytes, selector: int) -> dict:
 
     writes: list[dict[str, object]] = []
     rmr_values: list[int] = []
+    invalid_accesses: list[dict[str, object]] = []
 
     def code_hook(uc, address, size, _data):
         instruction = struct.unpack("<I", uc.mem_read(address, 4))[0] if size == 4 else 0
