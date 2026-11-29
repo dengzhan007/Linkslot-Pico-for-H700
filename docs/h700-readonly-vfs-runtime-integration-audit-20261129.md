@@ -19,7 +19,7 @@ The implementation is host-regression tested with fake card/MMIO state. It is **
 
 ### FAT / exFAT and VFS provider
 
-- `h700_sunxi_mmc_fat_mount_gpt_partition()` mounts validated GPT partitions through the FAT reader. The source documents FAT16/FAT32/exFAT recognition and explicitly clears the volume write callback.
+- `h700_sunxi_mmc_fat_mount_gpt_partition()` mounts validated GPT partitions through the FAT reader. The source documents FAT16/FAT32/exFAT recognition and explicitly clears the volume write callback. The current end-to-end VFS bootstrap fixture is FAT32; the exFAT source is compiled into the test target, but a full exFAT-to-Libretro VFS fixture is not present in the reviewed tests.
 - `h700_fat_vfs_backend.c` owns a process-lifetime provider with fixed tables for 16 file handles and 8 directory handles; it does not allocate in VFS callbacks.
 - It validates an absolute mount prefix, rejects traversal/empty components and sibling mount-prefix confusion, and exposes only first-level roots `Games`, `BIOS`, `Saves`, `States`, `System` and `linkSlot`.
 - It implements open/read/seek/stat/directory iteration and handle validation. File open accepts read-only mode only.
