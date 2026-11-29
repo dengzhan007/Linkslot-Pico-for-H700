@@ -30,14 +30,17 @@ _Static_assert(sizeof(h700_runtime_services_v2_t) ==
     "aggregate runtime service table size");
 _Static_assert(offsetof(h700_runtime_services_v2_t, time) == 8u,
     "aggregate time service offset");
-_Static_assert(offsetof(h700_runtime_services_v1_t, input) ==
+_Static_assert(offsetof(h700_runtime_services_v2_t, input) ==
     8u + sizeof(h700_time_service_v1_t), "aggregate input service offset");
-_Static_assert(offsetof(h700_runtime_services_v1_t, vfs) ==
+_Static_assert(offsetof(h700_runtime_services_v2_t, newlib) ==
     8u + sizeof(h700_time_service_v1_t) + sizeof(h700_input_service_v1_t),
-    "aggregate VFS service offset");
-_Static_assert(offsetof(h700_runtime_services_v1_t, abi_version) == 0u,
+    "aggregate newlib service offset");
+_Static_assert(offsetof(h700_runtime_services_v2_t, vfs) ==
+    8u + sizeof(h700_time_service_v1_t) + sizeof(h700_input_service_v1_t) +
+    sizeof(h700_newlib_service_v1_t), "aggregate VFS service offset");
+_Static_assert(offsetof(h700_runtime_services_v2_t, abi_version) == 0u,
     "aggregate ABI version offset");
-_Static_assert(offsetof(h700_runtime_services_v1_t, struct_size) == 4u,
+_Static_assert(offsetof(h700_runtime_services_v2_t, struct_size) == 4u,
     "aggregate struct size offset");
 _Static_assert(offsetof(h700_input_service_v1_t, abi_version) == 0u, "ABI version offset");
 _Static_assert(offsetof(h700_input_service_v1_t, struct_size) == 4u, "struct size offset");
