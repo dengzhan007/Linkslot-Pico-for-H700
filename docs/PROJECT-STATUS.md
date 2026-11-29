@@ -1,3 +1,13 @@
+## 2026-11-29 Allwinner Brandy SUN50IW9P1 RVBAR source cross-check
+
+- Located a public Allwinner Brandy-derived SPL header at pinned commit `5a77bc013b189f055a567656d28980c72334a32f`. Its `CONFIG_ARCH_SUN50IW9P1` macro defines `RVBARADDR0_H` as either `0x08100044` or `0x09010044`, selected by `(SYSCRL_BASE + 0x24) & 7 == 2`. SyterKit's pinned `sun50iw9.h` independently contains the same mapping.
+- The macro is named RVBARADDR0_H, not a per-core RVBAR2/3 address. Captured RG34XX Boot0 helper uses fixed literal `0x09010044` and does not read the selector within that helper. The source narrows the unresolved question to the H700's selected alias window and live selector value; it does not establish the exact stock Boot0 build, H700 silicon decode, or actual selector value.
+- Added host-only selector arithmetic `sun50iw9p1_rvbar_high_address()` and regression tests. The audit report now records the family reference and fixed-literal observation. This is a source-derived arithmetic test only, not hardware qualification.
+- Updated [Boot0 CPUCFG register-map cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md). CPU0-only remains unproven; allocator/SMP gates remain closed. No MMIO/SID access, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+Pinned source: [MYIR-ALLWINNER/brandy-2.0 cpu_ncat.h](https://github.com/MYIR-ALLWINNER/brandy-2.0/blob/5a77bc013b189f055a567656d28980c72334a32f/spl-pub/include/arch/cpu_ncat.h).
+
 ## 2026-11-29 SUN50IW9P1 CPU-subsystem RVBAR alias evidence
 
 - A pinned SyterKit `sun50iw9.h` header defines both `SUNXI_CPUXCFG_BASE=0x09010000` and `SUNXI_CPU_SUBSYS_CTRL_BASE=0x08100000`, with a `CONFIG_ARCH_SUN50IW9P1` conditional selecting RVBARADDR0 at base + `0x40/0x44`. The CPU-subsystem window is selected when `(SYSCRL_BASE + 0x24) & 7 == 2`; otherwise CPUXCFG is selected.
