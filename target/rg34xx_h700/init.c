@@ -1,3 +1,5 @@
+#include <debug.h>
+#include <platform/debug.h>
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
 #include "../../platform/h700/runtime/lk_heap_service.h"
 
@@ -14,6 +16,18 @@
  * qualified; a separate build may explicitly opt in after that review.
  * No MTK fastboot/eMMC services are imported or enabled.
  */
+/*
+ * Compile-time-only Milestone A entry. This bypasses normal LK platform,
+ * heap, scheduler, timer and application initialization. _dputs() is routed
+ * through the H700 debug backend; it is intentionally silent until a
+ * separately qualified observation provider replaces that backend.
+ */
+void h700_minimal_boot(void)
+{
+    _dputs("H700_MINIMAL_LK_ENTRY\\n");
+    platform_halt();
+}
+
 void target_early_init(void)
 {
 #if defined(H700_RG34XX_PI12_EARLY_ACCESS_ENABLE) && H700_RG34XX_PI12_EARLY_ACCESS_ENABLE
