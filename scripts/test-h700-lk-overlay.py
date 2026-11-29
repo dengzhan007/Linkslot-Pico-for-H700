@@ -198,6 +198,58 @@ def main() -> None:
     target_rules = (Path(__file__).resolve().parents[1] / "target/rg34xx_h700/rules.mk").read_text(encoding="utf-8")
     if "ifeq ($(H700_MINIMAL_BOOT),yes)\nDEFINES += H700_MINIMAL_BOOT\nendif" not in target_rules:
         raise RuntimeError("minimal boot mode must be opt-in and disabled by default")
+
+    # Compile the exact patched kmain body with the minimal-mode defines.
+    # The previous CRT0/vector link used a replacement kmain stub, so it did
+    # not exercise this branch. This bounded probe closes that source gap
+    # without choosing a target memory map or linking a firmware image.
+    kmain_start = kernel_main_text.find("void kmain(void)\\n{")
+    kmain_end_marker = "\\n}\\n\\n\\nstatic int bootstrap2(void *arg)"
+    if kmain_start < 0:
+        raise RuntimeError("patched kernel/main.c kmain definition is missing")
+    kmain_end = kernel_main_text.find(kmain_end_marker, kmain_start)
+    if kmain_end < 0:
+        raise RuntimeError("patched kernel/main.c kmain boundary changed")
+    kmain_source = out / "h700-minimal-kmain.c"
+    kmain_source.write_text(
+        "#define H700_BUILD 1\\n#define H700_MINIMAL_BOOT 1\\n"
+        + kernel_main_text[kmain_start:kmain_end + 2] + "\\n",
+        encoding="utf-8",
+    )
+    minimal_kmain_obj = out / "h700-minimal-kmain.o"
+    run(
+        ["clang", "--target=armv7a-none-eabi", "-mcpu=cortex-a53", "-marm",
+         "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
+         "-std=c11", "-Wall", "-Werror", "-c", str(kmain_source),
+         "-o", str(minimal_kmain_obj)],
+        out / "h700-minimal-kmain-compile.log",
+    )
+    minimal_undefined = run(["llvm-nm", "-u", str(minimal_kmain_obj)])
+    undefined_names = {
+        line.split()[-1] for line in minimal_undefined.splitlines() if line.split()
+    }
+    if undefined_names != {"h700_minimal_boot"}:
+        raise RuntimeError(
+            "minimal kmain must have exactly one board hook dependency; got "
+            + repr(sorted(undefined_names))
+        )
+    minimal_stub = out / "h700-minimal-kmain-stub.c"
+    minimal_stub.write_text("void h700_minimal_boot(void) { }\\n", encoding="utf-8")
+    minimal_stub_obj = out / "h700-minimal-kmain-stub.o"
+    run(
+        ["clang", "--target=armv7a-none-eabi", "-mcpu=cortex-a53", "-marm",
+         "-ffreestanding", "-fno-builtin", "-c", str(minimal_stub),
+         "-o", str(minimal_stub_obj)],
+        out / "h700-minimal-kmain-stub-compile.log",
+    )
+    minimal_link = out / "h700-minimal-kmain-link.o"
+    run(
+        ["ld.lld", "-m", "armelf", "-r", "-o", str(minimal_link),
+         str(minimal_kmain_obj), str(minimal_stub_obj)],
+        out / "h700-minimal-kmain-link.log",
+    )
+    if run(["llvm-nm", "-u", str(minimal_link)]).strip():
+        raise RuntimeError("minimal kmain board-hook closure has unresolved symbols")
     for mtk_header in ("<platform/mt_gpt.h>", "<platform/mt_rtc.h>", "<platform/ram_console.h>"):
         if "#ifndef H700_BUILD\n" not in generic_debug_text or mtk_header not in generic_debug_text:
             raise RuntimeError("generic logger MTK include is not retained behind H700 guard: " + mtk_header)
