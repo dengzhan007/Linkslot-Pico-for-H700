@@ -4520,3 +4520,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Latest branch-head CI after this status entry will be checked separately; no target code or hardware behavior changed.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. All checks above are host-only static analysis; no target MMIO, system-register probe, PSCI/SMC call, payload execution, device I/O, TF/media write, firmware write, or hardware application occurred.
+
+
+## 2026-11-29 Boot0 CPUCFG register-map cross-check
+
+- Closed a register-map ambiguity in [Boot0 CPUCFG cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md).
+- Explicitly separated the two unrelated bit-29 references: the Boot0 condition bit is read from SID-window address `0x03006248` (field undefined; value not captured), while H616 `C0_RST_CTRL[31:29]` are reserved/undocumented. Do not conflate them or dump SID.
+- Cross-checked the Boot0 helper's write to `0x09010044`: the H616 register map identifies this as `RVBARADDR0_H` (CPU0 high word); CPU2/CPU3 high words are `0x09010054` / `0x0901005c`. The Allwinner TF-A H6 header independently uses `base + 0x0044 + n*8` for per-core RVBAR high words. Thus under the H616/H6 map, the helper's OR of `1<<core` into `0x09010044` is not a CPU2/CPU3 RVBAR write. H700 alias/equivalence remains unknown; do not call this a confirmed silicon bug or infer actual CPU0 vector corruption.
+- This removes an invalid inference from the Boot0 helper: its reset-bit clear asserts reset under H616 reference semantics, while its separate RVBAR write is anomalous and cannot be credited as correct secondary vector setup.
+- Latest full CI for prior evidence-correction head `f77e33a26772c8e00ba4e7248d08e9c023e06dec` passed: [BL31 static audit #46260440311](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46260440311), [H700 boot audit #46260440304](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46260440304), and [DTB identity audit #46260440310](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46260440310).
+- This is a documentation/source cross-check only; it does not change the PROBABLE_NOT_DEVICE_VERIFIED assessment or authorize any target probe. The allocator/SMP gates remain closed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
