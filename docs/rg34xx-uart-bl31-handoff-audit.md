@@ -297,7 +297,7 @@ The same execution asserts:
 - `SCTLR_EL1=0x30c00820`, with M/C/I bits clear.
 - `VBAR_EL1=0` at ERET; the LK wrapper must install its vector table before any potentially faulting operation.
 
-**Updated gate conclusion:** the generated config, native SPL build evidence, exact monitor binary path and emulator trace now form a coherent static/host-execution model for UART0 from SPL through the monitor to BL33. M1-S1 nevertheless remains **OPEN / NOT APPROVED**: no live BL33-entry register readback, target SPC/fuse qualification, PH0/PH1 physical pad-to-testpoint mapping, electrical validation or proof-of-life payload execution exists. Do not add the UART driver or change clock/reset/pinmux state until those gates are separately approved.
+**Updated gate conclusion:** the generated config, native SPL build evidence, exact monitor binary path and emulator trace now form a coherent static/host-execution model for UART0 from SPL through the monitor to BL33. M1-S1 nevertheless remains **OPEN / NOT APPROVED**: no live BL33-entry register readback, target SPC/fuse qualification, PH0/PH1 physical pad-to-testpoint mapping, electrical validation or proof-of-life payload execution exists. The opt-in polling-only candidate described in Section 7 is host-tested but remains disabled. Do not enable or execute it, or change clock/reset/pinmux state, until those gates are separately approved.
 
 
 ## 2026-11-29 opt-in inherited-state UART0 writer candidate
