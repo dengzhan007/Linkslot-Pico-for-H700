@@ -457,7 +457,7 @@ void thread_preempt(void) { }
     arch_ops_source = lk / "arch/arm/ops.S"
     arch_ops_obj = out / "lk-arch-ops.o"
     run(
-        ["clang", *flags, "-c", str(arch_ops_source), "-o", str(arch_ops_obj)],
+        ["clang", *flags, "-DARM_ISA_ARMV7=1", "-c", str(arch_ops_source), "-o", str(arch_ops_obj)],
         out / "lk-arch-ops-compile.log",
     )
 
