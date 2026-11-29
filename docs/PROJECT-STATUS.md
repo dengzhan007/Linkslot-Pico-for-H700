@@ -1,3 +1,9 @@
+## 2026-11-29 ordered UART divisor trace supersedes earlier #16 summary
+
+- H700 BL31-to-BL33 entry-state audit #20 [run 46239135685](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46239135685) passed after adding full ordered UART MMIO write capture.
+- It records 387 writes: MCR=3; LCR=0x80 (DLAB); DLH=0; DLL=13; LCR=0 then 3 (8N1); FCR=7; IER=0; followed by monitor console output. This supersedes earlier #16 summaries that said the divisor was not observed; those used a last-value-only MMIO map that lost the DLL/DLH alias sequence.
+- If the UART input clock is 24 MHz, divisor 13 gives approximately 115384.6 baud. The actual BL33-entry UART clock and physical pad/pinmux state remain unproven. The UART writer remains default-off and no hardware action is authorized.
+- The audit script also now asserts the exact divisor sequence and rejects ambiguous pre-LCR writes. Corrected docs: the BL33 cache/MMU audit and minimal first-boot plan.
 ## 2026-11-29 inherited-state UART0 writer candidate (default OFF)
 
 - Added `platform/h700/uart0_inherited.c/.h`, a bounded polling-only candidate using UART0 `USR.TFNF` at `0x0500007c` and `THR` at `0x05000000`. No divisor, line-control, FIFO, clock, reset or pinmux writes.
