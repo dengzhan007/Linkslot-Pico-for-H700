@@ -4081,3 +4081,32 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - **Current blocker:** exact AArch32 BL33 MMU/cache/CP15 state delivered by the matched BL31 remains unknown. Do not assume SCTLR.M/C/I are clear, or that physical and virtual addresses are identity-mapped. Do not add unqualified CP15 reads to the entry wrapper.
 - **Exact closure evidence:** either source/binary-backed proof of the exact matched BL31 ERET banked system-register state, or a separately approved fault-contained read-only capture at the actual BL33 entry. A Linux post-boot read is insufficient.
 - No new target address is selected. Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+
+## 2026-11-29 Milestone A evidence reconciliation — BL31 entry and UART source gates
+
+This entry supersedes the earlier status section that still listed the matched BL31 EL1 cache/MMU state as unknown. The detailed evidence already exists in `docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md` and `docs/h700-minimal-lk-first-boot-plan.md`; this project status now records the current conclusions so the main tracker does not lag behind the specialist audits.
+
+### Closed host/source gates
+
+- **Matched BL31 → BL33 EL1 cache/MMU handoff:** binary-backed Unicorn trace and machine assertions in H700 BL31-to-BL33 entry-state audit #16 (run `46238449114`) establish explicit writes before ERET: `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, `SCTLR_EL1=0x30c00820`; M/C/I are clear. TTBR0/1, TCR, MAIR/AMAIR, ACTLR, CPACR and VBAR writes are also recorded. This closes the matched-path emulator/source question only; it is not a physical silicon capture. VBAR is zero at ERET, so vector installation remains the first exception-safety obligation.
+- **UART0 monitor path:** matched monitor trace #29/#30 (runs `46241929067` and `46241932616`) passed after correcting the DLAB alias interpretation. The fallback path programs DLL=13, DLH=0, LCR=3, FCR=7, MCR=3 and emits 387 ordered writes. Offset +0x04 is DLH while DLAB=1; no IER write was observed.
+- **UART0 writer register contract:** H700 UART0 source audit #9 (run `46239595332`) passed. Pinned vendor driver confirms `USR=0x7c`, `TFNF=bit 1`, `THR=0x00`; host tests cover ready, timeout and disabled/no-MMIO. Optional polling writer is compiled only with `H700_UART0_DEBUG_ENABLE=yes` and remains absent from the default image.
+- **Minimal LK link closure:** dedicated H700 minimal LK link regression #2 (run `46240642078`) passed. It links actual pinned CRT0 and exception vectors, extracted minimal `kmain`, real H700 hook, generic logger, default-off debug backend and pinned `arch_disable_ints`. Raw ELF32/ARM image is 6,252 bytes; `_end=0x4a003890`; 8 KiB exception/SVC stack is `[0x4a00186c,0x4a00386c)`; vector table is `0x4a001000`; BL33 branch target is `0x4a001024`. The optional UART writer is absent. This is a host link/layout regression, not a vendor-header package, target image authorization, or hardware boot.
+- **Current audit CI:** H700 boot audit tools #2181 (run `46242454175`, HEAD `071222d7e94c`) completed successfully. It is a host audit/documentation workflow; optional Boot0 disassembly was skipped when its optional input was absent. The last full Linkslot feasibility workflow #1158 (run `46240642070`) passed its 102-step host build/test pipeline. No currently running workflow was present in the checked Actions list.
+
+### Corrected remaining Milestone A blockers
+
+1. **Real native package pairing is not yet exercised end-to-end by a generated candidate.** The wrapper unit test is CI-covered and validates synthetic fixtures plus rejection of non-pinned inputs. The release CLI requires the SHA-pinned 32 KiB reference loader (`48b2a837ac5d8daad8f524c976f2b3911d26a838f8b68fa695e3283412dd8590`). The reports branch currently publishes its manifest/provenance, not the raw `loader.bin`; no real candidate package has been produced from a newly linked LK image.
+2. **No observable output provider is hardware-qualified.** UART0 writer source offsets and host behavior are closed, but live BL33 access, actual UART input clock/divisor continuity and PH0/PH1 pad routing at BL33 entry remain unqualified. Do not turn on the optional MMIO writer or use it as a reason to authorize a device test.
+3. **Full-runtime memory remains unapproved.** The 32 KiB minimal no-heap link is bounded to the existing BL33 slot for host layout checks. The separate Linkslot/mGBA application arena still has no complete pre-Linux BL31/secure-world/DMA/cache-alias lifetime proof. Do not infer free memory from DRAM capacity or the BL33 file extent.
+
+### Next bounded execution
+
+- Do not repeat the already-closed EL1 SCTLR/MMU, UART IP-offset, or minimal-kmain/CRT0 link audits.
+- Continue static provenance tracing only where a concrete pinned source/binary can close the UART clock/pad inheritance question. If source cannot prove the physical route or access state, mark it as requiring separately approved read-only silicon observation and stop; do not invent another source-only audit loop.
+- In parallel, make the native package path reproducible as a **host-only, non-installable CI artifact** once the exact reference loader bytes and a real raw LK build input are available. Verify the SHA-pinned loader and generated package manifest; do not substitute the synthetic fixture.
+- Keep Milestone A hardware authorization separate from build completion. No Boot0/TOC1/TF writes, firmware writes, payload execution, MMIO/SMC/PSCI experiments, or hardware application are authorized by these results.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
