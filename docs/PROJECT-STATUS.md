@@ -1,3 +1,8 @@
+## 2026-11-29 Boot-chain consistency correction
+
+- Cross-checked `docs/h700-bl33-memory-ownership.md` against the RG34XX live provenance and `docs/rg34xx-boot-handoff-audit.md`. Corrected its opening chain: the active path is the deployed 128 KiB BaseOS Boot0-primary capsule's native branch → AArch64 EL3 SPL → `sunxi_board_init()` (LPDDR4 DRAM training) → vendor BL31 → AArch32 SVC BL33. The embedded 64 KiB stock eGON.BT0 image is the capsule fallback branch, not the active native-branch DRAM-training stage.
+- This is a documentation consistency fix only; no memory range, linker layout or hardware gate changed.
+
 ## 2026-11-29 DRAM reservation evidence from latest inventory
 
 - Audited `reports/rg34xx-inventory-20261128-2356-bootfmt/memory-map-report.json` and `iomem.txt`.
