@@ -239,7 +239,7 @@ def main() -> None:
             + repr(sorted(undefined_names))
         )
     minimal_stub = out / "h700-minimal-kmain-stub.c"
-    minimal_stub.write_text("void h700_minimal_boot(void) { }\\n", encoding="utf-8")
+    minimal_stub.write_text("void h700_minimal_boot(void) { }\n", encoding="utf-8")
     minimal_stub_obj = out / "h700-minimal-kmain-stub.o"
     run(
         ["clang", "--target=armv7a-none-eabi", "-mcpu=cortex-a53", "-marm",
