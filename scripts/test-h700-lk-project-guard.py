@@ -15,6 +15,7 @@ SCAFFOLD = (
     Path("target/rg34xx_h700/rules.mk"),
     Path("target/rg34xx_h700/init.c"),
     Path("platform/h700/rules.mk"),
+    Path("platform/h700/debug.c"),
     Path("platform/h700/runtime/lk_heap_service.c"),
     Path("platform/h700/runtime/lk_heap_service.h"),
     Path("platform/h700/runtime/h700_arch_timer.c"),
@@ -157,6 +158,19 @@ def main() -> None:
             if not heap_path.is_file():
                 raise RuntimeError("H700 LK heap readiness source/header missing: " + str(heap_path))
         summary.append("PASS lk-heap-service-object: provider is present in the H700 LK OBJS list")
+        debug_source = (root / "platform/h700/debug.c").read_text(encoding="utf-8")
+        if "$(LOCAL_DIR)/debug.o" not in platform_rules:
+            raise RuntimeError("H700 platform does not link its debug/halt provider")
+        for required in ("void _dputc(char c)", "int dgetc(char *c, bool wait)",
+                         "void platform_halt(void)", "arch_disable_ints()",
+                         "for (;;)", '"wfi"'):
+            if required not in debug_source:
+                raise RuntimeError("H700 debug backend missing required fail-stop ABI: " + required)
+        for forbidden in ("uart_putc", "readl(", "writel(", "MMIO", "rtc_get_time"):
+            if forbidden in debug_source:
+                raise RuntimeError("H700 silent debug backend must not access peripherals: " + forbidden)
+        summary.append("PASS h700-debug-halt-provider: silent early ABI, no peripheral I/O, non-returning IRQ-masked WFI halt")
+
 
         # arch/arm/mmu.c weakly calls this ABI; keep the provider in the real LK object graph.
         dram_object = "arch/h700_physical_memory.o"
