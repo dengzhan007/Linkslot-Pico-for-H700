@@ -170,6 +170,18 @@ def main() -> int:
     for offset, expected in spl2_words.items():
         if u32(spl2, offset) != expected:
             raise RuntimeError("SPL2 dual-state entry word changed at component offset 0x%x" % offset)
+    spl2_bl31_words = {
+        0x2798: 0xF2A06000, 0x279C: 0xB9400001, 0x27A8: 0x12000821,
+        0x27AC: 0x7100083F, 0x27B0: 0xF2A12020, 0x27B4: 0xD17C4002,
+        0x27B8: 0x9A821000, 0x27C4: 0x52A90001, 0x27C8: 0xB8004481,
+        0x27D4: 0xB900041F, 0x27D8: 0xD5033F9F, 0x27DC: 0xD5033FDF,
+        0x27E4: 0xD2800881, 0x27E8: 0xF2A10201, 0x27EC: 0xD2800062,
+        0x27F4: 0xD51EC042, 0x27F8: 0xD5033FDF, 0x27FC: 0xD503207F,
+        0x2800: 0x17FFFFFF,
+    }
+    for offset, expected in spl2_bl31_words.items():
+        if u32(spl2, offset) != expected:
+            raise RuntimeError("SPL2 BL31 handoff word changed at component offset 0x%x" % offset)
 
     # The outer selector copies the inner Boot0 to 0x20000 before entry.
     # Component offset 0x21e0 therefore executes at VMA 0x221e0.
@@ -265,6 +277,19 @@ def main() -> int:
     if re.search(r"0x09010000|0x0901004c|0x09010054|0x0901005c|0x090100c4", spl, re.IGNORECASE):
         raise RuntimeError("native SPL source now directly writes secondary CPU reset/debug/RVBAR registers")
 
+    vendor_handoff_path = baseos / "experiments/h700-boot-speed/spl/vendor-handoff.c"
+    vendor_handoff = vendor_handoff_path.read_text(encoding="utf-8")
+    expected_vendor_handoff = (
+        "if (level != 12 || result[46] != 16) return -1;",
+        "ulong rvbar = (readl((void *)0x03000024) & 7) == 2 ? 0x08100040 : 0x09010040;",
+        "writel(0x48000000, (void *)rvbar);",
+        "writel(0, (void *)(rvbar + 4));",
+        "msr rmr_el3, x2; isb; 1: wfi; b 1b",
+    )
+    for fragment in expected_vendor_handoff:
+        if fragment not in vendor_handoff:
+            raise RuntimeError("pinned vendor BL31 handoff source changed: " + fragment)
+
     bl31 = json.loads(args.bl31_report.read_text(encoding="utf-8"))
     mmio_refs = bl31.get("cpu_startup_mmio_references", [])
     reset_refs = bl31.get("cpu_reset_mmio_accesses", [])
@@ -278,7 +303,7 @@ def main() -> int:
         raise RuntimeError("expected BL31 CPUCFG C0_CTRL_REG0 AArch64-mode setup was not recovered")
 
     report = {
-        "schema": "rg34xx-boot0-cpu-reset-static-audit-v4",
+        "schema": "rg34xx-boot0-cpu-reset-static-audit-v5",
         "primary_boot0": {
             "bytes": len(inner),
             "capture_bytes": len(raw),
@@ -364,6 +389,24 @@ def main() -> int:
             "semantic_boundary": "A32-to-A64 warm-reset handoff is present; this entry path does not itself show CPU2/CPU3 reset release or per-core startup",
             "host_emulation": "A32 selector/RMR function is replayed separately by audit-rg34xx-boot0-handoff.py; reset and A64 continuation are not executed"
         },
+        "spl2_vendor_bl31_handoff": {
+            "entry_vma": "0x000247a8",
+            "selector_register": "0x03000024",
+            "selector_predicate": "(value & 0x7) == 0x2",
+            "selector_equal_2_rvbar_low": "0x08100040",
+            "selector_other_rvbar_low": "0x09010040",
+            "bl31_vector": "0x48000000",
+            "selected_rvbar_high": "zero",
+            "alternative_rvbar_high_argument": "0x08100044",
+            "r0": "0x48000000",
+            "r1": "0x08100044",
+            "r2": "0x3",
+            "r3": "selected_rvbar_low + 4",
+            "rmr_el3_write": "3",
+            "post_request": "ISB; WFI loop",
+            "source_crosscheck": "BaseOS-MultiFrontend vendor-handoff.c at cbe253a43f46cf551cc9a6c79a84015bde3686cf",
+            "semantic_boundary": "static final SPL2-to-vendor-BL31 warm-reset handoff; no reset was executed",
+        },
         "native_spl": {
             "source_commit": "cbe253a43f46cf551cc9a6c79a84015bde3686cf",
             "writes_primary_rvbar_pair_only": True,
@@ -422,6 +465,7 @@ def main() -> int:
         "- Primary inner Boot0: %d bytes, SHA-256 %s; captured at +0x1000 inside the 128 KiB outer container." % (len(inner), inner_digest),
         "- Normal clean-cold outer-selector path selects the 48 KiB SPL2 candidate at capture +0x11000; resume/attempt-recovery selects the inner stock Boot0.",
         "- SPL2 has a dual-state entry at 0x20060: A32 eGON entry branches to 0x200e4, writes one selected RVBAR low alias, requests RMR|3, then WFI; the A64 interpretation of 0x20060 branches to 0x20188 and continues to 0x24ad8.",
+        "- The A64 SPL2 main path later hands off to vendor BL31 at 0x48000000: (SYSCRL+0x24 & 7)==2 selects 0x08100040, otherwise 0x09010040; it writes vector low/high, sets RMR_EL3=3, then WFI. This matches the pinned vendor-handoff.c source.",
         "- The SPL2 A32→A64 entry is a core warm-reset transition, not evidence of CPU2/CPU3 startup. The live SYSCRL selector and alias semantics are unknown.",
         "- CPU reset helper: 0x221e0 (inner-image offset 0x21e0; primary-capture offset 0x31e0); caller 0x22224.",
         "- Helper clears DBG_REG1.C_DBGPWRUPREQ[core], ORs one-hot bit into 0x09010044, then writes C0_RST_CTRL & ~(1 << core). Under the H616 map, 0x09010044 is CPU0 RVBARADDR0_H; CPU2/CPU3 high words are 0x09010054/0x0901005c. H700 alias semantics are unverified.",
