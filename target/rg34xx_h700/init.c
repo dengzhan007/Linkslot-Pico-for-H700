@@ -1,7 +1,9 @@
-#include <debug.h>
-#include <platform/debug.h>
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
 #include "../../platform/h700/runtime/lk_heap_service.h"
+
+/* LK ABI declarations; keep this board file freestanding in host compile checks. */
+extern int _dputs(const char *str);
+extern void platform_halt(void);
 
 /*
  * RG34XX H700 target lifecycle hooks.
