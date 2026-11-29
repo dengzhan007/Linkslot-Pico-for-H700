@@ -431,12 +431,30 @@ static void make_fat32_vfs_partition(struct fake_h700 *f)
     memcpy(f->media + (size_t)(FAT32_DATA_START + 5u) * 512u, "BIOS", 4u);
 }
 
-static void fake_init(struct fake_h700 *f)
+static int fake_init(struct fake_h700 *f, const char *exfat_image)
 {
+    FILE *image;
+    size_t image_bytes = (size_t)GPT_P7_SECTORS * 512u;
+
     memset(f, 0, sizeof(*f));
     make_sdhc_csd(f->csd, 7u); /* 8192-sector SDHC media. */
     make_synthetic_gpt(f);
-    make_fat32_vfs_partition(f);
+    if (exfat_image == 0) {
+        make_fat32_vfs_partition(f);
+        return 1;
+    }
+
+    image = fopen(exfat_image, "rb");
+    if (image == 0)
+        return 0;
+    if (fread(f->media + (size_t)GPT_P7_FIRST * 512u,
+              1u, image_bytes, image) != image_bytes ||
+        fgetc(image) != EOF) {
+        fclose(image);
+        return 0;
+    }
+    fclose(image);
+    return 1;
 }
 
 
@@ -453,7 +471,7 @@ bool linkslot_vfs_install(const linkslot_vfs_backend *backend)
     return true;
 }
 
-static int test_full_sdc0_gpt_fat_vfs_bootstrap(void)
+static int test_full_sdc0_gpt_fat_vfs_bootstrap(const char *exfat_image)
 {
     static struct fake_h700 fake;
     static struct h700_fat_vfs provider;
@@ -471,7 +489,8 @@ static int test_full_sdc0_gpt_fat_vfs_bootstrap(void)
     char data[8] = {0};
     uint32_t commands_after_install;
 
-    fake_init(&fake);
+    CHECK(fake_init(&fake, exfat_image),
+          "load exact GPT p7 image into the fake SD card");
 
     mmc_io.context = &fake;
     mmc_io.read32 = mmc_read32;
@@ -611,11 +630,19 @@ static int test_full_sdc0_gpt_fat_vfs_bootstrap(void)
     return 1;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    if (!test_full_sdc0_gpt_fat_vfs_bootstrap())
+    const char *exfat_image = argc > 1 ? argv[1] : 0;
+
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [exfat-p7-image]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    if (!test_full_sdc0_gpt_fat_vfs_bootstrap(exfat_image))
         return EXIT_FAILURE;
 
-    puts("PASS: H700 sdc0 -> SD -> GPT p7 -> FAT32 -> Libretro VFS v3 read-only bootstrap");
+    puts(exfat_image != 0
+         ? "PASS: H700 sdc0 -> SD -> GPT p7 -> exFAT -> Libretro VFS v3 read-only bootstrap"
+         : "PASS: H700 sdc0 -> SD -> GPT p7 -> FAT32 -> Libretro VFS v3 read-only bootstrap");
     return EXIT_SUCCESS;
 }
