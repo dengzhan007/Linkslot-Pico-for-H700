@@ -12,6 +12,7 @@ on:
       - "scripts/test-h700-rg34xx-power-led.sh"
       - "scripts/test-h700-lk-heap-service.sh"
       - "scripts/test-h700-arch-timer.sh"
+      - "scripts/test-h700-arch-timer-disasm.sh"
       - "scripts/test-h700-bl33-entry-snapshot.sh"
       - "scripts/apply-h700-lk-overlay.py"
       - "scripts/test-h700-lk-overlay.py"
@@ -54,6 +55,7 @@ on:
       - "scripts/test-h700-rg34xx-power-led.sh"
       - "scripts/test-h700-lk-heap-service.sh"
       - "scripts/test-h700-arch-timer.sh"
+      - "scripts/test-h700-arch-timer-disasm.sh"
       - "scripts/test-h700-bl33-entry-snapshot.sh"
       - "scripts/apply-h700-lk-overlay.py"
       - "scripts/test-h700-lk-overlay.py"
@@ -144,6 +146,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang llvm
+
+      - name: Assert Generic Timer register reads in AArch32 and AArch64 objects
+        run: sh scripts/test-h700-arch-timer-disasm.sh
 
       - name: Compile freestanding AArch64 H700 objects
         run: H700_ARCH=aarch64 bash scripts/build-h700-objects.sh
