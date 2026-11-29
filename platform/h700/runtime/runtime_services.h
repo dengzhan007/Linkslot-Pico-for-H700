@@ -4,10 +4,11 @@
 #include <stdint.h>
 
 #include "input_service.h"
+#include "newlib_service.h"
 #include "time_service.h"
 #include "vfs_service.h"
 
-#define H700_RUNTIME_SERVICES_ABI_VERSION 1u
+#define H700_RUNTIME_SERVICES_ABI_VERSION 2u
 
 /*
  * Aggregate first-stage LK services. The descriptor and every referenced
@@ -23,6 +24,7 @@ typedef struct h700_runtime_services_v1 {
     uint32_t struct_size;
     h700_time_service_v1_t time;
     h700_input_service_v1_t input;
+    h700_newlib_service_v1_t newlib;
     h700_vfs_service_v1_t vfs;
 } h700_runtime_services_v1_t;
 
