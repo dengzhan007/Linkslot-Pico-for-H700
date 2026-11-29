@@ -3626,3 +3626,11 @@ Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - Next: inspect the new CI run for the three compiler profiles; separately extend the source audit to trace the exact H700 entry privilege state and Generic Timer access-control handoff from the pinned BL31/BL33 sources. Keep the LK periodic timer/GIC provider explicitly unresolved until the H700 interrupt path is source-proven and board-qualified.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, MMIO/SMC or PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing, or hardware application.
+
+
+### 2026-11-29 Generic Timer lifecycle reachability finding
+
+- Followed the H700 timer provider from `platform/h700/rules.mk` into the current lifecycle hooks. The object `runtime/h700_arch_timer.o` is selected for the LK object list, but the inspected H700 `target_early_init()`, `target_init()`, and pinned generic weak `platform_early_init()` do not call `h700_arch_timer_init()`. The service descriptor therefore is not initialized by the current startup path; object inclusion alone is not a runtime provider.
+- `h700_arch_timer_init()` reads `CNTFRQ` and `CNTVCT` but does not configure or verify EL1/EL2 access permissions. Even after a future caller is designed, the BL31-to-BL33 privilege/security-state handoff must prove those accesses are permitted before the first counter read.
+- The provider is monotonic-time infrastructure only. It does not implement `platform_set_periodic_timer()`, `platform_tick_rate()`, `mdelay()`, `udelay()`, or the interrupt-driven 10 ms scheduler tick required by pinned LK `kernel/timer.c`. The existing audit's blocker classification remains correct; do not connect this service to the scheduler through a stub or assume its presence closes the timer gap.
+- Next: trace the pinned BL33 entry mode and BL31 handoff contract; only then design a safe initialization point for a monotonic-time service. In parallel, continue source-level dependency inventory for the scheduler timer/GIC contract. No access-control register writes, timer programming, PPI setup, or hardware tests are authorized by this finding.
