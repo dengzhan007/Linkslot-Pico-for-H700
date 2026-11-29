@@ -11,14 +11,22 @@ The pinned BaseOS source used for address/lifetime cross-checks is commit cbe253
 The captured device is running:
 
 ```
-Boot ROM
-  -> stock eGON Boot0 (DRAM training)
-  -> BaseOS native AArch64 EL3 SPL
-  -> vendor BL31 / monitor at 0x48000000
-  -> AArch32 SVC BL33 loader at 0x4a000000 (SPSR 0x1d3)
-  -> BOL4 image staged at 0x45000000
-  -> AArch64 Linux only after the loader expands the kernel and issues
-     the vendor Linux-start SMC
+Allwinner Boot ROM
+  -> deployed 128 KiB BaseOS Boot0-primary capsule (A32 outer selector)
+       -> active native branch: 48 KiB AArch64 EL3 SPL copied to 0x20000
+            -> SPL board_init_f prelude
+            -> baseos_vendor_handoff -> sunxi_board_init()
+                 -> AXP717/TWI board setup + LPDDR4 DRAM training + CPU PLL
+            -> load vendor BL31 / monitor at 0x48000000
+            -> load DTBO / TOC1 DTB / AArch32 SVC BL33 loader at 0x4a000000
+            -> stage BOL4 image at 0x45000000
+            -> RVBAR/RMR3 handoff to vendor BL31
+                 -> ERET to AArch32 SVC BL33 loader (SPSR 0x1d3)
+                      -> AArch64 Linux only after the loader expands the
+                         kernel and issues the vendor Linux-start SMC
+
+       -> embedded 64 KiB stock eGON.BT0 Boot0 is the capsule fallback branch,
+          not the active native-branch DRAM-training stage
 ```
 
 The final SMC tuple used by the current loader is r0=0x8000ff04, r1=0x40080000, r2=0x44000000, r3=1. This is proven for the existing Linux-start path only. A standalone LK must remain in AArch32 unless a separate, verified transition ABI is established; it must not call this SMC as a generic payload jump.
