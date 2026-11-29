@@ -120,14 +120,14 @@ This closes only the BL31-to-BL33 EL1 MMU/cache-state uncertainty for the pinned
 
 The same pinned Boot0/TOC1/BL31 Unicorn execution now asserts the UART0 register writes and final monitor console markers. Linkslot H700 BL31-to-BL33 entry-state audit #16 (https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) completed successfully on branch HEAD 34acaa598ecec3bc5e5e27632f04295f7f528b15. The prior #15 failed only because a newline was missing in the new Python assertion script; #16 reran after the syntax fix and passed.
 
-Observed before ERET in the matched monitor execution:
+Observed before ERET in the matched monitor execution (387 ordered UART writes):
 - UART0 MMIO base: 0x05000000.
-- IER (+0x04) = 0x0.
-- FCR (+0x08) = 0x7.
-- LCR (+0x0c) = 0x3, corresponding to 8 data bits, no parity, one stop bit (8N1).
 - MCR (+0x10) = 0x3.
+- LCR is set to 0x80 (DLAB=1), then DLH (+0x04) = 0x0 and DLL (+0x00) = 0x0d; divisor = 13.
+- LCR is then set to 0x0 and 0x3; final 0x3 is 8 data bits, no parity, one stop bit (8N1).
+- FCR (+0x08) = 0x7; IER (+0x04) final = 0x0.
 - Captured monitor output includes Preparing for EL3 exit to normal world, Next image address = 0x4a000000, and Next image spsr = 0x1d3.
 
-This proves the matched monitor's emulator-executed console path reaches UART0 and configures the listed control registers. It does not establish a programmed baud divisor in BL31 (none was observed), nor the physical APB clock, pinmux, pad route, or signal at BL33 entry. Linux's post-boot 24 MHz APB2 / ttyS0 115200 observation cannot be promoted to a BL33-entry guarantee. The minimal LK diagnostic provider must therefore remain disabled until a separate source-backed clock/divisor/pad audit or an explicitly approved, read-only physical qualification establishes the required settings.
+This proves the matched monitor's emulator-executed console path reaches UART0 and programs divisor 13. If the UART input clock is 24 MHz, this yields approximately 115384.6 baud. The trace does not establish the actual BL33-entry UART clock, physical APB clock, pinmux, pad route, or electrical signal. Linux's post-boot 24 MHz APB2 / ttyS0 115200 observation is supporting context only, not a BL33-entry guarantee. Keep the LK diagnostic provider disabled until the clock and physical route are separately qualified.
 
 **Bounded status:** UART0 now has a proven emulator-side BL31 configuration path, including divisor programming, but its input clock and physical route remain unqualified. It remains an A-risk rather than an A-blocker for the no-output minimal proof-of-life. Keep the first proof-of-life independent of console output; qualify visible output only after all image and safety gates are met.
