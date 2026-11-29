@@ -9,6 +9,8 @@ on:
       - "scripts/test-h700-lk-overlay.py"
       - "platform/h700/debug.c"
       - "platform/h700/rules.mk"
+      - "platform/h700/power/h700_rg34xx_power_led.c"
+      - "platform/h700/power/h700_rg34xx_power_led.h"
       - "platform/h700/uart0_inherited.c"
       - "platform/h700/uart0_inherited.h"
       - "target/rg34xx_h700/init.c"
