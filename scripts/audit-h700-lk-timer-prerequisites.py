@@ -210,6 +210,27 @@ def main() -> int:
         "pinned GIC driver selection is controlled by MTK_GIC_VERSION",
     )
 
+    h700_platform_rules = read_text(repo_root, "platform/h700/rules.mk")
+    for forbidden in ("platform.o", "init.o", "timer.o", "gic.o"):
+        require(
+            forbidden not in h700_platform_rules,
+            f"H700 platform object list does not claim an unimplemented {forbidden} provider",
+        )
+
+    h700_target_rules = read_text(repo_root, "target/rg34xx_h700/rules.mk")
+    require(
+        "$(LOCAL_DIR)/init.o" in h700_target_rules
+        and "target_display.o" not in h700_target_rules,
+        "H700 target selects only its board init object, not generic MTK/display initialization",
+    )
+
+    build_probe = read_text(repo_root, "scripts/build-h700-objects.sh")
+    require(
+        " -c " in build_probe and "make " not in build_probe
+        and "ld.lld" not in build_probe and "arm-none-eabi-ld" not in build_probe,
+        "build-h700-objects.sh is per-file compile-only, not a full LK link",
+    )
+
     overlay = read_text(repo_root, "scripts/apply-h700-lk-overlay.py")
     require(
         "$(LOCAL_DIR)/gic" in overlay,
