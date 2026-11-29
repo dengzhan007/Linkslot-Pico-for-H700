@@ -75,6 +75,64 @@ def run_case(boot0: bytes, selector: int) -> dict:
     }
 
 
+def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> dict:
+    """Replay the complete Thumb function from 0x23188, including its SYSCRL reads."""
+    machine = u.Uc(u.UC_ARCH_ARM, u.UC_MODE_THUMB)
+    machine.mem_map(BOOT0_LOAD_BASE, 0x38000)
+    machine.mem_map(0x03000000, 0x1000)
+    machine.mem_map(0x08100000, 0x1000)
+    machine.mem_map(0x09010000, 0x1000)
+    machine.mem_write(BOOT0_LOAD_BASE, boot0)
+    machine.mem_write(0x03000024, struct.pack("<I", selector))
+    machine.reg_write(a.UC_ARM_REG_CPSR, 0x13)
+    machine.reg_write(a.UC_ARM_REG_R0, payload)
+
+    writes: list[dict[str, object]] = []
+    rmr_values: list[int] = []
+
+    def code_hook(uc, address, size, _data):
+        instruction = struct.unpack("<I", uc.mem_read(address, 4))[0] if size == 4 else 0
+        if instruction == RMR_READ_THUMB_WORD:
+            uc.reg_write(a.UC_ARM_REG_R2, 0)
+            uc.reg_write(a.UC_ARM_REG_PC, address + 5)
+        elif instruction == RMR_WRITE_THUMB_WORD:
+            rmr_values.append(uc.reg_read(a.UC_ARM_REG_R2))
+            uc.emu_stop()
+
+    def write_hook(_uc, _access, address, size, value, _data):
+        if address in (RVBAR_HIGH_CPU_SUBSYS, RVBAR_HIGH_CPUXCFG):
+            writes.append({"address": hex(address), "size": size, "value": hex(value)})
+
+    machine.hook_add(u.UC_HOOK_CODE, code_hook)
+    machine.hook_add(u.UC_HOOK_MEM_WRITE, write_hook)
+    machine.emu_start(0x23188 | 1, 0x23200, count=1000)
+
+    selected = RVBAR_HIGH_CPU_SUBSYS if (selector & 0x7) == 0x2 else RVBAR_HIGH_CPUXCFG
+    expected = [
+        {"address": hex(selected), "size": 4, "value": hex(payload)},
+        {"address": hex(selected), "size": 4, "value": "0x0"},
+    ]
+    if writes != expected:
+        raise RuntimeError(
+            f"function entry selector {selector:#x}, payload {payload:#x}: "
+            f"writes {writes!r}, expected {expected!r}"
+        )
+    if rmr_values != [3]:
+        raise RuntimeError(
+            f"function entry selector {selector:#x}: RMR writes {rmr_values!r}, expected [3]"
+        )
+    return {
+        "entry": "0x23188",
+        "selector_read_from": "0x03000024",
+        "selector_value": hex(selector),
+        "payload_r0": hex(payload),
+        "selected_rvbar_high_address": hex(selected),
+        "writes_in_order": writes,
+        "rmr_value": hex(rmr_values[0]),
+        "interpretation": "the function writes caller R0 to the selected high-word address, then writes zero to that same selected address before the modeled RMR write",
+    }
+
+
 def run_arm_case(boot0: bytes, selector: int) -> dict:
     machine = u.Uc(u.UC_ARCH_ARM, u.UC_MODE_ARM)
     machine.mem_map(BOOT0_LOAD_BASE, 0x38000)
@@ -350,6 +408,10 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
     cases = [run_case(boot0, selector) for selector in selectors]
     arm_selectors = (0, 1, 2, 0x100, 0x102)
     arm_cases = [run_arm_case(boot0, selector) for selector in arm_selectors]
+    thumb_entry_cases = [
+        run_thumb_function_entry_case(boot0, selector, payload)
+        for selector, payload in ((0, 0x00020060), (1, 0x12345678), (2, 0x00020060), (0x102, 0x89ABCDEF))
+    ]
     call_xrefs = scan_direct_call_xrefs(boot0)
     entry_cfg = trace_entry_reachable_control_flow(boot0)
     arm_startup_stub_cfg = trace_entry_reachable_control_flow(boot0, entry_address=0x22300)
@@ -375,6 +437,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
         },
         "cases": cases,
         "arm_state_reset_path_cases": arm_cases,
+        "thumb_function_entry_cases": thumb_entry_cases,
         "direct_call_xrefs": call_xrefs,
         "entry_reachable_control_flow": entry_cfg,
         "arm_startup_stub_reachable_control_flow": arm_startup_stub_cfg,
