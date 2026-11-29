@@ -70,7 +70,8 @@ def main(source: Path, destination: Path) -> None:
     missing_console = [marker for marker in console_markers if marker not in console]
     assert not missing_console, f"UART0 monitor console markers missing: {missing_console}"
 
-    sctlr = writes["sctlr_el1"]    controlled_bits = {"M": 1 << 0, "C": 1 << 2, "I": 1 << 12}
+    sctlr = writes["sctlr_el1"]
+    controlled_bits = {"M": 1 << 0, "C": 1 << 2, "I": 1 << 12}
     assert all((sctlr & bit) == 0 for bit in controlled_bits.values())
 
     report = {
