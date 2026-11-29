@@ -4147,3 +4147,19 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 Next bounded build task: use the real minimal LK raw artifact (not a synthetic fixture) with this pinned header source, generate a non-installable 32 KiB BL33 candidate and manifest, and cross-check its header against the full p4+40 MiB loader when that binary is available. This does not authorize hardware execution.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+
+## 2026-11-29 first real minimal-link BL33 package artifact generated (host-only)
+
+- Extended `.github/workflows/h700-minimal-link-regression.yml` to fetch the pinned TOC1 package from the reports branch, extract its exact header template, run all 12 BL33 packager regressions, package the actual raw output from the minimal GammaOS LK overlay link, and upload the complete non-installable review artifact.
+- H700 minimal LK link regression #3 (run `46245254992`) passed all steps. Artifact ID `15303613110`: [h700-minimal-lk-bl33-packaging-46245254992](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46245254992/artifacts/15303613110).
+- Raw minimal-link output: 6,252 bytes; SHA-256 `21b52f109d7e60c905e2effaffaa2f36333e1d8a39588b0709f86b0d240fd600`. Entry branch target `0x4a001024`; all eight vector branches validated.
+- Wrapped output: 6,656 bytes (512-byte aligned; 404 bytes padding); SHA-256 `c65c99debaa2c5d5b97f8e83918ab3bfeb2d9e2392ef4043a87311a07d1a270f`. The exact 1,596-byte TOC1 header hash is `35144ff52b277e81a67998fe148ab8be018ed8f2ee0cfbece4a97220319904c7`. The 32 KiB active loader file extent check passes.
+- **Milestone A packaging chain now closes at host level:** pinned GammaOS LK source overlay -> actual minimal link output -> exact TOC1 vendor header -> production BL33 wrapper -> SHA-256 manifest/artifact. This replaces the prior synthetic-header-only package test.
+- This artifact is still explicitly a **stub-linked minimal LK packaging regression**, not a bootable image: the minimal link test uses stubs and does not include the complete LK runtime, has no hardware-qualified visible output, and has not been executed. No device I/O, media write, payload execution or hardware application occurred. It does not close physical UART qualification or full Linkslot/mGBA memory ownership.
+- Detailed record: `docs/h700-bl33-image-format.md` section 3.1.
+
+Next: keep this packaging path as the baseline, then close the remaining minimum first-boot observability and exception/runtime prerequisites without reopening the already-closed UART source or header audits. Full Linkslot/mGBA remains a separate later stage.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
