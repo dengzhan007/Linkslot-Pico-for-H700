@@ -542,19 +542,11 @@ def main() -> None:
         # Capture the opt-in Milestone A configuration separately. This is
         # still a make-variable print target in the disposable worktree; it
         # does not compile, link, or create the target build directory.
-        minimal_graph_command = [
-            "make",
-            "--no-print-directory",
-            "-f",
-            "makefile",
-            "PROJECT=rg34xx_h700",
+        minimal_graph_command = list(graph_command)
+        minimal_graph_command.insert(
+            minimal_graph_command.index("PROJECT=rg34xx_h700") + 1,
             "H700_MINIMAL_BOOT=yes",
-            "H700_MEMORY_LAYOUT_APPROVED=yes",
-            "H700_MEMBASE=0x12340000",
-            "H700_MEMSIZE=0x00010000",
-            "--eval=print-h700-minimal-object-graph: ; @printf '%s\n' 'TARGET=$(TARGET)' 'PLATFORM=$(PLATFORM)' 'ARCH=$(ARCH)' 'ARM_CPU=$(ARM_CPU)' 'TOOLCHAIN_PREFIX=$(TOOLCHAIN_PREFIX)' 'CC=$(CC)' 'LD=$(LD)' 'LINKER_SCRIPT=$(LINKER_SCRIPT)' 'CFLAGS=$(CFLAGS)' 'THUMBCFLAGS=$(THUMBCFLAGS)' 'MEMBASE=$(MEMBASE)' 'MEMSIZE=$(MEMSIZE)' 'BOOTOBJS=$(BOOTOBJS)' 'OBJS=$(OBJS)' 'ALLOBJS=$(ALLOBJS)' 'MODULES=$(MODULES)' 'ALLMODULES=$(ALLMODULES)' 'DEFINES=$(DEFINES)'",
-            "print-h700-minimal-object-graph",
-        ]
+        )
         minimal_graph_result = run(minimal_graph_command, cwd=worktree)
         if minimal_graph_result.returncode != 0:
             raise RuntimeError(
