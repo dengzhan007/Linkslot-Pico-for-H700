@@ -4276,3 +4276,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - This closes the CRT0 snapshot-producer machine-code check for the minimal host-linked composition. It does **not** create an external reader or a return-to-stock path. CPU-only snapshot/WFI is still not observable proof-of-life, and the image remains a host-only link fixture rather than a bootable candidate. Continue the observation/return-channel audit; do not use an unowned address or add MMIO as a substitute.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, device MMIO/SMC, firmware/media write, or hardware application occurred.
+
+
+## 2026-11-29 T1 return-path audit: no safe return-to-stock contract found
+
+- Reviewed the matched BL31 ERET contract, generated A32 entry wrapper, `h700_bl33_entry_snapshot_read()`, `h700_minimal_boot()`, and the H700 debug backend.
+- BL31 uses `ERET` to enter BL33; the captured LR is an inherited register value, not a documented function-call return address. No source-backed return-to-BL31/SPL/stock-loader ABI exists. Do not branch through LR, return from `kmain`, or call the Linux-start SMC as an improvised continuation.
+- The minimal path calls `_dputs()` (silent with the default no-op `_dputc()`) and then `platform_halt()`, which disables interrupts and loops on WFI. The snapshot reader only copies the internal BSS record; it does not expose it externally.
+- **T1 disposition:** the producer is linked and verified, but no safe return or external observation channel exists. CPU-only snapshot/WFI remains non-observable; PI12 and UART0 retain their separate hardware qualification gates. Do not add guessed scratch addresses or MMIO probes to manufacture an observation path.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, device MMIO/SMC, firmware/media write, or hardware application occurred.
