@@ -1,3 +1,10 @@
+## 2026-11-29 matched BL31 Generic Timer access contract
+
+- Reviewed the existing matched monitor ERET artifact [#46235758510](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235758510). The exact Boot0/TOC1/BL31 Unicorn path explicitly writes `HCR_EL2=0`, `CNTHCTL_EL2=3`, and `CNTVOFF_EL2=0` before ERET to the active AArch32 SVC BL33 at `0x4a000000`.
+- This closes the source/emulator-level uncertainty for the active AArch32 read-only `CNTVCT` path: `mrrc p15,1,...,c14` reads the virtual counter; the matched monitor sets its virtual offset to zero, and the Cortex-A53 Armv8.0 EL1 access model does not include the later FEAT_ECV EL1TVCT trap control. `CNTFRQ` is EL1-readable, but its actual value at Linkslot entry has not been directly captured; DTB/Linux evidence indicates 24 MHz.
+- Added these three timer-control registers to `tools/audit-monitor-entry-state.py`'s machine-checked expected writes. The read-only counter provider is now a viable A32 monotonic-time candidate, but it remains uncalled in production pending controlled target validation. This does not implement LK's periodic scheduler tick.
+- GIC remains separate: captured DTB asserts timer PPI IDs 13/14/11/10 and maintenance PPI 9, but BL33 interrupt group/security, CPU interface ownership, enable state, priority and routing are still unqualified. Do not enable a timer interrupt or GIC driver.
+- Updated [H700 Generic Timer and GIC evidence review](h700-generic-timer-gic-evidence-20261129.md).
 ## 2026-11-29 exact inventory DTB GIC/Timer test completed
 
 - Promoted the GIC/Timer evidence from third-party DTS cross-reference to exact captured-board evidence. CI fetches the pinned reports-branch DTB at `reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/dtb.bin`, verifies SHA-256 `c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1` (144,384 bytes), and decodes it host-only.
