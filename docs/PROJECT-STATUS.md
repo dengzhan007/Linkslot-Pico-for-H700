@@ -1,3 +1,10 @@
+## 2026-11-29 H700 work-LED sysfs semantics cross-checked
+
+- Cross-project source review confirms the same \`/sys/class/power_supply/axp2202-battery/{work_led,lowpwr_led}\` ABI in the StockOS modification utility, pvaibhav/BaseOS charger-boot helper (pinned \`d299e27139abf2b2f5e83489c2b8537405b5c9d0\`), and slot-cfw LED policy (pinned \`8fbc6084ece5bc9b4b18a0fb6ef423df21606f49\`).
+- slot's explicit mapping: \`work_led=1, lowpwr_led=0\` requests green; \`work_led=0, lowpwr_led=1\` requests red; both 0 requests dark. BaseOS writes work_led=1 only after explicit charger-boot intent. This confirms sysfs-level semantics and supports PI12=work/green, PI11=low-power/red; it does not prove raw GPIO electrical polarity. Never translate sysfs value 1 into a direct GPIO-high assumption.
+- Consequence: keep early BL33 direct MMIO disabled. If/when a Linux runtime is part of the boot architecture, use the kernel-managed sysfs ABI only after exact target availability and permissions are validated. The early boot LED requirement remains separate and unqualified.
+- Details and pinned links: [StockOS Modification reference audit](reference-stockos-modification-audit-20261129.md).
+
 ## 2026-11-29 cbepx-me StockOS Modification reference audit
 
 - Reviewed \`cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification\` (main, observed head \`9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4\)). The upstream README explicitly supports RG34xx and RG34xx SP; this is a relevant StockOS userland reference, not an LK/BL31/kernel-source repository.
