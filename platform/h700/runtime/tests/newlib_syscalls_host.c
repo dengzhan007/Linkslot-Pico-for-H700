@@ -1,4 +1,5 @@
 #include "../newlib_syscalls.h"
+#include "../newlib_service.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -189,18 +190,18 @@ int main(void)
     CHECK(h700_newlib_install(&bad) == -1 && errno == EINVAL,
           "reject incomplete platform services");
     errno = 0;
-    CHECK(h700_newlib_install_lk_bindings() == -1 && errno == EBUSY,
-          "refuse adapter publication before heap_init");
+    CHECK(!h700_newlib_service_install(NULL) && errno == EBUSY,
+          "newlib service bridge refuses installation before heap_init");
     g_heap_ready = 1;
     errno = 0;
-    CHECK(h700_newlib_install_lk_bindings() == -1 && errno == EBUSY,
-          "refuse adapter publication until secondary CPUs are parked");
+    CHECK(!h700_newlib_service_install(NULL) && errno == EBUSY,
+          "newlib service bridge refuses installation until CPU0 ownership");
 
     g_single_cpu = 1;
-    CHECK(h700_newlib_install_lk_bindings() == 0,
-          "install services through the real LK binding table after both gates");
-    CHECK(h700_newlib_install_lk_bindings() == 0,
-          "repeated identical LK binding installation is idempotent");
+    CHECK(h700_newlib_service_install(NULL),
+          "newlib service bridge installs after both allocator gates");
+    CHECK(h700_newlib_service_install(NULL),
+          "newlib service bridge retry is idempotent");
     reent._errno = 0;
     q = (char *)h700_test_calloc_r(&reent, 2, 16);
     CHECK(q != NULL && reent._errno == 0, "newlib _calloc_r uses LK allocator");
