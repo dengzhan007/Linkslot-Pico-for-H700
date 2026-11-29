@@ -3507,3 +3507,8 @@ Other confirmed root object/module selections from the pinned make graph:
 This is a source/include audit, not yet a generated full object graph or a linker undefined-symbol report. The next T1 step is to add host tests for the H700 conditional overlay and then run a compile-only pass over the complete selected object set with no link target, no device image, and no memory allocation claim. Do not inject MTK headers or provide fake timer/GIC stubs.
 
 Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no device payload, MMIO, timer/GIC write, RTC read, or storage operation was performed.
+
+
+### Additional generic debug-provider gap
+
+The pinned generic `platform/debug.c` is effectively empty. The MTK implementation `platform/mt6785/debug.c` supplies `_dputc()`, `dgetc()`, and the non-returning `platform_halt()`; it is not selected by H700. The current H700 platform object list does not supply these symbols. Therefore the issue is not limited to MTK headers in `lib/debug/debug.c`: the generic debug output/input ABI and fatal halt provider are also missing from the H700 object graph. The next overlay/platform work must provide an explicit H700 debug backend (a silent sink is acceptable for the earliest CPU-only baseline only if its lack of observability is explicit) and a real non-returning halt implementation. No weak returning or no-op halt is acceptable.
