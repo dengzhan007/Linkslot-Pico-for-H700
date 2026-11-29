@@ -278,3 +278,8 @@ RG34XX #19 运行时报告确认 `Linux 4.9.170`、`CONFIG_ION_SUNXI=y`、`CONFI
 - [T507 sunxi_ion.c](https://github.com/qiaoweibiao/T507_Kernel/blob/98fcc7d3f112e51b0edfb71536da89cb2115106f/drivers/staging/android/ion/sunxi/sunxi_ion.c)
 - [T507 optee core.c](https://github.com/qiaoweibiao/T507_Kernel/blob/98fcc7d3f112e51b0edfb71536da89cb2115106f/drivers/tee/optee/core.c)
 - [T507 optee_smc.h](https://github.com/qiaoweibiao/T507_Kernel/blob/98fcc7d3f112e51b0edfb71536da89cb2115106f/drivers/tee/optee/optee_smc.h)
+
+
+## 2026-11-29 Linkslot BL33 entry cache/MMU clarification
+
+For the native-SPL → BL31 → A32 BL33 chain, the native SPL cache-off routine proves only the pre-monitor EL3 state transition. The later BL31 ERET to BL33 is separately evidenced at PC `0x4a000000`, SPSR `0x1d3`; the existing matched-monitor emulator verifier does not assert the AArch32 banked CP15/cache/MMU state delivered at that ERET. Therefore do not infer that SCTLR.M/C/I are clear at BL33 entry from the SPL's earlier SCTLR_EL3 writes. See `rg34xx-bl33-cache-mmu-handoff-audit-20261129.md` for the bounded source review and exact remaining evidence requirement.
