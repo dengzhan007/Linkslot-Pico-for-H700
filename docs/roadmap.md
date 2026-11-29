@@ -1368,3 +1368,14 @@ Hard size boundary: this first integration path is only for a small diagnostic p
 - [ ] Determine whether the PSCI suspend path actually executes on target and capture no live state unless a trusted read-only route is established; static selector resolution is not a runtime transaction trace.
 - Hardware remains untouched: \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`hardware_applied=0\`; no device SMC/MMIO, TWI transaction, DRAM content access, suspend/wake, storage write, flashing or payload execution.
 
+
+
+## 2026-11-29 M1 linked SPL SRAM/heap contract hardening
+
+- [x] Recover and inspect feasibility #1094 artifact [15267201456](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46153350557/artifacts/15267201456); full workflow passed all 93 main job steps.
+- [x] Replace source-only SRAM estimates with actual linked ELF/map values: BSS `0x30000..0x313a8` (5,032 bytes), GPT table `0x30000` (832 bytes), 4 KiB aligned scratch `0x30340`, stack `0x52a00`; BSS and scratch/table intervals are verified in the actual SPL ELF.
+- [x] Confirm final machine code passes heap base `0x34000` and size `0x10000` to `mem_malloc_init` before MMC enumeration/card init and GPT preflight; static heap end is `0x44000`, 59,904 bytes below the configured stack pointer. Heap high-water remains unmeasured.
+- [x] Extend `audit-m1-spl-linked-contract.py` to inspect the final disassembly, not merely trust manifest constants, and add negative tests for wrong allocator base/size and reordered MMC/preflight calls.
+- [ ] Await feasibility #1096 on the latest code; #1095 was cancelled by branch concurrency, not a test failure. Do not promote the new assertion until #1096 completes successfully.
+- [ ] Next technical gate after CI: manually classify the 759 reachable store instructions and reconcile every MMIO/SRAM/stack effective address with the pinned U-Boot source and linker map; direct-call graph coverage is not a complete transitive proof.
+- Hardware and execution gates remain closed: no device I/O, firmware/media write, MMIO/SMC, PMIC/TWI or payload execution; `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, G2/G3/M1-S1 and one-shot recovery remain open.
