@@ -3532,7 +3532,7 @@ The pinned generic `platform/debug.c` is effectively empty. The MTK implementati
 - The MT6785 timer implementation uses GPT5 + MTK GIC and writes timer/IRQ registers; it is not reusable on H700. PPI27 remains an investigation candidate only. A future scheduler tick requires proof of BL31→BL33 counter access, timer PPI routing, GIC Group1NS ownership and interrupt acknowledgment semantics before any programming.
 
 
-### CI follow-up — 2026-11-29 08:xx UTC
+### CI follow-up — 2026-11-29 (current run snapshot)
 
 - H700 compile-only workflow `46216391129` on commit `5bfa462379fa284d964035b37674ca4bef92080a`: completed success. This covers the existing freestanding HAL compile matrix, not the newly added LK debug backend probe.
 - Linkslot feasibility workflow `46216391205` on the same commit: still running at the time of this update. It has passed the earlier M1 host/source checks and was building the isolated M1 SPL geometry fixture; the LK overlay compile/probe step has not yet run in this attempt.
