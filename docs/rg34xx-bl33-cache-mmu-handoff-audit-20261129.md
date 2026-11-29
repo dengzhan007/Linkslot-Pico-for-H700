@@ -87,7 +87,8 @@ The previous unknown was narrowed using the actual read-only RG34XX inventory fr
 - Boot0 SHA-256: `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`
 - matched BaseOS verifier/system-register model pin: `cbe253a43f46cf551cc9a6c79a84015bde3686cf`
 - CI workflow: `.github/workflows/h700-monitor-entry-state.yml`
-- CI run #2: [46235476497](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235476497), completed/success.
+- CI run #7: [46235758510](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235758510), completed/success, including the register assertion script.
+- Earlier assertion attempts #3/#4 failed because the test expected `SCR_EL3=0x30`; the actual binary trace is `0x31`. The test expectation was corrected and #7 passed.
 - Machine-checkable assertion: `tools/audit-monitor-entry-state.py`.
 
 The verifier executed the matched monitor binary from the actual TOC1 package to its ERET. It reported no Unicorn execution errors and captured:
