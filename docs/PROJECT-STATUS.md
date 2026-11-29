@@ -4133,3 +4133,17 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - This does not close the separate memory approval gate or authorize target image execution. Full Linkslot/mGBA memory remains unapproved.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+
+## 2026-11-29 TOC1-derived BL33 header template recovered in CI
+
+- Added `tools/extract_h700_bl33_header.py` and host regressions. The script extracts the BaseOS-documented absolute TOC1 package slice `[0x804,0xe40)` from the `u-boot` item at offset `0x800` (item-relative `[0x4,0x640)`).
+- The exact reports-branch TOC1 package pin is `e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604`; its `u-boot` item pin is `4d60a22ff13eac00dba89e0ee7df52a49852c0d9d856bec545ce40126191d127`. Extracted 1,596-byte header SHA-256: `35144ff52b277e81a67998fe148ab8be018ed8f2ee0cfbece4a97220319904c7`.
+- H700 boot audit tools #2192 (run `46245077645`) passed: 116 host tests, exact reports-branch TOC1 extraction, header artifact upload, RVBAR classifier and DRAM PFN metadata tests. Artifact `rg34xx-bl33-vendor-header-template` ID `15303607838` contains only the 1,596-byte template and provenance manifest; it is not installable.
+- `scripts/package-h700-bl33.py` now accepts either the original SHA-pinned 32 KiB loader or the TOC1-derived header plus its manifest. The latter validates the TOC1/package/item hashes, header SHA and exact source slice. The TOC1 path does not independently authenticate the paired p4+40 MiB firmware package; it only supplies the header bytes that the BaseOS builder source says it copies.
+- Full Linkslot feasibility workflow #1160 is still validating the package-wrapper change; do not count it as passed until its final result is checked. The new packaging path remains host-only and non-installable.
+
+Next bounded build task: use the real minimal LK raw artifact (not a synthetic fixture) with this pinned header source, generate a non-installable 32 KiB BL33 candidate and manifest, and cross-check its header against the full p4+40 MiB loader when that binary is available. This does not authorize hardware execution.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
