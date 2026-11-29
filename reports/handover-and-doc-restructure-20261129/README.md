@@ -17,7 +17,7 @@
 
 ## 1. 一句话现状
 
-**方向没跑偏，但二十天里可上机的东西一件都没增加。** 仓库在"写审计、写文档、重构宿主脚本"上高速运转（11-29 单日 620 个提交），而 Milestone A 的两个真正阻断项——**BL33 配对打包**、**外部可观测输出通道**——从 11-25 到 11-29 状态没有任何变化。
+**方向没跑偏，但二十天里可上机的东西一件都没增加。** 仓库在"写审计、写文档、重构宿主脚本"上高速运转（11-29 单日 620 个提交，统计截点见 §3），而 Milestone A 的生产级缺口仍未闭合：**完整 LK production ELF/map/raw 与 native SPL/firmware 配对**、**外部可观测输出通道资格化**。需更正：stub-linked minimal-link → 固定 TOC1 header → BL33 wrapper 的 host-only 包装链已在 11-29 较早的 CI 中通过；它不等于 production image，也没有闭合 native firmware pairing。
 
 ---
 
@@ -127,11 +127,13 @@
 
 ### 6.3 结论
 
+**口径更正（2026-11-29）：** 本节原表把“BL33 配对打包”写成完全未做，过度概括了实际进展。现已完成的是 stub-linked minimal-link 输出的 host wrapper/header/entry/extent 回归；未完成的是完整 LK production ELF/map/raw 与同一代 native SPL/firmware package。故 A 的 production BL33 blocker 仍未闭合，但不能再表述为“包装工具未跑过”或“没有生成过包”。
+
 **进度判定：合规但低效。** 已经闭合的都是 host/静态级（极简 kmain 链接、BL31→BL33 入口寄存器、UART0 寄存器契约、打包工具就绪）。A 的两个阻断项一个都没动：
 
 | 阻断项 | 11-25 状态 | 11-29 状态 | 变化 |
 |---|---|---|---|
-| BL33 配对打包（包内 entry == 链接后 A32 入口） | 未做 | 未做 | **无** |
+| BL33 production 配对（完整 LK ELF/map/raw + native SPL/firmware） | 未做 | stub-linked host package chain 已通过；production artifact/native pairing 未做 | **host 层部分闭合，production gap 仍在** |
 | 外部可观测通道（PI12 或 UART0 资格化） | 未做 | 未做 | **无** |
 
 ---
