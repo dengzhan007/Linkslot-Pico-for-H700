@@ -187,7 +187,8 @@ lk_bl33_entry:
     mrs r5, cpsr
     mov r6, sp
     mov r7, lr
-    ldr r0, =__lk_vectors_start
+    /* Use PC-relative ADR: no literal-pool data read before VBAR is live. */
+    adr r0, __lk_vectors_start
     mcr p15, 0, r0, c12, c0, 0
     isb
 """
