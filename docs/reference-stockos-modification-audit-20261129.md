@@ -88,3 +88,25 @@ The online upgrade tooling downloads, extracts, and prepares StockOS update pack
 ## Scope and safety
 
 This was a read-only source review. No scripts were run, no StockOS image was downloaded or modified, no device or TF card was accessed, and no kernel/firmware write or payload execution occurred.
+
+
+## Cross-project corroboration found after the initial audit
+
+The same work-LED sysfs ABI is used by two independent H700 software projects:
+
+1. **pvaibhav/BaseOS**, pinned at \`d299e27139abf2b2f5e83489c2b8537405b5c9d0\`, file \`overlay/usr/sbin/baseos-charger\`: after an explicit POWER hold is accepted, the charger-boot path writes \`1\n\` to \`/sys/class/power_supply/axp2202-battery/work_led\`. It deliberately does not render on ordinary boots or idle charging.
+2. **slot-cfw/slot**, pinned at \`8fbc6084ece5bc9b4b18a0fb6ef423df21606f49\`, file \`card/System/led.sh\`: the \`green()\` routine writes \`1\` to \`work_led\` and \`0\` to \`lowpwr_led\`; \`red()\` writes the inverse; \`dark()\` writes \`0\` to both. Its policy uses battery capacity hysteresis and charger status.
+
+This strengthens the user-visible semantics:
+- sysfs \`work_led=1\` means the kernel-managed work/green indicator is requested on;
+- sysfs \`lowpwr_led=1\` means the low-power/red indicator is requested on;
+- both values \`0\` request both indicators off.
+
+It does **not** establish the underlying GPIO electrical active level. The kernel LED/power-supply driver translates the sysfs request to board GPIO operations. Therefore do not reinterpret sysfs value 1 as a direct GPIO high write.
+
+This evidence is particularly useful for the product requirement that the power indicator be visible during startup: a Linux userspace service can request the work LED through the kernel ABI after that ABI exists, while early BL33 still has no qualified direct GPIO path. It does not prove the same interface exists before Linux or that BL33 can safely access PI12.
+
+Pinned source links:
+- [BaseOS charger boot helper](https://github.com/pvaibhav/BaseOS/blob/d299e27139abf2b2f5e83489c2b8537405b5c9d0/overlay/usr/sbin/baseos-charger)
+- [slot LED policy script](https://github.com/slot-cfw/slot/blob/8fbc6084ece5bc9b4b18a0fb6ef423df21606f49/card/System/led.sh)
+- [StockOS settings handler](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/blob/9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4/Modify_System_Settings/mod_set/set.py)
