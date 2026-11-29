@@ -16,7 +16,7 @@
 ## 2026-11-29 UART0 monitor path machine-checked (#16 PASS)
 
 - [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the matched monitor's UART0 console markers and register writes: IER=0, FCR=7, LCR=3 (8N1), MCR=3 at UART0 base 0x05000000.
-- The trace shows BL31 does not program the baud divisor. It does not prove physical PH0/PH1 mux, UART clock, or pad state at BL33 entry.
+- Ordered trace now proves BL31 programs UART divisor 13 (DLH=0, DLL=13) under DLAB=1, then configures 8N1 and emits the console. The actual UART clock and physical PH0/PH1 mux/pad state at BL33 entry remain unproven.
 - Existing read-only Linux reports independently show ttyS0 at 115200, PH0/PH1 UART0 mux, APB2/UART0 24 MHz. This is post-boot state only.
 - The next bounded static task is to trace the inherited UART divisor/clock/pinmux through Boot0 → native SPL → BL31. No MMIO/pad probing or hardware action.
 - The prior #15 failure was a Python syntax error from a missing newline in the assertion script; fixed in #16, which passed. No firmware or hardware action occurred.
