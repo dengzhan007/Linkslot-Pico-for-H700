@@ -1,3 +1,13 @@
+## 2026-11-29 SUN50IW9P1 CPU-subsystem RVBAR alias evidence
+
+- A pinned SyterKit `sun50iw9.h` header defines both `SUNXI_CPUXCFG_BASE=0x09010000` and `SUNXI_CPU_SUBSYS_CTRL_BASE=0x08100000`, with a `CONFIG_ARCH_SUN50IW9P1` conditional selecting RVBARADDR0 at base + `0x40/0x44`. The CPU-subsystem window is selected when `(SYSCRL_BASE + 0x24) & 7 == 2`; otherwise CPUXCFG is selected.
+- This makes a family-level alternate RVBAR address window plausible and invalidates any categorical claim that the H616 map alone proves the captured Boot0 write is wrong on H700. It does **not** establish that `0x08100044` aliases CPU2/CPU3 RVBAR registers, what selector value RG34XX uses, or that the conditional was compiled into the captured vendor Boot0. The exact stock source/build and H700 alias decode remain unavailable.
+- A second public `cpu_ncat.h` copy is from a repository whose README describes a T113-S4 SPL project; it is corroboration of source lineage, not H700 board evidence. No code or hardware behavior was inferred from it.
+- Updated the detailed [Boot0 CPUCFG register-map cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md). The current classification is **UNRESOLVED H700 ADDRESS-ALIAS QUESTION**, not a confirmed silicon or Boot0 bug. CPU0-only remains unproven and allocator/SMP gates remain closed.
+- No SYSCRL/SID read, MMIO, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred. Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+Pinned family reference: [SyterKit sun50iw9.h](https://github.com/YuzukiHD/SyterKit/blob/61ac087b0ffdb82a7e6a5bf868948df14af381ca/dts/include/dt-bindings/soc/sun50iw9.h).
+
 ## 2026-11-29 BL31 timer-control register assertions passed
 
 - H700 BL31-to-BL33 entry-state audit [run #46256702567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46256702567) passed with the expanded assertions for `HCR_EL2=0`, `CNTHCTL_EL2=3`, and `CNTVOFF_EL2=0` from the matched ERET trace.
