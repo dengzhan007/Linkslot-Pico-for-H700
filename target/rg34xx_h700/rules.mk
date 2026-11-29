@@ -11,13 +11,6 @@ ifeq ($(H700_MINIMAL_BOOT),yes)
 DEFINES += H700_MINIMAL_BOOT
 endif
 
-# Inherited-state UART0 output is a candidate only. It is OFF by default and
-# must not be enabled until M1-S1 physical/access qualification is approved.
-ifeq ($(H700_UART0_DEBUG_ENABLE),yes)
-DEFINES += H700_UART0_DEBUG_ENABLE
-OBJS += $(LOCAL_DIR)/uart0_inherited.o
-endif
-
 # This is an intentional hard stop, not a default memory map. A separate
 # board-level review must approve the exact range before a real LK build.
 ifneq ($(strip $(H700_MEMORY_LAYOUT_APPROVED)),yes)
