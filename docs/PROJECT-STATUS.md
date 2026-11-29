@@ -1,3 +1,8 @@
+## 2026-11-29 Read-only VFS validation precision
+
+- Added an explicit test-coverage boundary to [the VFS runtime integration audit](h700-readonly-vfs-runtime-integration-audit-20261129.md): the complete synthetic SDC0→GPT→FAT→VFS bootstrap fixture is FAT32. The exFAT implementation is included/compiled, but the reviewed tests do not yet provide a full exFAT-to-Libretro-VFS fixture.
+- The latest storage-host CI evidence remains #46216726267 (success on the unchanged storage source snapshot); it proves host behavior only. No real SD card, PIO/CCU/MMC controller or hardware runtime was exercised.
+
 ## 2026-11-29 Read-only SD/FAT/VFS implementation audit
 
 - Corrected the earlier high-level status: a concrete H700 read-only storage/VFS provider already exists. It covers SDC0 setup/SD identification, CMD17-only sector reads, GPT scanning, FAT16/FAT32/exFAT read-only mounting, bounded path resolution, ROM/BIOS file reads and directory enumeration.
