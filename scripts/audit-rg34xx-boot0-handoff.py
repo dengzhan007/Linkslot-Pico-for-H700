@@ -14,12 +14,17 @@ from capstone import CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, Cs
 from capstone.arm import ARM_OP_IMM
 
 BOOT0_BYTES = 131072
+INNER_BOOT0_OFFSET = 0x1000
+INNER_BOOT0_BYTES = 0x10000
+INNER_BOOT0_SHA256 = "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b"
+SPL2_OFFSET = 0x11000
+SPL2_BYTES = 0xC000
 BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
 SECONDARY_CAPTURE_BYTES = 131072
 SECONDARY_IMAGE_BYTES = 65536
 SECONDARY_SHA256 = "4701a85e4db7e8339b91b92f691a83cc954ec63a09369087c2e41d80eafa9f5d"
 BOOT0_LOAD_BASE = 0x20000
-ROUTINE = 0x231A0
+ROUTINE = 0x221A0
 RVBAR_HIGH_CPU_SUBSYS = 0x08100044
 RVBAR_HIGH_CPUXCFG = 0x09010044
 RMR_READ_THUMB_WORD = 0x2F50EE1C
@@ -71,7 +76,7 @@ def run_case(boot0: bytes, selector: int) -> dict:
 
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
     machine.hook_add(u.UC_HOOK_MEM_WRITE, write_hook)
-    machine.emu_start(ROUTINE | 1, 0x23200, count=1000)
+    machine.emu_start(ROUTINE | 1, 0x22200, count=1000)
 
     selected = (
         RVBAR_HIGH_CPU_SUBSYS
@@ -95,7 +100,7 @@ def run_case(boot0: bytes, selector: int) -> dict:
 
 
 def run_thumb_function_entry_case(
-    boot0: bytes, selector: int, payload: int, entry_address: int = 0x23188
+    boot0: bytes, selector: int, payload: int, entry_address: int = 0x22188
 ) -> dict:
     """Replay the complete Thumb function entry, including its SYSCRL reads."""
     machine = u.Uc(u.UC_ARCH_ARM, u.UC_MODE_THUMB)
@@ -204,7 +209,7 @@ def run_arm_case(boot0: bytes, selector: int) -> dict:
     machine.hook_add(u.UC_HOOK_MEM_WRITE, write_hook)
     machine.hook_add(u.UC_HOOK_MEM_WRITE_UNMAPPED, invalid_write_hook)
     try:
-        machine.emu_start(0x31100, 0x31200, count=1000)
+        machine.emu_start(0x20100, 0x20200, count=1000)
     except u.UcError as exc:
         raise RuntimeError(
             f"ARM path emulation selector {selector:#x} failed: {exc}; "
@@ -235,15 +240,14 @@ def scan_direct_call_xrefs(boot0: bytes, address_delta: int = 0) -> dict:
     Boot0 mixes code/data and ARM/Thumb states, so matches require manual context.
     """
     target_offsets = {
-        0x23188: "thumb_rvbar_rmr_function_entry",
-        0x231A0: "thumb_rvbar_selector_rmr_continuation",
-        0x231E0: "cpu2_cpu3_helper",
-        0x23224: "cpu2_cpu3_helper_wrapper",
-        0x2BE08: "cpu2_cpu3_helper_entry_caller",
-        0x2BDDC: "cpu2_cpu3_parent_function",
-        0x22300: "arm_cpu_startup_stub",
-        0x22304: "arm_cpu_startup_body",
-        0x31100: "arm_selector_rmr",
+        0x22188: "thumb_rvbar_rmr_function_entry",
+        0x221A0: "thumb_rvbar_selector_rmr_continuation",
+        0x221E0: "cpu2_cpu3_helper",
+        0x22224: "cpu2_cpu3_helper_wrapper",
+        0x2AE08: "cpu2_cpu3_helper_entry_caller",
+        0x2ADDC: "cpu2_cpu3_parent_function",
+        0x21300: "arm_cpu_startup_stub",
+        0x21304: "arm_cpu_startup_body",
     }
     targets = {address + address_delta: name for address, name in target_offsets.items()}
     found: dict[str, list[dict[str, str]]] = {name: [] for name in targets.values()}
@@ -302,7 +306,7 @@ def scan_direct_call_xrefs(boot0: bytes, address_delta: int = 0) -> dict:
 
 def trace_entry_reachable_control_flow(
     boot0: bytes,
-    entry_address: int = BOOT0_LOAD_BASE + 0x400,
+    entry_address: int = BOOT0_LOAD_BASE + 0x1300,
     address_delta: int = 0,
     max_instructions: int = 50000,
 ) -> dict:
@@ -314,13 +318,12 @@ def trace_entry_reachable_control_flow(
     entry = entry_address
     end = BOOT0_LOAD_BASE + len(boot0)
     target_offsets = {
-        0x23188: "thumb_rvbar_rmr_function_entry",
-        0x231A0: "thumb_rvbar_selector_rmr_continuation",
-        0x231E0: "cpu2_cpu3_helper",
-        0x23224: "cpu2_cpu3_helper_wrapper",
-        0x2BDDC: "cpu2_cpu3_parent_function",
-        0x2BE08: "cpu2_cpu3_entry_caller",
-        0x31100: "arm_selector_rmr",
+        0x22188: "thumb_rvbar_rmr_function_entry",
+        0x221A0: "thumb_rvbar_selector_rmr_continuation",
+        0x221E0: "cpu2_cpu3_helper",
+        0x22224: "cpu2_cpu3_helper_wrapper",
+        0x2ADDC: "cpu2_cpu3_parent_function",
+        0x2AE08: "cpu2_cpu3_entry_caller",
     }
     targets = {address + address_delta: name for address, name in target_offsets.items()}
     decoders = {
@@ -443,17 +446,28 @@ def verify(
     if primary_entry != 0x20400:
         raise RuntimeError(f"primary Boot0 entry changed: {primary_entry:#x}")
 
+    inner_boot0 = boot0[INNER_BOOT0_OFFSET:INNER_BOOT0_OFFSET + INNER_BOOT0_BYTES]
+    spl2 = boot0[SPL2_OFFSET:SPL2_OFFSET + SPL2_BYTES]
+    if len(inner_boot0) != INNER_BOOT0_BYTES or hashlib.sha256(inner_boot0).hexdigest() != INNER_BOOT0_SHA256:
+        raise RuntimeError("primary inner 64 KiB Boot0 does not match its pinned component identity")
+    if inner_boot0[4:12] != b"eGON.BT0" or egon_entry_address(inner_boot0) != 0x21300:
+        raise RuntimeError("primary inner Boot0 eGON entry is not 0x21300")
+    if len(spl2) != SPL2_BYTES or struct.unpack_from("<I", spl2, 0)[0] != 0xEA000016:
+        raise RuntimeError("primary SPL2 component identity or size changed")
+    if egon_entry_address(spl2) != 0x20060:
+        raise RuntimeError("primary SPL2 entry is not 0x20060 when loaded at 0x20000")
+
     selectors = (0, 1, 2, 3, 7, 10)
-    cases = [run_case(boot0, selector) for selector in selectors]
+    cases = [run_case(inner_boot0, selector) for selector in selectors]
     arm_selectors = (0, 1, 2, 0x100, 0x102)
-    arm_cases = [run_arm_case(boot0, selector) for selector in arm_selectors]
+    arm_cases = [run_arm_case(spl2, selector) for selector in arm_selectors]
     thumb_entry_cases = [
-        run_thumb_function_entry_case(boot0, selector, payload)
+        run_thumb_function_entry_case(inner_boot0, selector, payload, entry_address=0x22188)
         for selector, payload in ((0, 0x00020060), (1, 0x12345678), (2, 0x00020060), (0x102, 0x89ABCDEF))
     ]
-    call_xrefs = scan_direct_call_xrefs(boot0)
-    entry_cfg = trace_entry_reachable_control_flow(boot0)
-    arm_startup_stub_cfg = trace_entry_reachable_control_flow(boot0, entry_address=0x22300)
+    call_xrefs = scan_direct_call_xrefs(inner_boot0)
+    entry_cfg = trace_entry_reachable_control_flow(inner_boot0, entry_address=0x21300)
+    arm_startup_stub_cfg = trace_entry_reachable_control_flow(inner_boot0, entry_address=0x21300)
     secondary_report = None
     if secondary_boot0_path is not None:
         secondary_capture = secondary_boot0_path.read_bytes()
@@ -477,7 +491,7 @@ def verify(
         secondary_entry = egon_entry_address(secondary)
         if secondary_entry != 0x21300:
             raise RuntimeError(f"secondary Boot0 entry changed: {secondary_entry:#x}")
-        primary_body = boot0[0x2000:0x10000]
+        primary_body = inner_boot0[0x1000:0xF000]
         secondary_body = secondary[0x1000:0xF000]
         if primary_body != secondary_body:
             raise RuntimeError("primary/secondary Boot0 shifted code-body equivalence changed")
@@ -494,9 +508,9 @@ def verify(
                 "identical": True,
                 "file_offset_delta": "-0x1000",
             },
-            "direct_call_xrefs": scan_direct_call_xrefs(secondary, address_delta=-0x1000),
+            "direct_call_xrefs": scan_direct_call_xrefs(secondary),
             "entry_reachable_control_flow": trace_entry_reachable_control_flow(
-                secondary, entry_address=secondary_entry, address_delta=-0x1000
+                secondary, entry_address=secondary_entry
             ),
             "thumb_function_entry_cases": [
                 run_thumb_function_entry_case(secondary, selector, payload, entry_address=0x22188)
@@ -505,19 +519,21 @@ def verify(
         }
     report = {
         "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
-        "execution_scope": "host-only Unicorn emulation of a bounded function from the exact captured Boot0; RMR read/write are modeled; no target hardware or MMIO was accessed",
+        "execution_scope": "host-only Unicorn emulation of functions from the primary inner Boot0 and SPL2 components in the exact captured container; RMR read/write are modeled; no target hardware or MMIO was accessed",
         "boot0": {
             "bytes": len(boot0),
             "sha256": digest,
             "load_base": hex(BOOT0_LOAD_BASE),
             "egon_checksum_valid": True,
             "egon_entry": hex(primary_entry),
+            "inner_boot0": {"file_offset": hex(INNER_BOOT0_OFFSET), "bytes": len(inner_boot0), "sha256": INNER_BOOT0_SHA256, "load_base": hex(BOOT0_LOAD_BASE), "egon_entry": "0x21300"},
+            "spl2": {"file_offset": hex(SPL2_OFFSET), "bytes": len(spl2), "load_base": hex(BOOT0_LOAD_BASE), "egon_entry": "0x20060"},
         },
         "routine": {
-            "function_entry": "0x23188",
+            "function_entry": "0x22188",
             "selector_continuation": hex(ROUTINE),
             "instruction_state": "Thumb",
-            "selector_input": "function entry 0x23188 reads SYSCRL+0x24 into R2; continuation 0x231a0 masks R2 with 0x7 and compares against 0x2",
+            "selector_input": "primary inner Boot0 function entry 0x22188 reads SYSCRL+0x24 into R2; continuation 0x221a0 masks R2 with 0x7 and compares against 0x2",
             "branch": "R2[2:0] == 2 selects CPU_SUBSYS_CTRL; otherwise CPUXCFG",
             "selected_registers": {
                 "CPU_SUBSYS_CTRL_RVBARADDR0_L": "0x08100040",
@@ -537,12 +553,12 @@ def verify(
         "secondary_boot0_analysis": secondary_report,
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
-                "address": "0x231e0",
+                "address": "0x221e0",
                 "observed_fixed_rvbar_high_literal": hex(RVBAR_HIGH_CPUXCFG),
                 "note": "separate helper; its fixed CPUXCFG literal must not be conflated with the selector-driven routine above",
             },
             "arm_state_reset_path": {
-                "address": "0x31100",
+                "address": "0x20100",
                 "selector_source": "0x03000024",
                 "predicate": "selector & 0xff != 0",
                 "rvbar_low_literals": ["0x09010040", "0x08100040"],
@@ -551,7 +567,7 @@ def verify(
             },
         },
         "limitations": [
-            "The full-function replay from 0x23188 models SYSCRL+0x24 and caller R0, observes the selected RVBAR low-word write followed by a zero high-word write, and models RMR value 3. It does not establish the live selector value or prove the caller executes in normal device boot.",
+            "The full-function replay from 0x22188 models SYSCRL+0x24 and caller R0, observes the selected RVBAR low-word write followed by a zero high-word write, and models RMR value 3. It does not establish the live selector value or prove the caller executes in normal device boot.",
             "The separate CPU2/CPU3 helper's fixed 0x09010044 write remains a distinct unresolved address-alias question.",
             "No live SYSCRL value, H700 register alias decode, CPU power state, PSCI state, or hardware reset behavior was read or inferred.",
         ],

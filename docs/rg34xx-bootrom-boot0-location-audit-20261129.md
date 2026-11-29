@@ -51,3 +51,11 @@ No firmware or media writes, BROM modification, target MMIO, SID/eFuse reads, pa
 `candidate_eligible=false`,
 `hardware_qualified=false`,
 `hardware_applied=0`.
+
+## 2026-11-29 superseding correction: primary outer selector
+
+The statement above that the primary eGON entry `0x20400` does not reach the CPU-startup candidate is limited to the outer selector's bounded CFG and is not a conclusion about the selected primary boot stage. The outer image installs a temporary trampoline at `0x50000`, copies either the inner Boot0 (`file +0x1000`, source `0x21000`, 64 KiB) or SPL2 (`file +0x11000`, source `0x31000`, 48 KiB) to `0x20000`, then branches to `0x20000`.
+
+If inner Boot0 is selected, its own eGON header at file offset `0x1000` enters at `0x21300`, the same VMA as the standalone secondary image. The primary inner Boot0 and secondary image differ at only five recorded bytes, so the secondary CFG's CPU2/CPU3 helper path is also present in the primary inner image. The outer selector's live conditions are unknown; the selected stage remains unresolved. See [the superseding outer-selector audit](rg34xx-primary-boot0-outer-selector-audit-20261129.md).
+
+Do not interpret the outer entry's lack of a direct CFG edge to the inner entry as proof that the primary stock-position boot path lacks the CPU helper chain.

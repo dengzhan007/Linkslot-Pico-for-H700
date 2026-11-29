@@ -187,3 +187,16 @@ Safety boundary unchanged: this was host-only execution of a bounded Boot0 funct
 ## Safety boundary
 
 Source/manual/disassembly cross-check only. No SID dump, MMIO read/write, CPU status or RVBAR readback, PSCI/SMC invocation, payload execution, boot-media write, firmware write, or hardware application occurred.
+
+## 2026-11-29 superseding correction: component VMA and primary-inner CPU path
+
+This section supersedes the earlier primary-versus-secondary VMA interpretation above. The 128 KiB primary capture is an outer selector/container, not a flat 128 KiB executable image. Its `0x20400` entry uses `0x50000` only as a temporary trampoline; the selected inner Boot0 or SPL2 component is copied to `0x20000` before entry.
+
+- Primary inner Boot0: file offset `0x1000`, 64 KiB, load VMA `0x20000`, eGON entry `0x21300`.
+- Secondary Boot0: standalone 64 KiB image, load VMA `0x20000`, eGON entry `0x21300`.
+- The primary inner image and secondary image differ at five bytes only. Their executable body therefore shares the same post-load VMAs; do not add or subtract `0x1000` from runtime addresses merely because the primary inner image is stored at file offset `0x1000` in the outer container.
+- Correct inner-Boot0 addresses are RVBAR/RMR function `0x22188`, continuation `0x221a0`, CPU2/CPU3 helper `0x221e0`, and wrapper `0x22224`. Earlier primary labels `0x23188`, `0x231a0`, `0x231e0`, `0x23224`, candidate stub `0x22300`, and parent/wrapper addresses offset by `+0x1000` are superseded; subtract `0x1000` for those inner-Boot0 VMA labels.
+- SPL2 is a separate candidate loaded at `0x20000`; its entry is `0x20060`, its AArch64 candidate region begins at `0x20188`, and the ARM-state path previously labeled `0x31100` is at component VMA `0x20100`. The outer trampoline at `0x50000` is not SPL2.
+- The CPU reset audit now slices the primary inner Boot0 before disassembly, and the handoff emulator separately loads the inner Boot0 and SPL2 at their post-trampoline VMA. It no longer analyzes the outer-container file offsets as if they were runtime addresses.
+
+The outer selector still chooses between the inner Boot0 and SPL2 using runtime state and image-integrity checks. Those runtime values are unknown, so neither candidate is asserted to be the stage selected on the captured boot. The CPU2/CPU3 helper remains conditional; no H700 register equivalence or live reset state is claimed.

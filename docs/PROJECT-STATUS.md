@@ -1,3 +1,9 @@
+## 2026-11-29 follow-up: correct primary-inner and SPL2 analysis inputs
+
+- Corrected the host CPU-startup audit to slice the primary inner 64 KiB Boot0 at capture offset `0x1000` before disassembly. Its post-trampoline VMA is `0x20000`; CPU helper/caller are `0x221e0` / `0x22224`, not `0x231e0` / `0x23224`.
+- Corrected the host handoff emulator to analyze the inner Boot0 at `0x20000` and SPL2 separately at `0x20000`. The SPL2 ARM-state path is `0x20100`; its AArch64 region begins at `0x20188`. The secondary Boot0 CFG is now compared at the same runtime VMA, without an artificial `-0x1000` relocation.
+- Added explicit inner-image checksum/identity checks. Runtime outer-selector choice remains unknown; the static result is conditional on the selected candidate. This is still host-only analysis and does not authorize MMIO reads, payload execution, firmware writes, or hardware application.
+
 ## 2026-11-29 RG34XX primary Boot0 outer-selector / SPL2 VMA correction
 
 - Corrected a material interpretation error in the earlier primary Boot0 CFG: the primary 8 KiB-position image is an outer selector/container. Its entry `0x20400` installs and jumps through a temporary trampoline at `0x50000`; that trampoline copies the selected component to `0x20000` and branches to `0x20000`. Therefore `0x50000` is **not** the SPL2 load VMA.

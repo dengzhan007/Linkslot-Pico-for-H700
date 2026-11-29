@@ -14,6 +14,9 @@ from capstone.arm import ARM_OP_IMM, ARM_OP_MEM
 
 BOOT0_LOAD_BASE = 0x20000
 PRIMARY_BYTES = 131072
+PRIMARY_INNER_OFFSET = 0x1000
+PRIMARY_INNER_BYTES = 0x10000
+PRIMARY_INNER_SHA256 = "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b"
 PRIMARY_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
 RESET_DEFAULT = 0x13FF0101
 SID_BASE = 0x03006000
@@ -132,20 +135,31 @@ def main() -> int:
     if not meta.get("checksum_valid"):
         raise RuntimeError("primary Boot0 eGON checksum validation is not true")
 
-    # Boot0 is loaded at 0x20000; code address 0x231e0 maps to file offset 0x31e0.
-    helper = disassemble(raw, 0x231E0, 0x23216)
-    caller = disassemble(raw, 0x23224, 0x2323E)
+    inner = raw[PRIMARY_INNER_OFFSET:PRIMARY_INNER_OFFSET + PRIMARY_INNER_BYTES]
+    inner_digest = hashlib.sha256(inner).hexdigest()
+    if len(inner) != PRIMARY_INNER_BYTES or inner_digest != PRIMARY_INNER_SHA256:
+        raise RuntimeError("primary inner Boot0 does not match the pinned 64 KiB component")
+    inner_checked = bytearray(inner)
+    struct.pack_into("<I", inner_checked, 12, 0x5F0A6C39)
+    inner_checksum = sum(struct.unpack(f"<{PRIMARY_INNER_BYTES // 4}I", inner_checked)) & 0xFFFFFFFF
+    if inner_checksum != struct.unpack_from("<I", inner, 12)[0]:
+        raise RuntimeError("primary inner Boot0 eGON checksum is invalid")
+
+    # The outer selector copies the inner Boot0 to 0x20000 before entry.
+    # Component offset 0x21e0 therefore executes at VMA 0x221e0.
+    helper = disassemble(inner, 0x221E0, 0x22216)
+    caller = disassemble(inner, 0x22224, 0x2223E)
 
     literal_pairs = (
-        (0x231E0, 0x090100C4),
-        (0x231F6, 0x09010044),
-        (0x23204, 0x09010000),
+        (0x221E0, 0x090100C4),
+        (0x221F6, 0x09010044),
+        (0x22204, 0x09010000),
     )
     literal_map = {}
     for pc, expected in literal_pairs:
         load = require(helper, pc, "ldr", "pc")
         address = literal_target(load)
-        actual = u32(raw, address - BOOT0_LOAD_BASE)
+        actual = u32(inner, address - BOOT0_LOAD_BASE)
         if actual != expected:
             raise RuntimeError("Boot0 literal at 0x%08x is 0x%08x, expected 0x%08x" % (
                 address, actual, expected
@@ -157,39 +171,39 @@ def main() -> int:
 
     # DBG_REG1 bit clear, one-hot mask ORed into 0x09010044, C0_RST_CTRL bit clear.
     for pc, mnemonic, fragment in (
-        (0x231EA, "ldr", "r3, [r2]"),
-        (0x231EC, "mvns", "r5, r4"),
-        (0x231EE, "ands", "r3, r5"),
-        (0x231F0, "str", "r3, [r2]"),
-        (0x231FA, "ldr", "r2, [r3]"),
-        (0x231FC, "orrs", "r4, r2"),
-        (0x231FE, "str", "r4, [r3]"),
-        (0x23208, "ldr", "r2, [r3]"),
-        (0x2320A, "ands", "r5, r2"),
-        (0x2320C, "str", "r5, [r3]"),
+        (0x221EA, "ldr", "r3, [r2]"),
+        (0x221EC, "mvns", "r5, r4"),
+        (0x221EE, "ands", "r3, r5"),
+        (0x221F0, "str", "r3, [r2]"),
+        (0x221FA, "ldr", "r2, [r3]"),
+        (0x221FC, "orrs", "r4, r2"),
+        (0x221FE, "str", "r4, [r3]"),
+        (0x22208, "ldr", "r2, [r3]"),
+        (0x2220A, "ands", "r5, r2"),
+        (0x2220C, "str", "r5, [r3]"),
     ):
         require(helper, pc, mnemonic, fragment)
 
-    gate_load = require(caller, 0x2322A, "ldr", "pc")
+    gate_load = require(caller, 0x2222A, "ldr", "pc")
     gate_literal_address = literal_target(gate_load)
-    gate_value = u32(raw, gate_literal_address - BOOT0_LOAD_BASE)
+    gate_value = u32(inner, gate_literal_address - BOOT0_LOAD_BASE)
     if gate_value != 0x03006248:
         raise RuntimeError("Boot0 CPU-reset gate literal changed: 0x%08x" % gate_value)
     if not (SID_BASE <= gate_value < SID_BASE + SID_SIZE):
         raise RuntimeError("Boot0 CPU-reset gate address no longer falls in the documented H616 SID window")
 
-    require(caller, 0x2322C, "ldr", "r3, [r3]")
-    shift = require(caller, 0x2322E, "lsls", "r3, r3")
+    require(caller, 0x2222C, "ldr", "r3, [r3]")
+    shift = require(caller, 0x2222E, "lsls", "r3, r3")
     if int(shift.operands[-1].imm) != 2:
         raise RuntimeError("Boot0 gate shift is no longer two bits")
-    branch = require(caller, 0x23230, "bpl")
-    if branch_target(branch) != 0x2323E:
+    branch = require(caller, 0x22230, "bpl")
+    if branch_target(branch) != 0x2223E:
         raise RuntimeError("Boot0 CPU-reset gate skip target changed")
-    require_reg_imm(require(caller, 0x23232, "movs"), "r0", 2)
-    call2 = require(caller, 0x23234, "bl")
-    require_reg_imm(require(caller, 0x23238, "movs"), "r0", 3)
-    call3 = require(caller, 0x2323A, "bl")
-    if branch_target(call2) != 0x231E0 or branch_target(call3) != 0x231E0:
+    require_reg_imm(require(caller, 0x22232, "movs"), "r0", 2)
+    call2 = require(caller, 0x22234, "bl")
+    require_reg_imm(require(caller, 0x22238, "movs"), "r0", 3)
+    call3 = require(caller, 0x2223A, "bl")
+    if branch_target(call2) != 0x221E0 or branch_target(call3) != 0x221E0:
         raise RuntimeError("Boot0 CPU2/CPU3 reset helper targets changed")
 
     # H616 reference semantics: C0_RST_CTRL[3:0] is CPU[3:0] reset.
@@ -238,15 +252,20 @@ def main() -> int:
         raise RuntimeError("expected BL31 CPUCFG C0_CTRL_REG0 AArch64-mode setup was not recovered")
 
     report = {
-        "schema": "rg34xx-boot0-cpu-reset-static-audit-v2",
+        "schema": "rg34xx-boot0-cpu-reset-static-audit-v3",
         "primary_boot0": {
-            "bytes": len(raw),
-            "sha256": digest,
+            "bytes": len(inner),
+            "capture_bytes": len(raw),
+            "sha256": inner_digest,
+            "capture_sha256": digest,
+            "component_file_offset": "0x00001000",
             "load_base": "0x00020000",
             "eGON_checksum_valid": True,
-            "routine_address": "0x000231e0",
-            "routine_file_offset": "0x000031e0",
-            "caller_address": "0x00023224",
+            "eGON_entry": "0x00021300",
+            "routine_address": "0x000221e0",
+            "routine_component_file_offset": "0x000021e0",
+            "routine_capture_file_offset": "0x000031e0",
+            "caller_address": "0x00022224",
         },
         "boot0_cpu_reset_helper": {
             "debug_register": "0x090100c4 (DBG_REG1)",
@@ -330,7 +349,7 @@ def main() -> int:
             "assessment_boundary": "Static evidence suggests CPU1-CPU3 remain held off at initial BL33 handoff, but ROM/secure/indirect paths and live H700 register state are not proven.",
         },
         "limitations": [
-            "The file named boot0-secondary.bin is a second Boot0 image copy/slot, not CPU1 firmware.",
+            "The file named boot0-secondary.bin is a second Boot0 image copy/slot, not CPU1 firmware. This report audits the primary inner Boot0 at capture offset 0x1000, not the outer selector entry at 0x20400.",
             "The reset default is a hardware reset value, not live readback at BL31->BL33 handoff.",
             "The 0x03006248 feature-bit runtime value is not captured; CPU2/CPU3 helper runs only when bit29 is set.",
             "0x03006248 falls inside the H616 SID address window at offset 0x248, but the public H616 register list does not define this word or bit29. Its exact H700 meaning is unknown; only a masked single-bit read should be considered, never a full SID dump.",
@@ -346,8 +365,8 @@ def main() -> int:
     markdown = [
         "# RG34XX Boot0 / BL31 CPU startup static audit",
         "",
-        "- Primary Boot0: %d bytes, SHA-256 %s; eGON checksum valid." % (len(raw), digest),
-        "- CPU reset helper: 0x231e0 (file offset 0x31e0); caller 0x23224.",
+        "- Primary inner Boot0: %d bytes, SHA-256 %s; captured at +0x1000 inside the 128 KiB outer container." % (len(inner), inner_digest),
+        "- CPU reset helper: 0x221e0 (inner-image offset 0x21e0; primary-capture offset 0x31e0); caller 0x22224.",
         "- Helper clears DBG_REG1.C_DBGPWRUPREQ[core], ORs one-hot bit into 0x09010044, then writes C0_RST_CTRL & ~(1 << core). Under the H616 map, 0x09010044 is CPU0 RVBARADDR0_H; CPU2/CPU3 high words are 0x09010054/0x0901005c. H700 alias semantics are unverified.",
         "- Caller reads 0x03006248; bit 29 selects helper calls for core 2 and core 3. Core 1 is not passed to this helper.",
         "- Gate address 0x03006248 is in the H616 SID window [0x03006000,0x03007000), offset 0x248; the public register tables do not define this word/bit29.",

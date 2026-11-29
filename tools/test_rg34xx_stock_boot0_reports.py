@@ -225,7 +225,7 @@ def main() -> int:
     assert struct.unpack_from("<I", spl2, 0x4A80)[0] == 0xD51EC040  # MSR RMR_EL3
     assert struct.unpack_from("<I", spl2, 0x4A88)[0] == 0xD503207F  # WFI reset loop
     assert struct.unpack_from("<I", spl2, 0x5C40)[0] == 0xD2800804  # callback 0x25c40
-    assert struct.unpack_from("<I", spl2, 0x5C4C)[0] == 0x17FFFF55  # tail branch to 0x559a0
+    assert struct.unpack_from("<I", spl2, 0x5C4C)[0] == 0x17FFFF55  # tail branch to 0x259a0
     assert struct.unpack_from("<I", spl2, 0x59A0)[0] == 0xA9BA7BFD  # shared device callback body
     print("PASS: SPL2 callback and name pointers resolve directly at load VMA 0x20000; labels are FEL/MMC1/MMC2/MMC2_2")
     print("LIMIT: callback mapping is resolved, but no direct [x18+264] assignment is present; selector provenance remains open")
