@@ -190,6 +190,19 @@ def main() -> int:
     assert struct.unpack_from("<Q", spl2, 0xB6B0 + 24)[0] == 0x27C20  # link-time write callback
     assert struct.unpack_from("<Q", spl2, 0xB6B0 + 56)[0] == 2  # controller index -> R-TWI0
     assert struct.unpack_from("<Q", spl2, 0xB6B0 + 0x48 + 56)[0] == 2
+
+    # SPL2 is polyglot at 0x20060: A32 eGON entry branches to 0x200e4;
+    # after RMR requests A64 reset, the same bytes decode as TST X0,X0; B 0x20188.
+    for offset, expected in {
+        0x60: 0xEA00001F, 0x64: 0x14000049, 0xE4: 0xE24F000C,
+        0x120: 0xE5900024, 0x124: 0xE21000FF, 0x130: 0xE5810000,
+        0x134: 0xF57FF04F, 0x138: 0xF57FF06F, 0x13C: 0xEE1C0F50,
+        0x140: 0xE3800003, 0x144: 0xEE0C0F50, 0x148: 0xF57FF06F,
+        0x14C: 0xE320F003, 0x150: 0xEAFFFFFD, 0x154: 0x09010040,
+        0x158: 0x03000000, 0x15C: 0x08100040, 0x160: 0x00020060,
+        0x188: 0x1400003C,
+    }.items():
+        assert struct.unpack_from("<I", spl2, offset)[0] == expected, (hex(offset), hex(expected))
     print("PASS: RG34XX SPL2 requests DCDC2=940 mV and DCDC3=1100 mV via PMIC I2C slave 0x34")
     print("PASS: regulator table maps DCDC2/DCDC3 to 0x84/0x85 and control masks 0x02/0x04")
     print("PASS: SPL2 controller-index 2 resolves to MMIO base 0x07081400 (R-TWI0); selected descriptor index remains externally initialized")

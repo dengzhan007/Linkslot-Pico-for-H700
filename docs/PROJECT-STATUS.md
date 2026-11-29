@@ -1,3 +1,12 @@
+## 2026-11-29 SPL2 dual-state entry decoded
+
+- The SPL2 candidate is a polyglot A32/A64 entry at `0x20060`: BROM's A32 eGON transfer branches to `0x200e4`; after the A32 path programs the selected RVBAR low alias and requests RMR bits `[1:0]=3`, the A64 reset interpretation of the same `0x20060` bytes executes `TST X0,X0; B 0x20188`.
+- The A32 path reads `0x03000024[7:0]`, selects `0x09010040` when zero or `0x08100040` when nonzero, writes vector `0x20060`, performs DSB/ISB, requests RMR reset, then WFI-loops if reset does not occur. The A64 path at `0x20188` performs CurrentEL/EL3/EL2/EL1 setup and continues to main SPL2 at `0x24ad8`.
+- This is evidence of an A32-to-A64 reset-mode handoff, **not** evidence that SPL2 starts CPU2/CPU3. Which H700 RVBAR alias controls the executing core and the actual live selector value remain unresolved.
+- Added machine-checked byte assertions to the host handoff audit and stock Boot0 report regression, plus [the dedicated SPL2 dual-state entry audit](rg34xx-spl2-dual-state-entry-audit-20261129.md).
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
 ## 2026-11-29 primary outer-selector branch policy decoded
 
 - Decoded the primary 128 KiB outer selector beyond its candidate extents. The captured machine code reads RTC retention `0x070001f8` bit 16 and the GP14/GP15 attempt pair at `0x07000138/0x0700013c`.

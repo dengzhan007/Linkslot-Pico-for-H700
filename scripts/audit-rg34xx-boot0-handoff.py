@@ -491,6 +491,37 @@ def verify(
     if stock_fnv != outer_policy_words[0x724] or spl2_fnv != outer_policy_words[0x728]:
         raise RuntimeError("inner Boot0/SPL2 payload FNV-1a does not match the outer selector constants")
 
+    # SPL2 is deliberately dual-state at the same reset vector:
+    # eGON enters it in A32, while RMR requests a reset into A64 at 0x20060.
+    spl2_entry_words = {
+        0x60: 0xEA00001F,  # A32 eGON branch to 0x200e4; A64 TST X0, X0
+        0x64: 0x14000049,  # A64 B 0x20188
+        0xE4: 0xE24F000C,  # A32 context/setup entry
+        0x120: 0xE5900024, # read SYSCRL + 0x24
+        0x124: 0xE21000FF, # test low 8 bits
+        0x130: 0xE5810000, # write selected RVBAR low
+        0x134: 0xF57FF04F, # DSB SY
+        0x138: 0xF57FF06F, # ISB SY
+        0x13C: 0xEE1C0F50, # read RMR
+        0x140: 0xE3800003, # ORR RMR with 3
+        0x144: 0xEE0C0F50, # write RMR
+        0x148: 0xF57FF06F, # ISB SY
+        0x14C: 0xE320F003, # WFI if reset has not occurred
+        0x150: 0xEAFFFFFD, # remain in WFI
+        0x154: 0x09010040, # selector low8 == 0
+        0x158: 0x03000000, # SYSCRL base
+        0x15C: 0x08100040, # selector low8 != 0
+        0x160: 0x00020060, # A64 reset vector
+        0x188: 0x1400003C, # A64 branch to common EL setup at 0x20278
+    }
+    for offset, expected in spl2_entry_words.items():
+        actual = struct.unpack_from("<I", spl2, offset)[0]
+        if actual != expected:
+            raise RuntimeError(
+                f"SPL2 dual-state entry word at component offset {offset:#x}: "
+                f"{actual:#010x} != {expected:#010x}"
+            )
+
     selectors = (0, 1, 2, 3, 7, 10)
     cases = [run_case(inner_boot0, selector) for selector in selectors]
     arm_selectors = (0, 1, 2, 0x100, 0x102)
@@ -552,7 +583,7 @@ def verify(
             ],
         }
     report = {
-        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v3",
+        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v4",
         "execution_scope": "host-only Unicorn emulation of functions from the primary inner Boot0 and SPL2 components in the exact captured container; RMR read/write are modeled; no target hardware or MMIO was accessed",
         "boot0": {
             "bytes": len(boot0),
@@ -613,6 +644,23 @@ def verify(
         "entry_reachable_control_flow": entry_cfg,
         "arm_startup_stub_reachable_control_flow": arm_startup_stub_cfg,
         "secondary_boot0_analysis": secondary_report,
+        "spl2_dual_state_entry": {
+            "eGON_a32_entry": "0x20060",
+            "a32_entry_branch_target": "0x200e4",
+            "a32_reset_setup": "save minimal CPU context; read SYSCRL+0x24; choose RVBAR low alias; write 0x20060; DSB/ISB; RMR := RMR | 3; ISB; WFI until reset",
+            "selector_source": "0x03000024",
+            "selector_predicate": "value & 0xff",
+            "selector_zero_rvbar_low": "0x09010040",
+            "selector_nonzero_rvbar_low": "0x08100040",
+            "rvbar_low_value": "0x00020060",
+            "rmr_value_model": "0x3 (isolated emulator models initial RMR as zero; captured code ORs 3 into the prior value)",
+            "a64_reset_entry": "0x20060",
+            "a64_entry_instruction": "TST X0, X0; B 0x20188",
+            "a64_el_setup": "CurrentEL dispatch; conditional SCR_EL3/HCR_EL2/CPTR and CPACR setup; CNTFRQ handling; SPSel=1; continue at 0x24ad8",
+            "semantic_boundary": "A32-to-A64 reset-mode handoff is present; this path alone does not prove CPU2/CPU3 startup or identify which RVBAR alias controls the executing core",
+            "runtime_selector_value": "NOT_CAPTURED",
+            "host_emulation_scope": "isolated A32 selector/RMR function only; RMR reset and subsequent A64 execution are not emulated",
+        },
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
                 "address": "0x221e0",
