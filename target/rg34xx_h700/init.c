@@ -26,6 +26,11 @@ extern void platform_halt(void);
  */
 void h700_minimal_boot(void)
 {
+#if defined(H700_RG34XX_PI12_EARLY_ACCESS_ENABLE) && H700_RG34XX_PI12_EARLY_ACCESS_ENABLE
+    /* Optional visible proof-of-entry: active-high PI12 power LED on.
+     * This path is compile-time disabled by default and is not hardware-approved. */
+    (void)h700_rg34xx_power_led_early_init();
+#endif
     _dputs("H700_MINIMAL_LK_ENTRY\n");
     platform_halt();
 }
