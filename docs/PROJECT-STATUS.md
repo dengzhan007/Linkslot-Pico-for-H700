@@ -1,3 +1,10 @@
+## 2026-11-29 CPU startup assessment split by outer-selector branch
+
+- The primary outer selector's semantics are now statically decoded: clean cold boot selects SPL2; resume bit 16 or any nonzero GP14/GP15 attempt pair selects inner stock Boot0. The live register values at the inventory boot remain unknown.
+- SPL2 uses a dual-state `0x20060` entry: A32 setup programs one RVBAR low alias, requests RMR bits `[1:0]=3`, and transitions to A64 at `0x20188`. This is a core warm-reset path, not evidence of CPU2/CPU3 startup.
+- The inner stock Boot0 CPU2/CPU3 helper is on the separate resume/recovery branch and remains conditional on bit29 of `0x03006248`. The SPL2 A32 alias predicate (`value & 0xff`) differs from the inner Boot0/native SPL predicate (`value & 7 == 2`); selector values other than 0 or 2 can choose different aliases. The runtime selector is not captured.
+- Updated the BL31 CPU reset audit to include the SPL2 candidate and both outer-selector branches. CPU1-CPU3 hold-off remains **PROBABLE, NOT DEVICE-VERIFIED**; no allocator/SMP gate is opened.
+
 ## 2026-11-29 SPL2 dual-state entry decoded
 
 - The SPL2 candidate is a polyglot A32/A64 entry at `0x20060`: BROM's A32 eGON transfer branches to `0x200e4`; after the A32 path programs the selected RVBAR low alias and requests RMR bits `[1:0]=3`, the A64 reset interpretation of the same `0x20060` bytes executes `TST X0,X0; B 0x20188`.

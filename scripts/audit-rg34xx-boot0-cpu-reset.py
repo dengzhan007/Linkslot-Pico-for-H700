@@ -17,6 +17,9 @@ PRIMARY_BYTES = 131072
 PRIMARY_INNER_OFFSET = 0x1000
 PRIMARY_INNER_BYTES = 0x10000
 PRIMARY_INNER_SHA256 = "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b"
+PRIMARY_SPL2_OFFSET = 0x11000
+PRIMARY_SPL2_BYTES = 0xC000
+PRIMARY_SPL2_FNV1A32 = 0xA53CCFFB
 PRIMARY_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
 RESET_DEFAULT = 0x13FF0101
 SID_BASE = 0x03006000
@@ -48,6 +51,13 @@ def sun50iw9p1_rvbar_high_address(selector_value: int) -> int:
 
 def u32(raw: bytes, offset: int) -> int:
     return struct.unpack_from("<I", raw, offset)[0]
+
+
+def fnv1a32(data: bytes) -> int:
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
 
 
 def normalize(value: str) -> str:
@@ -144,6 +154,22 @@ def main() -> int:
     inner_checksum = sum(struct.unpack(f"<{PRIMARY_INNER_BYTES // 4}I", inner_checked)) & 0xFFFFFFFF
     if inner_checksum != struct.unpack_from("<I", inner, 12)[0]:
         raise RuntimeError("primary inner Boot0 eGON checksum is invalid")
+
+    spl2 = raw[PRIMARY_SPL2_OFFSET:PRIMARY_SPL2_OFFSET + PRIMARY_SPL2_BYTES]
+    if len(spl2) != PRIMARY_SPL2_BYTES or fnv1a32(spl2) != PRIMARY_SPL2_FNV1A32:
+        raise RuntimeError("primary SPL2 component does not match the pinned 48 KiB FNV identity")
+    spl2_words = {
+        0x60: 0xEA00001F, 0x64: 0x14000049, 0xE4: 0xE24F000C,
+        0x120: 0xE5900024, 0x124: 0xE21000FF, 0x130: 0xE5810000,
+        0x134: 0xF57FF04F, 0x138: 0xF57FF06F, 0x13C: 0xEE1C0F50,
+        0x140: 0xE3800003, 0x144: 0xEE0C0F50, 0x148: 0xF57FF06F,
+        0x14C: 0xE320F003, 0x150: 0xEAFFFFFD, 0x154: 0x09010040,
+        0x158: 0x03000000, 0x15C: 0x08100040, 0x160: 0x00020060,
+        0x188: 0x1400003C,
+    }
+    for offset, expected in spl2_words.items():
+        if u32(spl2, offset) != expected:
+            raise RuntimeError("SPL2 dual-state entry word changed at component offset 0x%x" % offset)
 
     # The outer selector copies the inner Boot0 to 0x20000 before entry.
     # Component offset 0x21e0 therefore executes at VMA 0x221e0.
@@ -252,7 +278,7 @@ def main() -> int:
         raise RuntimeError("expected BL31 CPUCFG C0_CTRL_REG0 AArch64-mode setup was not recovered")
 
     report = {
-        "schema": "rg34xx-boot0-cpu-reset-static-audit-v3",
+        "schema": "rg34xx-boot0-cpu-reset-static-audit-v4",
         "primary_boot0": {
             "bytes": len(inner),
             "capture_bytes": len(raw),
@@ -310,6 +336,34 @@ def main() -> int:
             "reference_url": "https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf",
             "caveat": "H700 CPUCFG equivalence and live register state require on-device readback; H616 manual is a family reference",
         },
+        "outer_selector_boot_branch": {
+            "normal_clean_cold": "SPL2 at capture +0x11000, loaded at 0x20000",
+            "resume_or_nonzero_attempt_pair": "inner stock Boot0 at capture +0x1000, loaded at 0x20000",
+            "runtime_register_values": "NOT_CAPTURED",
+            "source_policy": "retention 0x070001f8 bit16; attempt pair 0x07000138/0x0700013c",
+        },
+        "spl2_entry_path": {
+            "component_capture_offset": "0x00011000",
+            "component_bytes": len(spl2),
+            "fnv1a32": "0x%08x" % fnv1a32(spl2),
+            "load_vma": "0x00020000",
+            "eGON_a32_entry": "0x00020060",
+            "a32_branch_target": "0x000200e4",
+            "a32_reset_setup": "save context; read SYSCRL+0x24; choose RVBAR low alias; write 0x20060; DSB/ISB; RMR := RMR | 3; ISB; WFI loop if reset does not occur",
+            "selector": {
+                "register": "0x03000024",
+                "predicate": "value & 0xff",
+                "zero_rvbar_low": "0x09010040",
+                "nonzero_rvbar_low": "0x08100040"
+            },
+            "a64_reset_entry": "0x00020060",
+            "a64_entry": "TST X0, X0; B 0x20188",
+            "a64_el_setup_entry": "0x00020188",
+            "a64_main_continuation": "0x00024ad8",
+            "runtime_selector_value": "NOT_CAPTURED",
+            "semantic_boundary": "A32-to-A64 warm-reset handoff is present; this entry path does not itself show CPU2/CPU3 reset release or per-core startup",
+            "host_emulation": "A32 selector/RMR function is replayed separately by audit-rg34xx-boot0-handoff.py; reset and A64 continuation are not executed"
+        },
         "native_spl": {
             "source_commit": "cbe253a43f46cf551cc9a6c79a84015bde3686cf",
             "writes_primary_rvbar_pair_only": True,
@@ -346,7 +400,7 @@ def main() -> int:
             "gate_bit29_live_value": "NOT_CAPTURED",
             "c0_rst_ctrl_live_value": "NOT_CAPTURED",
             "h700_register_equivalence": "NOT_VERIFIED",
-            "assessment_boundary": "Static evidence suggests CPU1-CPU3 remain held off at initial BL33 handoff, but ROM/secure/indirect paths and live H700 register state are not proven.",
+            "assessment_boundary": "Normal clean-cold path selects SPL2 and performs an A32-to-A64 warm-reset handoff; resume/recovery selects inner stock Boot0 with conditional CPU2/CPU3 helper. No secondary-core release was recovered in the reviewed SPL2 entry shim, native SPL source, or matched BL31 direct-MMIO scan, but indirect/secure paths and live H700 register state are not proven.",
         },
         "limitations": [
             "The file named boot0-secondary.bin is a second Boot0 image copy/slot, not CPU1 firmware. This report audits the primary inner Boot0 at capture offset 0x1000, not the outer selector entry at 0x20400.",
@@ -366,6 +420,9 @@ def main() -> int:
         "# RG34XX Boot0 / BL31 CPU startup static audit",
         "",
         "- Primary inner Boot0: %d bytes, SHA-256 %s; captured at +0x1000 inside the 128 KiB outer container." % (len(inner), inner_digest),
+        "- Normal clean-cold outer-selector path selects the 48 KiB SPL2 candidate at capture +0x11000; resume/attempt-recovery selects the inner stock Boot0.",
+        "- SPL2 has a dual-state entry at 0x20060: A32 eGON entry branches to 0x200e4, writes one selected RVBAR low alias, requests RMR|3, then WFI; the A64 interpretation of 0x20060 branches to 0x20188 and continues to 0x24ad8.",
+        "- The SPL2 A32→A64 entry is a core warm-reset transition, not evidence of CPU2/CPU3 startup. The live SYSCRL selector and alias semantics are unknown.",
         "- CPU reset helper: 0x221e0 (inner-image offset 0x21e0; primary-capture offset 0x31e0); caller 0x22224.",
         "- Helper clears DBG_REG1.C_DBGPWRUPREQ[core], ORs one-hot bit into 0x09010044, then writes C0_RST_CTRL & ~(1 << core). Under the H616 map, 0x09010044 is CPU0 RVBARADDR0_H; CPU2/CPU3 high words are 0x09010054/0x0901005c. H700 alias semantics are unverified.",
         "- Caller reads 0x03006248; bit 29 selects helper calls for core 2 and core 3. Core 1 is not passed to this helper.",
@@ -378,7 +435,8 @@ def main() -> int:
         "",
         "## Required interpretation",
         "",
-        "- Static evidence makes CPU1-CPU3 hold-off PROBABLE for this Boot0/SPL/BL31 source set: CPU1 is not touched by the helper; CPU2/CPU3 are only passed to a helper that clears reset bits; and the H616 family reset default asserts bits 1-3. This is not an H700 device verification.",
+        "- The outer selector has two distinct paths: clean cold boot selects SPL2 for an A32→A64 warm-reset handoff; resume or a nonzero attempt pair selects inner stock Boot0, where the CPU2/CPU3 helper is conditionally reachable.",
+        "- Static evidence makes CPU1-CPU3 hold-off PROBABLE, not device-verified: the reviewed SPL2 entry shim and native SPL source do not directly release secondary cores, the inner stock Boot0 helper only runs under the unknown bit29 gate and its reset writes assert bits under the H616 reference convention, and matched BL31 has no recovered direct secondary reset/RVBAR writes. H700 alias semantics and indirect/secure paths remain unresolved.",
         "- Treat CPU1-CPU3 hold-off as PROBABLE, not device-verified. Before executing a diagnostic BL33, collect read-only C0_RST_CTRL (0x09010000), C0_CPU_STATUS (0x09010080), RVBARADDR0-3 and DBG_REG0/1 via an existing trusted environment.",
         "- Do not enable SMP. Keep the single-core LK gate open until live readback or a reviewed explicit Boot0/SPL hold-off patch proves the other cores remain in reset for the full LK lifetime.",
         "- The Boot0 helper writes 0x09010044 for core2/core3 calls. Under the H616 map this is CPU0 RVBARADDR0_H, not CPU2/CPU3 RVBARADDR2_H/3_H; do not interpret it as secondary-vector setup. H700 alias semantics remain unverified.",

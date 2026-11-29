@@ -200,3 +200,25 @@ This section supersedes the earlier primary-versus-secondary VMA interpretation 
 - The CPU reset audit now slices the primary inner Boot0 before disassembly, and the handoff emulator separately loads the inner Boot0 and SPL2 at their post-trampoline VMA. It no longer analyzes the outer-container file offsets as if they were runtime addresses.
 
 The outer selector still chooses between the inner Boot0 and SPL2 using runtime state and image-integrity checks. Those runtime values are unknown, so neither candidate is asserted to be the stage selected on the captured boot. The CPU2/CPU3 helper remains conditional; no H700 register equivalence or live reset state is claimed.
+
+## 2026-11-29 SPL2 A32→A64 path and RVBAR alias predicate comparison
+
+The primary outer selector's clean-cold branch chooses the embedded 48 KiB SPL2; resume or a nonzero GP14/GP15 attempt pair chooses the 64 KiB inner stock Boot0. These are different execution paths and must not be merged into one generic “Boot0 startup” narrative.
+
+The SPL2 A32 entry shim at `0x200e4` reads `SYSCRL+0x24` and tests **the low byte**:
+- low byte zero → write `0x20060` to `0x09010040`;
+- any nonzero low byte → write `0x20060` to `0x08100040`.
+
+It then requests RMR bits `[1:0]=3`; the same address `0x20060` is interpreted in AArch64 state as `TST X0,X0; B 0x20188`.
+
+This predicate differs from both the inner Boot0 Thumb routine and the pinned BaseOS-MultiFrontend native SPL source:
+- Inner Boot0 Thumb routine: `(SYSCRL+0x24 & 7) == 2` selects the `0x08100044` high alias; otherwise `0x09010044`.
+- Pinned native SPL source at commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`: `(readl(0x03000024) & 7) == 2 ? 0x08100040 : 0x09010040`.
+- SPL2 A32 shim: `(value & 0xff) != 0` selects `0x08100040`; zero selects `0x09010040`.
+
+The paths agree for selector values 0 and 2, but diverge for values such as 1 or 3. The selector value at the user's device was not captured. Do not assume the broader SPL2 low-byte predicate is equivalent to the vendor/native SPL low-three-bit predicate.
+
+The public H700/SUN50IW9P1 Brandy header maps `SUNXI_CPUXCFG_BASE` to `0x09010000` and defines `RVBARADDR0_L/H = CPUXCFG_BASE + 0x40/+0x44`; the alternate `0x08100000` window is identified as a CPU-subsystem alias in related Allwinner family headers, but its exact RG34XX silicon decode is not verified. The two address windows and the selector predicate therefore remain an unresolved alias question, not a proven bug or proven equivalence.
+
+The A32→A64 shim programs one selected RVBAR low word and requests a warm reset. It does not, by itself, demonstrate CPU2/CPU3 power-up or release. The inner Boot0 CPU2/CPU3 helper is a separate resume/recovery-branch path and remains gated by the unknown bit29 at `0x03006248`.
+
