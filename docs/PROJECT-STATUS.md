@@ -1,3 +1,12 @@
+## 2026-11-29 exact RG34XX target-DTB LED decode — PASS
+
+- The original extracted target DTB is present in the reports branch and has now been decoded directly. Host-only workflow [RG34XX target DTB LED identity audit #1](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252763964) completed successfully, verifying SHA-256 \`c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1\`.
+- Exact target DTB declarations: \`work_led=<0x4b 0x08 0x0c ...>\` = PI12; \`low_pwr_led=<0x4b 0x08 0x0b ...>\` = PI11. This closes the prior uncertainty caused by normalized JSON omitting vendor properties and corroborates two independent RG34XX package DTS files plus the community GPIO labels.
+- The original vendor kernel implementation remains unavailable because Anbernic has not published the RG34XX kernel source. Do not repeat function-name searches absent a newly identified source archive or symbols.
+- PI12 is the board-declared work LED candidate, not a proven dedicated power LED. The current driver’s active-high assumption and physical/electrical polarity remain unverified. Keep PI12 and PI11 out of the MMIO path; no driver behavior changed.
+- Exact-DTB decoder artifact: [run 46252763964](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46252763964). The workflow's subsequent rerun and documentation-triggered general audit are tracked separately; no need to rerun the completed exact-DTB decode absent input/hash changes.
+- Safety gates unchanged: \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`candidate_eligible=false\`, \`hardware_qualified=false\`, \`hardware_applied=0\`. No target MMIO, payload execution, firmware/media write, or hardware application.
+
 ## 2026-11-29 exact RG34XX target-DTB LED audit added
 
 - Located the raw target TOC1 DTB in the reports branch: \`reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/dtb.bin\`, 144,384 bytes, SHA-256 \`c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1\`. The earlier check only covered normalized JSON and therefore did not establish whether the original binary carried vendor LED properties.
