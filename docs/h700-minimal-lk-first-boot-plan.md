@@ -40,11 +40,11 @@ Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platfor
 | Item | Classification | Reason / stopping condition |
 |---|---|---|
 | Exact BL33 entry address and image header/entry packaging | **A-blocker** | Must prove the actual package invokes the expected A32 entry and does not collide with BL31/loader metadata |
-| Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **A-blocker** | CRT0 writes/clears these ranges before `kmain`; no safe placement is approved yet |
-| DRAM ownership and non-overlap with monitor, handoff records, display/DMA and unknown reservations | **A-blocker** | Existing Linux memblock is not a free-RAM map for the replacement BL33 runtime |
+| Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **Partially closed for minimal A** | The target-address overlay link now checks raw file <=32 KiB, `_end <= 0x4a008000`, and the full 8 KiB stack inside the active 32 KiB BL33 slot. It is not a full LK link or hardware placement approval |
+| DRAM ownership and non-overlap with monitor, handoff records, display/DMA and unknown reservations | **Not required for minimal A external arena; remains open for full runtime** | The no-heap minimal path is constrained to the existing 32 KiB BL33 slot. Matched BL31 trace #14 observed no data accesses outside its reserved 16 MiB monitor window before ERET. This does not approve the separate low-DRAM app arena or rule out DMA/secure-world activity |
 | CPU mode / entry register and cache/MMU contract | **Partially closed for matched path** | Actual matched BL31 binary in Unicorn explicitly writes `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, and `SCTLR_EL1=0x30c00820` (M/C/I clear); explicit zero writes cover TTBR0/1, TCR, MAIR/AMAIR, ACTLR, CPACR and VBAR. See the 2026-11-29 ERET audit. This is not physical silicon qualification; VBAR is zero until the wrapper installs it.
 | Minimal `kmain` that does not call the normal scheduler path | **A-implementation** | Can be implemented and host-checked without a GIC/timer provider |
-| Diagnostic output path | **A-risk** | UART0 is the best-supported candidate (SPL configures it; exact monitor has a reuse path), but target BL33 access state, SPC fuse effect and physical non-SP pad route are not proven |
+| Diagnostic output path | **A-risk** | Read-only Linux inventory confirms UART0 at `0x05000000`, PH0/PH1 muxed to UART0, APB2/UART0 at 24 MHz and `ttyS0` 115200. This is post-boot Linux state only; BL33-entry pad/clock state and physical non-SP route remain unproven |
 | GIC + 10 ms scheduler timer | **B-deferred** | Needed by normal LK kernel path; bypassed by minimal `kmain` |
 | Heap, newlib, RTC, SDC0/VFS, Rust runtime | **B-deferred** | Not touched by a no-heap proof-of-life |
 | Display, audio, input, emulator cores, cloud/MOD/Web | **C-deferred** | Product functionality, not first entry proof |
@@ -90,3 +90,12 @@ The package/branch/vector source audit is complete and recorded in `docs/rg34xx-
 The previous EL1 cache/MMU uncertainty is now closed for the pinned RG34XX monitor/Boot0/TOC1 path at the binary-backed emulation level. CI run [#2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46235476497) executes the actual matched monitor and asserts the explicit EL1 writes before ERET. In particular, `SCTLR_EL1=0x30c00820` has M/C/I clear. This removes the need to assume the vendor monitor preserves an enabled EL1 MMU/cache state.
 
 This does not close DRAM ownership, target placement, UART diagnostic output, or physical qualification. `VBAR_EL1=0` at ERET, so the existing early vector installation must remain ahead of any operation that could fault. No target image, firmware write, payload execution, or hardware application is authorized.
+
+
+## 2026-11-29 bounded memory-path update
+
+The matched BL31 data-access trace is now machine-checked by [H700 BL31 to BL33 entry-state audit #14](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46236819174): 47,799 CPU data accesses (22,513 reads, 25,286 writes) all landed in the reserved `[0x48000000,0x49000000)` monitor window; none landed in `[0x40080000,0x42000000)`. The trace is limited to the verifier's mapped `[0x40000000,0x50000000)` DRAM and ends at the first ERET. It does not prove DMA, upper 768 MiB, cache aliases, post-ERET secure-world activity, or physical silicon behavior.
+
+More importantly for Milestone A, the minimal no-heap path does not need the separate low-DRAM application arena. The target-address overlay link now enforces that the flat image and runtime BSS/`_end`, including the 8 KiB CRT0 exception/SVC stack, stay within the already designated 32 KiB BL33 slot `[0x4a000000,0x4a008000)`. The compile/link step passed in Linkslot LK Rust feasibility #1147 (run [46237732146](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46237732146)); the complete workflow was still running at the time of this update. This is a host target-link result, not a bootable image or hardware authorization.
+
+The low-DRAM interval remains unapproved and may still be needed for the full Linkslot runtime, heap, cores and payloads. Do not remove the fail-closed `H700_MEMORY_LAYOUT_APPROVED` gate for normal builds.
