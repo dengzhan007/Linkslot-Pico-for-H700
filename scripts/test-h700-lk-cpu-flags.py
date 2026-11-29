@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 SOURCE = r"""
-volatile unsigned int h700_cpu_flag_probe(volatile unsigned int value) {
+unsigned int h700_cpu_flag_probe(volatile unsigned int value) {
     return (value << 3) ^ (value >> 2) ^ 0x5a5a1234u;
 }
 """
