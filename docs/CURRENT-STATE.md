@@ -1,9 +1,10 @@
 # 当前状态（单一事实源）
 
 **更新：** 2026-11-29　**分支：** `porting/linkslot-1.0.45-feasibility`（分支名为历史遗留，目标源码基线为 Linkslot main 1.0.49）
-**用途：** 本文件回答"现在处于哪个阶段、还差什么、下一步做什么"。历史变更流水见 [PROJECT-STATUS.md](PROJECT-STATUS.md)，路线与阶段验收见 [roadmap.md](roadmap.md)，执行准则见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)。
+**用途：** 本文件回答"现在处于哪个阶段、还差什么、下一步做什么"。**新接手请先读 [INDEX.md](INDEX.md)**（仓库主索引：目标、方案、验收、进度、目录导航）。历史变更流水见 [docs/journal/](journal/)，路线与阶段验收见 [roadmap.md](roadmap.md)，执行准则见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)。
 
-> 说明：`PROJECT-STATUS.md` 与 `roadmap.md` 采用**倒序追加**，新条目写在文件顶部。它们记录过程与证据，不保证内部旧段落已被就地更正。**任何冲突以本文件 + 最新日期的专题审计为准。**
+> 说明：历史流水已于 2026-11-29 **按日拆分**到 `docs/journal/YYYY-MM-DD.md`，`PROJECT-STATUS.md` 与 `roadmap.md` 只保留结构化章节 + 索引。journal 是**过程与证据记录**，旧段落未就地更正；**任何冲突以本文件 + 最新日期的专题审计为准。**
+
 
 ## 1. 项目目标（不变）
 
@@ -24,6 +25,12 @@
 - `M0 / M1 / M2 / M3`（见 PROJECT-STATUS 旧段落）：M1 曾指"SPL 只读预检路径"，M2 才是"BL33/LK 最小启动"。
 - `M1-T0…T4`（roadmap 旧章节）、`M1-S0…S4`（[m1-bl33-diagnostic.md](m1-bl33-diagnostic.md)）：指"自建 A32 诊断 payload + 独立 TF1 实测"这一旧交付路线。
 - 出现 "M1" 时先判断语境：**讨论 SPL/capsule/诊断 payload 的是历史路线；讨论最小 LK 启动的是当前 Milestone A。**
+
+**并行线（存在，但不计入 Milestone A 进度）：** M1 自建 SPL 路线并未终止，2026-11-29 19:00 起在 `main` 上以 **geometry-only 契约**继续推进——链接出 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，用于证明 SRAM/heap/GPT 表地址几何关系；审计强制 `execution_authorized=false`，CI 只产出 `M1-GEOMETRY-CONTRACT.json`。
+
+- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的阻断项只有 BL33 打包配对与可观测通道两项（见第 3 节）。
+- 该线的价值在于：一旦 A 需要"真 SPL"，几何关系已有可复用结论。风险在于：它持续吸收工时（11-29 原则文档发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR），容易再次压过 A。
+
 
 ## 3. Milestone A 当前状态
 
@@ -86,6 +93,7 @@ hardware_applied            = 0
 ## 7. 文档地图
 
 **现行权威（读这些即可）：**
+- **接手入口：[INDEX.md](INDEX.md)**（仓库主索引：目标/方案/验收/进度/导航）
 - 目标与边界：[README.md](../README.md)、[architecture.md](architecture.md)、[decisions.md](decisions.md)
 - 执行准则：[DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)
 - 当前状态：本文件
@@ -93,6 +101,9 @@ hardware_applied            = 0
 - 启动链真相：[h700-bl33-memory-ownership.md](h700-bl33-memory-ownership.md)、[h700-bl33-image-format.md](h700-bl33-image-format.md)、[rg34xx-boot-handoff-audit.md](rg34xx-boot-handoff-audit.md)
 - LK 运行时：[h700-lk-project.md](h700-lk-project.md)、[h700-newlib-runtime.md](h700-newlib-runtime.md)
 - 上游基线：[upstream-baselines.md](upstream-baselines.md)
+
+**按日日志（过程与证据）：** [docs/journal/](journal/) — 2026-11-25…11-29，共 291 节，正文逐字保留。查"某个结论是哪天、哪次 CI 得出的"用它；查"现在是什么状态"用本文件。
+
 
 **专题审计（按日期，仅供追溯结论来源）：** `*-20261128.md`、`*-20261129.md`、`rg34xx-*-audit.md`、`h700-*-audit.md`。
 

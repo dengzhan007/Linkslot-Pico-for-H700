@@ -1,0 +1,249 @@
+# 仓库主索引（新接手必读）
+
+> **这份文件是唯一入口。** 任何 agent（人或其他模型）接手本仓库时，读完本文件即可知道：
+> 仓库是什么、任务目标是什么、方案怎么走、验收怎么算、现在到哪一步、下一步做什么、哪些文件别读。
+>
+> 读完顺序：**本文件 → [CURRENT-STATE.md](CURRENT-STATE.md) → [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) → 动手前读 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。**
+>
+> **写任何文档之前，先读 [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md)（强制规则）。**
+
+**更新：** 2026-11-29 23:00 (+08)　**工作分支：** `porting/linkslot-1.0.45-feasibility`　**HEAD：** `8032773c`
+
+---
+
+## 0. 30 秒读懂
+
+| 问题 | 答案 |
+|---|---|
+| 这是什么 | 面向 **Anbernic RG34XX（非 SP）/ Allwinner H700 / Cortex-A53** 的**裸机**游戏平台：开机直接进 Linkslot 游戏库，不启动 Linux |
+| 现在做什么 | **Milestone A：最小可诊断 LK 启动**（专用 TF 卡上点亮一个能输出字符的 LK，不是产品） |
+| 做完了吗 | **没有。** 从未在真机上启动过自建镜像；所有结论目前都是 host/CI 级或静态审计级 |
+| 还差什么 | 两个 A-blocker：①BL33 镜像**配对打包**未闭环 ②**外部可观测输出通道**未资格化 |
+| 最大风险 | 文档/审计产出远超固件代码（11-29 单日 620 提交里约 96% 是 docs/scripts/tools），"看起来在推进"但可上机的东西没增加 |
+| 能不能上机 | **不能。** 四道安全门全关，任何实机写入/执行都需要用户逐次单独授权 |
+
+---
+
+## 1. 任务目标
+
+### 1.1 产品目标（不变）
+
+在 RG34XX 上做一个**不依赖 Linux 的低功耗裸机前端**：上电 → 直接进 Linkslot 游戏库 → 首期玩 GB/GBC/GBA → 关机只保存即时恢复状态（不待机、不重启 Linux）。完整边界见 [README.md](../README.md) 与 [architecture.md](architecture.md)。
+
+### 1.2 里程碑与验收标准（唯一有效编号）
+
+| 里程碑 | 内容 | 验收标准（必须可观测、可复现） | 状态 |
+|---|---|---|---|
+| **A** | 最小可诊断 LK 启动候选（专用 TF1 卡，非产品） | 真机上 LK 启动并**通过外部通道输出可读字符**；重复启动 ≥3 次行为一致；不破坏原厂启动链 | **进行中** |
+| **B** | 平台运行时（GIC+10 ms tick、存储/VFS、heap、console、input、display、audio、RTC、Rust/newlib） | A 的重复启动证据成立后才开始 | 未开始 |
+| **C** | Linkslot 产品（UI、三核心、存档/云同步、MOD、LAN、CPU 策略、LED） | B 完成后 | 未开始 |
+
+> **编号纪律：** 只使用 A/B/C。`M0/M1/M2/M3`、`M1-T0…T4`、`M1-S0…S4` 全部是**历史编号**，出现在旧文档里，不得用于新任务。`M1` 一词有两种历史含义（"SPL 只读预检"与"最小 LK 启动"），看到 `M1` 先判断语境。
+
+---
+
+## 2. 实施方案
+
+### 2.1 主线
+
+```
+原厂 Boot0/BL31（不改）
+      ↓  AArch32 BL33  ← 本项目产出（GammaOS LK 血统）
+   LK + H700 C HAL（platform/h700）
+      ↓  窄 C ABI / HAL 服务
+   Rust no_std Linkslot 前端（integration/）
+      ↓  Core ABI
+   C/C++ 静态模拟器核心（mGBA 等）
+```
+
+**不改的东西：** 原厂 Boot0、TOC1、BL31、分区表。**改的东西：** 只替换 BL33（p4 分区 32 KiB 槽内的载荷）。
+
+### 2.2 语言分工（硬约束）
+
+| 层 | 语言 | 允许做的事 | 禁止 |
+|---|---|---|---|
+| 启动链 / LK / HAL | C + ARM 汇编 | 寄存器访问、入口、板级资源所有权 | — |
+| 前端业务 | Rust `no_std` | 数据模型、输入状态机、UI、渲染命令 | Linux `std`、线程、动态 `.so` |
+| 模拟器核心 | C/C++ 静态链接 | 通过 Core ABI 暴露 ROM/输入/视频/音频/存档 | 依赖某个前端或 HAL 内部实现 |
+| 工具/审计/CI | Python/Shell | 只在开发机上运行 | **不得进入设备启动链或运行路径** |
+
+### 2.3 硬性禁止（违反即回滚）
+
+1. 不推测物理内存地址；不写 Boot/SD 启动区；不执行未经验证的 payload。
+2. 任何硬件寄存器写入必须有精确板级证据 + 独立测试 + 用户授权。
+3. 不得用"CI 绿了"代替"硬件已通过"。CI 只证明它实际执行的那几条检查。
+4. 不得把 Linux Linkslot 的 ELF/线程/EGL/ALSA/evdev 直接搬进 LK。
+
+---
+
+## 3. 当前进度
+
+### 3.1 已闭合（host/静态级，可复用，不要重复审计）
+
+| 项 | 结论 |
+|---|---|
+| 极简 `kmain` 链接（`H700_MINIMAL_BOOT`） | 与 pinned LK CRT0/异常向量同一链接，无未解析符号 |
+| 32 KiB 槽内布局 | raw 6,252 B；`_end=0x4a003890`；8 KiB 异常栈；余量 26,516 B |
+| VBAR 前一指令 | 改 PC 相对 `adr`，链接后反汇编确认 MCR→ISB |
+| BL31→BL33 EL1 交接（模拟） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`、`VBAR_EL1=0` |
+| UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`；**DLAB=1 时 `+0x04` 是 DLH 不是 IER**；DLL=13、FCR=7、LCR=3、MCR=3 |
+| 打包工具 | `scripts/package-h700-bl33.py` 可按已核验 native-loader header 打包（`0x640` 区、32 KiB extent、A32 `B` 解码） |
+
+### 3.2 未闭合（阻塞 A 或构成 A-risk）
+
+| 项 | 分类 | 具体缺口 |
+|---|---|---|
+| BL33 打包**配对** | **A-blocker** | 工具在，但没有用当前 minimal LK 链接产物生成过一份包；没有证明"包内 entry == 链接后 A32 入口且不覆盖 BL31/loader 元数据" |
+| 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
+| 完整 LK 对象图 | A-risk | 只做了局部链接，递归 make 对象图与未解析符号清单未生成 |
+| DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
+| GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
+
+### 3.3 并行线（存在，但不计入 A 进度）
+
+**M1 自建 SPL 路线未终止**，2026-11-29 起在 `main` 上以 **geometry-only 契约**推进：链接一个 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，仅用于证明 SRAM/heap/GPT 表地址几何关系。审计**强制** `execution_authorized=false`，CI 产出 `M1-GEOMETRY-CONTRACT.json`。
+
+- 它**不是** A 的 blocker，**不能**算作 A 的进展。
+- 风险：该线持续吸收工时（11-29 原则文档 13:32 发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR）。
+- 已知差异：`main` 的审计脚本（121 行）比工作分支（60 行）**更严格**（额外校验 5 个 manifest 标志与 `board_init_f_behavior` 前缀），尚未合并回工作分支。
+
+### 3.4 安全门（全关，任何文档不得声称已开启）
+
+```
+H700_MEMORY_LAYOUT_APPROVED = false
+candidate_eligible          = false
+hardware_qualified          = false
+hardware_applied            = 0
+H700_RG34XX_PI12_EARLY_ACCESS_ENABLE = 0
+H700_UART0_DEBUG_ENABLE             = 未编译
+```
+
+首次上机必须另过四道门（artifact / memory / observation / execution），见 [m1-observation-channel-decision-20261129.md](m1-observation-channel-decision-20261129.md)。
+
+### 3.5 上游基线
+
+| 分支 | 版本 | 文件数 | 用途 |
+|---|---:|---:|---|
+| `upstream/linkslot/`（main） | 1.0.49 | 851 | **首期移植基线** |
+| `upstream/linkslot/DEV/` | 1.1.0 | 875 | 下一代参考（Arcade/NeoGeo/FBNeo），首期不引入 |
+| `upstream/linkslot/test/` | 1.0.60 | 854 | 差异审查；**已不等同于 main** |
+
+归档 HEAD `6122c8f`，来源 GitCode `luguiyi691/linkslot`，2026-11-27 20:47 同步。权威记录：[upstream-baselines.md](upstream-baselines.md)。
+
+---
+
+## 4. 仓库地图
+
+| 目录 | 文件数 | 职责 | 能不能改 |
+|---|---:|---|---|
+| `docs/` | 90 | 目标、方案、审计报告、按日日志 | 可改（遵守第 5 节规则） |
+| `platform/h700/` | 131 | **真正的固件代码**：HAL、display、power、storage、runtime、UART | 改了必须过 `h700-arch-check` |
+| `scripts/` | 117 | 只读采集、审计、打包、构建编排 | 可加；**采集脚本改动必须逐行复审确保只读** |
+| `tools/` | 36 | host 侧解析器（FDT/GPT/TOC1/PFN）与单测 | 可改 |
+| `integration/` | 45 | Linkslot 前端与 mGBA 的 host/CI 集成 | 可改 |
+| `ci/` | 1 | Boot0 反汇编流水 | 慎改（证据链） |
+| `.github/workflows/` | 11 | CI 定义 | 加检查必须同时加 `paths:`，否则不会触发 |
+| `build/` | — | 采集输出、临时产物 | **不入库** |
+
+**11 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`。
+
+---
+
+## 5. 工作流规则（2026-11-29 起生效）
+
+### 5.1 日志按日拆分（重要变更）
+
+**强制规则全文见 [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md)。** 要点：
+
+```
+docs/INDEX.md            ← 本文件，唯一入口
+docs/DOCUMENTATION-RULES.md ← 文档编写与更新规则（强制）
+docs/CURRENT-STATE.md    ← 单一事实源：阶段/安全门/阻断项/下一步
+docs/journal/YYYY-MM-DD.md  ← 每天的流水与证据（旧的在下面，新的追加到当天文件）
+docs/PROJECT-STATUS.md   ← 只剩 项目目标/基线/续接规则 + 索引
+docs/roadmap.md          ← 只剩 阶段路线 + 索引
+```
+
+**规则：**
+
+1. **新进展写到当天日期文件**，不要往 `PROJECT-STATUS.md` 尾部追加。跨天就新建文件。
+2. 一天内一个主题一节，节标题以日期开头：`## 2026-11-30 SPL2 ...`。
+3. 结论变了**不要只追加新段落**——在旧段落里就地标注 `> 已被 <新文件> 更正：<新值>`。这是本仓库历史上最大的问题来源。
+4. `CURRENT-STATE.md` 只在**阶段/安全门/阻断项/下一步**变化时改。
+
+### 5.2 只读审计纪律
+
+- 采集与审计默认**只读**：不写 `mmcblk0`、不读 `/dev/mem`、不做 MMIO/SMC、不挂载 debugfs、不打开 I2C、不读 PMIC 寄存器。
+- 采集脚本任何改动，提交前必须 `git diff` 逐行复审"是否只读"。
+- 报告中出现设备序列号/MAC/本机绝对路径必须脱敏，**连自己写的 README 也要扫**。规范与可复用脚本见 `reports` 分支各采集目录下的 `REDACTION.md`，以及本仓库 `build/redact-inventory-20261127.py`。
+
+### 5.3 停止规则
+
+- 一个审计必须**先写下它要回答的那一个问题**，答完即停。
+- 已闭合项（第 3.1 节）不得重复审计。
+- 不把 A-risk 当 A-blocker 做；SMP/CPU2/CPU3/RVBAR 别名对 CPU0-only 最小启动**不是前置条件**。
+
+---
+
+## 6. 接手步骤（按序执行）
+
+```bash
+# 0. 确认分支与状态（不要在其他分支上动手）
+git fetch --all --prune
+git checkout porting/linkslot-1.0.45-feasibility
+git pull --ff-only
+
+# 1. 读三份文件：INDEX.md（本文件）→ CURRENT-STATE.md → DEVELOPMENT-EXECUTION-PRINCIPLES.md
+
+# 2. 看最近一天发生了什么
+ls docs/journal/
+
+# 3. 看 CI 是否真的绿（不要凭记忆）
+gh run list --branch porting/linkslot-1.0.45-feasibility --limit 10
+
+# 4. 只读采集（确认设备在线，脚本只读，26 s 完成）
+powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
+#    输出在 build/rg34xx-inventory-<时间戳>/，上传前必须按 REDACTION.md 脱敏
+
+# 5. 只从第 3.2 节里挑一项做，产出必须带 pass/fail
+```
+
+**本机注意：** 没有真 Python，用 `.workbuddy/binaries/python/versions/3.13.12/python.exe`；推送需要代理（Clash `127.0.0.1:7897`）或 `env -u *_proxy` 直连。
+
+---
+
+## 7. 术语与常见误读
+
+| 说法 | 正确理解 |
+|---|---|
+| "CI 全绿" | 只代表本次 workflow **实际执行的那几步**通过；Boot0 反汇编等步骤可能被 skip |
+| "1 MiB 槽" | `1 MiB 槽` / `0x4a0e0000`（896 KiB 链接上界）/ `32 KiB`（文件上限）/ `0xe0000`（探针界）是**四个不同约束** |
+| "`_end` 是 0x4a003890" | `_end` 有 5 个历史值，各自对应不同链接配置，不是同一产物的多次记录 |
+| "Boot0 entry 0x20400" | `0x20400`（外层 selector）、`0x21300`（inner/standalone）、`0x20060`（SPL2）、`0x20188`（SPL2 AArch64 区起点）是**四个不同对象** |
+| "UART +0x04 = IER = 0" | DLAB=1 时该地址是 **DLH**；该 trace 里没有 IER 写 |
+| "PMIC 是 AXP2101" | 运行时绑定的是 **`x-powers,axp2202`**（TWI5 / `5-0034`）；AXP2101 只是内核驱动/配置命名 |
+| "`test` 分支和 main 一样" | **不一样**：test 1.0.60 / 854 文件，main 1.0.49 / 851 |
+| "文档说已完成" | 先看日期，再看是否被 `CURRENT-STATE.md` 或更新的专题审计取代 |
+
+---
+
+## 8. 下一步（有界任务，按优先级）
+
+1. **BL33 打包配对闭环**（A-blocker）：用当前 minimal LK 链接产物跑 `scripts/package-h700-bl33.py`，断言包内 entry == 链接后 A32 入口、raw ≤ 32 KiB、header 可回读、不覆盖 BL31/loader 元数据，产出首份"结构完整但不可安装"的包。
+2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
+3. **完整对象图审计**（A-risk）：生成递归 make 对象图与未解析符号清单，确认极简 `kmain` 不残留 timer/thread/GIC 符号。
+4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
+
+---
+
+## 9. 文档导航
+
+**必读（5 份）：** 本文件 · [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) · [CURRENT-STATE.md](CURRENT-STATE.md) · [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) · [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)
+
+**启动链真相：** [h700-bl33-memory-ownership.md](h700-bl33-memory-ownership.md) · [h700-bl33-image-format.md](h700-bl33-image-format.md) · [rg34xx-boot-handoff-audit.md](rg34xx-boot-handoff-audit.md) · [h700-boot-image-packaging.md](h700-boot-image-packaging.md)
+
+**按日日志：** [journal/2026-11-25](journal/2026-11-25.md) · [11-26](journal/2026-11-26.md) · [11-27](journal/2026-11-27.md) · [11-28](journal/2026-11-28.md) · [11-29](journal/2026-11-29.md)（共 291 节）
+
+**专题审计（追溯结论来源用，不要当现状读）：** `*-20261128.md`、`*-20261129.md`、`rg34xx-*-audit.md`、`h700-*-audit.md`
+
+**历史/已作废（不要据此推进）：** 三份 `kernel19-*-task.md`（120 Hz 一次性派发单，已完成）· `m1-oneshot-capsule-audit.md` 等旧 M1 路线文档 · `linkslot-1.0.36/1.0.45-*`（旧版本移植记录）· `linkslot-upstream-sync.md` / `linkslot-1.0.49-1.1.0-refresh.md`（2026-11-25 快照，已被 11-27 取代）
