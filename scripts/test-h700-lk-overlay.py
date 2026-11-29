@@ -182,6 +182,22 @@ def main() -> None:
         raise RuntimeError("H700 kmain must exclude the MTK GPT header without changing non-H700 builds")
     if kernel_main_text.count("#ifndef H700_BUILD\n\tboot_time = get_timer(0);\n#endif") != 2:
         raise RuntimeError("both early kmain GPT calls must be excluded only for H700")
+    minimal_branch = (
+        "#if defined(H700_BUILD) && defined(H700_MINIMAL_BOOT)\\n"
+        "    extern void h700_minimal_boot(void);\\n"
+        "    h700_minimal_boot();\\n"
+    )
+    if minimal_branch not in kernel_main_text:
+        raise RuntimeError("H700 minimal mode must branch before normal LK initialization")
+    if "#else\\n" not in kernel_main_text or "#endif /* H700_BUILD && H700_MINIMAL_BOOT */" not in kernel_main_text:
+        raise RuntimeError("normal LK kmain must remain available outside minimal mode")
+    target_init = (Path(__file__).resolve().parents[1] / "target/rg34xx_h700/init.c").read_text(encoding="utf-8")
+    for required in ("void h700_minimal_boot(void)", '"H700_MINIMAL_LK_ENTRY\\\\n"', "_dputs(", "platform_halt();"):
+        if required not in target_init:
+            raise RuntimeError("minimal LK board halt hook missing: " + required)
+    target_rules = (Path(__file__).resolve().parents[1] / "target/rg34xx_h700/rules.mk").read_text(encoding="utf-8")
+    if "ifeq ($(H700_MINIMAL_BOOT),yes)\\nDEFINES += H700_MINIMAL_BOOT\\nendif" not in target_rules:
+        raise RuntimeError("minimal boot mode must be opt-in and disabled by default")
     for mtk_header in ("<platform/mt_gpt.h>", "<platform/mt_rtc.h>", "<platform/ram_console.h>"):
         if "#ifndef H700_BUILD\n" not in generic_debug_text or mtk_header not in generic_debug_text:
             raise RuntimeError("generic logger MTK include is not retained behind H700 guard: " + mtk_header)
