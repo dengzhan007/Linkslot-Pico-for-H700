@@ -218,7 +218,7 @@ class TestRG34XXStockTOC1(unittest.TestCase):
         gic = self.fdt["/interrupt-controller@03020000"]
         self.assertEqual(
             gic["compatible"].rstrip(bytes([0])),
-            b"arm,cortex-a15-gic\\0arm,cortex-a9-gic",
+            b"arm,cortex-a15-gic" + bytes([0]) + b"arm,cortex-a9-gic",
         )
         self.assertEqual(be32(gic["#interrupt-cells"]), 3)
         self.assertIn("interrupt-controller", gic)
