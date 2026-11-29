@@ -1,3 +1,10 @@
+## 2026-11-29 exact inventory DTB GIC/Timer test completed
+
+- Promoted the GIC/Timer evidence from third-party DTS cross-reference to exact captured-board evidence. CI fetches the pinned reports-branch DTB at `reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/dtb.bin`, verifies SHA-256 `c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1` (144,384 bytes), and decodes it host-only.
+- Added `test_rg34xx_gicv2_and_architected_timer_topology` to `tools/test_rg34xx_stock_toc1_dtb.py`. It asserts the actual inventory FDT's GICv2 compatible strings, all four GIC register regions, maintenance PPI 9, wakeupgen root parent, timer's direct GIC parent, timer PPIs 13/14/11/10, and 24 MHz clock.
+- H700 boot audit tools [run #46256501725](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46256501725) completed successfully on Windows and Linux host-tools; both full host unit-test suites passed with the new FDT assertions.
+- The exact Linux DT topology is now confirmed. The remaining blocker is no longer DT discovery: it is the BL31→BL33 runtime/security contract (exception level, `CNTHCTL_EL2`/counter access, GIC group/ownership/routing). No production timer/GIC init is enabled until those are independently established.
+- Updated [H700 Generic Timer and GIC evidence review](h700-generic-timer-gic-evidence-20261129.md).
 ## 2026-11-29 Allwinner wakeupgen source audit
 
 - Inspected the Allwinner Linux `irq-sunxi-wakeupgen.c` implementation at [YuzukiHD/TinyVision commit 356b949](https://github.com/YuzukiHD/TinyVision/blob/356b94946a4887b721423f41711c7bc94fe74a18/kernel/bsp/drivers/irqchip/irq-sunxi-wakeupgen.c).
