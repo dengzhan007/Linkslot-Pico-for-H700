@@ -1,5 +1,39 @@
 # H700 Boot0 CPUCFG register-map cross-check — 2026-11-29
 
+## 2026-11-29 Boot0 candidate startup-stub call-chain and complete Thumb RVBAR replay
+
+A second bounded control-flow walk was added from candidate ARM startup stub `0x22300`, in addition to the eGON header entry walk from `0x20400`. The candidate stub at `0x22300` branches to `0x22304`; the body sets CPSR mode/interrupt masks, configures SCTLR, sets SP to `0x58000`, calls `0x22340`, then performs `BLX 0x2bddc` at `0x2233c` into Thumb code.
+
+The candidate-stub CFG (11,120 decoded instructions, not truncated) reaches this direct chain:
+```
+ARM 0x2233c  BLX 0x2bddc
+Thumb 0x2be08 BL  0x23224
+Thumb 0x23234 BL  0x231e0  (core 2 call)
+Thumb 0x2323a BL  0x231e0  (core 3 call)
+```
+The wrapper at `0x23224` still gates its CPU2/CPU3 helper calls on bit 29 of `0x03006248`. In the same `0x2bddc` function, the path at `0x2bed2` conditionally calls `0x23188`: it loads R0 from stack output `[sp,#0xc]`, skips the call if zero, otherwise calls the Thumb RVBAR/RMR function. That stack output is supplied by the third out-parameter of `0x2bc34`; its semantic meaning and runtime value remain unresolved.
+
+### Corrected identification of the Thumb RVBAR/RMR function
+
+The actual function entry is `0x23188`, not `0x231a0`. `0x231a0` is an in-function continuation. The complete function:
+1. Reads `0x03000024`, masks bits [2:0], and selects RVBAR low word `0x08100040` when the value is 2, otherwise `0x09010040`.
+2. Writes caller R0 to that selected low word.
+3. Reads `0x03000024` again, applies the same predicate, selects the corresponding high word `0x08100044` or `0x09010044`, and writes zero.
+4. Sets modeled RMR value 3 and enters WFI.
+
+A new bounded Unicorn replay starts at the true entry `0x23188`, maps SYSCRL+0x24 as host test memory, and checks four selector/payload combinations. All passed; the ordered writes were low-word=payload followed by high-word=0. The earlier continuation-only replay at `0x231a0` remains only an isolated arithmetic test; its R2 value is supplied by the preceding instruction at `0x2319e` in the full function, not by the original caller.
+
+### Reachability and unresolved entry
+
+The separate eGON entry walk from `0x20400` decodes 230 instructions and does not reach the candidate stub or any of the CPU/RVBAR targets. Whole-image direct-call and exact-pointer scans find no direct caller or exact function-pointer literal for `0x22300`/`0x22304`. Therefore the candidate stub's external entry source is not established. Its control-flow chain proves what would execute if entered, not that ordinary RG34XX boot necessarily enters it. The ARM-state path at `0x31100` remains unreferenced by discovered direct calls and is not reached by this candidate-stub CFG.
+
+CI:
+- [BL31 static audit #46267340808](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46267340808) passed the complete-entry replay, direct-call scan, and both bounded control-flow walks.
+- The full-function replay verified selector values 0, 1, 2, and 0x102 with payloads 0x20060, 0x12345678, 0x20060, and 0x89abcdef respectively.
+
+Interpretation remains static and conditional: no live SYSCRL/SID value, H700 register alias decode, CPU reset state, or actual entry into `0x22300` was observed. No target hardware, MMIO, PSCI/SMC, payload execution, or storage/firmware write was performed. Keep all memory-layout, candidate, hardware qualification, and hardware-application gates closed.
+
+
 ## 2026-11-29 captured Boot0 direct-call and function-pointer cross-reference audit
 
 A whole-image host-side candidate scan was added to `scripts/audit-rg34xx-boot0-handoff.py`. It disassembles every halfword-aligned location as Thumb and every word-aligned location as ARM, looking for direct `BL/BLX` instructions targeting the three reviewed routines; it also byte-searches for exact little-endian function-pointer literals (including the Thumb-state bit).
