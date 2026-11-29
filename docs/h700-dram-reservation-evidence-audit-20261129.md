@@ -25,7 +25,7 @@ The report includes, among others, these reserved extents:
 
 | Start | End exclusive | Size | Ownership |
 |---|---:|---:|---|
-| `0x40080000` | `0x411b5000` | 17,? MiB (reported 17,620 KiB) | unresolved from this capture |
+| `0x40080000` | `0x411b5000` | 17.21 MiB (reported 17,620 KiB) | unresolved from this capture |
 | `0x411b6000` | `0x411b8000` | 8 KiB | unresolved |
 | `0x42000000` | `0x42001000` | 4 KiB | unresolved |
 | `0x44000000` | `0x44023240` | 143,936 bytes | unresolved |
