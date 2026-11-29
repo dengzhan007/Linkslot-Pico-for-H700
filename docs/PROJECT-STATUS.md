@@ -3940,3 +3940,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Link-closure qualification: pinned LK uses `-ffunction-sections/-gc-sections`, but we have not yet proven that the reduced kmain allows all scheduler/timer/GIC references to be discarded from the complete object graph. Scheduler/GIC hardware init is deferred for Milestone A; residual linker dependencies remain an A-risk pending a map/undefined-symbol check.
 - Remaining Milestone A blockers: (1) safe image+BSS+CRT0 stack placement and DRAM ownership; (2) exact BL33 packaging/entry/cache/MMU contract; (3) a qualified observable output provider. No real target-address ELF or payload has been built.
 - Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 Milestone A minimal-kmain regression correction
+
+- The first attempt to compile the exact extracted kmain() branch exposed a test-harness bug: the Python matcher searched for literal backslash-n text rather than actual source newlines. Linkslot LK Rust #1141 (run `46231421316`) therefore failed before compilation; this was not a target-code compiler failure.
+- Corrected the matcher to use a whitespace-aware regular expression and explicitly declared the isolated board-hook prototype in the generated translation unit. Commit: `9574f915314ae59553e005b3a9667b6cdaee8a96`.
+- New validation: H700 compile check #740 (run `46231872033`) and Linkslot LK Rust #1143 (run `46231872052`). At this status update both were still running/pending; no pass is claimed.
+- H700 compile check #738 (run `46231421321`) passed the pre-existing storage-host and freestanding-object jobs, but it did not execute the new extracted-kmain test. It must not be counted as validation of the minimal-kmain branch.
+- The new regression compiles and relocatably links only the extracted minimal kmain() plus a stub board hook. It is deliberately not a full LK link, target-address ELF, bootable image, or device proof.
+- Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
