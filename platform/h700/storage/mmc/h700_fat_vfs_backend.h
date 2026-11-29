@@ -103,4 +103,27 @@ int h700_fat_vfs_mount_and_install(
     const struct h700_gpt_partition *partition,
     const char *mount_prefix);
 
+
+/*
+ * Immutable, board-owned process-lifetime bootstrap context. This object is
+ * also the identity token for idempotent H700RuntimeServicesV1.vfs.install
+ * retries. The provider/device/IO table must remain alive after success;
+ * scan_config, GPT scratch and scan_result are consumed synchronously.
+ */
+struct h700_fat_vfs_install_context {
+    struct h700_fat_vfs *provider;
+    struct h700_sunxi_mmc_block_device *device;
+    const struct h700_sunxi_sdc0_scan_config *scan_config;
+    struct h700_gpt_partition *partitions;
+    size_t partition_capacity;
+    const char *partition_name;
+    const char *mount_prefix;
+    struct h700_sunxi_sdc0_scan_result *scan_result;
+};
+
+/* Matches h700_vfs_install_fn. Repeated calls with the same context succeed
+ * without rescanning/reinitializing the card; a different context is rejected.
+ */
+bool h700_fat_vfs_install_service(void *context);
+
 #endif /* H700_FAT_VFS_BACKEND_H */
