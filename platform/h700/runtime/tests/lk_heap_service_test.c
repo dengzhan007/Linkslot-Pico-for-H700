@@ -34,6 +34,17 @@ int h700_rg34xx_power_led_is_ready(void)
 void target_early_init(void);
 void target_init(void);
 
+/* The host lifecycle fixture does not provide the real LK debug/halt backend. */
+int _dputs(const char *str)
+{
+    (void)str;
+    return 0;
+}
+
+void platform_halt(void)
+{
+}
+
 int main(void)
 {
     assert(!h700_platform_heap_ready());
