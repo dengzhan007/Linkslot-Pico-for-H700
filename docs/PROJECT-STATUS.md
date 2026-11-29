@@ -1,3 +1,13 @@
+## 2026-11-29 M1 SPL linked layout and geometry-only isolation
+
+- Reviewed the completed full feasibility run [#46254024923](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024923) and downloaded its linked ELF/map/disassembly/callgraph artifact. The actual preflight link has 5,032 bytes of BSS within the 16 KiB ceiling; 4 KiB scratch is at \`0x30340\`, the eight-slot GPT table at \`0x30000\`, the 64 KiB heap at \`0x34000..0x44000\`, and initial stack pointer at \`0x52a00\`. Heap/stack high-water and physical memory ownership remain unproven.
+- Important distinction: the **actual preflight fixture is not inert**. Its linked entry path includes SRAM/TZPC/timer/clock setup and MMC/GPT initialization. It was only compiled/linked and statically inspected; the zero FNV sentinel prevents package planning before firmware payload reads. It must never be described as safe to execute or as a geometry-only fixture.
+- Captured RG34XX GPT evidence confirms eight table slots and the \`boot\` partition at LBA 303104 for 131072 sectors. Existing M1 host tests mirror that layout and test unique p4 lookup, bounded package reads and zero writes.
+- Strengthened the separate **geometry-only** fixture: added a dedicated fail-closed audit and six regression cases. The guard requires only the inert \`board_init_f\` loop to be reachable, zero reachable stores, no reachable initialization/device-I/O functions, and presence of the linked scratch/GPT/anchor symbols. Workflow also stages the geometry-only ELF/raw/map/nm/disassembly/callgraph/manifest/contract for review.
+- New files: [M1 SPL linked-artifact audit](m1-spl-linked-artifact-audit-20261129.md), \`scripts/audit-m1-spl-geometry-only.py\`, \`scripts/test-m1-spl-geometry-only.py\`.
+- Validation is pending in workflow triggered by these changes. Do not infer success until its run and logs are checked.
+- Safety gates unchanged: \`H700_MEMORY_LAYOUT_APPROVED=false\`, \`candidate_eligible=false\`, \`hardware_qualified=false\`, \`hardware_applied=0\`. No image execution, device I/O, media write, firmware write, or hardware application.
+
 ## 2026-11-29 runtime ABI v2 CI completion
 
 - Linkslot runtime workflow [run 46254024921](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024921) is now **completed / success** on the newlib/VFS/core ordering implementation.
