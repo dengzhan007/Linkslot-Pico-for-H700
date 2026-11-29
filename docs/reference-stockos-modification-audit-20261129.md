@@ -110,3 +110,16 @@ Pinned source links:
 - [BaseOS charger boot helper](https://github.com/pvaibhav/BaseOS/blob/d299e27139abf2b2f5e83489c2b8537405b5c9d0/overlay/usr/sbin/baseos-charger)
 - [slot LED policy script](https://github.com/slot-cfw/slot/blob/8fbc6084ece5bc9b4b18a0fb6ef423df21606f49/card/System/led.sh)
 - [StockOS settings handler](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/blob/9511ace9e40a6aea4d4cbf2d6a4215c3541ac2f4/Modify_System_Settings/mod_set/set.py)
+
+
+## Additional BaseOS early-boot behavior and CPU governor pattern
+
+The pinned BaseOS charger helper also iterates over every writable/readable \`/sys/devices/system/cpu/cpufreq/policy*/scaling_governor\` node. It records each original value under \`/run/charger/restore\`, temporarily selects \`powersave\` while waiting for explicit charger-boot input, and restores the saved governor values before showing the work LED and splash.
+
+This is a useful implementation pattern for any future temporary CPU policy:
+1. enumerate all cpufreq policies rather than assuming policy0;
+2. read and preserve each prior value;
+3. change only nodes that are both readable and writable;
+4. restore the exact prior values on the normal exit path.
+
+It is not a performance-mode implementation, does not define safe game frequencies, and must not be copied without robust crash/power-loss restoration. The StockOS Modification repository itself contains no CPU-frequency tuning implementation in the reviewed tracked files; its \`power.key\` setting is unrelated to cpufreq.
