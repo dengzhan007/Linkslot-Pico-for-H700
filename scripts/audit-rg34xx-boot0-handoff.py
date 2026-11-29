@@ -104,7 +104,10 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
             uc.emu_stop()
 
     def write_hook(_uc, _access, address, size, value, _data):
-        if address in (RVBAR_HIGH_CPU_SUBSYS, RVBAR_HIGH_CPUXCFG):
+        if address in (
+            RVBAR_HIGH_CPU_SUBSYS - 4, RVBAR_HIGH_CPUXCFG - 4,
+            RVBAR_HIGH_CPU_SUBSYS, RVBAR_HIGH_CPUXCFG,
+        ):
             writes.append({"address": hex(address), "size": size, "value": hex(value)})
 
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
@@ -135,7 +138,7 @@ def run_thumb_function_entry_case(boot0: bytes, selector: int, payload: int) -> 
         "selected_rvbar_high_address": hex(selected),
         "writes_in_order": writes,
         "rmr_value": hex(rmr_values[0]),
-        "interpretation": "the function writes caller R0 to the selected high-word address, then writes zero to that same selected address before the modeled RMR write",
+        "interpretation": "the function writes caller R0 to the selected RVBAR low word, then writes zero to the selected RVBAR high word before the modeled RMR write",
     }
 
 
