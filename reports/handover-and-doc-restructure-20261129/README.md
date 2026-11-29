@@ -17,7 +17,7 @@
 
 ## 1. 一句话现状
 
-**方向没跑偏，但二十天里可上机的东西一件都没增加。** 仓库在"写审计、写文档、重构宿主脚本"上高速运转（11-29 单日 620 个提交，统计截点见 §3），而 Milestone A 的生产级缺口仍未闭合：**完整 LK production ELF/map/raw 与 native SPL/firmware 配对**、**外部可观测输出通道资格化**。需更正：stub-linked minimal-link → 固定 TOC1 header → BL33 wrapper 的 host-only 包装链已在 11-29 较早的 CI 中通过；它不等于 production image，也没有闭合 native firmware pairing。
+**方向没跑偏，但二十天里可上机的东西一件都没增加。** 仓库在"写审计、写文档、重构宿主脚本"上高速运转（11-29 单日 620 个提交，统计截点见 §3），而 Milestone A 的剩余缺口是：**最小 LK BL33 raw 与同一代 native SPL/firmware 的安全 host-only 配对**、**外部可观测输出通道资格化**。需明确范围：6,252 B 最小 LK host link 与 6,656 B host-only wrapper 已通过；完整正常 LK 86-object runtime graph/ELF 并非 Milestone A 前置条件，已按执行准则移至 Milestone B。
 
 ---
 
@@ -127,13 +127,13 @@
 
 ### 6.3 结论
 
-**口径更正（2026-11-29）：** 本节原表把“BL33 配对打包”写成完全未做，过度概括了实际进展。现已完成的是 stub-linked minimal-link 输出的 host wrapper/header/entry/extent 回归；未完成的是完整 LK production ELF/map/raw 与同一代 native SPL/firmware package。故 A 的 production BL33 blocker 仍未闭合，但不能再表述为“包装工具未跑过”或“没有生成过包”。
+**口径更正（2026-11-29）：** 本节原表把“BL33 配对打包”写成完全未做，过度概括了实际进展。现已完成的是 6,252 B 最小 LK host link 和 stub-linked raw → 固定 TOC1 header → 6,656 B wrapper/header/entry/extent 回归；未完成的是这份最小 raw 与同一代 native SPL/firmware constants/FNV/manifest 的安全 host-only 配对。完整正常 LK runtime object graph/ELF 不属于 Milestone A，已移至 Milestone B。
 
 **进度判定：合规但低效。** 已经闭合的都是 host/静态级（极简 kmain 链接、BL31→BL33 入口寄存器、UART0 寄存器契约、打包工具就绪）。A 的两个阻断项一个都没动：
 
 | 阻断项 | 11-25 状态 | 11-29 状态 | 变化 |
 |---|---|---|---|
-| BL33 production 配对（完整 LK ELF/map/raw + native SPL/firmware） | 未做 | stub-linked host package chain 已通过；production artifact/native pairing 未做 | **host 层部分闭合，production gap 仍在** |
+| Milestone A 最小 BL33/native 配对 | 未做 | 6,252 B 最小 LK raw + 6,656 B wrapper host-only 检查已通过；同一代 native SPL/firmware constants/FNV/manifest pairing 未做 | **最小镜像 host 包装闭合，native 配对仍阻塞** |
 | 外部可观测通道（PI12 或 UART0 资格化） | 未做 | 未做 | **无** |
 
 ---
@@ -272,13 +272,13 @@ docs/
 
 ## 12. 下一步（有界任务，按优先级，每项都有 pass/fail）
 
-### 任务 1：Production BL33 / native SPL 配对闭环（A-blocker，最高优先）
+### 任务 1：Milestone A 最小 BL33 / native SPL 配对（A-blocker，最高优先）
 
-- **已闭合的子项：** stub-linked minimal-link raw → 固定 TOC1 header → `scripts/package-h700-bl33.py` 的 host-only 包装链通过；6,252 B raw 包装为 6,656 B，entry/vector/header SHA/512 B alignment/32 KiB loader extent 均通过。该 artifact 明确标注 non-installable、not hardware validated。
-- **剩余问题：** 完整 H700 LK production object graph 是否能 compile-only；其 production ELF/map/raw 能否在经过审查的 BL33 内存范围内生成；该 raw 是否能与同一代 native SPL、firmware size/FNV/header hash 和 package manifest 配对。
-- **做法：** 先完成选中对象 compile-only 与逐对象 undefined-symbol inventory；不得通过哨兵值生成 target link。只有内存布局门独立获批后，才可在 disposable host checkout 中进行 production target link/native builder pairing。
-- **pass：** 完整 production ELF/map/raw、BL33 header/entry、32 KiB loader extent、native SPL 编译常量、firmware FNV/size 和 manifest 同一代一致；产物仍标注 NON-INSTALLABLE，除非另有单独批准。
-- **fail：** 任一对象缺失/未解析符号、ELF/map/raw 不匹配、loader extent 越界、native constants 不一致，或需要修改 BL31/loader 元数据才能通过。
+- **已闭合的子项：** 最小 LK host link 6,252 B（真实 pinned CRT0/异常向量/`arch_disable_ints`）→ 固定 1,596 B TOC1 header → `scripts/package-h700-bl33.py` 输出 6,656 B host-only 包；entry/vector/header SHA/512 B alignment/32 KiB loader extent 均通过。该包 non-installable、not hardware validated。
+- **剩余问题：** 这份最小 raw 是否能通过受审计的 BaseOS native builder，与同一代 native SPL、firmware size/FNV/header hash 和 package manifest 配对。不得把完整正常 LK 86-object runtime graph/ELF 作为 A 的前置条件。
+- **做法：** 审查并复用不会触发标准 raw-capsule side-effect 路径的 host-only native pairing route；只在 disposable checkout 生成 NON-INSTALLABLE artifact，禁止写设备/执行 payload。内存布局与执行安全门仍独立关闭。
+- **pass：** 最小 raw/header/entry/32 KiB extent、native SPL 编译常量、firmware FNV/size、generation ID 与 manifest 同一代一致；产物仍标注 NON-INSTALLABLE / NOT FOR DEVICE。
+- **fail：** loader extent 越界、native constants/FNV/size 不一致、manifest generation mismatch，或必须修改 BL31/loader 元数据才能通过。
 
 ### 任务 2：可观测通道资格化（A-risk，静态优先，二选一）
 
@@ -288,13 +288,11 @@ docs/
 - **fail：** 需要猜焊盘或猜 APB1/SPC 写入。
 - 注：这是 A 验收标准"外部通道输出可读字符"的前提，**没有它 A 无法判定通过**。
 
-### 任务 3：选中对象 compile-only / undefined-symbol 审计（A-risk）
+### 任务 3：完整 LK 正常运行时对象图 compile-only / undefined-symbol 审计（B-deferred）
 
-- **已闭合的子项：** CI run #46276869020 已捕获默认 H700 项目的递归 GNU Make 图：85 个 `OBJS`、1 个 `BOOTOBJS`、5 个 `ALLMODULES`；artifact `h700-lk-object-graph.txt` SHA-256 `8107c6198272981b65c55f1645d4aeef2f0b0352f9a8ad6b37960d0b0316fb88`。该图使用 disposable parser fixture 的哨兵内存值，不生成 build output；未定义 `H700_MINIMAL_BOOT`。
-- **问题：** 86 个选中对象能否全部 compile-only；逐对象 undefined symbols 是否都能被选中 H700/LK provider 解释；极简 `kmain` 配置是否仍残留不可达的 timer/thread/GIC 链接依赖？
-- **下一步：** 捕获 `H700_MINIMAL_BOOT=yes` 的配置图；在 disposable worktree 中 compile-only 构建所有选中 C/ASM objects；生成逐对象 `arm-none-eabi-nm -u` / defined-symbol inventory，并分类 provider、MTK residual、generic LK dependency、unsupported/unknown。不得执行最终 link。
-- **pass：** 所有对象编译通过；所有未定义符号可追溯到明确的选中 provider 或已声明的外部 ABI；极简路径的保留符号边界明确。
-- **fail：** 任一对象编译失败、存在未分类符号，或极简路径仍需未实现的 MTK/GIC/timer provider。
+- **Milestone A 相关结论已闭合：** Linkslot LK Rust feasibility #46282726803 @ `a8c778e3` 的 project-guard step 21 同时捕获默认与 `H700_MINIMAL_BOOT=yes` 图；宏进入 `DEFINES`，但 85 个 `OBJS`、1 个 `BOOTOBJS`、86 个 `ALLOBJS`、5 个 `ALLMODULES` 完全不变。它只切换 `kmain` 编译路径，不裁剪完整对象图。
+- **为什么不再阻塞 A：** A 的 reduced link 已独立包含真实 pinned CRT0、异常向量、H700 board hook、logger/debug backend 与 `arch_disable_ints`，无未解析符号；全对象 compile-only 和 `nm -u` 只服务于 Milestone B 正常 scheduler/timer/GIC/runtime。
+- **后续：** Milestone B 启动时再 compile-only 构建 86 个对象，生成逐对象 undefined/defined symbol inventory 并分类 provider、MTK residual、generic LK dependency、unsupported/unknown。当前不继续此项，也不做最终 link。
 
 ### 附带建议（不占主线）
 
