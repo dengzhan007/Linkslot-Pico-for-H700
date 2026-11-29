@@ -754,3 +754,29 @@ The emitted conditional result is: LPDDR4 type 8, 672 MHz, 15 rows, 10 columns, 
 The first CI attempts (#147–#149) exposed two audit-fixture mistakes: an incorrect expected low 16-bit value for word[7], and one mistyped immediate in the pinned instruction list. Both were corrected; #150 passed the unit test and the full report-generation step. These were host-side audit failures, not hardware failures.
 
 This closes the static parameter-flow regression task, not G2's runtime ownership gate. The selected candidate, patched live parameter block, actual standby branch, save/restore completion, and CPU/DMA/cache quiescence remain unobserved. No device access or payload execution occurred.
+
+
+### 2026-11-29 bounded ownership reconciliation after minimal-kmain host link
+
+The new minimal-kmain + CRT0/vector host link closes a code-composition question only. It does not change any physical-memory ownership conclusion. Cross-checking this link result against the native SPL source trace, current loader source, matched BL31 audit, and the 2026-11-28 Linux memblock capture yields the following evidence classes:
+
+| Interval / extent | What is positively evidenced | What is not established |
+|---|---|---|
+| [0x40000000, 0x80000000) | 1 GiB trained/live DRAM capacity; Linux reports the same System RAM window | No part of the whole range is thereby granted to LK |
+| [0x40080000, 0x42000000) | Native SPL source trace has no explicit destination/copy/clear into this interval; the later A32 Linux loader writes the decompressed kernel/initrd path here | Opaque vendor BL31 pre-Linux scratch, secure-world aliases and DMA access are not proven absent; this remains candidate-only |
+| [0x42000000, 0x42001000) | Current Linux path places initrd at 0x42000000; captured memblock reserves the page | Not available while preserving Linux handoff; no LK reuse approval |
+| [0x42e00000, 0x42e46200) | Native SPL temporary firmware-package input buffer | Temporary SPL lifetime; not an LK arena |
+| [0x45000000, 0x46000000) | Native SPL BOL4 staging capacity; active image extends to 0x45829000 and is live at BL33 entry | Not free at entry; reclaim would require a separately reviewed LK-only branch and proof of no later consumer |
+| [0x48000000, 0x49000000) | Vendor BL31/monitor load and reservation | Excluded from all LK use |
+| [0x4a000000, 0x4a100000) | Native BL33 1 MiB boot-chain arena; active loader file is 32 KiB; current loader uses SP 0x4a0f0000 and page table [0x4a0f8000,0x4a0fc000) | Not a general RAM grant; the project 0x4a0e0000 package/link bound is a policy limit, not proof of free runtime memory |
+| [0x4a100000, 0x4a100a00), [0x4a200000, 0x4a223400), [0x4a300000, 0x4a3000f0) | Firmware DTBO, TOC DTB, and native handoff record extents | Preserve according to their handoff lifetimes; do not repurpose as scratch |
+| [0x77c00000, 0x7bc00000) | 64 MiB CMA reservation and matching Linux CMA evidence | Excluded |
+| [0x7bf24800, 0x7c076000) | Framebuffer extent independently identified by FDT/boot arguments | Excluded |
+| [0x7ec00000, 0x7fc00000) | 16 MiB live memblock reservation | Owner remains unknown; unknown means excluded |
+| [0x7fd65000, 0x7ff49000) and top fragments | Live memblock reservations | Owner attribution incomplete; excluded |
+
+**Bounded conclusion:** no complete positive free interval has been demonstrated for a replacement LK image plus its BSS, early stack, translation table, heap, framebuffer and DMA requirements at BL33 entry. The host link's non-overlap checks are internal geometry checks only. In particular, the native loader's 32 KiB input extent and the project's 0x4a0e0000 link/package ceiling must not be interpreted as permission to consume the intervening or surrounding DRAM.
+
+**Exact remaining evidence gap:** a complete pre-Linux BL31/secure-world memory-consumer and lifetime map for the exact matched monitor, including dynamically calculated scratch/page-table regions, cache aliases and DMA-visible ranges. Existing binary disassembly/static reference traversal narrows the known references but cannot prove absence of indirect/opaque runtime consumers or capture the live handoff ownership state. Linux memblock cannot close this gap because it is sampled after the Linux loader has populated kernel/initrd/FDT destinations. Until that evidence exists, [0x40080000,0x42000000) and all other apparently convenient holes remain unapproved.
+
+This reconciliation is a source/report review only. It does not select a new address, approve the 0x4a000000 slot for a replacement image, set MEMBASE/MEMSIZE, or authorize a test payload.
