@@ -142,7 +142,7 @@ pub const H700_RUNTIME_SERVICES_ABI_VERSION: u32 = 2;
 /// The caller must initialize and qualify the LK heap before bootstrap because
 /// H700GestureInput allocates its bounded action buffer during construction.
 #[repr(C)]
-pub struct H700RuntimeServicesV1 {
+pub struct H700RuntimeServicesV2 {
     pub abi_version: u32,
     pub struct_size: u32,
     pub time: H700TimeServiceV1,
@@ -184,7 +184,7 @@ impl<'a, C> H700RuntimeSession<'a, C> {
     /// The installer must therefore be idempotent for a later bootstrap retry.
     /// The opener is responsible for cleaning up any partially initialized core.
     pub fn bootstrap<E, F>(
-        services: &'a H700RuntimeServicesV1,
+        services: &'a H700RuntimeServicesV2,
         open_static_core: F,
     ) -> Result<Self, H700BootstrapError<E>>
     where
@@ -193,7 +193,7 @@ impl<'a, C> H700RuntimeSession<'a, C> {
         if services.abi_version != H700_RUNTIME_SERVICES_ABI_VERSION {
             return Err(H700BootstrapError::ServicesVersionMismatch);
         }
-        if (services.struct_size as usize) < size_of::<H700RuntimeServicesV1>() {
+        if (services.struct_size as usize) < size_of::<H700RuntimeServicesV2>() {
             return Err(H700BootstrapError::ServicesStructTooSmall);
         }
         if services.newlib.abi_version != H700_NEWLIB_SERVICE_ABI_VERSION {
@@ -459,10 +459,10 @@ mod tests {
         clock: &mut ClockState,
         queue: &mut QueueState,
         install_state: &mut InstallState,
-    ) -> H700RuntimeServicesV1 {
-        H700RuntimeServicesV1 {
+    ) -> H700RuntimeServicesV2 {
+        H700RuntimeServicesV2 {
             abi_version: H700_RUNTIME_SERVICES_ABI_VERSION,
-            struct_size: size_of::<H700RuntimeServicesV1>() as u32,
+            struct_size: size_of::<H700RuntimeServicesV2>() as u32,
             time: time_service(clock),
             input: input_service(queue),
             newlib: H700NewlibServiceV1 {
@@ -612,7 +612,7 @@ mod tests {
             H700RuntimeSession::<()>::bootstrap(&services, || Ok::<(), u8>(())).err(),
             Some(H700BootstrapError::ServicesStructTooSmall)
         );
-        services.struct_size = size_of::<H700RuntimeServicesV1>() as u32;
+        services.struct_size = size_of::<H700RuntimeServicesV2>() as u32;
         services.newlib.abi_version += 1;
         assert_eq!(
             H700RuntimeSession::<()>::bootstrap(&services, || Ok::<(), u8>(())).err(),
