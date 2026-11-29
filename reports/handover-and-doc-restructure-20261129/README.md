@@ -62,8 +62,9 @@
 
 | 项 | 值 |
 |---|---|
-| 工作分支 HEAD | `59ad53fe docs: register the two owner decisions (SPL Profile A, stock RTC/WDT) in the single source of truth` |
-| 本轮 4 个提交 | `728761bb` 拆分+索引+规则 / `c9e20b50` 节数更正 / `b293a92c` 换行统一 LF / `59ad53fe` 决策登记 |
+| 工作分支 HEAD | `6b728e99 docs-rules: add R10 visibility requirement` |
+| 仓库默认分支 | 已改为 `porting/linkslot-1.0.45-feasibility`（原 `main` 是 36 文件骨架，只保留作历史） |
+| 本轮提交 | `728761bb` 拆分+索引+规则 / `c9e20b50` 节数更正 / `b293a92c` 换行统一 LF / `59ad53fe` 决策登记 / `dcf0d4fa` 规则补决策触发器 / `57129220`+`6b728e99` 规则提升为一级入口 |
 | `origin/main` | `17df6f64 test: cover M1 geometry-only SPL isolation audit` |
 | 两分支关系 | main 有 2 个提交不在 porting；porting 有 2,790 个提交不在 main |
 | 11-29 当日提交数 | **620** |
@@ -211,7 +212,19 @@ docs/
 
 `main` 分支是**另一个、更旧的树**：只有 12 个 docs 文件，且**没有** `docs/PROJECT-STATUS.md`。
 在 `main` 上找不到本报告描述的文档，属于预期行为，不代表未上传。
-远端 `59ad53fe` 与本地逐文件 SHA-256 一致。
+远端 `6b728e99` 与本地逐文件 SHA-256 一致；仓库**默认分支已切换为 porting**，因此打开仓库首页即可看到 README 顶部必读表。
+
+### 9.2 `DOCUMENTATION-RULES.md` 的可见性（本轮补做）
+
+**此前该规则文件只存在于 `docs/` 目录内，`README.md` 全文 0 处提及**，仓库首页读不到它——文件存在但入口不可见，等同不存在。已在 `57129220` 修正：
+
+- `README.md` 顶部改为**「接手本仓库：先读这四份」四行表格**：主索引 / 当前状态 / **文档规则（标强制）** / 执行准则；「重要设计文档」章节同样把这四项置顶。
+- `docs/INDEX.md` 顶部改为**「必读四份（按序）」表格**，并写明提交前须满足 R9 四项检查。
+- `docs/CURRENT-STATE.md` 头部与 §7 文档地图均收录规则条目。
+- 规则自身 `R10` 新增**可见性条款**：本文件必须同时出现在上述两张顶部表格且标注强制，不得移除——防止后续提交把它挪回目录深处。
+- 附带修正一处矛盾：`m1-owner-policy-audit-20261128.md` 原被整体列入「历史/已完成（不要据此推进）」，但其 `Owner decisions` 段是两项现行决策的出处；已拆为单独条目并标注"混合性质，只取决策"。
+
+未采用根目录符号链接方案：本机 `core.symlinks=false`，提交后会退化成含路径的普通文本文件。
 
 ---
 
@@ -236,6 +249,7 @@ docs/
 
 ### 必须做
 
+0. **改任何文档之前先读 `docs/DOCUMENTATION-RULES.md`**（强制）：一个事实只写一处、结论变更必须就地更正、状态只能用四词、提交前跑 R9 四项检查。它已列在 `README.md` 与 `docs/INDEX.md` 顶部必读表里。
 1. 动手前跑 §13 的复现命令，**自己确认** HEAD、分支、CI，不要引用本报告的数字当现状。
 2. 从 `CURRENT-STATE.md` §6 / `INDEX.md` §8 的**有界任务**里挑一项做，产出必须带 pass/fail。
 3. 每个审计**先写下它要回答的那一个问题**，答完即停。
