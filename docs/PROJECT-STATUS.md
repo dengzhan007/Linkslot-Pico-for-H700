@@ -3860,3 +3860,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - No PSCI call, SMC, MMIO, register probe, payload execution, boot-media write or hardware application was performed.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
+
+
+### 2026-11-29 BL33 entry register preservation audit
+
+- Re-reviewed the exact generated CRT0 wrapper in `scripts/apply-h700-lk-overlay.py`, its source-contract regression, and the 20-byte entry snapshot ABI. Added `docs/rg34xx-bl33-entry-register-contract-audit-20261129.md`.
+- Important precision: the wrapper records SP/LR/R4/CPSR, but it is not a full incoming register-frame capture. Before entering the pinned reset path it uses R5 for CPSR, R6 for SP, R7 for LR, and R0 for the VBAR address. Thus original R0/R5/R6/R7 are clobbered; R4 remains the legacy boot-argument register and is saved separately. Do not infer undocumented meanings for incoming R0–R3.
+- `CPSR=0x1d3` decodes to AArch32 SVC mode, A/I/F masked, ARM state (`T=0`). It does not identify Secure/Non-secure state, EL3 ownership, MMU/cache state, GIC state or secondary-core status.
+- A larger snapshot cannot be added by merely extending the C struct: pre-BSS data needs a staging area outside the BSS clear, the original registers must be preserved before scratch use, and CP15/MMIO reads require a separately reviewed access/fault contract. No CRT0 code or runtime behavior was changed in this audit.
+- The runtime integration gaps remain: `target_init()` only marks post-heap phase; no target-owned `H700RuntimeServicesV1` descriptor, newlib bindings, SDC0/FAT/VFS installer or LK periodic timer implementation is installed. `h700_arch_timer_init()` is a monotonic counter provider, not `platform_set_periodic_timer()`.
+- CI #2068 (run `46227333014`) completed successfully on prior docs head `25afb701b2a47d57beb0856a6a94bfa1b69ebf6b`; both host-tools and Windows PowerShell jobs passed. New documentation commits are tracked separately below and trigger the audit workflow.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, SMC/PSCI, MMIO, PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing or hardware application.
