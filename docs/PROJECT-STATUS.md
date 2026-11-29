@@ -3454,3 +3454,32 @@ The reports-branch Linux IRQ snapshot gives the exact runtime line: GIC-0 INTID 
 Implementation constraint refined: do not select PPI 30 merely because it is named the non-secure physical timer, and do not select PPI 27 merely because Linux used it. For the first LK timer backend, the architected virtual timer PPI 27 is the leading candidate to investigate because it matches the target Linux arch_timer route; its use is conditional on proving that BL31 hands the virtual timer interface, counter access, PPI 27 routing and GIC Group1NS ownership to the A32 BL33. If any of those are absent, the backend must fail closed rather than switch to another PPI or reconfigure security groups.
 
 The first LK implementation, once separately authorized, must keep the read-only CNTVCT/CNTFRQ monotonic provider distinct from the interrupt-driven scheduler tick. A working counter read alone cannot satisfy `timer_init()`; the periodic callback requires an actual timer compare/control path plus a correctly routed and acknowledged GIC interrupt. No such writes or target diagnostic have been performed.
+
+
+
+## 2026-11-29 first-device-test observability and build-scope audit
+
+### Observation-channel disposition
+
+A focused comparison of the current M1 candidates found that **no externally observable BL33 proof-of-life channel is yet qualified**:
+
+- **CPU-only snapshot/WFI:** lowest peripheral side-effect profile, but the snapshot is in BL33 BSS and the WFI path has no qualified reader or return channel. It is a control-flow baseline, not externally observable proof-of-life.
+- **PI12 power LED:** best no-solder external indicator candidate and the driver is deliberately default-off. Its implementation only touches PIO Bank-I MUX1 (+0x124) and DATA (+0x130), preserves unrelated bits including PI11, preloads the active-high latch, and checks readback. Those are source/host properties. The inherited APB1 state at BL33 entry, exact H700 SPC decode-port mapping/fuse effect, and effective non-secure access remain unknown. Do not enable `H700_RG34XX_PI12_EARLY_ACCESS_ENABLE` or add speculative CCU/SPC writes.
+- **UART0:** strongest existing SPL→BL31→BL33 static initialization/reuse chain. The exact monitor has a UART gate-reuse path, and post-Linux reports confirm UART0/PH0/PH1. But the exact non-SP board's physical PH0/PH1 pad/net/electrical route and BL33-entry UART access state are not qualified. It cannot be treated as a usable console until that separate physical/access gate is closed.
+
+The practical ordering is therefore: retain CPU-only snapshot as a non-observable control; continue PI12 source/security provenance because it avoids soldering if qualified; retain UART0 as a fallback only if a traceable non-SP physical connection is established. Do not substitute an unverified GPIO, UART pad, or peripheral.
+
+### Build evidence boundary
+
+- `scripts/build-h700-objects.sh` is an architecture compile-only check for selected H700 HAL objects in AArch32/AArch64 configurations. It explicitly does not link the full LK/HAL image or provide a C/C++ runtime.
+- `platform/h700/rules.mk` currently links selected H700 policy/runtime/storage objects; it does not yet supply the missing board-qualified GICv2 interrupt controller and LK scheduler-timer backend.
+- `target/rg34xx_h700/rules.mk` still blocks a normal production target build unless the memory approval flag and explicit memory base/size are supplied. This gate must not be bypassed with the BaseOS 1 MiB arena or Linux post-boot free-space arithmetic.
+- The latest full `Linkslot LK Rust feasibility` run on this branch is #46209136590 at commit `2db6e951c42f4db4d2106034a9c333eeffec7b43`, completed successfully. The two latest H700 boot-audit runs #46214189631 and #46214197009 also completed successfully. These are host CI results; the H700 boot-audit workflow's skipped Boot0 disassembly/upload steps remain skipped and are not passes.
+
+### Next static work
+
+1. Build a machine-readable inventory of the pinned LK target's selected object graph and unresolved external symbols using a disposable host/cross-link profile that does not set device memory addresses. Classify unresolved items as H700 HAL, removable MTK-only service, or unsupported feature.
+2. Continue exact monitor/SPL provenance for PI12 APB1/SPC handoff; do not infer security permission from the monitor's write intent.
+3. Keep the first real device test gated on both a matched non-installable artifact audit and an independently qualified observation path. No payload, firmware, MMIO, fuse, RTC/WDT, or storage operation is authorized by this status update.
+
+Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; PI12 remains default-off and runtime remains CPU0-only.
