@@ -24,7 +24,7 @@
  */
 void h700_minimal_boot(void)
 {
-    _dputs("H700_MINIMAL_LK_ENTRY\\n");
+    _dputs("H700_MINIMAL_LK_ENTRY\n");
     platform_halt();
 }
 
