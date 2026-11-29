@@ -3236,3 +3236,8 @@ This source comparison does not alter the existing gates: H700_MEMORY_LAYOUT_APP
 - BL31 static audit run #223 (`46207681861`) passed after renaming the JSON key to `rtc_gp_data2_restart_branch`.
 - Runs #224 (`46207697339`) and #225 (`46207739728`) failed because the newly added test referenced a nonexistent module-level `AUDIT_JSON` object. The test was corrected to assert exported constants instead; run #226 (`46207744347`) passed.
 - H700 boot audit workflows #1969 (`46207767160`) and #1970 (`46207789025`) both completed successfully. These are host-side static audit checks, not hardware qualification.
+### Additional GP_DATA2 cross-checks
+
+- The public RG34XX BaseOS register inventory (`pvaibhav/BaseOS/src/baseos-regs.c`) independently labels `0x07000108` as `rtc_gp2`. Its comments identify GP14/GP15 as native-attempt/stock-latch fields but assign no meaning to GP2; the audit did not execute the tool or read MMIO.
+- A separate Sun50iw10 AXP2601 battery-gauge driver aliases `0x07000108` as `AXP2601_FLAGE_REG` for SOC smoothing. This is a negative control, not target evidence: the RG34XX inventory identifies AXP2101/AXP2202 BSP nodes and no AXP2601 gauge. It demonstrates why the RTC GP word must be treated as a shared scratch namespace and why a register value cannot be semantically named without matching the actual producer.
+- Global source search found the standard Allwinner FEL GP_DATA2 convention (`index=2`, magic `0x5AA5A55A`) repeatedly, but no writer of target value `0x0e`. The producer remains unresolved. Detailed notes added to `docs/rg34xx-bl31-psci-power-ops-audit-20261128.md`.
