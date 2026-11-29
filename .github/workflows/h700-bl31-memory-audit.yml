@@ -27,6 +27,7 @@ on:
       - "scripts/audit-rg34xx-bl31-twi-relocation.py"
       - "scripts/test-audit-rg34xx-bl31-twi-relocation.py"
       - ".github/workflows/h700-bl31-memory-audit.yml"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
