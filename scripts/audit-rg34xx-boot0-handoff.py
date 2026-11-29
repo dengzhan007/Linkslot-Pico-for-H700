@@ -31,6 +31,13 @@ RMR_READ_THUMB_WORD = 0x2F50EE1C
 RMR_WRITE_THUMB_WORD = 0x2F50EE0C
 
 
+def fnv1a32(data: bytes) -> int:
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
 def egon_entry_address(image: bytes, load_base: int = BOOT0_LOAD_BASE) -> int:
     """Decode the ARM B instruction in the eGON header to its entry address."""
     if len(image) < 4:
@@ -457,6 +464,33 @@ def verify(
     if egon_entry_address(spl2) != 0x20060:
         raise RuntimeError("primary SPL2 entry is not 0x20060 when loaded at 0x20000")
 
+    # Pin the outer selector's statically decoded RTC/WDT policy to the exact capture.
+    outer_policy_words = {
+        0x52C: 0xE30001F8,  # MOVW r0, #0x1f8
+        0x534: 0xE3400700,  # MOVT r0, #0x700 -> RTC 0x070001f8
+        0x53C: 0xE3100801,  # TST r0, #0x10000 (vendor resume)
+        0x540: 0x1A00004D,  # resume -> stock inner Boot0 path
+        0x7F0: 0xE3000138,  # GP14/GP15 pair read helper
+        0x7F8: 0xE3400700,
+        0x7FC: 0xE3800004,  # select GP15 by +4; GP14 otherwise
+        0x808: 0xE5900000,  # read selected RTC word
+        0x724: 0x8FB6D562,  # expected stock inner Boot0 FNV-1a
+        0x728: 0xA53CCFFB,  # expected SPL2 FNV-1a
+        0x72C: 0x030090B4,  # WDT_CFG base; WDT_MODE is +4
+        0x734: 0x42535031,  # pending marker "BSP1"
+    }
+    for offset, expected in outer_policy_words.items():
+        actual = struct.unpack_from("<I", boot0, offset)[0]
+        if actual != expected:
+            raise RuntimeError(
+                f"outer selector word at capture offset {offset:#x}: "
+                f"{actual:#010x} != {expected:#010x}"
+            )
+    stock_fnv = fnv1a32(inner_boot0)
+    spl2_fnv = fnv1a32(spl2)
+    if stock_fnv != outer_policy_words[0x724] or spl2_fnv != outer_policy_words[0x728]:
+        raise RuntimeError("inner Boot0/SPL2 payload FNV-1a does not match the outer selector constants")
+
     selectors = (0, 1, 2, 3, 7, 10)
     cases = [run_case(inner_boot0, selector) for selector in selectors]
     arm_selectors = (0, 1, 2, 0x100, 0x102)
@@ -518,7 +552,7 @@ def verify(
             ],
         }
     report = {
-        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v2",
+        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v3",
         "execution_scope": "host-only Unicorn emulation of functions from the primary inner Boot0 and SPL2 components in the exact captured container; RMR read/write are modeled; no target hardware or MMIO was accessed",
         "boot0": {
             "bytes": len(boot0),
@@ -538,6 +572,24 @@ def verify(
             "spl2_source": "0x31000",
             "spl2_bytes": "0x0c000",
             "runtime_selected_component": "NOT_CAPTURED",
+            "selection_policy": {
+                "resume_register": "0x070001f8",
+                "resume_mask": "0x00010000",
+                "resume_set": "select_inner_boot0_stock_source_0x21000_if_stock_fnv_valid",
+                "attempt_cookie_register": "0x07000138",
+                "attempt_marker_register": "0x0700013c",
+                "any_nonzero_attempt_pair": "select_inner_boot0_stock_source_0x21000_if_stock_fnv_valid",
+                "normal_cold_path": "empty_attempt_pair_and_resume_clear; stock_and_spl2_fnv_valid; watchdog_mode_bit0_clear; watchdog_arm_and_attempt_commit_succeed; select_spl2_source_0x31000",
+                "watchdog_registers": {
+                    "cfg": "0x030090b4",
+                    "mode": "0x030090b8",
+                    "control": "0x030090b0"
+                },
+                "pending_marker": "0x42535031",
+                "stock_fnv1a32": hex(stock_fnv),
+                "spl2_fnv1a32": hex(spl2_fnv),
+                "runtime_register_values": "NOT_CAPTURED",
+            },
         },
         "routine": {
             "function_entry": "0x22188",

@@ -107,6 +107,23 @@ def main() -> int:
     assert struct.unpack_from("<I", outer, 0x760)[0] == 0x811C9DC5
     assert struct.unpack_from("<I", outer, 0x764)[0] == 0x01000193
 
+    # Pin the captured outer selector's RTC/WDT policy and exact payload hashes.
+    for offset, expected in {
+        0x52C: 0xE30001F8, 0x534: 0xE3400700, 0x53C: 0xE3100801,
+        0x540: 0x1A00004D, 0x7F0: 0xE3000138, 0x7F8: 0xE3400700,
+        0x7FC: 0xE3800004, 0x808: 0xE5900000,
+        0x724: 0x8FB6D562, 0x728: 0xA53CCFFB,
+        0x72C: 0x030090B4, 0x734: 0x42535031,
+    }.items():
+        assert struct.unpack_from("<I", outer, offset)[0] == expected, (hex(offset), hex(expected))
+    def fnv1a32(data: bytes) -> int:
+        value = 2166136261
+        for byte in data:
+            value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+        return value
+    assert fnv1a32(outer[0x1000:0x11000]) == 0x8FB6D562
+    assert fnv1a32(outer[0x11000:0x1D000]) == 0xA53CCFFB
+
     for name, report in reports.items():
         active = report["dram_candidates"][0]
         assert active["dram_type"] == "LPDDR4", (name, active)
@@ -146,6 +163,7 @@ def main() -> int:
     ]
     assert byte_differences == [0x0C, 0x0F, 0x34, 0xA3, 0xAC], byte_differences
     print("PASS: primary contains a valid nested 64 KiB Boot0 at +0x1000 and SPL2 component at +0x11000")
+    print("PASS: outer selector RTC/WDT policy and both payload FNV-1a identities are pinned")
     print("PASS: primary inner Boot0 and secondary Boot0 differ only in checksum, debug byte, TPR6 and TPR12")
     print("REVIEW: embedded SPL2 platform label is rg35xx-2024; compatibility with RG34XX must be established, not assumed")
 

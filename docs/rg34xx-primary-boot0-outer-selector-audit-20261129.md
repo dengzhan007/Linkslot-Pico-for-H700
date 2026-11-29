@@ -66,3 +66,28 @@ The static selector has two valid candidate extents, but runtime selector condit
 `candidate_eligible=false`,
 `hardware_qualified=false`,
 `hardware_applied=0`.
+## 2026-11-29 static decode of the outer selector's RTC/WDT policy
+
+The captured outer selector's runtime policy is now decoded; only the live values that choose a branch remain unknown. The disassembly was checked against the pinned source in [BaseOS-MultiFrontend capsule.c](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/native/capsule/capsule.c), [entry.S](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/native/capsule/entry.S), and [native-attempt.h](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/src/native-attempt.h). Machine-code assertions and payload hashes are against our exact captured primary image, not merely inferred from source.
+
+| Captured outer VMA / offset | Decoded operation |
+|---|---|
+| `0x2052c`–`0x20540` | Read RTC retention `0x070001f8`; test bit 16; if set, take stock inner-Boot0 path |
+| `0x207f0`–`0x20808` | Read attempt cookie/marker at GP14 `0x07000138` and GP15 `0x0700013c` |
+| `0x20564`–`0x20574` | Any nonzero pair takes stock inner-Boot0 path, provided the stock payload hash validates |
+| `0x20550`–`0x2058c` | Validate stock 64 KiB FNV-1a `0x8fb6d562` and SPL2 48 KiB FNV-1a `0xa53ccffb` |
+| `0x20590` onward | Require WDT mode bit 0 clear; configure/read back WDT CFG `0x030090b4`, WDT MODE `0x030090b8`, and control `0x030090b0`; commit the attempt pair with marker `0x42535031` |
+| `0x206e0` onward | Successful clean cold path returns SPL2 source `0x31000` |
+| `0x2067c` / `0x206a8` paths | Resume or nonzero attempt pair returns stock inner Boot0 source `0x21000`, if its FNV matches |
+
+The resulting branch policy is:
+
+1. **Vendor-resume bit 16 set** → stock inner Boot0.
+2. **Either GP14 or GP15 nonzero** → stock inner Boot0 (recovery path).
+3. **No resume and both GP14/GP15 zero** → verify both payload hashes, require watchdog mode inactive, arm/read back the watchdog, and commit the attempt pair; only then select SPL2.
+4. Invalid stock identity or failed fail-closed checks can refuse the transfer; watchdog-setup/commit failure attempts to stop the newly armed watchdog before returning to stock.
+
+The exact captured payload FNV values independently reproduce the embedded constants: inner Boot0 `0x8fb6d562`, SPL2 `0xa53ccffb`. This establishes the selector's conditional semantics, not the actual branch taken during the inventory capture: RTC values at selection time were not captured. The ordinary cold-boot default is SPL2 only when the pair is empty and the resume bit is clear; it is not valid to state that the captured boot actually took that branch.
+
+This is distinct from BROM's LBA16 → LBA512 media fallback. BROM chooses the outer 128 KiB image; this outer selector then chooses the inner 64 KiB stock Boot0 or 48 KiB SPL2.
+

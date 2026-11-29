@@ -1,3 +1,10 @@
+## 2026-11-29 primary outer-selector branch policy decoded
+
+- Decoded the primary 128 KiB outer selector beyond its candidate extents. The captured machine code reads RTC retention `0x070001f8` bit 16 and the GP14/GP15 attempt pair at `0x07000138/0x0700013c`.
+- Resume bit set or either attempt word nonzero selects the inner stock Boot0 at `0x21000`, subject to its FNV check. The clean cold path requires both words zero, valid stock and SPL2 FNV-1a values (`0x8fb6d562` / `0xa53ccffb`), inactive watchdog mode, successful watchdog arm/readback and attempt-pair commit; it then selects SPL2 at `0x31000`.
+- Cross-checked captured instruction words and exact payload FNV values against pinned [BaseOS-MultiFrontend capsule source](https://github.com/dengzhan007/BaseOS-MultiFrontend/tree/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/native/capsule). Added machine-checked assertions to the host handoff report and stock Boot0 report test.
+- Live RTC/WDT values at selection time remain unavailable. Therefore the branch taken on the inventory boot is still **not observed**; no target register read was performed. See [outer-selector audit](rg34xx-primary-boot0-outer-selector-audit-20261129.md).
+
 ## 2026-11-29 H700 BROM fallback evidence narrowed
 
 - Added an evidence-quality-qualified cross-project correlation: a separate public H700 boot project reports identical BootROM dumps from RG34XX SP and RG40XX V, actual ROM analysis showing a 128 KiB SRAM load and checksum-invalid LBA16 → LBA512 fallback, and successful physical fallback controls on both devices.
