@@ -3824,3 +3824,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - Next static-audit work: reconcile the captured BL31 handoff evidence with the exact LK entry/lifecycle and the platform's secondary-core hold/release path; map the required proof for CPU0-only lifetime, heap/newlib ordering, time service, VFS installer, and scheduler timer ABI. Do not implement timer/GIC MMIO or enable SMP without source evidence and explicit qualification.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no payload execution, MMIO/SMC or PMIC/TWI writes, TF/Boot0/TOC1 writes, firmware flashing, or hardware application.
+
+
+### 2026-11-29 reports-branch cross-check: Linux CPU topology is not BL33-entry evidence
+
+- Reviewed `reports/rg34xx-inventory-20261128-2356-bootfmt/cpu-power-runtime.txt`, `cpuinfo.txt`, and `interrupts.txt`, plus `reports/rg34xx-rvbar-selector-20261126/README.md` and `rvbar-probe-log.txt`.
+- The post-boot Linux capture reports CPUs `0-3` online/present/possible; `/proc/cpuinfo` lists four Cortex-A53 CPUs. The interrupt snapshot also shows the architected timer interrupt (GIC 27) serviced on CPU0–CPU3. This confirms the running Linux system uses all four cores; it does not show which cores were executing or held at the earlier BL31→BL33 handoff.
+- The read-only RVBAR selector probe did not obtain `VER_REG[2:0]`: Python `pread()` and an independent `/dev/mem` read both returned `EFAULT` at `0x03000024`. No selector value was produced. Do not infer the active RVBAR bank from the failed probe.
+- The pinned native SPL handoff audit still establishes only the primary RVBAR register pair is written by that handoff function. The matched BL31 exposes a CPU_ON callback and its low-level per-core RVBAR/power sequence, but neither fact proves automatic secondary release at initial handoff or a guaranteed parked state for LK's lifetime.
+- This reinforces the current policy: no newlib allocator, shared VFS, or other non-SMP-safe runtime may be enabled until CPU0-only ownership is proven for the complete runtime interval, or synchronization is implemented and qualified. The evidence required must concern the pre-LK handoff/entry path, not Linux's later online topology.
+
