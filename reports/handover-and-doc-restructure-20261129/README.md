@@ -272,12 +272,13 @@ docs/
 
 ## 12. 下一步（有界任务，按优先级，每项都有 pass/fail）
 
-### 任务 1：BL33 打包配对闭环（A-blocker，最高优先）
+### 任务 1：Production BL33 / native SPL 配对闭环（A-blocker，最高优先）
 
-- **问题：** 用当前 minimal LK 链接产物打出的包，其 header 里的 entry 是否等于链接后的 A32 入口，且不覆盖 BL31/loader 元数据？
-- **做法：** 跑 `scripts/package-h700-bl33.py`，输入当前 `H700_MINIMAL_BOOT` 链接产物。
-- **pass：** 包内 entry == 链接后 A32 入口；raw ≤ 32 KiB；header 可回读解析；解包回读与输入逐字节一致；产物标注"结构完整但不可安装"。
-- **fail：** 任一条不成立，或需要改动 BL31/loader 元数据才能通过。
+- **已闭合的子项：** stub-linked minimal-link raw → 固定 TOC1 header → `scripts/package-h700-bl33.py` 的 host-only 包装链通过；6,252 B raw 包装为 6,656 B，entry/vector/header SHA/512 B alignment/32 KiB loader extent 均通过。该 artifact 明确标注 non-installable、not hardware validated。
+- **剩余问题：** 完整 H700 LK production object graph 是否能 compile-only；其 production ELF/map/raw 能否在经过审查的 BL33 内存范围内生成；该 raw 是否能与同一代 native SPL、firmware size/FNV/header hash 和 package manifest 配对。
+- **做法：** 先完成选中对象 compile-only 与逐对象 undefined-symbol inventory；不得通过哨兵值生成 target link。只有内存布局门独立获批后，才可在 disposable host checkout 中进行 production target link/native builder pairing。
+- **pass：** 完整 production ELF/map/raw、BL33 header/entry、32 KiB loader extent、native SPL 编译常量、firmware FNV/size 和 manifest 同一代一致；产物仍标注 NON-INSTALLABLE，除非另有单独批准。
+- **fail：** 任一对象缺失/未解析符号、ELF/map/raw 不匹配、loader extent 越界、native constants 不一致，或需要修改 BL31/loader 元数据才能通过。
 
 ### 任务 2：可观测通道资格化（A-risk，静态优先，二选一）
 
@@ -287,11 +288,13 @@ docs/
 - **fail：** 需要猜焊盘或猜 APB1/SPC 写入。
 - 注：这是 A 验收标准"外部通道输出可读字符"的前提，**没有它 A 无法判定通过**。
 
-### 任务 3：完整对象图审计（A-risk）
+### 任务 3：选中对象 compile-only / undefined-symbol 审计（A-risk）
 
-- **问题：** 极简 `kmain` 分支链接后是否残留 timer/thread/GIC 符号？
-- **pass：** 递归对象图 + 未解析符号清单为空（或仅剩已声明的桩）。
-- **fail：** 残留任何非桩符号。
+- **已闭合的子项：** CI run #46276869020 已捕获默认 H700 项目的递归 GNU Make 图：85 个 `OBJS`、1 个 `BOOTOBJS`、5 个 `ALLMODULES`；artifact `h700-lk-object-graph.txt` SHA-256 `8107c6198272981b65c55f1645d4aeef2f0b0352f9a8ad6b37960d0b0316fb88`。该图使用 disposable parser fixture 的哨兵内存值，不生成 build output；未定义 `H700_MINIMAL_BOOT`。
+- **问题：** 86 个选中对象能否全部 compile-only；逐对象 undefined symbols 是否都能被选中 H700/LK provider 解释；极简 `kmain` 配置是否仍残留不可达的 timer/thread/GIC 链接依赖？
+- **下一步：** 捕获 `H700_MINIMAL_BOOT=yes` 的配置图；在 disposable worktree 中 compile-only 构建所有选中 C/ASM objects；生成逐对象 `arm-none-eabi-nm -u` / defined-symbol inventory，并分类 provider、MTK residual、generic LK dependency、unsupported/unknown。不得执行最终 link。
+- **pass：** 所有对象编译通过；所有未定义符号可追溯到明确的选中 provider 或已声明的外部 ABI；极简路径的保留符号边界明确。
+- **fail：** 任一对象编译失败、存在未分类符号，或极简路径仍需未实现的 MTK/GIC/timer provider。
 
 ### 附带建议（不占主线）
 
