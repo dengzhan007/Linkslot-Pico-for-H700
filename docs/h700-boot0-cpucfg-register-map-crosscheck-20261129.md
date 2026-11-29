@@ -60,7 +60,7 @@ A new bounded Unicorn replay starts at the true entry `0x23188`, maps SYSCRL+0x2
 
 ### Reachability and unresolved entry
 
-The separate eGON entry walk from `0x20400` decodes 230 instructions and does not reach the candidate stub or any of the CPU/RVBAR targets. Whole-image direct-call and exact-pointer scans find no direct caller or exact function-pointer literal for `0x22300`/`0x22304`. Therefore the candidate stub's external entry source is not established. Its control-flow chain proves what would execute if entered, not that ordinary RG34XX boot necessarily enters it. The ARM-state path at `0x31100` remains unreferenced by discovered direct calls and is not reached by this candidate-stub CFG.
+The eGON entry walk from primary entry `0x20400` decodes 230 instructions and does not reach the primary image's alternate stub at `0x22300`; no direct caller or exact pointer to that primary stub was found. This is **primary-image-specific**. The secondary image has its own eGON entry at `0x21300`, which is the shifted counterpart of that stub and directly reaches the CPU startup chain, as established in the dual-image section above. Whether BootROM selects the secondary image on the captured boot remains unknown. The ARM-state path at `0x31100` remains unreferenced by discovered direct calls and is not reached by either traced entry.
 
 CI:
 - [BL31 static audit #46267340808](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46267340808) passed the complete-entry replay, direct-call scan, and both bounded control-flow walks.
