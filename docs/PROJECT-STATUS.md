@@ -4476,3 +4476,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - Rechecked `target/rg34xx_h700/init.c` at the current branch: neither `h700_arch_timer_init()` nor `h700_arch_timer_bind_runtime_services()` is called from `target_early_init()` or `target_init()`. The new service builder remains dormant as intended.
 - The Rust feasibility workflow [#46258328132](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258328132) was still running its cross-compile job at this check; it is independent of the C timer binding change. The architecture CI is the authoritative validation for this increment.
 - Next static gate: establish a board-owned, lifetime-stable runtime-services owner and prove the CPU0-only allocator/entry lifecycle from the pinned LK source. Do not wire the timer builder into startup until that ownership proof and a separately authorized read-only target validation exist.
+
+
+## 2026-11-29 pinned LK CPU0-only source audit result
+
+- Cross-checked the exact pinned GammaOS LK revision `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`: `arch/arm/crt0.S`, `arch/arm/arch.c`, and `kernel/main.c` do not provide MPIDR CPU gating, secondary-core parking, PSCI CPU_ON/OFF, or a per-core rendezvous contract.
+- The CRT0 SMP-bit write is guarded for Cortex-A7, not the H700 Cortex-A53 build. The MTK MT6785 platform's interrupt/timer/cluster code is excluded by the H700 overlay and cannot be used as evidence or copied as an H700 provider.
+- This does not prove secondary cores are active; it means their state is not established by the pinned LK source. CPU0-only allocator/newlib remains unqualified and fail-closed. Full notes: [H700 SMP and CPU-frequency evidence audit](h700-smp-and-cpufreq-evidence-audit-20261129.md).
+- CI: H700 AArch32/AArch64 workflow [#46258371118](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258371118) passed both jobs, including Timer host regression and cross-disassembly. Latest boot-audit and exact-DTB checks after documentation changes are [#46258786024](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258786024) (in progress at check time) and [#46258625803](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258625803) (success). Rust feasibility run [#46258328132](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46258328132) was still cross-compiling at check time.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target execution, MMIO/system-register probe, SMC/PSCI call, device I/O, or firmware/media write occurred.
