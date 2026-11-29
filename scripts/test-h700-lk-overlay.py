@@ -309,11 +309,15 @@ def main() -> None:
     entry_body = entry_match.group("body")
     capture_ops = ("mrs r5, cpsr", "mov r6, sp", "mov r7, lr")
     capture_positions = [entry_body.find(op) for op in capture_ops]
+    vector_adr_position = entry_body.find("adr r0, __lk_vectors_start")
+    vector_literal_load = re.search(r"\bldr\s+r0,\s*=__lk_vectors_start", entry_body)
     vbar_position = entry_body.find("mcr p15, 0, r0, c12, c0, 0")
     if min(capture_positions) < 0 or capture_positions != sorted(capture_positions):
         raise RuntimeError("entry SP/LR/r4/CPSR must be captured in order at BL33 entry")
-    if vbar_position < 0 or capture_positions[-1] > vbar_position:
-        raise RuntimeError("entry register capture must precede the VBAR write")
+    if vector_adr_position < 0 or vector_literal_load:
+        raise RuntimeError("BL33 must compute the vector address with ADR, not a pre-VBAR literal-pool load")
+    if vbar_position < 0 or capture_positions[-1] > vector_adr_position or vector_adr_position > vbar_position:
+        raise RuntimeError("entry capture and PC-relative vector address calculation must precede the VBAR write")
     publish_ops = (
         "str r6, [r0, #0]",
         "str r7, [r0, #4]",
@@ -713,6 +717,26 @@ SECTIONS
     (out / "lk-bl33-overlay-layout.disasm.txt").write_text(disassembly, encoding="utf-8")
     if not re.search(r"\bblx\b", disassembly):
         raise RuntimeError("A32 exception vector did not link an interworking BLX to the Thumb Data Abort C handler")
+    entry_disassembly = re.search(
+        r"<lk_bl33_entry>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
+        disassembly,
+        re.S,
+    )
+    if entry_disassembly is None:
+        raise RuntimeError("linked disassembly does not expose the BL33 entry wrapper")
+    entry_instructions = re.findall(
+        r"^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2,8}\s+)+([a-z][a-z0-9.]*)\s*(.*)$",
+        entry_disassembly.group("body"),
+        re.M,
+    )
+    entry_mnemonics = [mnemonic for mnemonic, _ in entry_instructions]
+    try:
+        adr_index = entry_mnemonics.index("adr")
+        vbar_index = entry_mnemonics.index("mcr")
+    except ValueError as exc:
+        raise RuntimeError("linked BL33 entry must contain ADR followed by the VBAR MCR") from exc
+    if adr_index >= vbar_index or "ldr" in entry_mnemonics[:vbar_index]:
+        raise RuntimeError("linked BL33 entry performs a memory load before installing VBAR")
 
     report = [
         "# GammaOS LK H700 BL33 overlay assembly/link validation\n\n",
