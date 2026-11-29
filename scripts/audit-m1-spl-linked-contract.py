@@ -3,7 +3,65 @@
 from __future__ import annotations
 import argparse
 import json
+import re
 from pathlib import Path
+
+FUNCTION = re.compile(r"^\s*([0-9a-fA-F]+) <([^>]+)>:\s*$")
+INSTRUCTION = re.compile(
+    r"^\s*([0-9a-fA-F]+):\s+[0-9a-fA-F]+\s+([a-zA-Z0-9.]+)\s*(.*?)\s*$"
+)
+
+
+def require_m1_heap_and_io_order(disassembly: str) -> None:
+    """Verify allocator arguments and read-only preflight ordering in final A64 code."""
+    lines = disassembly.splitlines()
+    start = None
+    end = len(lines)
+    for index, line in enumerate(lines):
+        match = FUNCTION.match(line)
+        if match and match.group(2) == "baseos_early_mmc":
+            start = index + 1
+            for later in range(start, len(lines)):
+                if FUNCTION.match(lines[later]):
+                    end = later
+                    break
+            break
+    if start is None:
+        raise ValueError("linked disassembly lacks baseos_early_mmc")
+    instructions = []
+    for line in lines[start:end]:
+        match = INSTRUCTION.match(line)
+        if match:
+            instructions.append((match.group(2).lower(), match.group(3).strip()))
+
+    def locate(predicate, label):
+        for index, (mnemonic, operands) in enumerate(instructions):
+            if predicate(mnemonic, operands):
+                return index
+        raise ValueError("linked baseos_early_mmc lacks " + label)
+
+    heap_size = locate(
+        lambda m, o: m == "mov" and re.fullmatch(r"x1, #0x10000(?:\s+//.*)?", o),
+        "the 64KiB SPL heap-size argument",
+    )
+    heap_base = locate(
+        lambda m, o: m == "add" and re.fullmatch(r"x0, x1, #0x24, lsl #12(?:\s+//.*)?", o),
+        "the 0x34000 SPL heap-base calculation",
+    )
+    malloc_call = locate(lambda m, o: m == "bl" and re.search(r"<mem_malloc_init>", o),
+                         "mem_malloc_init call")
+    mmc_initialize = locate(lambda m, o: m == "bl" and re.search(r"<mmc_initialize>", o),
+                            "mmc_initialize call")
+    mmc_init = locate(lambda m, o: m == "bl" and re.search(r"<mmc_init>", o),
+                      "mmc_init call")
+    preflight = locate(lambda m, o: m == "bl" and re.search(r"<h700_m1_spl_preflight_gpt>", o),
+                       "GPT/package preflight call")
+    if not (heap_size < malloc_call and heap_base < malloc_call):
+        raise ValueError("linked heap arguments are not established before mem_malloc_init")
+    if not (malloc_call < mmc_initialize < mmc_init < preflight):
+        raise ValueError("linked path must initialize heap, enumerate MMC, initialize card, then preflight")
+    if not any(m == "wfi" for m, _ in instructions[preflight + 1:]):
+        raise ValueError("linked preflight path no longer halts after the fail-closed test call")
 
 
 def audit(manifest: dict, callgraph: dict, output_dir: Path) -> dict:
@@ -48,9 +106,13 @@ def audit(manifest: dict, callgraph: dict, output_dir: Path) -> dict:
         raise ValueError("linked BSS overlaps stack or gap calculation is inconsistent")
     heap = manifest.get("spl_allocator_profile", {})
     heap_start = int(heap.get("heap_start", "0"), 0)
-    heap_end = heap_start + heap.get("heap_bytes", 0)
-    if heap_start < end or heap_end > stack or heap.get("heap_high_water_measured") is not False:
-        raise ValueError("SPL heap interval or unmeasured high-water declaration violates contract")
+    heap_bytes = heap.get("heap_bytes")
+    heap_end = heap_start + heap_bytes if isinstance(heap_bytes, int) else 0
+    if heap_start != 0x34000 or heap_bytes != 0x10000 or heap_start < end or heap_end > stack:
+        raise ValueError("SPL heap interval violates the linked 0x34000..0x44000 contract")
+    if heap.get("heap_high_water_measured") is not False:
+        raise ValueError("SPL heap high-water must remain explicitly unmeasured")
+    require_m1_heap_and_io_order((output_dir / "m1-spl-preflight.disasm.txt").read_text(errors="replace"))
     if callgraph.get("execution_safe") is not False or callgraph.get("execution_authorized") is not False:
         raise ValueError("callgraph must remain explicitly non-authorizing")
     if not isinstance(callgraph.get("reachable_functions"), list) or not callgraph["reachable_functions"]:
@@ -65,6 +127,8 @@ def audit(manifest: dict, callgraph: dict, output_dir: Path) -> dict:
         "bss_limit_bytes": limit,
         "scratch_address": scratch["address"],
         "gpt_table_address": table["address"],
+        "heap_start": heap["heap_start"],
+        "heap_bytes": heap_bytes,
         "stack_pointer": manifest["spl_stack_pointer"],
         "reachable_function_count": callgraph["reachable_function_count"],
         "reachable_store_instruction_count": callgraph.get("reachable_store_instruction_count"),
