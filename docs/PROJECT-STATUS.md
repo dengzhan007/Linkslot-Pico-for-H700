@@ -3567,3 +3567,13 @@ Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - Next step: implement a non-building make-graph extraction/parse fixture that cannot satisfy or bypass H700 memory approval, then compile selected translation units individually and collect per-object undefined symbols. If the existing make system cannot safely separate parse-only from build/link targets, use a dedicated static parser instead.
 
 Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no target payload execution or hardware/storage writes.
+
+
+### 2026-11-29 expanded H700 LK make-graph probe
+
+- Extended `scripts/test-h700-lk-project-guard.py` to expand the actual pinned LK make variables in its disposable worktree using the existing sentinel-only memory parse fixture. The custom print target captures `TARGET`, `PLATFORM`, `ARCH`, `ARM_CPU`, `BOOTOBJS`, `OBJS`, `ALLOBJS`, `MODULES`, and `ALLMODULES`; it asserts H700 debug/target objects are selected, excluded MTK device/platform paths are absent, and no build directory is created.
+- Updated the feasibility workflow to stage the generated `OBJECT-GRAPH.txt` and guard report into the downloadable review artifact set when present.
+- Run `46217841995` was cancelled by the subsequent workflow revision before reaching the H700 project-guard step; it is not a pass or failure of the new probe. The current workflow revision is run `46218113618` on commit `d955aa5c0948b05bfd0b7aca81e12e34b825b215`; its result is pending.
+- The parse fixture's `0x12340000/0x00010000` values are synthetic test sentinels only. They are not RG34XX memory-map values and do not change the production gate or project approval state.
+
+Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
