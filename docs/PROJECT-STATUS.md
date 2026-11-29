@@ -3595,3 +3595,11 @@ Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0
 - This is a conservative AArch32 code-generation target, not proof of a runtime incompatibility: Cortex-A53 supports the ARMv7-A AArch32 profile. It is nonetheless a toolchain/profile mismatch that should be validated before calling the LK graph build-ready.
 - Added the discrepancy and a validation plan to `docs/h700-lk-selected-object-graph-audit-20261129.md`. Next: compare the exact pinned GNU toolchain's AArch32 `-mcpu=cortex-a53` and `-mcpu=cortex-a9` compile outputs/attributes, then consider an H700-only overlay change if supported. No architecture-flag change has been made.
 
+
+
+### AArch32 CPU-flag validation probe added
+
+- Added `scripts/test-h700-lk-cpu-flags.py`: compile-only tests using the workflow's pinned GNU bare-metal toolchain, for Cortex-A9 and Cortex-A53 in both ARM and Thumb states; it records compiler version, target triple and ELF architecture attributes.
+- Added the probe to the Linkslot feasibility workflow and stages its report/objects/logs into the review artifact bundle. This is a compiler capability/profile comparison only; it does not alter LK architecture flags or build a target image.
+- Workflow run `46219413701` on `eec1b778` ended failure with no job records or logs exposed by the Actions API. Its predecessor `46219395811` on `3e99d068` likewise ended without a job record. These are workflow-startup/infrastructure outcomes, not results of the new compiler probe. The next valid job execution must be checked before recording a compile pass/fail.
+
