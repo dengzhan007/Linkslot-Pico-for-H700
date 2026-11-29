@@ -4198,3 +4198,15 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - This trace can show whether the matched BL31 execution itself reads/writes APB1/PIO before ERET. It cannot prove the physical APB1 value, SPC/fuse access, PI12 pad route or electrical output. No probe, MMIO access on device, payload execution or image write was added.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 PI12 matched BL31 CCU/PIO trace — CI PASS
+
+- The latest instrumentation commit `f93165c46416fdbb6cd5a63ed14a0bfe8c09be49` was exercised by H700 BL31-to-BL33 entry-state audit [run 46246991385](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46246991385). The sole job completed successfully; all 22 steps passed, including both APB1/PI12 audits and artifact publication.
+- Artifact [rg34xx-bl31-eret-entry-state](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46246991385/artifacts/15304925670) contains both `monitor-pio-inheritance-audit.json` and `monitor-pio-inheritance-uart0-inherited-audit.json`. Both reports pin TOC1 SHA-256 `e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604`, Boot0 SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`, and the expected ERET tuple (entry `0x4a000000`, SPSR `0x1d3`).
+- Baseline matched BL31 trace: 29 CCU/PIO-window events; no read/write of APB1_CFG `0x03001520`; no access in the PIO window `0x0300b000..0x0300bfff`; specifically no PI12 MUX1 `0x0300b124` or DATA `0x0300b130` access.
+- Synthetic SPL-inherited UART0 path: 22 CCU/PIO-window events; likewise zero APB1_CFG reads/writes and zero PIO-window accesses, including PI12 MUX1/DATA.
+- Interpretation is intentionally narrow: the matched BL31 code does not access these registers before first ERET. Absence of APB1 reads/writes does not reveal its live value at ERET, and Unicorn cannot establish silicon SPC/fuse permissions, PI12 pad routing, board test-point mapping or electrical behavior.
+- This closes the static/binary-trace subtask. Do not repeat this audit absent a changed Boot0/TOC1/BL31 input. Remaining PI12 gate is external to this trace: separately approved read-only silicon/access qualification for APB1/PIO permission and non-SP board pad mapping, plus BL33 memory ownership approval. Keep the PI12 opt-in macro default-off.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No device MMIO, payload execution, firmware/media write or hardware application occurred.
