@@ -203,17 +203,21 @@ def main() -> None:
     # The previous CRT0/vector link used a replacement kmain stub, so it did
     # not exercise this branch. This bounded probe closes that source gap
     # without choosing a target memory map or linking a firmware image.
-    kmain_start = kernel_main_text.find("void kmain(void)\\n{")
-    kmain_end_marker = "\\n}\\n\\n\\nstatic int bootstrap2(void *arg)"
-    if kmain_start < 0:
+    kmain_match = re.search(r"void kmain\(void\)\s*\{", kernel_main_text)
+    if not kmain_match:
         raise RuntimeError("patched kernel/main.c kmain definition is missing")
-    kmain_end = kernel_main_text.find(kmain_end_marker, kmain_start)
-    if kmain_end < 0:
+    kmain_start = kmain_match.start()
+    kmain_end_match = re.search(
+        r"\n}\n{2,}static int bootstrap2\(void \*arg\)",
+        kernel_main_text[kmain_start:],
+    )
+    if not kmain_end_match:
         raise RuntimeError("patched kernel/main.c kmain boundary changed")
+    kmain_end = kmain_start + kmain_end_match.start() + 2
     kmain_source = out / "h700-minimal-kmain.c"
     kmain_source.write_text(
-        "#define H700_BUILD 1\\n#define H700_MINIMAL_BOOT 1\\n"
-        + kernel_main_text[kmain_start:kmain_end + 2] + "\\n",
+        "#define H700_BUILD 1\n#define H700_MINIMAL_BOOT 1\n"
+        + kernel_main_text[kmain_start:kmain_end] + "\n",
         encoding="utf-8",
     )
     minimal_kmain_obj = out / "h700-minimal-kmain.o"
