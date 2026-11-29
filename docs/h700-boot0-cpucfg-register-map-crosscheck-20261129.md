@@ -71,7 +71,12 @@ The exact captured Thumb routine at `0x231a0` was emulated with R2 inputs `0,1,2
 - Otherwise it writes zero to `0x09010044` (CPUXCFG RVBARADDR0_H family alias).
 - It then performs the modeled RMR read/OR/write sequence, with RMR write value `3`.
 
-This proves the selector arithmetic and selected address of this exact captured code path. It does **not** prove the caller supplies R2 from `SYSCRL + 0x24`, which path is used in a normal RG34XX boot, or the live H700 register alias decode.
+The separate ARM-state path at `0x31100` was also emulated, with its real read of `0x03000024`. Inputs `0,1,2,0x100,0x102` passed:
+- It tests whether the low byte is nonzero, not whether the low three bits equal 2.
+- Zero selects low RVBAR address `0x09010040`; any nonzero low byte selects `0x08100040`.
+- It writes `0x00020060` to that low-word address and then requests RMR value `3`.
+
+These two exact-capture replays establish that both selector predicates and both address windows exist in this Boot0 image. They do **not** establish that the two routines belong to the same boot path, which one is reached in a normal RG34XX boot, or the live H700 register alias decode. The Thumb routine still receives R2 from its caller; the ARM routine reads the selector directly.
 
 Three code paths must remain distinct:
 1. **Thumb selector/RMR routine `0x231a0`**: R2 input; low-three-bit comparison; selects the RVBAR high-word alias and requests RMR.
@@ -80,7 +85,7 @@ Three code paths must remain distinct:
 
 The previous H616-only comparison therefore remains useful as a reference, but the captured binary itself contains selector-driven alternate RVBAR windows. Do not call the CPU2/CPU3 helper's fixed literal a confirmed bad write; equally, do not assume it is safe merely because the other routine has a selector branch.
 
-CI: [BL31 static audit #46262905887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46262905887) passed all 30 audit steps, including the new exact-capture emulation. The generated `boot0-final-handoff.json` is included in the `rg34xx-bl31-static-audit` artifact.
+CI: [BL31 static audit #46263297683](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46263297683) passed all 30 audit steps, including both exact-capture selector/RMR emulations. The generated `boot0-final-handoff.json` is included in the `rg34xx-bl31-static-audit` artifact.
 
 Safety boundary unchanged: this was host-only execution of a bounded Boot0 function. No target MMIO, SYSCRL read, SID dump, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred. CPU0-only and live H700 alias semantics remain unqualified.
 
