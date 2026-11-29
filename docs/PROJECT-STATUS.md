@@ -4532,3 +4532,13 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - This is a documentation/source cross-check only; it does not change the PROBABLE_NOT_DEVICE_VERIFIED assessment or authorize any target probe. The allocator/SMP gates remain closed.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
+
+
+## 2026-11-29 Boot0 RVBAR anomaly promoted into machine-checked audit output
+
+- Updated `scripts/audit-rg34xx-boot0-cpu-reset.py` to report the H616 per-core RVBAR high-word map explicitly: CPU0 `0x09010044`, CPU1 `0x0901004c`, CPU2 `0x09010054`, CPU3 `0x0901005c`.
+- The generated report now states that Boot0 ORs the CPU2/CPU3 one-hot mask into `0x09010044`, which is CPU0 RVBARADDR0_H under the H616 reference map. It does not count this as a secondary RVBAR setup. H700 alias/equivalence remains unverified.
+- Added host unit tests for the eight-byte RVBAR high-word stride and invalid CPU IDs in `scripts/test-audit-rg34xx-boot0-cpu-reset.py`. This makes the register-map interpretation regression-testable without touching hardware.
+- This is still a family-reference mapping assertion, not a claim of confirmed H700 silicon misbehavior. No firmware or hardware register is modified.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
