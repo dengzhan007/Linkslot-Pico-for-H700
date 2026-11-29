@@ -1,0 +1,43 @@
+name: RG34XX target DTB LED identity audit
+
+on:
+  push:
+    paths:
+      - ".github/workflows/rg34xx-target-dtb-led-audit.yml"
+      - "tools/audit_rg34xx_target_dtb_leds.py"
+      - "docs/rg34xx-led-identity-crosscheck-20261129.md"
+      - "docs/rg34xx-led-source-boundary-20261129.md"
+      - "docs/PROJECT-STATUS.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decode-target-dtb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project branch
+        uses: actions/checkout@v4
+      - name: Fetch pinned read-only RG34XX inventory
+        run: |
+          git fetch --filter=blob:none --no-tags --depth=1 origin refs/heads/reports:refs/remotes/origin/reports
+          mkdir -p build/rg34xx-target-dtb
+          git show refs/remotes/origin/reports:reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/dtb.bin > build/rg34xx-target-dtb/dtb.bin
+          echo "c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1  build/rg34xx-target-dtb/dtb.bin" | sha256sum --check
+      - name: Install device-tree compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler
+      - name: Decode and audit exact inventory DTB (host-only)
+        run: |
+          python3 tools/audit_rg34xx_target_dtb_leds.py \
+            --dtb build/rg34xx-target-dtb/dtb.bin \
+            --output build/rg34xx-target-dtb/led-audit.json
+      - name: Upload decoded LED identity report
+        uses: actions/upload-artifact@v4
+        with:
+          name: rg34xx-target-dtb-led-audit
+          path: build/rg34xx-target-dtb/led-audit.json
+          if-no-files-found: error
+          retention-days: 14
