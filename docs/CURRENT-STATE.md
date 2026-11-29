@@ -28,7 +28,7 @@
 
 **并行线（存在，但不计入 Milestone A 进度）：** M1 自建 SPL 路线并未终止，2026-11-29 19:00 起在 `main` 上以 **geometry-only 契约**继续推进——链接出 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，用于证明 SRAM/heap/GPT 表地址几何关系；审计强制 `execution_authorized=false`，CI 只产出 `M1-GEOMETRY-CONTRACT.json`。
 
-- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的关键未闭合项是 production BL33 配对（A-blocker）与外部可观测通道资格化（A-risk），见第 3 节。
+- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的关键未闭合项是最小 LK BL33 raw/native SPL/firmware 配对（A-blocker）与外部可观测通道资格化（A-risk），见第 3 节。
 - 该线的价值在于：一旦 A 需要"真 SPL"，几何关系已有可复用结论。风险在于：它持续吸收工时（11-29 原则文档发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR），容易再次压过 A。
 
 
