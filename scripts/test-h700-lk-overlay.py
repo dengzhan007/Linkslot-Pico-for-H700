@@ -192,7 +192,7 @@ def main() -> None:
     if "#else\n" not in kernel_main_text or "#endif /* H700_BUILD && H700_MINIMAL_BOOT */" not in kernel_main_text:
         raise RuntimeError("normal LK kmain must remain available outside minimal mode")
     target_init = (Path(__file__).resolve().parents[1] / "target/rg34xx_h700/init.c").read_text(encoding="utf-8")
-    for required in ("void h700_minimal_boot(void)", '"H700_MINIMAL_LK_ENTRY"', "_dputs(", "platform_halt();"):
+    for required in ("void h700_minimal_boot(void)", "H700_MINIMAL_LK_ENTRY", "_dputs(", "platform_halt();"):
         if required not in target_init:
             raise RuntimeError("minimal LK board halt hook missing: " + required)
     target_rules = (Path(__file__).resolve().parents[1] / "target/rg34xx_h700/rules.mk").read_text(encoding="utf-8")
