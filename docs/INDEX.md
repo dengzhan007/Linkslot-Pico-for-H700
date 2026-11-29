@@ -27,7 +27,7 @@
 | 这是什么 | 面向 **Anbernic RG34XX（非 SP）/ Allwinner H700 / Cortex-A53** 的**裸机**游戏平台：开机直接进 Linkslot 游戏库，不启动 Linux |
 | 现在做什么 | **Milestone A：最小可诊断 LK 启动**（专用 TF 卡上点亮一个能输出字符的 LK，不是产品） |
 | 做完了吗 | **没有。** 从未在真机上启动过自建镜像；所有结论目前都是 host/CI 级或静态审计级 |
-| 还差什么 | 一个 A-blocker：完整 production LK/BL33 与 native SPL/firmware 配对未闭环；一个 A-risk：外部可观测输出通道未资格化 |
+| 还差什么 | 一个 A-blocker：Milestone A 最小 LK BL33 raw 与同一代 native SPL/firmware 配对未闭环；一个 A-risk：外部可观测输出通道未资格化 |
 | 最大风险 | 文档/审计产出远超固件代码（11-29 单日 620 提交里约 96% 是 docs/scripts/tools），"看起来在推进"但可上机的东西没增加 |
 | 能不能上机 | **不能。** 四道安全门全关，任何实机写入/执行都需要用户逐次单独授权 |
 
