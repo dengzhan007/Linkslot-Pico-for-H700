@@ -52,7 +52,7 @@
 |---|---|---|
 | BL33 production 镜像与 native 配对 | **A-blocker（stub 级 host 包装已闭合）** | 6,252 B 的 stub-linked minimal-link 输出已与固定 TOC1 header 经 production BL33 wrapper 生成 6,656 B host-only 包；入口、header SHA、512 B 对齐和 32 KiB loader extent 检查通过。仍缺完整 H700 LK production ELF/map/raw，以及同一代 native SPL/firmware constants/package 配对；stub 包不是 production image。详见 `h700-bl33-image-format.md` §3.1 与 `t1-lk-production-image-qualification-gap-20261129.md` |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
-| 完整 LK 选中对象图与未解析符号清单 | **A-risk** | 目前只做了局部链接；递归 make 对象图未生成 |
+| H700 LK 选中对象编译与符号审计 | **A-risk** | 递归 make 图已在 CI 捕获（85 `OBJS` + 1 `BOOTOBJS`、5 个 `ALLMODULES`）；仍缺 86 个对象的 compile-only 验证、对象级 undefined-symbol 清单，以及 `H700_MINIMAL_BOOT=yes` 专用配置图。run #46276869020 artifact `h700-lk-object-graph.txt`；哨兵内存值仅用于 disposable parser fixture，不是内存批准 |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
 | GIC + 10 ms 调度 tick、heap、newlib、RTC、SDC0/VFS、Rust 运行时 | B-deferred | 被极简 `kmain` 绕过 |
 
@@ -96,7 +96,7 @@ hardware_applied            = 0
 按优先级，且每项都必须能给出 pass/fail：
 
 1. **Production BL33 配对闭环**：stub-linked host package 已通过，不重复该层。下一步先生成完整 H700 LK production object graph/ELF/map/raw，并审计 CRT0/vector/BSS/stack/页表与 32 KiB loader extent；随后才可在内存布局门获批后，与固定 TOC1 header、native SPL 和 firmware constants 做同一代 host package pairing。所有产物保持 NON-INSTALLABLE。
-2. **完整选中对象编译审计**：生成 H700 递归对象图与未解析符号清单，确认极简 `kmain` 分支不残留 timer/thread/GIC 符号。
+2. **完整选中对象编译审计**：递归 make 图已捕获；下一步在 disposable worktree 中 compile-only 构建全部 86 个选中对象，并生成逐对象 `arm-none-eabi-nm -u` 清单；另捕获 `H700_MINIMAL_BOOT=yes` 配置图。不得执行最终 link 或固件打包。
 3. **可观测通道资格化**（择一，静态优先）：PI12 需要 APB1/PIO handoff 值 + SPC decode-port/fuse 结论；UART0 需要 BL33 入口时钟与 PH0/PH1 物理通路证据。两者都不允许用推测的焊盘或猜测的 APB1/SPC 写入。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
 
