@@ -17,14 +17,13 @@
 - eGON entry CFG from `0x20400` does not reach candidate stub/CPU functions (230 decoded instructions). No direct call or exact pointer to `0x22300`/`0x22304` was found. The stub's external entry source is unknown; its downstream call chain is conditional evidence, not proof of normal-boot execution. ARM path `0x31100` remains unreferenced/unreached by this candidate CFG.
 - [BL31 static audit #46267340808](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46267340808) passed the full-entry replay and CFG scans. No hardware or MMIO access occurred; all gates remain closed.
 
-## 2026-11-29 Boot0 direct-call and function-pointer cross-reference
+## 2026-11-29 Boot0 direct-call and function-pointer cross-reference (initial scan; superseded by dual-image audit below)
 
-- Added whole-image Thumb/ARM aligned candidate scan and exact little-endian pointer search to `scripts/audit-rg34xx-boot0-handoff.py`.
-- Exact primary Boot0 capture results: no direct `BL/BLX` candidates and no exact pointer literal for selector/RMR routines `0x231a0` (Thumb) or `0x31100` (ARM). Their prior bounded Unicorn replays establish internal instruction behavior only; they are not connected to normal boot by any direct call/pointer found in this capture.
-- CPU2/CPU3 helper `0x231e0` has two direct Thumb callers: `BL 0x231e0` at `0x23234` and `0x2323a`. This agrees with the statically audited caller at `0x23224`, gated by the unknown `0x03006248` word and invoking the helper for cores 2 and 3.
-- This narrows the anomaly: do not use selector routines `0x231a0`/`0x31100` to explain the fixed `0x09010044` write in the directly called helper. The scan is not a complete control-flow graph; indirect/computed calls, transformed pointers, veneers, and state transitions remain unresolved. Absence of direct references does not prove unreachable.
-- [BL31 static audit #46264011179](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46264011179) passed, including both bounded replays and the new xref scan. Detailed findings are in [Boot0 CPUCFG register-map cross-check](h700-boot0-cpucfg-register-map-crosscheck-20261129.md).
-- H700 register alias semantics, live selector state, and CPU1–3 handoff state remain unverified. Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO/SYSCRL/SID access, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred.
+- The initial whole-image scan found no direct call to `0x231a0` or `0x31100`; later analysis corrected the Thumb function entry to `0x23188`, with `0x231a0` only its continuation. The actual function entry is directly called at primary `0x2bed2` and secondary `0x2aed2`.
+- Primary CPU2/CPU3 helper calls remain `0x23234` and `0x2323a`; the parent call chain and secondary-image equivalents are recorded in the newer sections above.
+- The ARM-state path at `0x31100` still has no discovered direct caller or exact function-pointer reference.
+- The initial scan's conclusion that no direct call to `0x231a0` was found is still accurate, but it must not be read as evidence that the complete function at `0x23188` is unreferenced. See the dual-image audit and full-function replay above.
+- H700 register alias semantics, live selector state, and CPU handoff state remain unverified. Safety gates remain `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO/SYSCRL/SID access, PSCI/SMC, payload execution, firmware/media write, or hardware application occurred.
 
 ## 2026-11-29 second exact captured Boot0 selector path
 
