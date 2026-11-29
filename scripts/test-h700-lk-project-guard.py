@@ -520,13 +520,15 @@ def main() -> None:
             raise RuntimeError("expanded H700 graph does not declare the RG34XX Cortex-A53 target")
         cflags_line = next((line for line in graph_lines if line.startswith("CFLAGS=")), "")
         thumbflags_line = next((line for line in graph_lines if line.startswith("THUMBCFLAGS=")), "")
-        if "-mcpu=cortex-a9" not in cflags_line:
-            raise RuntimeError("pinned LK Cortex-A53 branch no longer exposes the audited Cortex-A9 CFLAGS")
-        if "-mcpu=cortex-a53" in cflags_line:
-            raise RuntimeError("unexpected A53 compiler override appeared; re-audit before accepting the graph")
+        if "-mcpu=cortex-a53" not in cflags_line:
+            raise RuntimeError("H700 overlay graph must select Cortex-A53 code generation")
+        if "-mcpu=cortex-a9" in cflags_line:
+            raise RuntimeError("unexpected Cortex-A9 compiler flag remains in the H700 overlay graph")
+        if "-mfpu=neon-vfpv4" not in cflags_line or "-mfloat-abi=softfp" not in cflags_line:
+            raise RuntimeError("H700 A53 overlay must retain the audited NEON/VFPv4 softfp ABI flags")
         if "-mthumb" not in thumbflags_line:
             raise RuntimeError("H700 project no longer selects the expected Thumb-2 C build mode")
-        summary.append("PASS cpu-flag-provenance: H700 declares cortex-a53 while pinned LK currently emits -mcpu=cortex-a9; Thumb mode captured explicitly")
+        summary.append("PASS cpu-flag-provenance: H700 declares and overlay-selects Cortex-A53 with NEON/VFPv4 softfp; Thumb mode captured explicitly")
         if "LINKER_SCRIPT=./build-rg34xx_h700/system-onesegment.ld" not in graph_text:
             raise RuntimeError("expanded H700 graph does not select the generated one-segment linker script")
         if "H700_RG34XX_PI12_EARLY_ACCESS_ENABLE" in graph_text:
