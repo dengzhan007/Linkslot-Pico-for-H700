@@ -63,7 +63,8 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
     call_log: list[dict[str, object]] = []
 
     def code_hook(uc, address, size, _data):
-        if address in (0x2AC18, 0x22880, 0x22958, 0x23880, 0x23958):
+        normalized_address = address & ~1
+        if normalized_address in (0x2AC18, 0x22880, 0x22958, 0x23880, 0x23958):
             call_log.append({
                 "pc": hex(address),
                 "r0_r3": [hex(uc.reg_read(a.UC_ARM_REG_R0 + i)) for i in range(4)],
@@ -92,7 +93,7 @@ def verify(boot0_path: Path, toc1_path: Path, output_path: Path) -> dict:
             reads.append({"source_offset": hex(start), "bytes": length, "destination": hex(destination)})
             uc.reg_write(a.UC_ARM_REG_R0, count)
             uc.reg_write(a.UC_ARM_REG_PC, uc.reg_read(a.UC_ARM_REG_LR))
-        elif address in (0x22880, 0x22958, 0x23880, 0x23958):
+        elif normalized_address in (0x22880, 0x22958, 0x23880, 0x23958):
             uc.reg_write(a.UC_ARM_REG_R0, 0)
             uc.reg_write(a.UC_ARM_REG_PC, uc.reg_read(a.UC_ARM_REG_LR))
 
