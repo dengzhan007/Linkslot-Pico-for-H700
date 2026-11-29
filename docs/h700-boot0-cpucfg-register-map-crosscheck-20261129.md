@@ -1,5 +1,40 @@
 # H700 Boot0 CPUCFG register-map cross-check — 2026-11-29
 
+## 2026-11-29 secondary Boot0 image entry-path audit
+
+The read-only audit now includes both captured Boot0 images. The secondary capture is 128 KiB of bytes, but its valid eGON image is 64 KiB; the trailing 64 KiB is zero padding. The 64 KiB image SHA-256 is `4701a85e4db7e8339b91b92f691a83cc954ec63a09369087c2e41d80eafa9f5d`, and its eGON checksum is valid.
+
+The eGON header branches to different entry addresses:
+- Primary image: `0x20400`
+- Secondary image: `0x21300`
+
+A byte-for-byte comparison confirms a 57,344-byte code-body match with a `-0x1000` file-offset shift: primary file range `0x2000..0xffff` equals secondary range `0x1000..0xefff`. The secondary entry `0x21300` is the shifted counterpart of the primary image's candidate ARM startup stub `0x22300`.
+
+### Secondary eGON entry reaches the CPU startup chain
+
+A bounded CFG walk from the actual secondary eGON entry `0x21300` reaches:
+```
+ARM   0x2133c  BLX 0x2addc
+Thumb 0x2ae08  BL  0x22224
+Thumb 0x22234  BL  0x221e0  (CPU2 helper call)
+Thumb 0x2223a  BL  0x221e0  (CPU3 helper call)
+Thumb 0x2aed2  BL  0x22188  (conditional RVBAR/RMR call)
+```
+The wrapper at `0x22224` gates the CPU2/CPU3 helper calls on bit 29 of `0x03006248`. The RVBAR/RMR call at `0x2aed2` occurs only if the third output parameter `[sp,#0xc]` from `0x2bc34` is nonzero. Both conditions' runtime values are unknown.
+
+The complete Thumb RVBAR/RMR function at the secondary image's shifted address `0x22188` passed the same four host-only Unicorn selector/payload cases as primary entry `0x23188`. The secondary image's direct-call scan confirms the shifted call sites and helper relationships.
+
+### Correct interpretation
+
+The earlier absence of a path from primary entry `0x20400` to the candidate startup stub remains true for that image. It must not be generalized to the secondary image: the secondary image's own eGON entry is `0x21300`, and its static CFG directly reaches the CPU2/CPU3 helper wrapper and conditional RVBAR/RMR routine.
+
+This establishes a real *image-specific static startup path* if the secondary Boot0 image is selected. It does **not** establish that BootROM selected this image on the captured boot, how failover selection works, or that the bit29/third-parameter conditions were true at runtime. The primary/secondary capture labels refer to Boot0 images/slots, not CPU0/CPU1 firmware.
+
+CI: [BL31 static audit #46268564555](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46268564555) passed. It validates both eGON header entry addresses, the secondary image checksum/hash, the shifted 57,344-byte code-body identity, secondary CFG/call xrefs, and both primary/secondary full-function Thumb replays.
+
+The helper's fixed `0x09010044` address remains anomalous under the H616 reference map; H700 alias semantics are not proven. No live register reads, target MMIO, PSCI/SMC, payload execution, or device/storage writes occurred. Keep all memory-layout, candidate, hardware qualification, and hardware-application gates closed.
+
+
 ## 2026-11-29 Boot0 candidate startup-stub call-chain and complete Thumb RVBAR replay
 
 A second bounded control-flow walk was added from candidate ARM startup stub `0x22300`, in addition to the eGON header entry walk from `0x20400`. The candidate stub at `0x22300` branches to `0x22304`; the body sets CPSR mode/interrupt masks, configures SCTLR, sets SP to `0x58000`, calls `0x22340`, then performs `BLX 0x2bddc` at `0x2233c` into Thumb code.
