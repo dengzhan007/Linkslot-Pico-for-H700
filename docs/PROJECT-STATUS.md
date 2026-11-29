@@ -3557,3 +3557,13 @@ The pinned generic `platform/debug.c` is effectively empty. The MTK implementati
 - No memory-layout approval, candidate eligibility, hardware qualification, external proof-of-life channel, timer/GIC programming, or device execution follows from these CI results. PI12 remains default-off.
 
 Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`.
+
+
+### 2026-11-29 pinned LK object-graph audit
+
+- Added [H700 pinned LK selected-object graph audit](h700-lk-selected-object-graph-audit-20261129.md). It reconstructs the root generic kernel, library modules, ARM architecture, shared platform, target, device, app and explicit H700 platform selections from pinned make rules.
+- This is intentionally labeled a source-level reconstruction, not a complete generated make database or full object graph. Exact configuration-conditioned module expansion and per-object undefined-symbol inventory remain open.
+- The audit records the known H700 scheduler timer ABI gap, retained generic target/display/platform objects requiring review, excluded MTK-only modules, and the unchanged memory approval gate.
+- Next step: implement a non-building make-graph extraction/parse fixture that cannot satisfy or bypass H700 memory approval, then compile selected translation units individually and collect per-object undefined symbols. If the existing make system cannot safely separate parse-only from build/link targets, use a dedicated static parser instead.
+
+Safety state unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `hardware_applied=0`, `candidate_eligible=false`, `hardware_qualified=false`; no target payload execution or hardware/storage writes.
