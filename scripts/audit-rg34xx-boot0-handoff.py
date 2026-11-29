@@ -292,8 +292,6 @@ def trace_entry_reachable_control_flow(boot0: bytes, max_instructions: int = 500
                     pending.append((next_address, state))
             continue
 
-        if is_return:
-            continue
         pending.append((next_address, state))
 
     return {
@@ -306,6 +304,7 @@ def trace_entry_reachable_control_flow(boot0: bytes, max_instructions: int = 500
         "indirect_control_transfers": indirect[:500],
         "indirect_control_transfer_count": len(indirect),
         "direct_edge_count": len(direct_edges),
+        "direct_edges": direct_edges[:500],
         "limitations": [
             "This is a conservative instruction-level walk, not a full decompiler or proof of semantic reachability.",
             "It does not model computed PC writes, exception vectors, DMA/decompression, copied/relocated code, or code generated at runtime.",
