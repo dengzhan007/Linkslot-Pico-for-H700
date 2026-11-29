@@ -33,7 +33,7 @@ The generic installer is idempotent for the exact same callback table, allowing 
 - C host tests exercise the actual \`lk_bindings.c\` bridge: rejection before heap readiness, rejection before CPU0-only ownership, successful installation after both gates, and idempotent retry.
 - The C aggregate ABI probe now asserts ABI v2 structure size and member offsets, including the inserted newlib table, for both AArch32 and AArch64.
 - Newlib adapter host regression and AArch32/newlib compile workflow: [run 46253891578](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46253891578). The five C source/test files used by that run were compared by blob SHA with the current branch and are identical.
-- Linkslot runtime and AArch32/AArch64 aggregate ABI workflow: [run 46254024921](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024921); Rust workspace tests and C input/runtime ABI cross-compile passed, while the full frontend compile was still running at the time of this note.
+- Linkslot runtime and AArch32/AArch64 aggregate ABI workflow: [run 46254024921](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46254024921) completed **successfully**. Rust workspace tests, full Linkslot Frontend compile with H700 software renderer/business overlay, CPU Performance QuickRow fail-closed test, and C input/runtime ABI cross-compile all passed.
 
 ## Remaining integration blockers
 
