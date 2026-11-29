@@ -320,6 +320,13 @@ jobs:
             --lk-source .ci/lk-reference \
             --out build/audit-work/linkslot-1.0.49/h700-lk-overlay
 
+      - name: Test RG34XX H700 LK project and memory-layout fail-closed gate
+        run: |
+          python3 scripts/test-h700-lk-project-guard.py \
+            --lk-source .ci/lk-reference \
+            --overlay build/audit-work/linkslot-1.0.49/h700-lk-overlay \
+            --out build/audit-work/linkslot-1.0.49/h700-lk-project-guard
+
       - name: Apply shared H700 render contract to isolated Linkslot snapshot
         run: |
           python3 scripts/apply-linkslot-render-core.py \
@@ -441,13 +448,6 @@ jobs:
 
       - name: Test RG34XX native BL33 header packaging contract
         run: python3 scripts/test-package-h700-bl33.py
-
-      - name: Test RG34XX H700 LK project and memory-layout fail-closed gate
-        run: |
-          python3 scripts/test-h700-lk-project-guard.py \
-            --lk-source .ci/lk-reference \
-            --overlay build/audit-work/linkslot-1.0.49/h700-lk-overlay \
-            --out build/audit-work/linkslot-1.0.49/h700-lk-project-guard
 
       - name: Test RG34XX physical DRAM capacity provider
         run: |
