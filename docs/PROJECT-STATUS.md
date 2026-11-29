@@ -1,3 +1,10 @@
+## 2026-11-29 VFS service retry contract implemented and host-validated
+
+- Added `h700_fat_vfs_install_context` and `h700_fat_vfs_install_service(void *)`, matching the Rust `H700VfsInstallFn` signature. The service is idempotent for the same immutable process-lifetime context: first call performs SDC0/GPT/FAT mount and VFS install; retry returns true without another card scan; a different context is rejected.
+- Updated `h700_sdc0_fat_vfs_bootstrap_test.c` to test same-context retry, no additional MMC commands on retry, and rejection of a different context.
+- [H700 AArch32/AArch64 compile check #46225070162](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46225070162) passed. Its storage-host-regression log confirms FAT16/FAT32/exFAT partition-boundary tests, CMD17/GPT/FAT32 integration, VFS path/handle tests and the complete synthetic SDC0→GPT p7→FAT32→Libretro VFS bootstrap. The full bootstrap runs under ASan/UBSan as well. The complete VFS bootstrap fixture is FAT32; exFAT is not yet exercised end-to-end through VFS.
+- This is host-only. It does not link the backend into LK, wire a board-owned `H700RuntimeServicesV1` descriptor, or access physical SDC0. The storage backend remains read-only and issues no CMD24 writes. The Rust newlib adapter still needs a pre-`retro_init()` installation step.
+
 ## 2026-11-29 Read-only VFS validation precision
 
 - Added an explicit test-coverage boundary to [the VFS runtime integration audit](h700-readonly-vfs-runtime-integration-audit-20261129.md): the complete synthetic SDC0→GPT→FAT→VFS bootstrap fixture is FAT32. The exFAT implementation is included/compiled, but the reviewed tests do not yet provide a full exFAT-to-Libretro-VFS fixture.
