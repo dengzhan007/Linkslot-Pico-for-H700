@@ -1,5 +1,17 @@
 # H700 Boot0 CPUCFG register-map cross-check — 2026-11-29
 
+
+## 2026-11-29 SUN50IW9P1 CPU-subsystem RVBAR alias cross-check
+
+- Continued the Boot0 `0x09010044` investigation against Allwinner-family source. A public SyterKit header pinned at commit `61ac087b0ffdb82a7e6a5bf868948df14af381ca` defines `SUNXI_CPUXCFG_BASE=0x09010000`, `SUNXI_CPU_SUBSYS_CTRL_BASE=0x08100000`, and a `CONFIG_ARCH_SUN50IW9P1` conditional for the RVBAR low/high aliases.
+- The conditional selects `CPU_SUBSYS_CTRL_BASE + 0x40/+0x44` when `(readl(SYSCRL_BASE + 0x24) & 7) == 2`; otherwise it selects `CPUXCFG_BASE + 0x40/+0x44`. This supplies a plausible *family-level alternate address window* for the same RVBARADDR0 symbol and means the H616-only 0x090100xx comparison is not sufficient to rule out an H700 CPU-subsystem alias.
+- The same base definitions appear in the pinned public `bortsov/spl-pub` `cpu_ncat.h` source. Its README identifies the project as a T113-S4 SPL reduction, so it is not treated as an H700 board build or proof that the conditional was compiled into RG34XX Boot0. The SyterKit header is likewise family-level source, not the exact stock Boot0 source.
+- Critical distinction: the available conditional changes the *base window* for the `RVBARADDR0` alias; it does not by itself prove that `0x08100044` aliases CPU2/CPU3 RVBAR high words, nor that the captured Boot0 binary used that branch. The captured helper still contains the literal `0x09010044` access. The SYSCRL selector value at boot and the H700 alias decode are unknown.
+- Updated conclusion: classify the apparent Boot0 RVBAR mismatch as **UNRESOLVED H700 ADDRESS-ALIAS QUESTION**, not as a confirmed wrong-register write. Retain the previous H616/H6 per-core offset arithmetic as a reference only. Do not change the Boot0 audit's H616 reference mapping or treat this source discovery as device evidence.
+- Safety boundary unchanged: no SYSCRL read, SID dump, MMIO access, payload execution, PSCI/SMC call, firmware/media write, or hardware application. CPU0-only remains unproven; allocator/SMP gates remain closed.
+
+Pinned source: [SyterKit sun50iw9.h](https://github.com/YuzukiHD/SyterKit/blob/61ac087b0ffdb82a7e6a5bf868948df14af381ca/dts/include/dt-bindings/soc/sun50iw9.h). Related source: [bortsov/spl-pub cpu_ncat.h](https://github.com/bortsov/spl-pub/blob/e59667eb1e8076785ea1257daa114ae7b0207c3f/include/arch/cpu_ncat.h).
+
 ## Purpose
 
 Resolve two easy-to-conflate details in the Boot0 CPU-reset helper: the SID gate bit at 0x03006248 and the unusual write to 0x09010044.
