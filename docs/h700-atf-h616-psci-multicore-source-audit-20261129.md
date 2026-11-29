@@ -60,3 +60,20 @@ candidate_eligible=false
 hardware_qualified=false
 hardware_applied=0
 ```
+
+
+## RG34XX captured vendor monitor binary — evidence correction
+
+The project already has a **captured RG34XX TOC1 monitor payload**, so "no exact stock BL31 binary" would be inaccurate. The current reports branch inventory rg34xx-inventory-20261128-2356-bootfmt contains:
+
+- toc1-extracted/items/monitor.bin
+- 107,216 bytes
+- SHA-256 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31
+- Load base 0x48000000
+
+Its hash and size match the earlier pinned rg34xx-inventory-20261126-timer monitor used by the project's existing binary audits. The exact vendor TF-A source commit/build configuration is still not identified, but the binary itself is available and has already been inspected in:
+- scripts/audit-rg34xx-bl31-psci-cpu-on.py: identifies the vendor's legacy nine-member platform-ops table and the CPU_ON callback/helper. Its own conclusion correctly says that a later CPU_ON callback does not prove automatic secondary release at initial BL31-to-BL33 handoff.
+- scripts/audit-rg34xx-boot0-cpu-reset.py: combines captured Boot0 disassembly, H616-family reset-register semantics, native-SPL source, and the BL31 MMIO scan. It reports a probable, not device-verified, CPU1–CPU3 held-off state. CPU2/CPU3 helper invocation depends on uncaptured bit 29 at 0x03006248; CPU1 is not passed to that helper. H700 equivalence of the H616 reset semantics and live reset/RVBAR state are not proven.
+- scripts/audit-rg34xx-bl31-full-image-cpu-mmio.py: scans the entire matched monitor for CPU/MMIO access candidates; its documented overlapping-decode and indirect-control-flow limitations remain applicable.
+
+Thus, the correct combined conclusion is: **the matched binary and Boot0 evidence make CPU1–CPU3 being held off at the initial BL33 handoff plausible, but not yet qualified.** This is stronger than having only a generic upstream source baseline, but it still does not meet the CPU0-only proof required for a single-core allocator. The v2.12.0 source comparison above is contextual only; the captured vendor binary remains the primary artifact.
