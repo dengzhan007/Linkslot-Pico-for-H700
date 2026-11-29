@@ -258,8 +258,16 @@ def trace_entry_reachable_control_flow(boot0: bytes, max_instructions: int = 500
         groups = set(ins.groups)
         is_call = ins.group(2) or mnemonic.startswith("bl")
         is_jump = ins.group(1)
-        is_return = ins.group(3) or mnemonic in ("bx", "pop", "ldm", "ldmia", "ldmfd")
+        is_return = (
+            ins.group(3)
+            or (mnemonic.startswith("bx") and ins.op_str.strip().lower() == "lr")
+            or (mnemonic.startswith("pop") and "pc" in ins.op_str.lower())
+            or (mnemonic.startswith("ldm") and "pc" in ins.op_str.lower())
+        )
         next_address = address + ins.size
+
+        if is_return:
+            continue
 
         if is_call or is_jump:
             immediate = None
