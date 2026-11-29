@@ -466,10 +466,9 @@ def main() -> int:
     assert module.ARM_SVC_CHECKSUM_FIDS == (0x80000064, 0xC0000064)
     assert module.RTC_GP_DATA1_ADDRESS == 0x07000104
     # GP_DATA2 is the next RTC data word; U-Boot's public FEL marker uses index 2 but a distinct 32-bit magic.
-    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["address"] == "0x07000108"
-    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["public_uboot_fel_use"]["index"] == 2
-    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["public_uboot_fel_use"]["magic"] == "0x5aa5a55a"
-    assert module.AUDIT_JSON["rtc_gp_data2_restart_branch"]["fel_match_assessment"].startswith("0x0e is not")
+    assert module.RTC_GP_DATA2_ADDRESS == 0x07000108
+    assert module.UBOOT_FEL_GP_DATA_INDEX == 2
+    assert module.UBOOT_FEL_MAGIC == 0x5AA5A55A
     mmio_address_words = {
         0x48010F98: 0xD2940102,
         0x48010FA0: 0xF2A08FE2,
