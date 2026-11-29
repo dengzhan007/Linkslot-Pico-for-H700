@@ -518,7 +518,7 @@ def verify(
             ],
         }
     report = {
-        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
+        "schema": "rg34xx-boot0-rvbar-rmr-emulation-v2",
         "execution_scope": "host-only Unicorn emulation of functions from the primary inner Boot0 and SPL2 components in the exact captured container; RMR read/write are modeled; no target hardware or MMIO was accessed",
         "boot0": {
             "bytes": len(boot0),
@@ -528,6 +528,16 @@ def verify(
             "egon_entry": hex(primary_entry),
             "inner_boot0": {"file_offset": hex(INNER_BOOT0_OFFSET), "bytes": len(inner_boot0), "sha256": INNER_BOOT0_SHA256, "load_base": hex(BOOT0_LOAD_BASE), "egon_entry": "0x21300"},
             "spl2": {"file_offset": hex(SPL2_OFFSET), "bytes": len(spl2), "load_base": hex(BOOT0_LOAD_BASE), "egon_entry": "0x20060"},
+        },
+        "outer_selector": {
+            "entry": "0x20400",
+            "temporary_trampoline": "0x50000",
+            "selected_component_destination": "0x20000",
+            "inner_boot0_source": "0x21000",
+            "inner_boot0_bytes": "0x10000",
+            "spl2_source": "0x31000",
+            "spl2_bytes": "0x0c000",
+            "runtime_selected_component": "NOT_CAPTURED",
         },
         "routine": {
             "function_entry": "0x22188",
@@ -569,6 +579,7 @@ def verify(
         "limitations": [
             "The full-function replay from 0x22188 models SYSCRL+0x24 and caller R0, observes the selected RVBAR low-word write followed by a zero high-word write, and models RMR value 3. It does not establish the live selector value or prove the caller executes in normal device boot.",
             "The separate CPU2/CPU3 helper's fixed 0x09010044 write remains a distinct unresolved address-alias question.",
+            "The outer selector runtime choice between inner Boot0 and SPL2 is not captured; both candidates are analyzed at post-trampoline VMA 0x20000.",
             "No live SYSCRL value, H700 register alias decode, CPU power state, PSCI state, or hardware reset behavior was read or inferred.",
         ],
     }

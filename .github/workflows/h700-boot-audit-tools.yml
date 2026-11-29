@@ -79,7 +79,7 @@ jobs:
       - name: Test dual-page RG34XX DRAM PFN metadata decoder
         run: python3 scripts/test-audit-rg34xx-dram-pfn-metadata.py
 
-      # Static ARM/AArch64 disassembly only; SPL2 VMA is inferred from the Boot0 handoff literal.
+      # Static ARM/AArch64 disassembly only; 0x50000 is the outer temporary trampoline, while selected inner Boot0/SPL2 loads at 0x20000.
       - name: Disassemble RG34XX stock Boot0 (static only)
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'disassemble')
         run: |
