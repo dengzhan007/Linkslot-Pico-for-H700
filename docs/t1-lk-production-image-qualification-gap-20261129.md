@@ -1,5 +1,7 @@
 # T1 — LK production-image qualification gap (2026-11-29)
 
+> **Scope clarification (2026-11-29):** This audit concerns the *full normal LK production runtime* and its complete object graph. It is **not** a Milestone A prerequisite. Milestone A uses the reduced no-heap `H700_MINIMAL_BOOT` path, whose host link with real pinned CRT0, exception vectors, H700 board hook and `arch_disable_ints` is already closed. Full LK object compilation/link qualification is B-deferred; the remaining A blocker is the minimal BL33 raw-to-native SPL/firmware package pairing.
+
 ## Scope reviewed
 
 Reviewed the current feasibility branch at HEAD `ccf6d96d6085a37b4ea08c1556fecf8f791dbfe6`, including:
@@ -34,12 +36,12 @@ These checks are useful and should be retained, but they are not a full producti
 
 Do not describe the existing minimal-stub ELF as a full LK image, bootable payload, or M1 candidate. It remains host-only layout/control-flow evidence.
 
-## T1 next work order
+## Milestone B next work order (deferred)
 
-1. Add a production-build feasibility path using the pinned LK source and generated H700 overlay, but keep its output non-installable. First enumerate all LK modules/platform dependencies and identify unresolved MTK-only assumptions rather than silently stubbing them.
-2. If the full graph cannot yet link, produce a machine-readable dependency/undefined-symbol report and classify each missing dependency as H700 HAL work, removable MTK code, or unsupported feature.
-3. Once the graph links, audit the actual production ELF/map and disassembly for A32 entry, VBAR, BSS clear, snapshot publication, stack, page tables, and all loadable sections. Cross-check the extracted raw image against the 32 KiB loader extent and package header contract.
-4. Only after that, connect the raw image to the pinned BaseOS native builder in an isolated host checkout, regenerate the matching firmware constants/SPL/package, and keep all outputs `NON-INSTALLABLE / NOT FOR DEVICE` until the separate M1 safety gates are reviewed.
+1. When normal LK runtime work begins, enumerate the complete selected object graph and compile every translation unit with the exact pinned toolchain.
+2. Produce a machine-readable per-object undefined-symbol inventory; classify H700 providers, removable MTK dependencies, generic LK runtime requirements and unsupported features.
+3. Resolve scheduler/timer/GIC and other normal-runtime dependencies without speculative hardware providers.
+4. Only then link and audit the full normal LK production ELF/map/raw. Keep all outputs `NON-INSTALLABLE / NOT FOR DEVICE` until memory ownership and all separate safety gates are reviewed.
 
 ## Safety state
 
