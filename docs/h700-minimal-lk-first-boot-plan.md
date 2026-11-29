@@ -82,7 +82,7 @@ The bounded memory-ownership reconciliation is complete and recorded in `docs/h7
 
 The earlier open question is closed for the exact matched RG34XX monitor/Boot0/TOC1 path at the binary-backed Unicorn execution level. [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) asserts the actual ERET tuple and explicit EL1 register writes. `SCTLR_EL1=0x30c00820` has M/C/I clear; `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, and `ELR_EL3=0x4a000000` are also explicitly written. The verifier is binary-backed but remains an emulator, not physical silicon qualification. `VBAR_EL1=0` at ERET, so the wrapper must install vectors before any operation that could fault.
 
-The same matched monitor trace now asserts UART0 console output at `0x05000000`: IER=`0`, FCR=`7`, LCR=`3` (8N1), MCR=`3`, plus the expected BL31 exit/next-image console markers. The monitor does not program the baud divisor in the captured path, and this trace does not establish physical PH0/PH1 pad mux or clock state at BL33 entry.
+The matched monitor trace now records 387 ordered UART0 writes at `0x05000000`: MCR=`3`, DLAB sequence `LCR=0x80`, `DLH=0`, `DLL=13`, then `LCR=0`/`3` (8N1), FCR=`7`, IER=`0`, and the expected BL31 exit/next-image console markers. Divisor 13 would yield ~115384.6 baud with a 24 MHz input clock, but the actual BL33-entry clock and physical PH0/PH1 pad route remain unproven.
 
 This does not authorize a target image, firmware write, payload execution, or hardware application. The no-heap minimal path is separately constrained to the existing 32 KiB BL33 slot; full runtime DRAM allocation remains unapproved.
 
