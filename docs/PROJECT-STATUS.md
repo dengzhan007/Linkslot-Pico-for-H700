@@ -4253,3 +4253,16 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 **Milestone effect:** the static Linkslot/mGBA integration chain is now demonstrated at the selected cross-compile and static-link level. It does not advance Milestone A hardware boot eligibility. The outstanding Milestone A blockers remain: no qualified observable proof-of-entry channel, no approved memory/ownership plan for an executable diagnostic image beyond the existing bounded host layout, and no separately approved first-test/recovery plan. Continue first-boot-first; do not let this green full-product cross-build pull B/C subsystems into the minimal hardware test.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No payload execution, device I/O, media/firmware write or hardware application occurred.
+
+
+## 2026-11-29 review of 2026-11-28 RG34XX boot-format / ION-TEE inventory
+
+- Reviewed the user-uploaded report set `reports/rg34xx-inventory-20261128-2356-bootfmt/` (44 files; captured on the RG34XX at 2026-11-28 23:56 +0800, using the read-only collector).
+- **p4 / boot partition:** sysfs and GPT agree on start sector 303,104 and size 131,072 sectors (64 MiB). `blkid -p` found no filesystem signature. It is a raw data region, not a mountable filesystem. This confirms capacity/format only; it does not establish the M1 payload offset, vendor header validity, image compatibility, or permission to write.
+- **ION/TEE:** the running 4.9.170 kernel exports `CONFIG_TEE=y` and `CONFIG_OPTEE=y`; `/dev/ion` exists, while `/dev/tee0` and `/dev/teepriv0` do not. The `ion-sunxi` platform driver has an `ion` device symlink; ION debugfs exposes `sys_user`, `cma`, and `secure`. The secure heap currently reports zero allocations; CMA is `[0x77c00000,0x7bc00000)` (64 MiB).
+- The filtered log shows standard OP-TEE `api uid mismatch`, but no vendor `GET_DRM_INFO` result or failure line. This does not prove whether the vendor SMC was called. The unknown `[0x7ec00000,0x7fc00000)` reservation remains excluded; no allocation approval follows from an empty secure heap.
+- Focused memory-ownership evidence and limitations are recorded in `docs/h700-bl33-memory-ownership.md`. Do not repeat the completed ION/TEE inventory review unless a new runtime capture or exact matching kernel-source/build provenance becomes available.
+
+**Milestone effect:** better p4 format/capacity evidence and a more precise ION/TEE runtime state, but no change to Milestone A eligibility or memory ownership. No target payload execution, MMIO/SMC experiment, p4/Boot0/TOC1 write, firmware flash, or hardware application occurred.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`.
