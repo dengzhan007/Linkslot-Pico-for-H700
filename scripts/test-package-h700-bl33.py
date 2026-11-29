@@ -69,6 +69,36 @@ class PackageH700Bl33Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uboot"):
             MODULE.package_image(raw, bytes(reference), require_pinned_reference=False)
 
+
+    def test_copies_toc1_header_template_without_loader_code(self) -> None:
+        raw, reference = fixtures()
+        header = reference[MODULE.HEADER_START:MODULE.HEADER_END]
+        output, report = MODULE.package_image(
+            raw, reference_header=header, require_pinned_reference=False
+        )
+        self.assertEqual(output[:4], raw[:4])
+        self.assertEqual(output[MODULE.HEADER_START:MODULE.HEADER_END], header)
+        self.assertEqual(output[MODULE.VECTOR_OFFSET:MODULE.VECTOR_OFFSET + 32],
+                         raw[MODULE.VECTOR_OFFSET:MODULE.VECTOR_OFFSET + 32])
+        self.assertEqual(report["reference_source"], "pinned TOC1 u-boot item header slice")
+        self.assertEqual(report["reference_header_sha256"], MODULE.sha256(header))
+
+    def test_rejects_non_pinned_toc1_header_for_release_mode(self) -> None:
+        raw, reference = fixtures()
+        header = reference[MODULE.HEADER_START:MODULE.HEADER_END]
+        with self.assertRaisesRegex(ValueError, "reference header SHA-256"):
+            MODULE.package_image(raw, reference_header=header, require_pinned_reference=True)
+
+    def test_rejects_wrong_toc1_header_length(self) -> None:
+        raw, _ = fixtures()
+        with self.assertRaisesRegex(ValueError, "reference header must be exactly"):
+            MODULE.package_image(raw, reference_header=b"uboot", require_pinned_reference=False)
+
+    def test_requires_exactly_one_reference_source(self) -> None:
+        raw, reference = fixtures()
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            MODULE.package_image(raw, reference, reference_header=reference[4:0x640])
+
     def test_rejects_nonzero_raw_header_reservation(self) -> None:
         raw, reference = fixtures()
         raw = bytearray(raw)
