@@ -1,3 +1,21 @@
+> **阅读须知（2026-11-29 校订）**
+>
+> 1. 本文件是**倒序追加的变更流水**：最新条目在最上方，标题 `# 项目当前状态与续接记录` 位于文件中段（历史原因，不是结构错误）。
+> 2. **当前阶段、安全门、未闭合阻断项与下一步任务以 [CURRENT-STATE.md](CURRENT-STATE.md) 为准**；本文件只作过程与证据追溯。
+> 3. 旧条目中的下列数值**已被后续审计更正**，检索时请注意（本条目不修改正文，以免破坏证据时序）：
+>
+> | 旧值（仍出现在下方段落） | 现行值 |
+> |---|---|
+> | UART `+0x04` 写入标为 `IER=0` | DLAB=1 时为 **DLH**，该 trace 无 IER 写 |
+> | SPL2 entry `0x50060` @ VMA `0x50000`，或 `+0x30000` 重定位 | **`0x20060` @ `0x20000`**，无 `+0x30000` 重定位 |
+> | CPU2/CPU3 helper `0x231e0`、caller `0x23224` | **`0x221e0` / `0x22224`**（inner Boot0 需减 `0x1000`） |
+> | Thumb RVBAR 例程入口 `0x231a0` | **`0x23188`**；`0x231a0` 只是函数内续接点 |
+> | 目标 PMIC "inventory identifies AXP2101" | 运行时客户端与 stock DT 绑定为 **`x-powers,axp2202`**（AXP2101 只是驱动/配置命名） |
+> | `test` 分支 1.0.49、与 main 一致 | **1.0.60（854 文件），已与 main 不同** |
+> | M1 = "SPL preflight-only path"；M2 = "BL33/LK minimal boot" | 现行编号为 **Milestone A/B/C**；A 即最小 LK 启动 |
+>
+> 4. SPL ELF 尺寸在本文件中有 `1,108,136 B` 与 `1,108,296 B` 两个记录（raw 同为 47,901 B），分属两次链接，尚未合并为单一归档产物；引用时须同时给出 commit。
+
 ## 2026-11-29 SPL2 final vendor-BL31 handoff decoded
 
 - The SPL2 A64 main path has a second, final RMR warm reset at VMA `0x247a8`: read `SYSCRL+0x24`, use `(value & 7) == 2` to select RVBAR low alias `0x08100040` or `0x09010040`, write vendor monitor/BL31 vector `0x48000000`, clear selected high word, set `RMR_EL3=3`, then WFI.
@@ -1529,7 +1547,7 @@ Linkslot 1.0.45 UI 当前已追加 display-only CPU row：`SYSTEM_SETTINGS` 为 
 
 ## 8. pvaibhav/slot RG34XX non-SP 实机运行采集（2026-11-25 18:44–18:45 +08:00）
 
-报告已上传至 [reports/pvaibhav-slot-runtime](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/reports/reports/pvaibhav-slot-runtime)，同一台 RG34XX、同一系统分别采集 UI 29.624 s（27 samples）和 GAME 29.749 s（23 samples）。[专项分析](docs/pvaibhav-slot-rg34xx-live-capture-2026-11-25.md)。
+报告已上传至 [reports/pvaibhav-slot-runtime](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/reports/reports/pvaibhav-slot-runtime)，同一台 RG34XX、同一系统分别采集 UI 29.624 s（27 samples）和 GAME 29.749 s（23 samples）。[专项分析](pvaibhav-slot-rg34xx-live-capture-2026-11-25.md)。
 
 - 两个显示 IRQ 均稳定约 59.6 Hz：UI IRQ292/293 = 59.648/59.614 Hz；GAME = 59.632/59.632 Hz。驱动 `fps` 只在 59.8/60.2 间变化，`ref_fps=59`。DE rate 696 MHz；两轮 framebuffer、display status 和 clock summary 相同。没有观测到 UI/GAME 刷新模式切换，当前实机显示扫描仍约 60 Hz。
 - 新增 [FDT reparse 报告](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/reports/reports/pvaibhav-slot-runtime/fdt-reparse)：JSON 已脱敏并记录 hash，未公开 raw DTB。解析确认 `rg34xx_v1`、720×480、RGB666、DCLK property 26 MHz、HT/VT 820×536、H porch 46/2/52、V porch 20/5/31，静态派生 nominal 59.155 Hz；bootargs 为 `lcd_type=old`。同启动周期 TCON/PLL 只读回读随后得到 `0xf000000b` / `0x88001703`。若 `tcon_lcd=288 MHz` 直接馈入 divider 11，则 DCLK 推算 26.1818 MHz、refresh 59.569 Hz，与 IRQ 约 59.63 Hz 的差异缩至约 0.1%；这是时钟树假设下的推算，不是独立物理测量。Knulli RG34XX DTS 提供 26 MHz/820×536 配置参考；MustardOS 的 54 MHz/1679×536 是另一配置，不能混用。
@@ -1546,7 +1564,7 @@ Linkslot 1.0.45 UI 当前已追加 display-only CPU row：`SYSTEM_SETTINGS` 为 
 **Panel profile nuance:** the pinned [BaseOS variant survey](https://github.com/pvaibhav/BaseOS/tree/63137afeda1c0bc4ff771be6f03012b7f8147aca/experiments/h700-boot-speed/variant-survey) maps target `rg34xx` to `rg34xx_v1` 720×480; `fog_fj035fhd05_v1` belongs to other targets/geometries. The live bootargs contain `lcd_type=old`, and that survey notes the Linux panel driver uses `lcd_type` to select its init sequence. Thus the reviewed pvaibhav fork's `rg34xx → fog_fj035fhd05_v1` allowlist is not a match for this standard non-SP profile. Do not substitute the string without proving the exact `rg34xx_v1 + lcd_type=old` timing and register sequence.
 
 
-**RG34XX vendor panel-selection audit:** the pinned BaseOS compatibility contract maps target `rg34xx` to `rg34xx_v1` / 720×480, with vendor PE6 high → `lcd_type=old`, low → `boe`. Its U-Boot inventory selects the `rg34xx_v1` panel struct (`selected_by_dt=true`) but the struct calls a common init function whose symbol string contains `lcd_panel_uboot_fj035fhd05_v1_init`. That routine label is not the DT `lcd_driver_name`. The live `lcd_type=old` is consistent with the vendor PE6-high branch. This confirms the fork's `rg34xx → fog_fj035fhd05_v1` gate does not describe the standard target profile; do not change that allowlist or copy the Linux refresh registers without independent validation. Details and pinned source links are in [the live capture analysis](docs/pvaibhav-slot-rg34xx-live-capture-2026-11-25.md).
+**RG34XX vendor panel-selection audit:** the pinned BaseOS compatibility contract maps target `rg34xx` to `rg34xx_v1` / 720×480, with vendor PE6 high → `lcd_type=old`, low → `boe`. Its U-Boot inventory selects the `rg34xx_v1` panel struct (`selected_by_dt=true`) but the struct calls a common init function whose symbol string contains `lcd_panel_uboot_fj035fhd05_v1_init`. That routine label is not the DT `lcd_driver_name`. The live `lcd_type=old` is consistent with the vendor PE6-high branch. This confirms the fork's `rg34xx → fog_fj035fhd05_v1` gate does not describe the standard target profile; do not change that allowlist or copy the Linux refresh registers without independent validation. Details and pinned source links are in [the live capture analysis](pvaibhav-slot-rg34xx-live-capture-2026-11-25.md).
 
 **pvaibhav 安装包版本核对入口：** GitHub tag `v1.16.0-pvaibhav.2` 经 annotated tag 解析后精确指向审查源码 `5206e3fa39aa4a9b702cd9048a07dab3b5ab95da`。官方 H700 ZIP `slot-v1.16.0-pvaibhav.2-h700.zip` 为 17,556,056 B，资产 SHA-256 `1f9bdaa1110eb4f6006cc9da6a8bb34bca694ea53555c3138dcf656f0dfd1fca`。下一步由本地 Agent 下载并核验 ZIP，再比较其中 `slot` / `armgba_libretro.so` 与设备哈希；目前没有声称两者相同。
 

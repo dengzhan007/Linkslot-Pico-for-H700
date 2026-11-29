@@ -1,0 +1,110 @@
+# 当前状态（单一事实源）
+
+**更新：** 2026-11-29　**分支：** `porting/linkslot-1.0.45-feasibility`（分支名为历史遗留，目标源码基线为 Linkslot main 1.0.49）
+**用途：** 本文件回答"现在处于哪个阶段、还差什么、下一步做什么"。历史变更流水见 [PROJECT-STATUS.md](PROJECT-STATUS.md)，路线与阶段验收见 [roadmap.md](roadmap.md)，执行准则见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)。
+
+> 说明：`PROJECT-STATUS.md` 与 `roadmap.md` 采用**倒序追加**，新条目写在文件顶部。它们记录过程与证据，不保证内部旧段落已被就地更正。**任何冲突以本文件 + 最新日期的专题审计为准。**
+
+## 1. 项目目标（不变）
+
+面向 Anbernic RG34XX（非 SP）/ Allwinner H700 的低功耗裸机游戏平台：开机直接进 Linkslot 游戏库，首期 GB/GBC/GBA；不依赖 Linux 待机；关机只保存即时恢复状态。完整定义见 [README.md](../README.md)。
+
+## 2. 现行里程碑体系（唯一有效编号）
+
+自 2026-11-29 起，项目只使用 **Milestone A / B / C** 三级编号（见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)）：
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| **A** | 最小可诊断 LK 启动候选（专用 TF 卡，不是完整产品） | **进行中** |
+| **B** | 平台运行时（scheduler timer/GIC、存储/VFS、heap、console、input、display、audio、RTC、Rust/newlib） | 未开始，等待 A 的重复启动证据 |
+| **C** | Linkslot 产品（UI、GB/GBC/GBA 核心、存档/云同步、MOD、LAN 管理、CPU 策略、LED） | 未开始 |
+
+**历史编号（仍出现在旧文档中，不再用于新任务）：**
+
+- `M0 / M1 / M2 / M3`（见 PROJECT-STATUS 旧段落）：M1 曾指"SPL 只读预检路径"，M2 才是"BL33/LK 最小启动"。
+- `M1-T0…T4`（roadmap 旧章节）、`M1-S0…S4`（[m1-bl33-diagnostic.md](m1-bl33-diagnostic.md)）：指"自建 A32 诊断 payload + 独立 TF1 实测"这一旧交付路线。
+- 出现 "M1" 时先判断语境：**讨论 SPL/capsule/诊断 payload 的是历史路线；讨论最小 LK 启动的是当前 Milestone A。**
+
+## 3. Milestone A 当前状态
+
+**已闭合（host 级）：**
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| 极简 `kmain` 分支（`H700_MINIMAL_BOOT`） | 与 pinned LK CRT0/异常向量/真实 `arch_disable_ints` 同一链接，无未解析符号，仅 heap 生命周期回调为桩 | H700 minimal LK link regression #2 |
+| 32 KiB 槽内布局 | raw 6,252 B；`_end=0x4a003890`；8 KiB 异常/SVC 栈 `[0x4a00186c,0x4a00386c)`；余量 26,516 B | 同上 |
+| VBAR 前无数据访问 | 改为 PC 相对 `adr`，链接后反汇编确认 MCR→ISB 序列 | [minimal LK plan](h700-minimal-lk-first-boot-plan.md) |
+| BL31→BL33 EL1 交接（模拟级） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`（M/C/I=0）、`VBAR_EL1=0` | 入口状态审计 #16 |
+| BL31 数据访问边界（模拟级） | 47,799 次访问全部落在 `[0x48000000,0x49000000)`，无一落在 `[0x40080000,0x42000000)` | 入口状态审计 #14 |
+| UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`/`THR=0x00`；DLAB=1 时 `+0x04` 是 DLH 而非 IER；DLL=13、FCR=7、LCR=3、MCR=3 | UART0 source audit #9 |
+| 通用 LK 对象去 MTK 化 | `kmain`/`debug.c` 的 MTK GPT/RTC/ram-console 依赖已条件排除，H700 提供静默 `_dputc` 与非返回 `platform_halt` | [h700-lk-project.md](h700-lk-project.md) |
+
+**未闭合（阻塞 Milestone A 或构成 A-risk）：**
+
+| 项目 | 分类 | 缺口 |
+|---|---|---|
+| BL33 entry 与镜像 header/entry 打包 | **A-blocker** | 尚未生成 vendor-header 包，未证明实际打包会调用期望的 A32 入口 |
+| 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
+| 完整 LK 选中对象图与未解析符号清单 | **A-risk** | 目前只做了局部链接；递归 make 对象图未生成 |
+| DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
+| GIC + 10 ms 调度 tick、heap、newlib、RTC、SDC0/VFS、Rust 运行时 | B-deferred | 被极简 `kmain` 绕过 |
+
+## 4. 安全门（全部关闭，任何文档不得声称已开启）
+
+```
+H700_MEMORY_LAYOUT_APPROVED = false
+candidate_eligible          = false
+hardware_qualified          = false
+hardware_applied            = 0
+```
+
+补充默认值：`H700_RG34XX_PI12_EARLY_ACCESS_ENABLE=0`、`H700_UART0_DEBUG_ENABLE` 默认不编译。
+
+任何首次上机测试必须另行通过四道门（见 [m1-observation-channel-decision-20261129.md](m1-observation-channel-decision-20261129.md)）：artifact gate / memory gate / observation gate / execution gate，并获得用户单独授权。
+
+## 5. 上游基线
+
+| 分支 | 版本 | 文件数 | 用途 |
+|---|---:|---:|---|
+| `upstream/linkslot/` 根（main） | 1.0.49 | 851 | **首期移植基线** |
+| `upstream/linkslot/DEV/` | 1.1.0 | 875 | 下一代功能参考（Arcade/NeoGeo/FBNeo、platform-pack），首期不引入 |
+| `upstream/linkslot/test/` | 1.0.60 | 854 | 差异审查来源；**已不等同于 main** |
+
+归档分支 HEAD `6122c8f`，来源 GitCode `luguiyi691/linkslot`，同步于 2026-11-27 20:47 (+08)。权威记录见 [upstream-baselines.md](upstream-baselines.md)。
+
+## 6. 下一步（有界任务）
+
+按优先级，且每项都必须能给出 pass/fail：
+
+1. **BL33 打包契约**：定义 vendor header + 32 KiB loader extent + entry 字段，host 校验"包内 entry == 链接后 A32 入口"，并断言不覆盖 BL31/loader 元数据。
+2. **完整选中对象编译审计**：生成 H700 递归对象图与未解析符号清单，确认极简 `kmain` 分支不残留 timer/thread/GIC 符号。
+3. **可观测通道资格化**（择一，静态优先）：PI12 需要 APB1/PIO handoff 值 + SPC decode-port/fuse 结论；UART0 需要 BL33 入口时钟与 PH0/PH1 物理通路证据。两者都不允许用推测的焊盘或猜测的 APB1/SPC 写入。
+4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
+
+**停止规则**：不再扩大审计范围到与 Milestone A 无关的子系统；已闭合项（极简 kmain 链接、BL31 入口寄存器、UART0 寄存器契约）不得重复审计。
+
+## 7. 文档地图
+
+**现行权威（读这些即可）：**
+- 目标与边界：[README.md](../README.md)、[architecture.md](architecture.md)、[decisions.md](decisions.md)
+- 执行准则：[DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)
+- 当前状态：本文件
+- Milestone A 计划：[h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)
+- 启动链真相：[h700-bl33-memory-ownership.md](h700-bl33-memory-ownership.md)、[h700-bl33-image-format.md](h700-bl33-image-format.md)、[rg34xx-boot-handoff-audit.md](rg34xx-boot-handoff-audit.md)
+- LK 运行时：[h700-lk-project.md](h700-lk-project.md)、[h700-newlib-runtime.md](h700-newlib-runtime.md)
+- 上游基线：[upstream-baselines.md](upstream-baselines.md)
+
+**专题审计（按日期，仅供追溯结论来源）：** `*-20261128.md`、`*-20261129.md`、`rg34xx-*-audit.md`、`h700-*-audit.md`。
+
+**历史/已完成（不要据此推进新任务）：**
+- [kernel19-display-reverse-task.md](kernel19-display-reverse-task.md)、[kernel19-display-reverse-followup-task.md](kernel19-display-reverse-followup-task.md)、[kernel19-clock-factor-table-audit-task.md](kernel19-clock-factor-table-audit-task.md)：120 Hz 逆向的一次性派发单，已完成。
+- [linkslot-1.0.36-portability-audit.md](linkslot-1.0.36-portability-audit.md)、[linkslot-1.0.45-portability-update.md](linkslot-1.0.45-portability-update.md)、[linkslot-1.0.45-feature-preservation-matrix.md](linkslot-1.0.45-feature-preservation-matrix.md)：旧版本移植记录。
+- [m1-oneshot-capsule-audit.md](m1-oneshot-capsule-audit.md)、[m1-candidate-artifact-accounting.md](m1-candidate-artifact-accounting.md)、[m1-bl33-diagnostic.md](m1-bl33-diagnostic.md)、[m1-owner-policy-audit-20261128.md](m1-owner-policy-audit-20261128.md)：旧 M1 路线（自建 SPL/capsule/诊断 payload）。
+- [rg34xx-live-inventory-2026-11-22.md](rg34xx-live-inventory-2026-11-22.md)、[pvaibhav-slot-rg34xx-live-capture-2026-11-25.md](pvaibhav-slot-rg34xx-live-capture-2026-11-25.md)、[rg34xx-cpux-live-audit-2026-11-25.md](rg34xx-cpux-live-audit-2026-11-25.md)：早期实机只读采集，部分结论已被后续审计收窄。
+
+## 8. 已知的文档级口径差异（不是工程矛盾，勿误读）
+
+- `1 MiB 槽` / `0x4a0e0000`（896 KiB 链接上界）/ `32 KiB`（文件上限）/ `0xe0000`（探针链接界）是四个不同约束，任何一个单独引用都不代表"槽大小"。
+- UART 的 `387 次有序写` 含 7 次配置写 + 380 次 THR 写；`115200` 是配置请求值，`DLL=13 @ 24 MHz` 的实际速率约 115384.6。
+- `_end` 有多个值（`0x4a00343c` / `0x4a0036d0` / `0x4a003748` / `0x4a003890` / `0x4a00c024`），分别对应不同链接配置，不是同一产物的不同记录。
+- Boot0 的 `0x20400`（外层 selector）、`0x21300`（inner/standalone Boot0）、`0x20060`（SPL2）、`0x20188`（SPL2 AArch64 区起点）是四个不同对象。

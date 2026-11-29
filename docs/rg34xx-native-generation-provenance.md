@@ -102,7 +102,7 @@ the same run then regenerated the expected outputs and byte-exact capsule.
 ## 4. Link to the target-device evidence
 
 The 2026-11-27 read-only RG34XX inventory reports the 128 KiB Boot0 primary
-SHA-256 as `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876289f`.
+SHA-256 as `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff319289f`.
 This equals the rebuilt/reference capsule hash above. The capsule's embedded
 64 KiB stock Boot0 hash `b6edbf39…` equals the prepared source Boot0 pin.
 The target's live `baseos,native-boot` generation marker equals the

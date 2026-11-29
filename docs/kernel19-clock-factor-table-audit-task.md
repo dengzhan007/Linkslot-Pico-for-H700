@@ -65,3 +65,5 @@ Add `reports/kernel19-display-reverse-audit/PLL-TABLE.md` and `pll-factor-table.
 Also update `reports/README.md`, `docs/PROJECT-STATUS.md` and `docs/roadmap.md` with the resolved facts, remaining risks, and accurate CI state. The Linkslot 1.0.49 complete feasibility workflow `45631521531` is known to have completed successfully (71/71 steps); do not describe it as still running.
 
 No 120-Hz writer or mode enablement is authorized by this task.
+
+> **状态：已完成（历史派发单，2026-11-29 标注）。** 该任务已交付并有对应审计报告；120 Hz 仍为未验证、禁止启用。本文件仅作过程存档，不再作为可执行任务单。当前路线见 [CURRENT-STATE.md](CURRENT-STATE.md)。

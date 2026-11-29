@@ -1,5 +1,7 @@
 # H700 Boot0 CPUCFG register-map cross-check — 2026-11-29
 
+> **地址口径声明（2026-11-29 校订）：** 本文按写作时间顺序叠加了三代结论，**以文末 "Correct inner-Boot0 addresses" 节为准**。`0x23188 / 0x231a0 / 0x231e0 / 0x23224 / 0x22300` 这组 `0x23xxx` 标签是早期以 capture file-offset 为基址的写法；正确运行时 VMA 需减 `0x1000`，即 `0x22188 / 0x221a0 / 0x221e0 / 0x22224 / 0x22300`（inner Boot0 与 secondary 均从 file `0x1000` 载入 VMA `0x20000`）。下文出现 `0x23xxx` 时请按此换算；`0x231a0` 是 `0x23188` 函数内的续接点，不是函数入口。
+
 ## 2026-11-29 secondary Boot0 image entry-path audit
 
 The read-only audit now includes both captured Boot0 images. The secondary capture is 128 KiB of bytes, but its valid eGON image is 64 KiB; the trailing 64 KiB is zero padding. The 64 KiB image SHA-256 is `4701a85e4db7e8339b91b92f691a83cc954ec63a09369087c2e41d80eafa9f5d`, and its eGON checksum is valid.
@@ -74,7 +76,7 @@ Interpretation remains static and conditional: no live SYSCRL/SID value, H700 re
 A whole-image host-side candidate scan was added to `scripts/audit-rg34xx-boot0-handoff.py`. It disassembles every halfword-aligned location as Thumb and every word-aligned location as ARM, looking for direct `BL/BLX` instructions targeting the three reviewed routines; it also byte-searches for exact little-endian function-pointer literals (including the Thumb-state bit).
 
 Results for the exact 128 KiB RG34XX primary Boot0 capture:
-- `0x231a0` Thumb RVBAR selector/RMR routine: **no direct BL/BLX target candidates; no exact function-pointer literal**.
+- `0x231a0` (the continuation point of the `0x23188` function; see the address-scope note above) Thumb RVBAR selector/RMR routine: **no direct BL/BLX target candidates; no exact function-pointer literal**.
 - `0x31100` ARM selector/RMR routine: **no direct BL/BLX target candidates; no exact function-pointer literal**.
 - `0x231e0` CPU2/CPU3 helper: two direct Thumb callers, exactly `BL 0x231e0` at `0x23234` and `0x2323a`; no exact function-pointer literal. This matches the already audited caller at `0x23224`, which invokes the helper for core 2 and core 3 under the `0x03006248` gate.
 
@@ -152,7 +154,7 @@ Pinned sources:
 
 The exact RG34XX primary Boot0 capture was replayed with a bounded host-only Unicorn model. This corrects the earlier attempt to reuse the `0x22189` entry address from a different public BaseOS experiment: that address is not the corresponding routine in this capture. The pinned capture is 131072 bytes, SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`, with a valid eGON checksum.
 
-The exact captured Thumb routine at `0x231a0` was emulated with R2 inputs `0,1,2,3,7,10`. All six cases passed:
+The exact captured Thumb routine (entry `0x23188`, replayed from its `0x231a0` continuation for the isolated R2 arithmetic test) was emulated with R2 inputs `0,1,2,3,7,10`. All six cases passed:
 - The routine masks R2 with `0x7` and compares against `2`.
 - When the low three bits equal `2`, it writes zero to `0x08100044` (CPU_SUBSYS_CTRL RVBARADDR0_H family alias).
 - Otherwise it writes zero to `0x09010044` (CPUXCFG RVBARADDR0_H family alias).
@@ -166,7 +168,7 @@ The separate ARM-state path at `0x31100` was also emulated, with its real read o
 These two exact-capture replays establish that both selector predicates and both address windows exist in this Boot0 image. They do **not** establish that the two routines belong to the same boot path, which one is reached in a normal RG34XX boot, or the live H700 register alias decode. The Thumb routine still receives R2 from its caller; the ARM routine reads the selector directly.
 
 Three code paths must remain distinct:
-1. **Thumb selector/RMR routine `0x231a0`**: R2 input; low-three-bit comparison; selects the RVBAR high-word alias and requests RMR.
+1. **Thumb selector/RMR routine (`0x23188` entry, `0x231a0` continuation)**: R2 input; low-three-bit comparison; selects the RVBAR high-word alias and requests RMR.
 2. **CPU2/CPU3 helper `0x231e0`**: separate function called for core 2 and 3; uses fixed literal `0x09010044` while ORing the one-hot core bit, and separately accesses `0x090100c4` and `0x09010000`. Its interaction with the selected alias remains unresolved.
 3. **ARM-state RMR path `0x31100`**: directly reads `0x03000024`, masks with `0xff`, chooses low-word address `0x09010040` for zero or `0x08100040` for nonzero, writes `0x00020060`, then requests RMR value 3. Its predicate differs from the Thumb routine and its caller relationship is not established.
 

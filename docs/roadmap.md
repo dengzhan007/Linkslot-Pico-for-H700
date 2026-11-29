@@ -1,3 +1,9 @@
+> **阅读须知（2026-11-29 校订）**
+>
+> 1. 本文件顶部是**倒序追加的进度流水**，标题 `# 开发路线与阶段验收` 位于中段；它不是当前状态的单一事实源。
+> 2. 现行里程碑为 **Milestone A / B / C**（见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) 与 [CURRENT-STATE.md](CURRENT-STATE.md)）。本文件中的 `M0/M1/M2/M3`、`M1-T0…T4`、`M1-S0…S4` 属**历史编号**，其 "M1" 指自建 SPL/诊断 payload 路线，**不等于**当前 Milestone A。
+> 3. 文中 `0x231e0 / 0x23224` 应为 `0x221e0 / 0x22224`；`0x231a0` 应为 `0x23188`（函数入口），`0x231a0` 仅为续接点；`test 1.0.49 / 与 main 一致` 已过期（现为 1.0.60）。
+
 ## 2026-11-28 M1 GPT partition discovery and bounded SRAM scratch
 
 - New source finding: U-Boot v2026.10's `SPL_EFI_PARTITION` defaults to disabled for `ARCH_SUNXI`; the RG35XX H700 defconfig does not explicitly enable it. Therefore SPL code must not assume `part_get_info_by_name()` has a GPT driver behind it. The source-layout audit now pins this Kconfig boundary.
@@ -615,9 +621,11 @@ The [related RG34XX-H divider-mismatch report](https://community.muos.dev/t/rg34
 The kernel #19 display audit now has a two-round offline reverse-engineering result: [first-round report](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/reports/reports/kernel19-display-reverse-audit) and [ADDENDUM](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/kernel19-display-reverse-audit/ADDENDUM.md). Using an in-memory overlay of 91,760 unapplied `.rela.dyn` entries, the second round recovered the panel/config pointers and the 17-entry panel callback table. `panel_info+0x80` is `lcd_dclk_freq`; the divider table is indexed by `lcd_if`, and baseline `lcd_if=0` with `lcd_dclk_freq=26 MHz` selects divider 11. The TCON divider word is composed from `tcon0_open`'s `0xf0000000` upper bits and `tcon0_set_dclk_div`'s low 7 bits. The current live chain remains 288 MHz / 11 → 26.1818 MHz → 59.569 Hz at 820×536, consistent with the ~59.6-Hz scanout IRQ proxy (not game FPS or independently measured panel refresh). Linux captures the existing clock parent with `clk_get_parent` and re-applies that same parent during enable; it then calls `clk_set_rate` from `lcd_dclk_freq × divider`. The third round exported every PLL factor row and closed that summary conflict: 187 rows, 288 to 2520 MHz, uniform 12-MHz step, every row satisfying `24 MHz x (N+1)/(D2+1)` with zero deviation. `0x6400` is interior row 178 (2424 MHz); the real last row is `0x6800` (2520 MHz). Rate selection is clamp + nearest neighbour with ties going low, not floor and not ceil: `pllvideo0x4_max` is seeded from the last table rate (2.52 GHz) by `sunxi_clk_factor_initlimits`, the request is truncated to whole MHz, and a request below the first row maps to 288 MHz. So 286 MHz selects row 0 (`0x1702`). The 572→576 MHz result assumes an externally forced divider 11; the stock path with `lcd_dclk_freq=52` selects divider 6 and requests 312 MHz (52-MHz DCLK / 118.31 Hz). A separate forced divider-10 / 528-MHz candidate calculates to ~120.13 Hz, but neither forced-divider case proves panel support. See [PLL-TABLE.md](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/kernel19-display-reverse-audit/PLL-TABLE.md). Panel timing, accepted 120-Hz divider, panel tolerance, TE/VBlank boundary handling and rollback are still absent, so **120 Hz remains unverified and must not be enabled**. Keep all hardware writers disabled. After the exact factor table is reconciled, the display work returns to separate UI present and armGBA committed-frame accounting; do not use LCD IRQ as either FPS metric.
 
 
-## Linkslot 1.0.49 / 1.1.0 三分支更新（2026-11-25）
+## Linkslot 1.0.49 / 1.1.0 三分支更新（2026-11-25，已被 2026-11-27 快照取代）
 
-上游三分支已更新并归档：main 1.0.49、test 1.0.49、DEV 1.1.0。main/test 的 851 个源码文件一致，作为稳定移植基线只适配一次；DEV 相对 main 有 21 个新增、1 个删除、46 个修改，新增 schema 2 平台扩展包、Arcade/NeoGeo 机柜、FBNeo 与 DAT 数据支持。
+> **校订（2026-11-29）：** 本节对应 2026-11-25 快照。2026-11-27 新快照中 `test` 已前移至 **1.0.60（854 文件）**、`DEV` 为 **875 文件**，`test` 不再与 `main` 一致。当前事实见 [upstream-baselines.md](upstream-baselines.md) 与 [CURRENT-STATE.md](CURRENT-STATE.md)。
+
+上游三分支已更新并归档：main 1.0.49、test 1.0.49（旧快照）、DEV 1.1.0。旧快照中 main/test 的 851 个源码文件一致，作为稳定移植基线只适配一次；DEV 相对 main 有 21 个新增、1 个删除、46 个修改，新增 schema 2 平台扩展包、Arcade/NeoGeo 机柜、FBNeo 与 DAT 数据支持。
 
 路线调整：
 

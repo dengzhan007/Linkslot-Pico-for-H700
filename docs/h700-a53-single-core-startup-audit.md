@@ -39,8 +39,8 @@ Artifacts:
 
 Boot0 is loaded at `0x20000`. The relevant routine and caller are:
 
-- Reset helper: PC `0x231e0`, file offset `0x31e0`
-- Caller / feature gate: PC `0x23224`
+- Reset helper: PC `0x221e0`, file offset `0x31e0`（**corrected 2026-11-29**：早前写作 PC `0x231e0`，那是把 file offset 直接当 VMA；本文件已声明 Boot0 载入 `0x20000`，故 VMA 须减 `0x1000`）
+- Caller / feature gate: PC `0x22224`（同上，早前写作 `0x23224`）
 - Gate register: `0x03006248`, inside the H616 SID peripheral address window
   `[0x03006000,0x03007000)` at offset `0x248`.
 - Gate instruction sequence: load word, `LSLS r3, r3, #2`, then `BPL`.

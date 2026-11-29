@@ -285,7 +285,7 @@ The generated config also reports `CONFIG_DM_SERIAL=y`; the native SPL reproduct
 
 The Linkslot [H700 BL31 to BL33 entry-state audit #16](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46238449114) now machine-checks the exact monitor's UART0 output and register writes before ERET:
 - UART0 THR/console base: `0x05000000`; expected BL31 exit and next-image messages are present in the captured console.
-- `UART0+0x04` IER = `0`.
+- `UART0+0x04` = `0` — **corrected 2026-11-29: this is DLH while DLAB=1, not IER.** No IER write occurs in this fallback trace.
 - `UART0+0x08` FCR = `7`.
 - `UART0+0x0c` LCR = `3` (8N1).
 - `UART0+0x10` MCR = `3`.

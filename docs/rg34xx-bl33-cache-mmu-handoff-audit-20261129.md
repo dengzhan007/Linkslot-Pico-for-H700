@@ -125,7 +125,7 @@ Observed before ERET in the matched monitor execution (387 ordered UART writes):
 - MCR (+0x10) = 0x3.
 - LCR is set to 0x80 (DLAB=1), then DLH (+0x04) = 0x0 and DLL (+0x00) = 0x0d; divisor = 13.
 - LCR is then set to 0x0 and 0x3; final 0x3 is 8 data bits, no parity, one stop bit (8N1).
-- FCR (+0x08) = 0x7; IER (+0x04) final = 0x0.
+- FCR (+0x08) = 0x7. **Corrected 2026-11-29: there is no IER write in this sequence.** The earlier "IER (+0x04) = 0x0" label was wrong — with DLAB=1 the offset +0x04 write at the top of this list is DLH.
 - Captured monitor output includes Preparing for EL3 exit to normal world, Next image address = 0x4a000000, and Next image spsr = 0x1d3.
 
 This proves the matched monitor's emulator-executed console path reaches UART0 and programs divisor 13. If the UART input clock is 24 MHz, this yields approximately 115384.6 baud. The trace does not establish the actual BL33-entry UART clock, physical APB clock, pinmux, pad route, or electrical signal. Linux's post-boot 24 MHz APB2 / ttyS0 115200 observation is supporting context only, not a BL33-entry guarantee. Keep the LK diagnostic provider disabled until the clock and physical route are separately qualified.

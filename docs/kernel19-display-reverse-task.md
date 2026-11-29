@@ -83,3 +83,5 @@ reports/kernel19-display-reverse-audit/
 - 不启用 UI/GAME 物理 120/60 Hz 切换。
 - 不更改 `rg34xx_v1` 面板 allowlist。
 - 不做额外设备采集；先用现有已脱敏数据完成静态闭环。
+
+> **状态：已完成（历史派发单，2026-11-29 标注）。** 该任务已交付并有对应审计报告；120 Hz 仍为未验证、禁止启用。本文件仅作过程存档，不再作为可执行任务单。当前路线见 [CURRENT-STATE.md](CURRENT-STATE.md)。

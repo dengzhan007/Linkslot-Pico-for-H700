@@ -1,6 +1,6 @@
 # Linkslot Pico for H700
 
-> **移植任务续接入口：** [当前项目状态、分支 HEAD、CI 验证和下一步任务](docs/PROJECT-STATUS.md)。开始新的工作轮次前请先阅读此文件。
+> **移植任务续接入口：** 先读 [当前状态（单一事实源）](docs/CURRENT-STATE.md)——阶段、安全门、未闭合阻断项和下一步任务；过程证据与历史流水见 [项目变更记录](docs/PROJECT-STATUS.md)。开始新的工作轮次前请先阅读这两份文件。
 
 面向 Anbernic H700 系列掌机的低功耗裸机游戏平台，首台目标设备为 **Anbernic RG34XX（非 SP）**。
 
@@ -33,7 +33,7 @@
 - **硬件平台：** Allwinner H700，四核 Cortex-A53，Mali-G31 MP2，1 GB LPDDR4，720×480 屏幕，无 eMMC。
 - **启动介质：** 只考虑 SD 卡启动；不设计 eMMC 安装或回退到原 Linux/BaseOS 的启动流程。
 - **硬件证据：** [RG34XX 硬件基线](docs/rg34xx-hardware-profile.md)，其中区分了 BaseOS 已验证行为、固件分析结果和仍待裸机验证的项目。
-- UI / 用户功能最新来源：[upstream/linkslot 归档快照](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/upstream/linkslot)（main/test 1.0.49、DEV 1.1.0）；公开参考仓库：[luguiyi/linkslot](https://github.com/luguiyi/linkslot)
+- UI / 用户功能最新来源：[upstream/linkslot 归档快照](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/upstream/linkslot)（main 1.0.49、DEV 1.1.0、test 1.0.60）；公开参考仓库：[luguiyi/linkslot](https://github.com/luguiyi/linkslot)
 - 裸机 / LK 参考：[TheGammaSqueeze/lk-mt6785](https://github.com/TheGammaSqueeze/lk-mt6785)
 - 首期平台：GB、GBC、GBA。
 - 核心建议：GB/GBC 优先 Gambatte；mGBA 保留为 GB/GBC 可选核心。GBA 优先 mGBA，gpSP 作为备选；armGBA-pico 暂列实验候选，待 mGBA 存档兼容验证后再决定是否进入正式候选。
@@ -46,7 +46,7 @@
 - 当前移植工作分支：`porting/linkslot-1.0.45-feasibility`（分支名保留历史）；当前目标源码基线为 Linkslot main 1.0.49。现有 1.0.45 代码/CI 需迁移复验。旧 1.0.36 分支仅保留历史验证。
 - 已完成多个 Linkslot 纯业务 `no_std + alloc` crate 的抽取、三核心 picker 状态机、H700 software renderer、C Input ABI/queue、Libretro VFS v3、真实 mGBA AArch32 静态 archive 构建和 host/cross-build 集成验证。
 - H700 只读存储 host 路径已覆盖 sdc0/CMD17 → GPT → FAT → Libretro VFS；尚未完成目标机真实 sdc0 MMIO、实体卡读扇区和文件写入/断电一致性验证。
-- GammaOS LK AArch32 BL33 的部分 overlay、CRT0/vector、Cortex-A53 编译参数和 VBAR host/cross-build 检查通过；**尚未完成完整 LK target link、可刷写镜像或 RG34XX 实机启动**。
+- GammaOS LK AArch32 BL33 的部分 overlay、CRT0/vector、Cortex-A53 编译参数和 VBAR host/cross-build 检查通过；Milestone A 的极简 `kmain` 已在 32 KiB 槽内与真实 CRT0/异常向量/`arch_disable_ints` 完成 host 链接（raw 6,252 B，`_end=0x4a003890`）；**尚未完成完整 LK target link、可刷写镜像或 RG34XX 实机启动**。详见 [当前状态](docs/CURRENT-STATE.md)。
 - 已实现 H700 CPU OPP 纯 C 策略选择器及版本化 CPU Performance Service ABI v1；当前 facade 只做策略规划和遥测字段分离，明确返回 `POLICY_ONLY`，没有 PLL/PMIC 写入。详见 [CPU Performance / DVFS 设计](docs/h700-cpu-performance-service.md)。
 - 已增加 RG34XX 显示刷新策略后端：UI 默认请求 120Hz、游戏请求 60Hz、UI 偏好可选 60/120Hz；目前仅是纯 C policy/profile，未接入 Frontend 或持久化，也未实现真实 TCON/CCU/PLL 时序切换。参考时序和面板差异见 [Display Refresh Policy](docs/h700-display-refresh-policy.md)。
 - 已加入 Rust `no_std` CPU Service 客户端，并通过 [runtime slices #45387192778](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/45387192778) 验证；目前仍未接入 Linkslot 设置界面、实际 service 初始化或硬件 DVFS actuator。
@@ -68,7 +68,7 @@ H700_ARCH=aarch32 H700_A32_STATE=thumb bash scripts/build-h700-objects.sh
 
 项目不要求直接使用原版 Linkslot Linux 发布包。目标是尽量保持上游业务逻辑和数据语义，将 H700/LK 适配放在独立目录，减少每次更新时需要重新移植的范围。
 
-**当前源码基线：** Linkslot main 1.0.49，归档于 `upstream/linkslot` 根目录；同版本 `test` 与 main 逐文件一致。`DEV/` 为 1.1.0，作为第二阶段差异审查对象。原始来源 commit、归档 commit、851/872 文件清单和差异说明见 [三分支上游基线](docs/upstream-baselines.md) 与 [1.0.49/1.1.0 更新审查](docs/linkslot-1.0.49-1.1.0-refresh.md)。此前 1.0.45 的适配和 CI 仅是历史验证，不能视为 1.0.49 已通过。归档目录不是原始上游 Git 历史的完整 mirror。
+**当前源码基线：** Linkslot main 1.0.49，归档于 `upstream/linkslot` 根目录（851 个源码文件）。`test/` 已前移至 1.0.60（854 个文件，相对 main 85 个文件变更、3 个新增），**不再与 main 相同**；`DEV/` 为 1.1.0（875 个文件），作为第二阶段差异审查对象。原始来源 commit、归档 commit、851/875/854 文件清单和差异说明见 [三分支上游基线](docs/upstream-baselines.md) 与 [1.0.49/1.1.0 更新审查](docs/linkslot-1.0.49-1.1.0-refresh.md)。此前 1.0.45 的适配和 CI 仅是历史验证，不能视为 1.0.49 已通过。归档目录不是原始上游 Git 历史的完整 mirror。
 
 特别注意：Linkslot 当前 `device` feature 仍是 AArch64 Linux/`std` 后端，不是 LK/bare-metal。后续以窄 `no_std` Rust 业务运行时承载前端逻辑，通过 H700 C HAL 和静态 Libretro C ABI 接入设备服务；不得把 Linux `device_app` 当作裸机入口。GammaOS LK 参考分支和当前 BL33 候选为 AArch32，Rust 与模拟器静态核心必须按该 ABI 构建。
 
@@ -76,6 +76,7 @@ H700_ARCH=aarch32 H700_A32_STATE=thumb bash scripts/build-h700-objects.sh
 
 ## 重要设计文档
 
+- [当前状态（阶段、安全门、阻断项、下一步）](docs/CURRENT-STATE.md)
 - [RG34XX 硬件基线](docs/rg34xx-hardware-profile.md)
 - [RG34XX 启动交接审计](docs/rg34xx-boot-handoff-audit.md)
 - [RG34XX 首轮实机只读 Inventory](docs/rg34xx-live-inventory-2026-11-22.md)

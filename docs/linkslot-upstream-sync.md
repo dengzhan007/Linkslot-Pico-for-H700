@@ -1,10 +1,12 @@
 # Linkslot 上游同步与移植边界
 
-## 当前状态：Linkslot 三分支最新源码已归档，正在重定移植基线
+> **历史快照说明（2026-11-29 校订）：** 本节描述的是 **2026-11-25 20:40** 那次同步，已被 **2026-11-27 20:47** 的新快照取代。当前事实为：`main 1.0.49`（851 文件）、`DEV 1.1.0`（875）、`test 1.0.60`（854，**已与 main 不同**），归档 HEAD `6122c8f2357ecae43295fdb1a158ff5ef7488325`。**当前权威记录是 [upstream-baselines.md](upstream-baselines.md)**；下文"test 与 main 逐文件一致"等表述只对旧快照成立。
 
-2026-11-25 20:40（UTC+8）同步的私有来源 `luguiyi691/linkslot` 三分支已归档到本仓库 `upstream/linkslot`：根目录 `main 1.0.49`、`DEV/ 1.1.0`、`test/ 1.0.49`。原始来源 commit 分别为 `b84f37f1a6259a625e9095279dd132f5ef2116af`、`a800adb2e3a51d05ffe80abeae2e1ec52247b951`、`8c7a37055eb68f71170320d4a17cdb9251785186`；本仓库归档分支 HEAD 为 `241e7c1974926fa22552b200852914ceaccbfd42`。精确来源、文件数和 SHA256 清单见 [上游基线](upstream-baselines.md) 与 [UPSTREAM-SNAPSHOT.md](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/upstream/linkslot/UPSTREAM-SNAPSHOT.md)。
+## 历史状态（2026-11-25 快照）：Linkslot 三分支源码归档，重定移植基线
 
-main 与 test 的 851 个源码文件逐文件一致，正式稳定适配基线选择 main 1.0.49；DEV 1.1.0 相对 main 有 21 个新增、1 个删除、46 个修改，增加 schema 2 平台包、Arcade/NeoGeo 与 FBNeo。DEV 作为后续能力审查对象，不并入首期 GB/GBC/GBA 垂直切片。
+2026-11-25 20:40（UTC+8）同步的私有来源 `luguiyi691/linkslot` 三分支已归档到本仓库 `upstream/linkslot`：根目录 `main 1.0.49`、`DEV/ 1.1.0`、`test/ 1.0.49`。原始来源 commit 分别为 `b84f37f1a6259a625e9095279dd132f5ef2116af`、`a800adb2e3a51d05ffe80abeae2e1ec52247b951`、`8c7a37055eb68f71170320d4a17cdb9251785186`；该次归档分支 HEAD 为 `241e7c1974926fa22552b200852914ceaccbfd42`。精确来源、文件数和 SHA256 清单见 [上游基线](upstream-baselines.md) 与 [UPSTREAM-SNAPSHOT.md](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/upstream/linkslot/UPSTREAM-SNAPSHOT.md)。
+
+在该旧快照中 main 与 test 的 851 个源码文件逐文件一致，正式稳定适配基线选择 main 1.0.49；DEV 1.1.0 相对 main 有 21 个新增、1 个删除、46 个修改，增加 schema 2 平台包、Arcade/NeoGeo 与 FBNeo。DEV 作为后续能力审查对象，不并入首期 GB/GBC/GBA 垂直切片。
 
 旧 H700 patcher 目前仍 pin 在 Linkslot 1.0.45 archive commit `3b06d96adadd0375f071555ecb3cc20c3a5b53db`，并在运行时检查 1.0.45。不得直接改写 pin 后假设兼容；先在 1.0.49 上重新验证 no_std crate、renderer patch、静态 Core API、VFS/newlib 链接和 patcher anchors，再固定新 pin。完整 workspace 仍是 AArch64 Linux/glibc 程序，不是 LK/bare-metal；本项目只复用经验证的纯逻辑并由 H700/LK adapter 替换系统后端。
 

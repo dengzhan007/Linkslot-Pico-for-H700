@@ -60,3 +60,5 @@ Add an `ADDENDUM.md` in `reports/kernel19-display-reverse-audit/` and update `ve
 - a fresh `SHA256SUMS.txt` covering README, symbols, bounded disassembly, verification and ADDENDUM (not self-including).
 
 Keep the original first-round evidence traceable. Update the project status only after the addendum passes its own consistency checks. No hardware test is requested or authorized.
+
+> **状态：已完成（历史派发单，2026-11-29 标注）。** 该任务已交付并有对应审计报告；120 Hz 仍为未验证、禁止启用。本文件仅作过程存档，不再作为可执行任务单。当前路线见 [CURRENT-STATE.md](CURRENT-STATE.md)。
