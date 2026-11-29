@@ -10,6 +10,8 @@ from pathlib import Path
 
 import unicorn as u
 from unicorn import arm_const as a
+from capstone import CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, Cs
+from capstone.arm import ARM_OP_IMM
 
 BOOT0_BYTES = 131072
 BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
@@ -141,6 +143,55 @@ def run_arm_case(boot0: bytes, selector: int) -> dict:
     }
 
 
+def scan_direct_call_xrefs(boot0: bytes) -> dict:
+    """Find aligned direct BL/BLX encodings that target the audited Boot0 routines.
+
+    This is a byte-wide candidate scan, not a reconstructed control-flow graph:
+    Boot0 mixes code/data and ARM/Thumb states, so matches require manual context.
+    """
+    targets = {
+        0x231A0: "thumb_rvbar_selector_rmr",
+        0x231E0: "cpu2_cpu3_helper",
+        0x31100: "arm_selector_rmr",
+    }
+    found: dict[str, list[dict[str, str]]] = {name: [] for name in targets.values()}
+    modes = (
+        ("thumb", CS_MODE_THUMB, 2),
+        ("arm", CS_MODE_ARM, 4),
+    )
+    for mode_name, mode, alignment in modes:
+        decoder = Cs(CS_ARCH_ARM, mode)
+        decoder.detail = True
+        for offset in range(0, len(boot0) - alignment + 1, alignment):
+            address = BOOT0_LOAD_BASE + offset
+            ins = next(decoder.disasm(boot0[offset:offset + 4], address, count=1), None)
+            if ins is None or ins.mnemonic.lower() not in ("bl", "blx"):
+                continue
+            if not ins.operands or ins.operands[0].type != ARM_OP_IMM:
+                continue
+            target = int(ins.operands[0].imm) & ~1
+            if target not in targets:
+                continue
+            found[targets[target]].append({
+                "mode": mode_name,
+                "address": hex(ins.address),
+                "instruction": f"{ins.mnemonic} {ins.op_str}",
+                "target": hex(target),
+                "bytes": boot0[offset:offset + ins.size].hex(),
+            })
+    return {
+        "method": "scan each aligned halfword (Thumb) and word (ARM) for direct BL/BLX targets",
+        "scope": "entire 128 KiB primary Boot0 byte image, including data; matches are candidates only",
+        "targets": {name: hex(address) for address, name in targets.items()},
+        "matches": found,
+        "limitations": [
+            "Boot0 mixes code and data; scanning all aligned offsets can decode data as instructions and produce false positives.",
+            "Indirect calls, function-pointer tables, tail branches, veneers outside the image, and caller mode/state transitions are not resolved.",
+            "No match does not prove a routine is unreachable; a match does not prove the caller is on the normal boot path.",
+        ],
+    }
+
+
 def verify(boot0_path: Path, output_path: Path) -> dict:
     boot0 = boot0_path.read_bytes()
     digest = hashlib.sha256(boot0).hexdigest()
@@ -158,6 +209,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
     cases = [run_case(boot0, selector) for selector in selectors]
     arm_selectors = (0, 1, 2, 0x100, 0x102)
     arm_cases = [run_arm_case(boot0, selector) for selector in arm_selectors]
+    call_xrefs = scan_direct_call_xrefs(boot0)
     report = {
         "schema": "rg34xx-boot0-rvbar-rmr-emulation-v1",
         "execution_scope": "host-only Unicorn emulation of a bounded function from the exact captured Boot0; RMR read/write are modeled; no target hardware or MMIO was accessed",
@@ -180,6 +232,7 @@ def verify(boot0_path: Path, output_path: Path) -> dict:
         },
         "cases": cases,
         "arm_state_reset_path_cases": arm_cases,
+        "direct_call_xrefs": call_xrefs,
         "separate_code_paths": {
             "cpu2_cpu3_helper": {
                 "address": "0x231e0",
