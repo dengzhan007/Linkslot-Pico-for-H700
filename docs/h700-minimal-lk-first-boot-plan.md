@@ -1,6 +1,6 @@
 # RG34XX Milestone A: minimal LK proof-of-life path
 
-**Status:** minimal control-flow implementation, combined minimal-kmain + real CRT0/vector host-link closure, and matched BL31-to-BL33 EL1 MMU/cache handoff proof complete. Still not a bootable candidate and not hardware authorization.  
+**Status:** minimal control-flow implementation, combined minimal-kmain + real CRT0/vector + real generic logger/H700 default-off debug backend + real LK `arch_disable_ints` host-link closure, and matched BL31-to-BL33 EL1 MMU/cache handoff proof complete. Still not a bootable candidate and not hardware authorization.  
 **Pinned LK:** `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`
 
 ## Decision
@@ -112,3 +112,15 @@ The read-only Linux captures in reports branch independently show `earlyprintk=s
 ## 2026-11-29 inherited-state UART0 output candidate
 
 The source/monitor evidence now supports a narrowly scoped polling-only writer, implemented behind `H700_UART0_DEBUG_ENABLE=yes`. It only polls UART0 `USR.TFNF` and writes `THR`; it does not reprogram baud, line format, FIFO, clock, reset or pinmux. Host tests and AArch64/AArch32 ARM/Thumb cross-compilation passed (UART source audit #9 and arch check #753). The flag is not enabled by default. No target image or device test is authorized; M1-S1 remains OPEN / NOT APPROVED.
+
+
+## 2026-11-29 minimal LK link closure with real debug/halt path
+
+Dedicated fast regression [H700 minimal LK link regression #2](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46240642078) passes. The 32 KiB slot link includes actual pinned LK CRT0 and exception vectors, the extracted minimal `kmain`, real H700 board hook, generic logger, default-off H700 debug backend, and real pinned `arch_disable_ints`. Only the unused heap-service lifecycle callback is stubbed.
+
+- Raw ELF32/ARM image: 6,252 bytes; 26,516 bytes headroom in the 32 KiB loader extent
+- `_end=0x4a003890`; 8 KiB exception/SVC stack `[0x4a00186c,0x4a00386c)`
+- Vector table `0x4a001000`; BL33 branch target `0x4a001024`
+- The default link asserts that the optional `h700_uart0_putc_inherited` MMIO writer is absent
+
+This is a host link/layout proof only. It does not create a vendor-header package, approve a DRAM allocation, qualify hardware, or authorize a device test.
