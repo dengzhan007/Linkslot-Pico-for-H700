@@ -4509,3 +4509,14 @@ Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible
 - New head after these changes: `08f52079df08d3d0fd45c917e94d374ca6811c46`. The workflow run for this head is expected and must be checked before treating the audit as revalidated.
 
 Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target MMIO, system-register probe, PSCI/SMC call, payload execution, device I/O, TF/media write, firmware write, or hardware application occurred.
+
+
+## 2026-11-29 full matched BL31 / Boot0 audit revalidation — PASS
+
+- Full RG34XX BL31 static memory audit [run #46260304101](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46260304101) completed successfully on head `2c25b51273479cfa4ff693362e4813b902a52dc5`. All 30 job steps passed, including the exact monitor hash/identity check, Boot0 CPU-reset helper audit, full-monitor CPU/MMIO scan, PSCI CPU_ON callback audit, DRAM ownership classifiers, and TWI descriptor/relocation checks.
+- The Boot0/BL31 CPU-reset report output is explicit: H616 reference reset default `0x13ff0101` holds CPU1–CPU3 reset; the captured Boot0 helper is conditionally called for CPU2/CPU3 only when bit 29 of `0x03006248` is set, and that helper clears (does not deassert) the reset bits. CPU1 is not passed to the helper. The matched BL31 scan recovers CPU0 mode setup but no direct CPU reset or secondary RVBAR writes.
+- Result is **PROBABLE hold-off, not H700 device verification**. The H700/H616 reset-register equivalence, live bit-29 value, live C0_RST_CTRL/CPU_STATUS/RVBAR state and indirect/secure/ROM paths are not qualified. Do not promote the CPU0-only allocator gate.
+- Matched BL31 PSCI callback audit also passed and confirms the exact binary has a CPU_ON callback. This is a later callable path, not evidence of automatic secondary-core release at initial BL33 entry.
+- Latest branch-head CI after this status entry will be checked separately; no target code or hardware behavior changed.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. All checks above are host-only static analysis; no target MMIO, system-register probe, PSCI/SMC call, payload execution, device I/O, TF/media write, firmware write, or hardware application occurred.
