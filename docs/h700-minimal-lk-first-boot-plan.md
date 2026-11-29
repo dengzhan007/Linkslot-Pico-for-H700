@@ -104,9 +104,9 @@ The matched BL31 binary trace is now checked by audit run [#16](https://github.c
 - `UART0+0x0c = 3` (LCR: 8N1)
 - `UART0+0x10 = 3` (MCR)
 
-The read-only Linux captures in reports branch independently show `earlyprintk=sunxi-uart,0x05000000`, `console=ttyS0,115200`, PH0/PH1 muxed to UART0 and APB2/UART0 at 24 MHz. These are two complementary but non-identical observations: the monitor's binary-backed trace proves its own UART register writes and output in the emulator; the Linux capture proves the later kernel's configured serial path. Neither proves the physical pad/clock/baud state at BL33 entry. In particular, the monitor trace does not program the baud divisor.
+The read-only Linux captures in reports branch independently show `earlyprintk=sunxi-uart,0x05000000`, `console=ttyS0,115200`, PH0/PH1 muxed to UART0 and APB2/UART0 at 24 MHz. These are two complementary but non-identical observations: the monitor's binary-backed trace proves its own UART register writes and output in the emulator; the Linux capture proves the later kernel's configured serial path. Neither proves the physical pad/clock/baud state at BL33 entry. The ordered trace explicitly shows BL31 programming DLL=13 and DLH=0 under DLAB; the remaining uncertainty is the actual UART input clock and physical pinmux/pad state at BL33 entry.
 
-**Next bounded static task:** establish the inherited UART0 divisor/clock/pinmux source across Boot0 → native SPL → BL31 and determine whether the monitor's UART setup can safely be reused immediately after ERET. Do not add physical MMIO or pad probing; hardware observation remains unauthorized.
+**Next bounded static task:** establish the UART input clock and physical pinmux/pad inheritance across Boot0 → native SPL → BL31, and verify that the existing UART0 writer's status/THR offsets match the H700 UART block. The divisor itself is now proven from the ordered BL31 trace. Do not add physical MMIO or pad probing; hardware observation remains unauthorized.
 
 
 ## 2026-11-29 inherited-state UART0 output candidate
