@@ -4438,3 +4438,15 @@ Safety flags remain unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_e
 - MustardOS `rg34xx-h/package/sunxi.dts` and Knulli `rg34xx/boot_package/rg34xx.dts` independently specify `work_led` on PI12 and `low_pwr_led` on PI11. This matches the community RG34XX runtime GPIO labels.
 - Correct semantic classification: PI12 = work/status LED candidate; PI11 = low-power LED candidate. The current code's PI12-as-power-LED naming is inaccurate and should be corrected before any future enablement; no driver behavior was changed in this pass.
 - Exact project's normalized FDT reports omit these vendor properties; original kernel state-machine source and physical/access qualification remain open. Keep all LED MMIO default-off.
+
+
+## 2026-11-29 H700 time-service lifecycle audit
+
+- Inspected `platform/h700/runtime/runtime_services.h`, `time_service.h`, `h700_arch_timer.[ch]`, the Rust `slot-lk-runtime` bootstrap, its tests, and the RG34XX LK target lifecycle hooks.
+- The C and Rust time-service v1 descriptors have matching field order and widths (ABI version, struct size, context pointer, monotonic callback). The aggregate runtime-services v2 embeds the time descriptor by value; its caller-owned descriptor and timer state must remain alive for the entire runtime session.
+- Rust `H700RuntimeSession::bootstrap()` validates the time and input services before installing newlib/VFS and before opening the static core. It does not itself initialize the hardware timer. The event loop samples the monotonic callback once per cooperative step and uses that same timestamp for input dispatch and app tick.
+- The existing C timer provider is therefore an appropriate candidate to populate the embedded time descriptor, but there is currently no audited production service-builder/owner that initializes and retains its state. Do not add an early call in `target_early_init()`: that hook runs before the normal LK timer/heap lifecycle, and the minimal boot path intentionally bypasses normal platform initialization.
+- The provider currently rejects only a zero `CNTFRQ`; it does not reject implausible frequencies or expose the sampled frequency for diagnostics. The host tests cover zero frequency, conversion, wrap and descriptor lifetime, but do not cross-compile/disassemble the AArch32 CP15 reader. Add that cross-toolchain assertion before wiring the provider into the production descriptor.
+- **Disposition:** ABI/lifecycle integration is structurally compatible, but no production activation is made. The next code change should be a dormant, caller-owned service-builder helper with no invocation from target startup, plus AArch32/AArch64 disassembly checks and frequency-range tests. Runtime activation still requires an explicitly approved read-only target validation of nonzero `CNTFRQ` and monotonic progression; this is separate from enabling timer IRQs or the GIC.
+
+Safety gates unchanged: `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, `hardware_applied=0`. No target payload execution, timer/GIC configuration, device MMIO/SMC, firmware/media write, or hardware application occurred.
