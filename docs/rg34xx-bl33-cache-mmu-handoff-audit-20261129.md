@@ -41,7 +41,7 @@ The matched active-chain evidence establishes:
 - current loader first branch reaches `0x4a001000`;
 - the wrapper relocates the exception vector table to +0x1000 and writes VBAR before continuing into the pinned LK reset path.
 
-BaseOS `verify-monitor.py` executes the matched monitor in Unicorn and asserts the final ERET entry and SPSR. Its ERET record contains entry, SPSR, and x0..x3. The verifier does **not** assert or publish the BL33 AArch32 values of SCTLR, TTBR0, TTBCR, DACR, VBAR, ACTLR, CPSR security state, or cache-maintenance state. The emulator's modeled EL3 register accesses and its later AArch64 Linux-entry proof are not an AArch32 BL33 CP15-state proof.
+BaseOS `verify-monitor.py` executes the matched monitor in Unicorn and asserts the final ERET entry and SPSR. Its ERET record contains entry, SPSR, and x0..x3. The verifier does **not** assert or publish the BL33 AArch32 values of SCTLR, TTBR0, TTBCR, DACR, VBAR, ACTLR, CPSR security state, or cache-maintenance state. The emulator's modeled EL3 register accesses and its later AArch64 Linux-entry proof are not an AArch32 BL33 CP15-state proof. The companion `arm64-system.py::SystemRegisters` model seeds `SCTLR_EL3`, `CLIDR_EL1`, `CCSIDR_EL1`, and `ID_AA64MMFR2_EL1`; other EL1 system-register reads default to zero unless the emulated monitor has explicitly written them. Those defaults are emulator inputs, not measured silicon reset values. The current verifier neither snapshots the model's EL1 register dictionary at the BL33 ERET nor asserts that its values match the physical handoff.
 
 ## 3. Cache/MMU handoff: what the SPL source actually proves
 
