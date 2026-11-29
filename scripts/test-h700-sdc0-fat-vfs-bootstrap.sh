@@ -3,8 +3,24 @@ set -eux
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 OUT="/tmp/h700-sdc0-fat-vfs-bootstrap-$$"
-trap 'rm -rf "$OUT"' EXIT HUP INT TERM
+trap 'sudo umount "$EXFAT_MOUNT" >/dev/null 2>&1 || true; rm -rf "$OUT"' EXIT HUP INT TERM
 mkdir -p "$OUT"
+
+EXFAT_IMAGE="$OUT/exfat-p7.img"
+EXFAT_MOUNT="$OUT/exfat-mount"
+mkdir -p "$EXFAT_MOUNT"
+if ! command -v mkfs.exfat >/dev/null 2>&1; then
+    echo "ERROR: mkfs.exfat is required (install exfatprogs)" >&2
+    exit 1
+fi
+truncate -s $((7167 * 512)) "$EXFAT_IMAGE"
+mkfs.exfat -L H700TEST "$EXFAT_IMAGE"
+sudo mount -o loop "$EXFAT_IMAGE" "$EXFAT_MOUNT"
+mkdir -p "$EXFAT_MOUNT/GAMES" "$EXFAT_MOUNT/BIOS"
+printf 'GAME' > "$EXFAT_MOUNT/GAMES/TITLE.GBA"
+printf 'BIOS' > "$EXFAT_MOUNT/BIOS/gba_bios.bin"
+sync
+sudo umount "$EXFAT_MOUNT"
 
 SOURCES="
 $ROOT/platform/h700/storage/mmc/h700_fat_vfs_backend.c
@@ -83,10 +99,13 @@ build_variant()
 
 build_variant plain
 "$OUT/plain/test-h700-sdc0-fat-vfs-bootstrap"
+"$OUT/plain/test-h700-sdc0-fat-vfs-bootstrap" "$EXFAT_IMAGE"
 
 if build_variant sanitized; then
     ASAN_OPTIONS=detect_leaks=0 \
         "$OUT/sanitized/test-h700-sdc0-fat-vfs-bootstrap"
+    ASAN_OPTIONS=detect_leaks=0 \
+        "$OUT/sanitized/test-h700-sdc0-fat-vfs-bootstrap" "$EXFAT_IMAGE"
 else
     echo "SKIP: sanitized build unavailable"
 fi
