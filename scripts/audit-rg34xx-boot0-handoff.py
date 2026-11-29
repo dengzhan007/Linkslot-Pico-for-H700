@@ -32,6 +32,7 @@ def run_case(boot0: bytes, selector: int) -> dict:
 
     writes: list[dict[str, object]] = []
     rmr_values: list[int] = []
+    invalid_accesses: list[dict[str, object]] = []
 
     def code_hook(uc, address, size, _data):
         instruction = struct.unpack("<I", uc.mem_read(address, 4))[0] if size == 4 else 0
@@ -99,9 +100,26 @@ def run_arm_case(boot0: bytes, selector: int) -> dict:
         if address in (0x09010040, 0x08100040):
             writes.append({"address": hex(address), "size": size, "value": hex(value)})
 
+    def invalid_write_hook(uc, access, address, size, value, _data):
+        invalid_accesses.append({
+            "pc": hex(uc.reg_read(a.UC_ARM_REG_PC)),
+            "address": hex(address),
+            "size": size,
+            "value": hex(value),
+            "r0_r3": [hex(uc.reg_read(a.UC_ARM_REG_R0 + i)) for i in range(4)],
+        })
+        return False
+
     machine.hook_add(u.UC_HOOK_CODE, code_hook)
     machine.hook_add(u.UC_HOOK_MEM_WRITE, write_hook)
-    machine.emu_start(0x31100, 0x31200, count=1000)
+    machine.hook_add(u.UC_HOOK_MEM_WRITE_UNMAPPED, invalid_write_hook)
+    try:
+        machine.emu_start(0x31100, 0x31200, count=1000)
+    except u.UcError as exc:
+        raise RuntimeError(
+            f"ARM path emulation selector {selector:#x} failed: {exc}; "
+            f"invalid={invalid_accesses[-1] if invalid_accesses else 'unknown'}"
+        ) from exc
 
     selected = 0x08100040 if (selector & 0xFF) != 0 else 0x09010040
     expected_writes = [{"address": hex(selected), "size": 4, "value": hex(0x00020060)}]
