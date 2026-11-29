@@ -22,10 +22,12 @@ INJECTION = '''    # Capture data accesses to the emulator-mapped DRAM during BL
                 pc = machine.reg_read(a.UC_ARM64_REG_PC)
                 page = address & ~0xfff
                 key = (kind, pc, page)
+                ins = next(md.disasm(bytes(machine.mem_read(pc, 4)), pc), None)
+                instruction = (ins.mnemonic + " " + ins.op_str) if ins else "undecodable"
                 item = dram_accesses.setdefault(key, {
-                    "kind": kind, "pc": hex(pc), "page": hex(page),
-                    "first": address, "last": address, "count": 0,
-                    "max_size": 0})
+                    "kind": kind, "pc": hex(pc), "instruction": instruction,
+                    "page": hex(page), "first": address, "last": address,
+                    "count": 0, "max_size": 0})
                 item["first"] = min(item["first"], address)
                 item["last"] = max(item["last"], address + size - 1)
                 item["count"] += 1
