@@ -227,7 +227,7 @@ Linkslot 1.0.45 UI 当前已追加 display-only CPU row：`SYSTEM_SETTINGS` 为 
 | 2026-11-27 | [journal/2026-11-27.md](journal/2026-11-27.md) | 22 | 无拆机/独立 TF1/PI12 路线确立；BL31 suspend 与 RTC 静态审计 |
 | 2026-11-28 | [journal/2026-11-28.md](journal/2026-11-28.md) | 93 | M1 SPL 链接、只读 GPT/固件适配器、PMIC AXP2202 运行时确认 |
 | 2026-11-29 | [journal/2026-11-29.md](journal/2026-11-29.md) | 128 | Boot0/SPL2 手递手解码、M1 geometry-only 契约、文档校订 |
-| 2026-11-30 | [journal/2026-11-30.md](journal/2026-11-30.md) | 21 | BL31→BL33 内存边界、Data Abort host 执行、UART0 物理路径复核、PI12/USB 候选纠偏、清理已完成配对待办、32 KiB slot 链接期约束 |
+| 2026-11-30 | [journal/2026-11-30.md](journal/2026-11-30.md) | 22 | BL31→BL33 内存边界、Data Abort host 执行、UART0 物理路径复核、PI12/USB 候选纠偏、32 KiB slot 链接期约束、Linkslot 1.0.49 H700 feasibility 105/105 通过 |
 
 > 拆分前：`PROJECT-STATUS.md` 4,687 行 / 834 KB，`roadmap.md` 1,389 行 / 204 KB。
 > 拆分后：共 297 个历史小节迁入 5 个按日文件，正文逐字保留；两个主文件只留结构化章节与本索引。
