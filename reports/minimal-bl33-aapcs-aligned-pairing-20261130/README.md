@@ -19,7 +19,7 @@
 - External memory/MMIO accesses: 0.
 - All code/BSS/stack remains inside the active 32 KiB loader extent.
 
-The first instrumentation run exposed that the synthetic linker's BSS start was only 4-byte aligned, yielding an SVC stack top `0x4a00386c`. The test linker now aligns BSS to 8 bytes and asserts the stack-top alignment. This corrected the layout model and changed the raw's embedded address literals; all subsequent pairing evidence uses the new raw SHA above.
+The first instrumentation run exposed that the pinned GammaOS LK `crt0.S` declares the 8 KiB abort/initial stack with `.align 2`, which guarantees only 4-byte alignment and yielded SVC stack top `0x4a00386c`. The Linkslot overlay now narrowly patches that exact stack declaration to `.align 3`; the test linker also aligns BSS to 8 bytes and asserts the stack-top alignment. This source-level correction changes embedded address literals; all pairing evidence here uses the resulting raw SHA above.
 
 ## Native/SPL/capsule pairing
 
