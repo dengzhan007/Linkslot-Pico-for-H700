@@ -1,3 +1,5 @@
+> **Superseded for the current candidate:** this report audits the pre-AAPCS-alignment raw (SHA `7fcbfd76…c7feb3`). The current raw is `40c6ad62…3b08a491`; see [AAPCS-aligned pairing audit](../minimal-bl33-aapcs-aligned-pairing-20261130/README.md). The 58-byte result below remains valid only for the earlier generation.
+
 # RG34XX H700 minimal BL33 capsule semantic audit — generation 86fe8be8
 
 **Date:** 2026-11-30  
