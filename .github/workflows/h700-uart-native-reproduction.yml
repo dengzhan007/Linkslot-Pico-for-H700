@@ -94,17 +94,54 @@ jobs:
           mkdir -p build/reproduction
           git -C .ci/baseos rev-parse HEAD | tee build/reproduction/baseos-commit.txt
           test "$(git -C .ci/baseos rev-parse HEAD)" = "${BASEOS_COMMIT}"
-          cp build/source/baseos-rg34xx.img build/reproduction/source.img
-          mkdir -p .ci/baseos/work/rg34xx
+          mkdir -p .ci/baseos/work/rg34xx build/reproduction
           head -c 1048576 build/source/baseos-rg34xx.img > .ci/baseos/work/rg34xx/boot-prefix.img
-          echo "Source prefix restored; boot-gzip derivation and inventory validation are next."
+          sha256sum .ci/baseos/work/rg34xx/boot-prefix.img | tee build/reproduction/boot-prefix.sha256
+          echo "Source prefix restored; exact component pins are checked in the next stage."
+      - name: Validate RG34XX boot0 TOC1 and Android boot pins; derive prepared inputs
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, sys
+          root=pathlib.Path(".ci/baseos")
+          image=pathlib.Path("build/source/baseos-rg34xx.img")
+          catalog=json.loads((root/"manifest/kernel-gzip.json").read_text())
+          p=catalog["profiles"]["rg34xx"]
+          checks=[("boot0",8192,65536,p["boot0_sha256"]),
+                  ("toc1_package",p["package_offset"],p["package_size"],p["package_sha256"]),
+                  ("android_boot_partition",p["boot_partition_start"]*512,p["boot_partition_sectors"]*512,p["boot_partition_sha256"])]
+          report={"target":"rg34xx","source_image_sha256":hashlib.sha256(image.read_bytes()).hexdigest(),"checks":[]}
+          with image.open("rb") as f:
+              for name,offset,size,expected in checks:
+                  f.seek(offset); actual=hashlib.sha256(f.read(size)).hexdigest()
+                  report["checks"].append({"name":name,"offset":offset,"bytes":size,"expected_sha256":expected,"actual_sha256":actual,"match":actual==expected})
+          out=pathlib.Path("build/reproduction/input-compatibility.json")
+          out.write_text(json.dumps(report,indent=2)+"\\n")
+          print(json.dumps(report,indent=2))
+          if not all(x["match"] for x in report["checks"]):
+              raise SystemExit("RG34XX source image does not match pinned kernel-gzip component pins; refusing to derive or build.")
+          PY
+          python3 .ci/baseos/tools/kernel_gzip.py prepare rg34xx .ci/baseos/work/rg34xx/boot-prefix.img .ci/baseos/work/rg34xx/boot-gzip
+          python3 - <<'PY'
+          import importlib.util, json, pathlib
+          root=pathlib.Path(".ci/baseos")
+          script=root/"experiments/h700-boot-speed/native/verify-fleet.py"
+          spec=importlib.util.spec_from_file_location("verify_fleet",script); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+          contract=json.loads((root/"experiments/h700-boot-speed/evidence/compatibility.json").read_text())
+          provenance,data=m.prepared_inputs("rg34xx",contract["targets"]["rg34xx"])
+          out=pathlib.Path("build/reproduction/inventory"); out.mkdir(parents=True,exist_ok=True)
+          for name,blob in data.items(): (out/name).write_bytes(blob)
+          (out/"inventory.json").write_text(json.dumps({"target":"rg34xx","kind":"prepared-source",**provenance},indent=2)+"\\n")
+          print(json.dumps(provenance,indent=2))
+          PY
       - name: Preserve diagnostics even when reproduction is blocked
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: h700-uart-native-reproduction-diagnostics-${{ github.run_id }}
           path: |
-            build/
+            build/reproduction/
+            build-artifact-metadata.json
             .ci/baseos/work/rg34xx/boot-prefix.img
           if-no-files-found: warn
           retention-days: 30
