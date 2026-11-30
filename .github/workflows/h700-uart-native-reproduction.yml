@@ -259,9 +259,10 @@ jobs:
           image="ghcr.io/loveretro/h700-toolchain@sha256:bf5d8f9f5442cad789aa77176bc059ec823caefa3258bf30780eee681c777119"
           docker pull "$image"
           docker rm -f baseos-h700-mainline >/dev/null 2>&1 || true
-          docker run -d --name baseos-h700-mainline -v "$PWD/.ci/baseos/work:/work" "$image" sleep infinity
+          mkdir -p "$PWD/.ci/baseos/work/h700-loader/mainline"
+          docker run -d --name baseos-h700-mainline -v "$PWD/.ci/baseos/work/h700-loader/mainline:/work" "$image" sleep infinity
           docker exec baseos-h700-mainline /bin/sh -c 'aarch64-linux-gnu-gcc --version | head -1'
-          docker exec baseos-h700-mainline /bin/sh -c 'ls /work'
+          docker exec baseos-h700-mainline /bin/sh -c 'ls -la /work'
       - name: Build matched SPL from the same generation
         id: spl
         continue-on-error: true
