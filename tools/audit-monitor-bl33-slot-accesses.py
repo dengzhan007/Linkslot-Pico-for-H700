@@ -6,6 +6,8 @@ from pathlib import Path
 
 PACKAGE_SHA256 = "e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604"
 BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
+TOC1_UBOOT_SHA256 = "4d60a22ff13eac00dba89e0ee7df52a49852c0d9d856bec545ce40126191d127"
+BL33_PREFIX_SHA256 = "51af85b2961efedda4d50a776bbe4b9fd797937d4685495d842b58d872e8e36e"
 BL33_START, BL33_END = 0x4A000000, 0x4A008000
 
 
@@ -19,13 +21,18 @@ def audit(state: dict, loader_manifest: dict) -> dict:
     eret = state.get("eret", [])
     if len(eret) != 1 or eret[0].get("entry") != hex(BL33_START) or eret[0].get("spsr") != "0x1d3":
         raise ValueError("matched BL31 ERET target/SPSR mismatch")
-    loader_record = loader_manifest.get("extents", {}).get("loader", {})
-    expected_loader_sha256 = loader_manifest.get("loader_sha256", loader_record.get("sha256"))
-    expected_loader_bytes = loader_manifest.get("loader_bytes", loader_record.get("payload_bytes"))
-    if not expected_loader_sha256 or state.get("bl33_candidate_sha256") != expected_loader_sha256:
-        raise ValueError("active BL33 loader hash does not match pinned native firmware manifest")
-    if expected_loader_bytes != BL33_END - BL33_START or state.get("bl33_candidate_bytes") != expected_loader_bytes:
-        raise ValueError("active BL33 loader is not exactly the pinned 32 KiB extent")
+    uboot_items = [item for item in loader_manifest.get("items", []) if item.get("name") == "u-boot"]
+    if len(uboot_items) != 1:
+        raise ValueError("TOC1 manifest must contain exactly one u-boot item")
+    uboot_item = uboot_items[0]
+    if uboot_item.get("sha256") != TOC1_UBOOT_SHA256:
+        raise ValueError("TOC1 u-boot item manifest pin mismatch")
+    if state.get("bl33_package_item_sha256") != uboot_item.get("sha256") or state.get("bl33_package_item_bytes") != uboot_item.get("size"):
+        raise ValueError("executed BL33 package item does not match the exact TOC1 extraction manifest")
+    if uboot_item.get("size", 0) < BL33_END - BL33_START:
+        raise ValueError("TOC1 u-boot item is shorter than the active 32 KiB BL33 slot")
+    if state.get("bl33_active_slot_sha256") != BL33_PREFIX_SHA256 or state.get("bl33_active_slot_bytes") != BL33_END - BL33_START:
+        raise ValueError("active 32 KiB BL33 prefix does not match the pinned slot bytes")
     trace = state.get("dram_data_access_trace")
     if not isinstance(trace, list):
         raise ValueError("BL31 DRAM access trace missing")
@@ -48,8 +55,10 @@ def audit(state: dict, loader_manifest: dict) -> dict:
         "package_sha256": state["package_sha256"],
         "boot0_sha256": state["boot0_sha256"],
         "eret": eret[0],
-        "active_loader_sha256": expected_loader_sha256,
-        "active_loader_bytes": expected_loader_bytes,
+        "toc1_uboot_item_sha256": uboot_item["sha256"],
+        "toc1_uboot_item_bytes": uboot_item["size"],
+        "active_bl33_slot_sha256": BL33_PREFIX_SHA256,
+        "active_bl33_slot_bytes": BL33_END - BL33_START,
         "bl33_slot": [hex(BL33_START), hex(BL33_END)],
         "bl31_data_reads_overlapping_bl33_slot": len(reads),
         "bl31_data_writes_overlapping_bl33_slot": len(writes),
