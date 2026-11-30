@@ -767,7 +767,7 @@ SECTIONS
         [
             r"\bmov\s+sp,\s*r4\b",
             r"\bldr\s+r1,\s*\[sp",
-            r"\bmsr\s+(?:spsr_cxsf|spsr_fsxc),\s*r1\b",
+            r"(?i)\bmsr\s+(?:spsr_cxsf|spsr_fsxc),\s*r1\b",
             r"\badd\s+sp,\s*sp,\s*#(?:12|0xc)\b",
             r"\bldm(?:ia)?\s+sp!,\s*\{[^}]*\br0\b[^}]*\br12\b[^}]*\bpc\b[^}]*\}\s*\^",
         ],
