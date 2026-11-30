@@ -7,10 +7,18 @@ on:
       - "scripts/collect-rg34xx-pio-input-readonly.sh"
       - "scripts/collect-rg34xx-gpio-debugfs-readonly.sh"
       - "scripts/collect-rg34xx-dram-pfn-readonly.sh"
+      - "platform/h700/uart0_inherited.c"
+      - "platform/h700/uart0_inherited.h"
+      - "tests/test_h700_uart0_inherited.c"
+      - "scripts/test-h700-uart0-inherited.py"
       - "scripts/audit-rg34xx-dram-pfn-metadata.py"
       - "scripts/test-audit-rg34xx-dram-pfn-metadata.py"
       - "scripts/run-rg34xx-inventory.ps1"
       - "scripts/read-h700-rvbar-selector-readonly.py"
+      - "platform/h700/uart0_inherited.c"
+      - "platform/h700/uart0_inherited.h"
+      - "tests/test_h700_uart0_inherited.c"
+      - "scripts/test-h700-uart0-inherited.py"
       - "scripts/test-read-h700-rvbar-selector-readonly.py"
       - "tools/**"
       - "ci/rg34xx_boot0_disassemble.py"
@@ -78,6 +86,9 @@ jobs:
 
       - name: Test read-only H700 RVBAR selector classification
         run: python3 scripts/test-read-h700-rvbar-selector-readonly.py
+
+      - name: Test opt-in UART0 writer with mocked MMIO
+        run: python3 scripts/test-h700-uart0-inherited.py
 
       - name: Test dual-page RG34XX DRAM PFN metadata decoder
         run: python3 scripts/test-audit-rg34xx-dram-pfn-metadata.py
