@@ -497,6 +497,31 @@ void thread_preempt(void) { }
          "-D_SIZE_T_DEFINED_=1", "-std=c11", "-c", str(h700_debug_source), "-o", str(h700_debug_obj)],
         out / "h700-debug-backend-compile.log",
     )
+    # Compile a second, explicitly opt-in UART0 diagnostic backend. This is
+    # link-only: the opt-in ELF is never executed, packaged or uploaded as a
+    # device image. The default linked candidate above remains silent.
+    h700_debug_uart0_obj = out / "h700-debug-backend-uart0-optin.o"
+    run(
+        ["clang", *flags, "-DH700_UART0_DEBUG_ENABLE=1",
+         "-I", str(lk / "include"), "-I", str(lk / "arch/arm/include"),
+         "-I", str(repo_root / "platform/h700"),
+         "-D_SIZE_T_DEFINED_=1", "-std=c11", "-c", str(h700_debug_source),
+         "-o", str(h700_debug_uart0_obj)],
+        out / "h700-debug-backend-uart0-optin-compile.log",
+    )
+    uart0_source = repo_root / "platform/h700/uart0_inherited.c"
+    uart0_obj = out / "h700-uart0-writer-optin.o"
+    run(
+        ["clang", *flags, "-DH700_UART0_DEBUG_ENABLE=1",
+         "-I", str(repo_root / "platform/h700"),
+         "-std=c11", "-c", str(uart0_source), "-o", str(uart0_obj)],
+        out / "h700-uart0-writer-optin-compile.log",
+    )
+    uart0_obj_symbols = run(["llvm-nm", "-g", "--defined-only", str(uart0_obj)])
+    if not any(line.split() and line.split()[-1] == "h700_uart0_putc_inherited"
+               for line in uart0_obj_symbols.splitlines()):
+        raise RuntimeError("opt-in UART0 writer object does not export its expected ABI")
+
     debug_symbols = run(["llvm-nm", "-g", "--defined-only", str(h700_debug_obj)])
     for required in ("_dputc", "dgetc", "platform_halt"):
         if not any(line.split() and line.split()[-1] == required for line in debug_symbols.splitlines()):
@@ -637,6 +662,42 @@ SECTIONS
             raise RuntimeError("minimal path must link the real default-off H700 debug backend: " + required)
     if "h700_uart0_putc_inherited" in linked_symbols:
         raise RuntimeError("default minimal path unexpectedly linked the opt-in UART0 MMIO writer")
+    # Link-only opt-in diagnostic variant. Do not execute this ELF: physical
+    # UART routing, BL33 access/clock and SPC/fuse gates remain unqualified.
+    uart0_optin_elf = out / "lk-bl33-overlay-uart0-optin-link-only.elf"
+    uart0_optin_map = out / "lk-bl33-overlay-uart0-optin-link-only.map"
+    run(
+        [
+            "ld.lld", "-m", "armelf", "-static", "--no-undefined", "--gc-sections",
+            "-T", str(ld_script), "-Map=" + str(uart0_optin_map), "-o",
+            str(uart0_optin_elf), str(crt_obj), str(exc_obj),
+            str(minimal_kmain_obj), str(target_init_obj),
+            str(h700_debug_uart0_obj), str(arch_ops_obj),
+            str(h700_generic_debug_obj), str(stubs_obj),
+            str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
+            str(uart0_obj),
+        ],
+        out / "link-uart0-optin-link-only.log",
+    )
+    uart0_optin_nm = run(["llvm-nm", "-n", str(uart0_optin_elf)])
+    uart0_optin_symbols = {line.split()[-1] for line in uart0_optin_nm.splitlines() if line.split()}
+    if "h700_uart0_putc_inherited" not in uart0_optin_symbols:
+        raise RuntimeError("UART0 opt-in diagnostic link omitted the writer symbol")
+    if "_dputc" not in uart0_optin_symbols or "h700_minimal_boot" not in uart0_optin_symbols:
+        raise RuntimeError("UART0 opt-in diagnostic link omitted the LK debug/entry path")
+    uart0_optin_undefined = run(["llvm-nm", "-u", str(uart0_optin_elf)])
+    if uart0_optin_undefined.strip():
+        raise RuntimeError("UART0 opt-in diagnostic link has unresolved symbols:\\n" + uart0_optin_undefined)
+    uart0_optin_end = symbol_address(uart0_optin_nm, "_end")
+    if uart0_optin_end >= IMAGE_BASE + ACTIVE_LOADER_EXTENT_BYTES:
+        raise RuntimeError("UART0 opt-in link-only variant exceeds the active 32 KiB BL33 slot")
+    (out / "uart0-optin-link-only-status.txt").write_text(
+        "linked=true\\nexecuted=false\\npackaged=false\\ninstallable=false\\n"
+        "hardware_qualified=false\\ndevice_io_performed=false\\n"
+        f"end=0x{uart0_optin_end:08x}\\n",
+        encoding="utf-8",
+    )
+
     for required in ("target_early_init", "target_init"):
         if required not in linked_symbols:
             raise RuntimeError("real H700 target lifecycle hook is missing: " + required)
