@@ -752,9 +752,18 @@ SECTIONS
             r"\bmov\s+r0,\s*r4\b",
             r"\bblx\b",
             r"\bcmp\s+r0,\s*#0\b",
+            r"\bbne\s+0x[0-9a-f]+\s+<h700_arm_data_abort_exception_return>",
+            r"\bb\s+0x[0-9a-f]+\s+<arm_data_abort\+0x[0-9a-f]+>",
         ],
         "Data Abort vector",
     )
+    fatal_loop = re.search(
+        r"(?m)^\s*([0-9a-f]+):\s+[0-9a-f]+\s+b\s+0x([0-9a-f]+)\s+<arm_data_abort\+0x[0-9a-f]+>",
+        abort_body,
+    )
+    if fatal_loop is None or int(fatal_loop.group(1), 16) != int(fatal_loop.group(2), 16):
+        raise RuntimeError("unmatched Data Abort must branch to its own instruction and fail-stop")
+
     return_block = re.search(
         r"<h700_arm_data_abort_exception_return>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
         disassembly,
