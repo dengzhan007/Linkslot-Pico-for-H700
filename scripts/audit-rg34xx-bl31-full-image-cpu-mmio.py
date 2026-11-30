@@ -37,13 +37,13 @@ PIO_BASE = 0x0300B000
 # Source-family labels from the sun50iw9p1 pinctrl bank layout.
 # PH is bank 7 (7 * 0x24 = 0xfc); PI is bank 8 (8 * 0x24 = 0x120).
 PIO_REGISTERS = {
-    0x100: ("PH_CFG1", "PH10 mux field"),
-    0x110: ("PH_DRV0", "PH10 drive field"),
-    0x118: ("PH_PUL0", "PH10 pull field"),
-    0x124: ("PI_CFG1", "PI12 mux field"),
-    0x130: ("PI_DAT0", "PI12 data bit"),
-    0x134: ("PI_DRV0", "PI12 drive field"),
-    0x13C: ("PI_PUL0", "PI12 pull field"),
+    0x100: ("PH_CFG1", "PH8-PH15 mux fields"),
+    0x110: ("PH_DRV0", "PH0-PH7 drive fields"),
+    0x118: ("PH_PUL0", "PH0-PH7 pull fields"),
+    0x124: ("PI_CFG1", "PI8-PI15 mux fields"),
+    0x130: ("PI_DAT0", "PI0-PI15 data bits"),
+    0x134: ("PI_DRV0", "PI0-PI7 drive fields"),
+    0x13C: ("PI_PUL0", "PI0-PI7 pull fields"),
 }
 
 def label(address: int) -> str | None:
