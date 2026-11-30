@@ -11,7 +11,7 @@ spec.loader.exec_module(audit_module)
 
 
 def fixture():
-    loader = {"loader_sha256": "a" * 64}
+    loader = {"extents": {"loader": {"sha256": "a" * 64, "payload_bytes": 32768}}}
     state = {
         "package_sha256": audit_module.PACKAGE_SHA256,
         "boot0_sha256": audit_module.BOOT0_SHA256,
