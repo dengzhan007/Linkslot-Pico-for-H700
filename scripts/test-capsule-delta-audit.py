@@ -65,7 +65,7 @@ def main() -> None:
             text=True,
         )
         raw = output_path.read_bytes()
-        assert raw.endswith(b"\\n")
+        assert raw.endswith(b"\n")
         persisted = json.loads(raw)
         assert persisted["different_byte_count"] == 4
         assert persisted["different_range_count"] == 3
