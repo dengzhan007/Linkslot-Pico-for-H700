@@ -205,7 +205,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .ci/baseos/experiments/h700-boot-speed/native/build.py \
-            rg34xx .ci/baseos/build/reproduction/inventory .ci/baseos/build/native-uart --raw-capsule
+            rg34xx build/reproduction/inventory .ci/baseos/build/native-uart --raw-capsule
           python3 - <<'PY'
           import hashlib, json, pathlib
           root=pathlib.Path('.ci/baseos/build/native-uart')
