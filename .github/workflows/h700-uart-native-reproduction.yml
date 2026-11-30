@@ -98,7 +98,11 @@ jobs:
           ls -lh build/prepared-cache/baseos-prepared-20260914.tar.zst
           printf '%s  %s\\n' '86a0186b5ac8ab907dc1d5c24220c9fcd94f38dd9dc3fddb7fb5cf59d4c7719f' 'build/prepared-cache/baseos-prepared-20260914.tar.zst' | sha256sum --check
           if ! command -v unzstd >/dev/null 2>&1; then sudo apt-get install -y zstd; fi
-          tar --use-compress-program=unzstd -tf build/prepared-cache/baseos-prepared-20260914.tar.zst | grep -E '^rg34xx/(boot-prefix.img|stock-harvest.tar) .ci/baseos/work/rg34xx/source.json
+          tar --use-compress-program=unzstd -tf build/prepared-cache/baseos-prepared-20260914.tar.zst > build/prepared-cache/members.txt
+          grep -F 'rg34xx/boot-prefix.img' build/prepared-cache/members.txt
+          grep -F 'rg34xx/stock-harvest.tar' build/prepared-cache/members.txt
+          tar --use-compress-program=unzstd -xf build/prepared-cache/baseos-prepared-20260914.tar.zst -C .ci/baseos/work rg34xx/boot-prefix.img rg34xx/stock-harvest.tar
+          cp .ci/baseos/manifest/prepared/rg34xx.json .ci/baseos/work/rg34xx/source.json
           python3 .ci/baseos/tools/source_manifest.py verify .ci/baseos/work/rg34xx/source.json rg34xx
           sha256sum .ci/baseos/work/rg34xx/boot-prefix.img | tee build/prepared-cache/boot-prefix.sha256
           python3 - <<'PY'
