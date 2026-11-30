@@ -852,9 +852,11 @@ SECTIONS
         if (machine.reg_read(UC_ARM_REG_CPSR) & 0x1F) != 0x17:
             raise RuntimeError("unmatched Data Abort unexpectedly returned from ABT mode")
         fatal_sp = machine.reg_read(UC_ARM_REG_SP)
-        if fatal_sp != expected_frame:
+        expected_fatal_sp = expected_frame & ~7
+        if fatal_sp != expected_fatal_sp or machine.reg_read(UC_ARM_REG_R4) != expected_frame:
             raise RuntimeError(
-                f"unmatched Data Abort retained SP {fatal_sp:#x}, expected frame {expected_frame:#x}"
+                f"unmatched Data Abort retained SP/r4 {fatal_sp:#x}/{machine.reg_read(UC_ARM_REG_R4):#x}, "
+                f"expected aligned SP/frame {expected_fatal_sp:#x}/{expected_frame:#x}"
             )
         return "FAIL_STOP"
 
