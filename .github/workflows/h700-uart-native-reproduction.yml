@@ -204,8 +204,12 @@ jobs:
           BASEOS_LK_BL33_RAW: work/rg34xx/lk-bl33-uart0-optin.raw
         run: |
           set -euo pipefail
-          python3 .ci/baseos/experiments/h700-boot-speed/native/build.py \
-            rg34xx build/reproduction/inventory .ci/baseos/build/native-uart --raw-capsule
+          # The pinned BaseOS builder resolves tools/kernel_gzip.py and its
+          # fastboot helpers relative to its own repository root.
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/native/build.py \
+            rg34xx "$GITHUB_WORKSPACE/build/reproduction/inventory" \
+            "$GITHUB_WORKSPACE/.ci/baseos/build/native-uart" --raw-capsule
           python3 - <<'PY'
           import hashlib, json, pathlib
           root=pathlib.Path('.ci/baseos/build/native-uart')
