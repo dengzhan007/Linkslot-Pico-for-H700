@@ -1,0 +1,103 @@
+{
+  "format": "linkslot-h700-capsule-semantic-audit-v1",
+  "reference_sha256": "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f",
+  "candidate_sha256": "ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502",
+  "capsule_bytes": 131072,
+  "different_byte_count": 59,
+  "different_range_count": 9,
+  "stock_payload_byte_exact": true,
+  "reference_generation": "022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee",
+  "candidate_generation": "e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5",
+  "reference_generation_cookie": 4156477896,
+  "candidate_generation_cookie": 461834666,
+  "reference_firmware_fnv": 2936019147,
+  "candidate_firmware_fnv": 2478344415,
+  "classification": "ALL_CHANGES_MAPPED_TO_DERIVED_OR_GENERATION_BOUND_FIELDS",
+  "acceptance": "HOST_SEMANTIC_AUDIT_PASS",
+  "hardware_qualified": false,
+  "installable": false,
+  "bootable": false,
+  "fields": [
+    {
+      "name": "outer_eGON_checksum",
+      "offset": 12,
+      "bytes": 4,
+      "changed_byte_count": 4,
+      "class": "derived_checksum",
+      "reference_hex": "9c8d549f",
+      "candidate_hex": "09cc5dd8"
+    },
+    {
+      "name": "capsule_native_FNV",
+      "offset": 1832,
+      "bytes": 4,
+      "changed_byte_count": 4,
+      "class": "derived_payload_integrity",
+      "reference_hex": "fbcf3ca5",
+      "candidate_hex": "feb5d98c"
+    },
+    {
+      "name": "capsule_generation_cookie",
+      "offset": 1840,
+      "bytes": 4,
+      "changed_byte_count": 4,
+      "class": "generation_derived",
+      "reference_hex": "c8d1bef7",
+      "candidate_hex": "aa09871b"
+    },
+    {
+      "name": "inner_SPL_eGON_checksum",
+      "offset": 69644,
+      "bytes": 4,
+      "changed_byte_count": 4,
+      "class": "derived_checksum",
+      "reference_hex": "c0554624",
+      "candidate_hex": "0466183b"
+    },
+    {
+      "name": "SPL_raw_adopt_cookie_MOVZ",
+      "offset": 82788,
+      "bytes": 4,
+      "changed_byte_count": 3,
+      "class": "generation_derived_instruction",
+      "reference_hex": "04399a52",
+      "candidate_hex": "44358152"
+    },
+    {
+      "name": "SPL_raw_adopt_cookie_MOVK",
+      "offset": 82812,
+      "bytes": 4,
+      "changed_byte_count": 3,
+      "class": "generation_derived_instruction",
+      "reference_hex": "c4f7be72",
+      "candidate_hex": "e470a372"
+    },
+    {
+      "name": "SPL_vendor_handoff_firmware_FNV_MOVZ",
+      "offset": 87176,
+      "bytes": 4,
+      "changed_byte_count": 3,
+      "class": "derived_payload_integrity_instruction",
+      "reference_hex": "62198352",
+      "candidate_hex": "e21b9152"
+    },
+    {
+      "name": "SPL_vendor_handoff_firmware_FNV_MOVK",
+      "offset": 87180,
+      "bytes": 4,
+      "changed_byte_count": 2,
+      "class": "derived_payload_integrity_instruction",
+      "reference_hex": "02e0b572",
+      "candidate_hex": "0277b272"
+    },
+    {
+      "name": "embedded_baseos_generation",
+      "offset": 113509,
+      "bytes": 32,
+      "changed_byte_count": 32,
+      "class": "generation_identity",
+      "reference_hex": "022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee",
+      "candidate_hex": "e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5"
+    }
+  ]
+}
