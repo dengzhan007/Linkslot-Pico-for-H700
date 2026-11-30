@@ -98,6 +98,7 @@
 | UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`；**DLAB=1 时 `+0x04` 是 DLH 不是 IER**；DLL=13、FCR=7、LCR=3、MCR=3 |
 | BL33 minimal raw 与 native/SPL/capsule 配对 | 当前 6,252 B raw SHA `40c6ad62...` 已通过 Unicorn reset-to-halt/AAPCS 检查及 pinned native/SPL/capsule 同代配对；59-byte / 9-range capsule delta 全部映射到派生校验/代际字段，stock payload byte-exact；该镜像仍是 minimal/stub-linked host artifact，NON-INSTALLABLE |
 | Milestone A 最小候选 ELF/raw/map provenance | run #46354681574 @ `0a269d1873dc754add2425a5165f2f48116781c4`：ELF32/ARM、entry `0x4a000000`、必需符号、map/linker script 与 package manifest 已检查；ELF→raw byte-exact；artifact #15348180371 含逐文件 SHA-256 清单。该产物是 Milestone A minimal-kmain 候选，不是完整 LK 产品镜像 |
+| H700 Linkslot 1.0.49 + mGBA 静态集成（host） | no_std Frontend/business crates、slot-retro VFS v3、真实 mGBA 静态库经 Rust API 表链接；H700 CMD17→GPT→FAT32/exFAT 与 VFS host regressions 通过。Linkslot LK Rust feasibility #1231 / run [#46359082887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082887) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3`，105/105 steps。仅 host/cross-compile 证据，不代表 Milestone B 已开始或设备运行已验证 |
 | 原厂 native/SPL/capsule 同代基线 | BaseOS run #45301188593 @ `448d7f4f` 用 pinned source `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 重建；capsule SHA `bf886995...` 与当前 Boot0 primary capture 完全相同，firmware SHA/size/FNV 与 reports manifest 一致；36 个 Unicorn host cases 和 byte-exact reference comparison 通过；hardware/durable-install 均 false | BaseOS artifact #14877904442 |
 
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
