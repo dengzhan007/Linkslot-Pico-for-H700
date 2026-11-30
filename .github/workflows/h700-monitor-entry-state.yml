@@ -70,6 +70,13 @@ jobs:
       - name: Assert explicit BL33 EL1 register setup
         run: python tools/audit-monitor-entry-state.py monitor-entry-state.json monitor-entry-state-audit.json
 
+      - name: Audit matched active BL33 slot for pre-ERET writes
+        run: >-
+          python tools/audit-monitor-bl33-slot-accesses.py
+          --input monitor-entry-state.json
+          --loader-manifest evidence/reports/rg34xx-native-firmware/firmware-manifest.json
+          --output monitor-bl33-slot-access-audit.json
+
       - name: Audit matched BL31 APB1 and PI12 access trace
         run: python tools/audit-monitor-pio-inheritance.py monitor-entry-state.json monitor-pio-inheritance-audit.json
 
@@ -100,6 +107,7 @@ jobs:
           path: |
             monitor-entry-state.json
             monitor-entry-state-audit.json
+            monitor-bl33-slot-access-audit.json
             monitor-dram-access-audit.json
             monitor-entry-state-uart0-inherited.json
             monitor-uart0-inherited-audit.json
