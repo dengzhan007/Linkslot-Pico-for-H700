@@ -103,8 +103,8 @@
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：外部可观测 marker 与异常/物理内存边界未闭合** | 最新 6,252 B raw SHA `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 已通过 Unicorn reset-to-halt + 8 KiB AAPCS stack 检查，并完成 native/SPL/capsule 配对与 59-byte/9-range semantic audit（external fixture #46346670420，artifact #15344845895；stock 64 KiB byte-exact）。进一步将精确候选 32 KiB loader 预载入匹配 BL31 Unicorn：47,799 次 DRAM data accesses 到 first ERET，BL33 slot `[0x4a000000,0x4a008000)` 0 read/0 write（fixture #46348323115，artifact #15345655180）。仍 `bootable=false/installable=false/hardware_qualified=false`；该 trace 不覆盖 DMA、secure-world、cache fill/prefetch 或物理硅片。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
-| 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：最小异常/故障路径资格化未闭合** | 最新 6,252 B raw SHA `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 已通过 Unicorn reset-to-halt + 8 KiB AAPCS stack 检查，并完成 native/SPL/capsule 配对与 59-byte/9-range semantic audit（external fixture #46346670420，artifact #15344845895；stock 64 KiB byte-exact）。进一步将精确候选 32 KiB loader 预载入匹配 BL31 Unicorn：47,799 次 DRAM data accesses 到 first ERET，BL33 slot `[0x4a000000,0x4a008000)` 0 read/0 write（fixture #46348323115，artifact #15345655180）。该 trace 不覆盖 DMA、secure-world、cache fill/prefetch 或物理硅片；它不替代 exception/fault path 资格化。仍 `bootable=false/installable=false/hardware_qualified=false`；完整 LK 正常运行时图不属于 A |
+| 外部可观测通道 | **A-risk** | UART0 是优先静态候选，但 BL33 入口 APB2 时钟、SPC/fuse 访问权限及 PH0/PH1 板级 net 未证明；PI12 的 APB1/PIO 与 SPC decode 未闭合，不作为首选。marker 仍只在 BSS 内，外部不可见；没有新板级资料前停止重复源级猜测 |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | BL31 Unicorn trace 对当前 32 KiB BL33 slot 观察到 0 CPU data read/write，但 DMA/secure-world/cache alias/secondary-core 与全 DRAM PFN owner 未闭合；`0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
 | GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
