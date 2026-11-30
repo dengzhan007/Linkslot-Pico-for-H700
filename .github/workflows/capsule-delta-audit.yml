@@ -1,0 +1,30 @@
+name: Capsule delta audit tool regression
+
+on:
+  push:
+    branches:
+      - porting/linkslot-1.0.45-feasibility
+    paths:
+      - "scripts/audit-capsule-delta.py"
+      - "scripts/test-capsule-delta-audit.py"
+      - ".github/workflows/capsule-delta-audit.yml"
+  pull_request:
+    paths:
+      - "scripts/audit-capsule-delta.py"
+      - "scripts/test-capsule-delta-audit.py"
+      - ".github/workflows/capsule-delta-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test byte-offset and contiguous-range accounting
+        run: python3 scripts/test-capsule-delta-audit.py
