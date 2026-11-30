@@ -121,7 +121,7 @@ jobs:
       - name: Verify exact minimal LK ELF to raw and map provenance
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, subprocess
+          import hashlib, json, os, re, subprocess
           from pathlib import Path
           root = Path("build/minimal-link/result")
           elf = root / "lk-bl33-overlay-layout.elf"
@@ -137,7 +137,7 @@ jobs:
           if regenerated.read_bytes() != raw.read_bytes():
               raise SystemExit("ELF -> raw reproduction mismatch")
           hdr = subprocess.check_output(["readelf", "-h", str(elf)], text=True)
-          if "ELF32" not in hdr or "ARM" not in hdr or "Entry point address:               0x4a000000" not in hdr:
+          if "ELF32" not in hdr or "ARM" not in hdr or not re.search(r"Entry point address:\\s+0x4a000000", hdr):
               raise SystemExit("ELF header is not the expected ELF32/ARM BL33 entry")
           symbols = subprocess.check_output(["llvm-nm", "-n", str(elf)], text=True)
           required = ["_start", "lk_bl33_entry", "kmain", "h700_minimal_boot", "abort_stack", "abort_stack_top", "_end"]
