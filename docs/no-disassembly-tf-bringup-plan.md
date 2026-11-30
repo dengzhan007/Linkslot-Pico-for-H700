@@ -1,3 +1,7 @@
+> **作废 / 历史方案（2026-11-30）**：本文件不再是 Milestone A 的执行计划。其“不拆机、PI12 工作灯首测”路线未能证明 RG34XX 非 SP 的 PI12 在 BL33 handoff 时可安全访问，也未资格化实际 LED 输出；不得据此构建、写卡或执行设备 payload。保留本文仅供历史追溯。当前状态与有效验收以 [CURRENT-STATE.md](CURRENT-STATE.md)、[h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md) 和最新观察通道决策为准。当前建议的首测观测目标为 UART0 可读串口输出，须先完成实机/板级接入条件与所有独立安全门；本标注本身不授权拆机、接线、写卡或执行。
+
+---
+
 # RG34XX 无拆机 / TF1 专用实机 Bring-up 方案
 
 **决策日期：** 2026-11-27  
