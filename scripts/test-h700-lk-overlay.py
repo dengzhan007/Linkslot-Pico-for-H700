@@ -721,6 +721,59 @@ SECTIONS
     (out / "lk-bl33-overlay-layout.disasm.txt").write_text(disassembly, encoding="utf-8")
     if not re.search(r"\bblx\b", disassembly):
         raise RuntimeError("A32 exception vector did not link an interworking BLX to the Thumb Data Abort C handler")
+    # Verify the final linked Data Abort vector, not only source text.
+    # The fault frame is built first; SP is then rounded down to 8-byte
+    # alignment before the A32->Thumb C call while r4 retains the frame base.
+    data_abort_block = re.search(
+        r"<arm_data_abort>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
+        disassembly,
+        re.S,
+    )
+    if data_abort_block is None:
+        raise RuntimeError("linked disassembly does not expose the Data Abort vector")
+    abort_body = data_abort_block.group("body")
+
+    def require_linked_order(body, patterns, label):
+        matches = [re.search(pattern, body) for pattern in patterns]
+        if any(match is None for match in matches):
+            raise RuntimeError(label + " is missing a required linked instruction")
+        offsets = [match.start() for match in matches]
+        if offsets != sorted(offsets):
+            raise RuntimeError(label + " linked instruction order is unsafe")
+
+    require_linked_order(
+        abort_body,
+        [
+            r"\bcpsid\s+if\b",
+            r"\bstmfd\s+sp!",
+            r"\bsub\s+sp,\s*sp,\s*#(?:12|0xc)\b",
+            r"\bmov\s+r4,\s*sp\b",
+            r"\bbic\s+sp,\s*sp,\s*#(?:7|0x7)\b",
+            r"\bmov\s+r0,\s*r4\b",
+            r"\bblx\b",
+            r"\bcmp\s+r0,\s*#0\b",
+        ],
+        "Data Abort vector",
+    )
+    return_block = re.search(
+        r"<h700_arm_data_abort_exception_return>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
+        disassembly,
+        re.S,
+    )
+    if return_block is None:
+        raise RuntimeError("linked disassembly does not expose the scoped Data Abort return trampoline")
+    require_linked_order(
+        return_block.group("body"),
+        [
+            r"\bmov\s+sp,\s*r4\b",
+            r"\bldr\s+r1,\s*\[sp",
+            r"\bmsr\s+spsr_cxsf,\s*r1\b",
+            r"\badd\s+sp,\s*sp,\s*#(?:12|0xc)\b",
+            r"\bldmia\s+sp!,\s*\{\s*r0-r12,\s*pc\s*\}\^",
+        ],
+        "Data Abort recovery return",
+    )
+
     entry_disassembly = re.search(
         r"<lk_bl33_entry>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
         disassembly,
