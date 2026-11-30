@@ -61,7 +61,7 @@ python3 scripts/build-h700-test-tf-image.py \\
 
 ## 5. 当前禁止事项与剩余门槛
 
-**当前不得据此镜像直接上机启动。** 组装器验证的是文件和布局，不证明 Boot ROM 对 128 KiB capsule 的实际查找/加载行为。RG34XX 活跃链路报告明确将精确 Boot-ROM lookup LBA 标为未确证；BL33 槽硅片侧 ownership、跨 RMR3 的物理 WDT 保持、UART0 板级接入与观测也仍未资格化。
+**当前不得据此镜像直接上机启动。** 组装器验证的是文件和布局，不等于实机 BootROM 执行证明。当前 capsule 位于 stock primary LBA16（8 KiB）；独立 H700-family ROM 分析报告支持 128 KiB image load，并在 primary checksum failure 时回退 LBA512。该报告涉及 RG34XX-SP 与 RG40XX V，但原始 ROM dumps 未公开，因此对本机 RG34XX 非 SP 仍属家族级佐证，不是直接硅片资格化。通用 Allwinner 文档中的 LBA256 位置不能覆盖这份 H700-specific LBA512 证据，也不是把候选移位的理由。真正未闭合的门仍包括 BL33 槽硅片侧 ownership、跨 RMR3 的物理 WDT 保持、UART0 板级接入与观测。
 
 因此当前状态仍为：
 
