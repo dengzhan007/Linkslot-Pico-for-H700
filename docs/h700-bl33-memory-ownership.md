@@ -118,12 +118,39 @@ bypass the A32 Linux loader and never execute this decode/initrd path.
 This source trace is only a partial lifetime proof. It shows no direct native
 SPL destination in the candidate interval in the pinned source, and identifies
 the later Linux-loader writes, but it does not show every possible access by
-the opaque vendor BL31 binary or its secure-world services. The monitor's
-runtime scratch allocations, cache aliases, DMA access, and any hidden
-reservation below 0x48000000 have not been proven absent. The live Linux
-memblock map is not a substitute for that pre-Linux BL31 audit. Accordingly,
-[0x40080000,0x42000000) remains a candidate only; it is not approved for LK,
-Linkslot, mGBA, heap, stack or DMA.
+the opaque vendor BL31 binary or its secure-world services.
+
+A targeted follow-up of the exact matched BL31 (107,216 B, SHA-256
+`676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`)
+found one primary-entry-reachable store at PC `0x48002cc0` to DMA controller
+register `0x03002020`, value `0x00000fff`. The call site at
+`0x480021b4` branches to the setup routine at `0x48002c78`; the store is
+therefore part of the matched BL31 primary-entry path according to the
+direct-control-flow disassembly. The H700/sun50iw9p1 reference device tree maps
+the DMA-v100 controller at `0x03002000` and declares 16 channels; an
+Allwinner `sunxi_dma_reg` definition places its `security` field at offset
+`0x20`. An Allwinner TF-A reference describes writing `0xffff` to this
+register as setting all 16 DMA channels non-secure. Read together, the target
+value `0x0fff` sets the low 12 channel-security bits; this is a security
+attribution change, **not** evidence that any DMA channel was enabled, given
+a descriptor, or transferred data.
+
+The same whole-image scan found zero decoded candidates in the DMA channel
+register window `[0x03002100,0x03002500)`. This is bounded negative evidence
+from a heuristic static scanner, not proof that no DMA transfer can occur:
+indirect addressing, other bus masters, secure-world services, cache aliases,
+or silicon-specific behavior remain outside its coverage. The scan result is
+recorded in [H700 BL31 static memory audit #436](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46356379045),
+artifact `15348442911`.
+
+The live Linux memblock map is not a substitute for that pre-Linux BL31 audit.
+Accordingly, [0x40080000,0x42000000) remains a candidate only; it is not
+approved for LK, Linkslot, mGBA, heap, stack or DMA.
+
+Source references for the register contract:
+- [sun50iw9p1 DMA-v100 device-tree node](https://github.com/radxa/allwinner-bsp/blob/2045a3ca2a01f088c0314dc924bda59d154e363e/configs/linux-5.15/sun50iw9p1.dtsi)
+- [Allwinner sunxi_dma_reg definition for SUN50IW9](https://github.com/sam-yangjj/tina-v821-v1.3-brandy/blob/34809037526678ccda1720cb4b4ec7ee32272c38/brandy-2.0/spl/include/arch/dma.h)
+- [Allwinner TF-A DMA security-register semantics reference](https://github.com/openwrt/openwrt/blob/899e928421cf1f6c729db32fc10816720cc98f16/package/boot/arm-trusted-firmware-sunxi/patches/0008-feat-allwinner-add-A523-support.patch) (cross-SoC reference, not H700 silicon qualification).
 
 Source references:
 - BaseOS native SPL source at the pinned commit:
