@@ -52,7 +52,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 基线已在 BaseOS CI 完成同代 native/SPL/capsule 重建，且生成 capsule SHA 与当前 Boot0 primary capture 相同。Linkslot 已有可逆的 `scripts/patch-baseos-native-lk-override.py`：它针对固定 BaseOS commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，通过 `BASEOS_LK_BL33_RAW` 将通过 A32 entry/vector/header 校验的 LK raw 替换为最终 loader payload，保留 vendor header 与 32 KiB extent，并把 raw 输入纳入 generation/source hashes；对应单元测试及 apply/check/restore 回归在 Linkslot LK Rust feasibility #1211 / run `46328368467` 已通过。尚未完成的是用实际 6,252 B stub-linked LK raw 执行完整 BaseOS native → SPL → capsule 的端到端配对构建。该 raw 当前仍明确 `bootable=false`，所以配对产物只能 NON-INSTALLABLE。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。新配对产物必须 NON-INSTALLABLE；物理 WDT 跨 RMR3 保持与外层早期拒绝恢复仍未证明。详见 `h700-bl33-image-format.md` §3.1 与 `m1-oneshot-capsule-audit.md`（历史 M1 方案边界） |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 stock 基线已通过 byte-exact 复现。随后已完成一次真实的 stub-LK raw → native firmware → SPL → capsule host-only 配对运行（外部构建器使用 BaseOS pinned source；Linkslot 是 payload、patcher、集成策略及验收规则的主项目）。LK raw 6,248 B，SHA-256 `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515`；native generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`；firmware 287,232 B / SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb` / FNV `0x93b...`；loader extent 32,768 B。raw SHA 已绑定到 generation/source manifest，SPL 49,152 B，36/36 capsule proofs 与 2/2 entry checks 通过。但 capsule SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502` 与 stock capture 不同，差异 59 bytes；这是本轮发现的**待定位集成差异**，不可宣称 byte-exact。当前 raw 仍为 stub-linked、`bootable=false`，所以产物仅 NON-INSTALLABLE。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -97,7 +97,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **完成已有 LK override patcher 的真实端到端配对**：BaseOS stock-only workflow 已在分支 `audit/rg34xx-native-reproduction-restore-20261130` 恢复；run #46331498020 成功，generation/image/firmware/loader SHA 全部匹配，capsule 131,072 B byte-exact，36 个 host/Unicorn + 2 个 entry cases 通过。Linkslot 的 `scripts/patch-baseos-native-lk-override.py` 与 `scripts/test-baseos-native-lk-override.py` 并非缺失；其固定版本、入口/向量/header 校验、32 KiB extent、source hash 绑定及可逆 apply/check/restore 已在 Linkslot LK Rust feasibility #1211 / run `46328368467` 通过。下一步在 BaseOS-side 独立 host-only workflow 中 checkout pinned Linkslot + GammaOS LK，生成当前 6,252 B stub-linked raw，调用现有 patcher，再执行 native builder、SPL builder、capsule builder 与 host proofs；逐项核实 generation、firmware FNV、SPL/capsule generation 关联。产物标记 `bootable=false`、`installable=false`、`hardware_qualified=false`。不重写 patcher，不将该结果视为实机启动证据。
+1. **纠正 59-byte capsule mismatch**：现有端到端 run #46333086185 已经完成 raw → native → SPL → capsule 配对，Linkslot patcher 本身正常，generation/source hash 绑定正确，32 KiB extent 保持，36/36 + 2/2 host proofs 通过。失败/未通过项是与 stock capture 的 capsule byte-exact 比较：59 bytes 不同；同时 firmware/generation/loader hash 按预期因 LK substitution 而改变。下一步从 artifact #15338324190 取回完整原始/生成 capsule，定位 59 个 offset，区分 header/derived checksum/generation cookie/SPL 内容；修正比较基准或真实构建问题，不能简单豁免差异。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
@@ -135,6 +135,18 @@ The historical BaseOS native-generation reproduction result remains valid, but i
 ### 2026-11-30 LK override patcher re-found and verified
 
 The earlier statement that `scripts/patch-baseos-native-lk-override.py` was absent is corrected: it exists in the current Linkslot branch, together with `scripts/test-baseos-native-lk-override.py`. Linkslot LK Rust feasibility #1211 / run `46328368467` passed the patcher test and pinned BaseOS apply/check/restore steps. The patcher is the intended narrow substitution mechanism; it preserves the vendor header and active 32 KiB loader extent and binds the LK raw into generation/source hashes. The remaining gap is a full actual raw → native → SPL → capsule host pairing run, not implementation of a new override interface. The current 6,252 B raw remains stub-linked and non-bootable.
+
+
+
+### 2026-11-30 端到端 stub-LK 配对结果（本项目主线记录）
+
+- 项目主仓仍为 `dengzhan007/Linkslot-Pico-for-H700`。BaseOS 仓库仅作为 pinned native/SPL/capsule 构建器与原厂输入/参考的外部依赖；本轮不是 BaseOS 产品开发，也没有修改 BaseOS main。
+- 外部 host-only CI run [#46333086185](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185)，审计分支提交 `59f7b52be30f247dbbc4a53e7718d98de495ad5a`，artifact #15338324190（SHA-256 `20f6366406262e871b12658d8b6c4ef81848243af9878af467c0ffd7647ef0f1`）。
+- LK raw: 6,248 B, SHA-256 `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515`; Linkslot source pin `636099699f56f402ecfa9e7848f5618b431639bc`; GammaOS LK pin `9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`.
+- Native: generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`; firmware 287,232 B SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb`, FNV decimal `2478344415`; final loader 32,768 B SHA `771564f435bc1a2531fc351aad90738222b103299f3e7aa24447fee1f280fb50`. Manifest confirms raw SHA source binding and template ELF/map are not misrepresented as final LK loader metadata.
+- SPL 49,152 B. Capsule 131,072 B SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502`. 36/36 host/Unicorn cases and 2/2 entry cases passed. However, capsule differs from pinned stock capsule at 59 bytes (expected stock SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f)); therefore byte-exact comparison is false. This is not a regression by itself because LK substitution changes the loader/generation, but the exact differing offsets and expected-field policy must be audited before treating pairing as closed.
+- Artifact classification: `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`. No media write, firmware install, or payload execution.
+- **Next bounded task:** extract both capsules (or add them to the artifact if currently omitted), calculate all differing offsets and classify each byte range against generation cookie, firmware/SPL references, eGON checksum and vendor header. Then add a deterministic expected-pairing verifier that proves all differences are explained and all invariant regions remain identical. Do not compare the LK-paired capsule for byte equality against stock; instead verify expected invariants and explicit changed regions.
 
 ## 7. 文档地图
 
