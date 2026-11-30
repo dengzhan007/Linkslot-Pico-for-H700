@@ -143,15 +143,20 @@ def classify_pair(
     if unexpected:
         raise ValueError("unexpected changed capsule offsets: " + ", ".join(hex(x) for x in unexpected))
 
-    expected_fields = {f["name"]: f for f in semantic_fields}
     for field in semantic_fields:
         start = field["offset"]
         end = start + field["bytes"]
         field["reference_hex"] = reference[start:end].hex()
         field["candidate_hex"] = candidate[start:end].hex()
         field["changed_byte_count"] = sum(reference[i] != candidate[i] for i in range(start, end))
-    if len(differences) != 59:
-        raise ValueError("observed changed-byte count differs from the reviewed 59-byte pairing")
+    range_count = 0
+    previous = None
+    for offset in differences:
+        if previous is None or offset != previous + 1:
+            range_count += 1
+        previous = offset
+    if len(differences) != 59 or range_count != 9:
+        raise ValueError("observed delta differs from the reviewed 59-byte / 9-range pairing")
 
     return {
         "format": "linkslot-h700-capsule-semantic-audit-v1",
@@ -159,7 +164,7 @@ def classify_pair(
         "candidate_sha256": hashlib.sha256(candidate).hexdigest(),
         "capsule_bytes": CAPSULE_BYTES,
         "different_byte_count": len(differences),
-        "different_range_count": 9,
+        "different_range_count": range_count,
         "stock_payload_byte_exact": True,
         "reference_generation": reference_capsule["generation"],
         "candidate_generation": candidate_capsule["generation"],
