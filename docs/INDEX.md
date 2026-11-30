@@ -251,7 +251,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；新 6,252 B 最小 LK raw 已完成 Unicorn 控制流与 AAPCS stack 验证；最新 raw SHA `40c6ad62…3b08a491` 已将 8 KiB early stack 对齐至 8 字节。此前 capsule 配对/58-byte semantic audit 只适用于旧 raw，外部 fixture run #46346224098 正对最新 raw 重做同代配对。仍非 bootable/installable，静默 debug backend 无外部观测。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；新 6,252 B 最小 LK raw 已完成 Unicorn 控制流与 AAPCS stack 验证；最新 raw SHA `40c6ad62…3b08a491` 已将 8 KiB early stack 对齐至 8 字节。最新 raw 已在外部 fixture run #46346224098 完成同代配对与 59-byte / 9-range semantic audit。仍非 bootable/installable，静默 debug backend 无外部观测；BL31 内存所有权和异常路径未资格化。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
