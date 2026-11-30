@@ -52,7 +52,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 基线已在 BaseOS CI 完成同代 native/SPL/capsule 重建，且生成 capsule SHA 与当前 Boot0 primary capture 相同；这证明原厂 BaseOS native 启动链可复现，但不证明它就是 Linkslot 的 LK BL33 构建链。BaseOS native builder 编译的是承载 Linux 启动的独立 AArch32 loader；Linkslot 最小 LK raw 目前只是不可启动的链接/封装回归样本。不得直接将 `--lk-raw` 塞入该 builder。需要先定义独立 LK-as-BL33 artifact builder：复用经过确认的 vendor BL33 header/TOC1 输入，明确 BL31 handoff 的 AArch32 SVC/EL1 入口、寄存器、地址、栈、异常向量与缓存/MMU状态，再产生 NON-INSTALLABLE 候选并验证。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。新配对产物必须 NON-INSTALLABLE；物理 WDT 跨 RMR3 保持与外层早期拒绝恢复仍未证明。详见 `h700-bl33-image-format.md` §3.1 与 `m1-oneshot-capsule-audit.md`（历史 M1 方案边界） |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 基线已在 BaseOS CI 完成同代 native/SPL/capsule 重建，且生成 capsule SHA 与当前 Boot0 primary capture 相同。Linkslot 已有可逆的 `scripts/patch-baseos-native-lk-override.py`：它针对固定 BaseOS commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，通过 `BASEOS_LK_BL33_RAW` 将通过 A32 entry/vector/header 校验的 LK raw 替换为最终 loader payload，保留 vendor header 与 32 KiB extent，并把 raw 输入纳入 generation/source hashes；对应单元测试及 apply/check/restore 回归在 Linkslot LK Rust feasibility #1211 / run `46328368467` 已通过。尚未完成的是用实际 6,252 B stub-linked LK raw 执行完整 BaseOS native → SPL → capsule 的端到端配对构建。该 raw 当前仍明确 `bootable=false`，所以配对产物只能 NON-INSTALLABLE。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。新配对产物必须 NON-INSTALLABLE；物理 WDT 跨 RMR3 保持与外层早期拒绝恢复仍未证明。详见 `h700-bl33-image-format.md` §3.1 与 `m1-oneshot-capsule-audit.md`（历史 M1 方案边界） |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -97,7 +97,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **恢复原厂基线回归，并独立定义 LK BL33 builder（禁止混用）**：已在 BaseOS-MultiFrontend 创建审计分支 `audit/rg34xx-native-reproduction-restore-20261130`，恢复历史 stock-only workflow `.github/workflows/rg34xx-native-generation-rebuild.yml`，提交 `aad2d090ce8140179c399d4ac1cae0267a4cff6e`；run #46331498020 已成功完成：generation、image、firmware、loader 四项 SHA 与固定期望全部匹配；capsule 131,072 B byte-exact match，36 个 host/Unicorn cases 与 2 个 entry-verification cases 全部通过。artifact #15337764650。它只验证原厂 BaseOS native/SPL/capsule 重现，不含 LK override。历史成功证据 #45301188593 / artifact #14877904442 继续有效。架构复核纠正：BaseOS `native/build.py` 编译的是 Linux 启动用 AArch32 native loader；Linkslot 的 6,252 B 文件目前是 `bootable=false` 的链接/封装回归产物，不能作为已验证 BL33 payload 直接替换。原厂回归通过后，单独建立 LK-as-BL33 builder/manifest：以已采集的 vendor BL33 header 为封装基准，明确并验证 BL31 handoff 的 AArch32 SVC/EL1 入口、寄存器、地址、栈、向量、MMU/cache 前提和 32 KiB 边界；只生成 NON-INSTALLABLE host artifact。不得给 BaseOS Linux native builder 加未经证明的 `--lk-raw` 替换。跨仓库 artifact 由 BaseOS-side Actions 权限读取。**不进行设备写入、固件刷写或 payload 执行**；WDT 跨 RMR3 与 outer early-reject recovery 仍是实机前硬停止条件。
+1. **完成已有 LK override patcher 的真实端到端配对**：BaseOS stock-only workflow 已在分支 `audit/rg34xx-native-reproduction-restore-20261130` 恢复；run #46331498020 成功，generation/image/firmware/loader SHA 全部匹配，capsule 131,072 B byte-exact，36 个 host/Unicorn + 2 个 entry cases 通过。Linkslot 的 `scripts/patch-baseos-native-lk-override.py` 与 `scripts/test-baseos-native-lk-override.py` 并非缺失；其固定版本、入口/向量/header 校验、32 KiB extent、source hash 绑定及可逆 apply/check/restore 已在 Linkslot LK Rust feasibility #1211 / run `46328368467` 通过。下一步在 BaseOS-side 独立 host-only workflow 中 checkout pinned Linkslot + GammaOS LK，生成当前 6,252 B stub-linked raw，调用现有 patcher，再执行 native builder、SPL builder、capsule builder 与 host proofs；逐项核实 generation、firmware FNV、SPL/capsule generation 关联。产物标记 `bootable=false`、`installable=false`、`hardware_qualified=false`。不重写 patcher，不将该结果视为实机启动证据。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
@@ -129,6 +129,12 @@ The historical BaseOS native-generation reproduction result remains valid, but i
 - SPL: 49,152 B SHA `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`; raw capsule 131,072 B SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`; byte-exact match, zero differing bytes.
 - Host verification: 36/36 capsule cases passed; 2/2 entry-verification cases passed. The entry report explicitly says physical reset/WDT retention is not proven. `hardware_qualified=false`, `durable_install_eligible=false`.
 - Interpretation: this closes the repeatability check for the stock BaseOS native chain only. It does not close the LK BL33 packaging/integration blocker and must not be counted as Linkslot LK boot validation.
+
+
+
+### 2026-11-30 LK override patcher re-found and verified
+
+The earlier statement that `scripts/patch-baseos-native-lk-override.py` was absent is corrected: it exists in the current Linkslot branch, together with `scripts/test-baseos-native-lk-override.py`. Linkslot LK Rust feasibility #1211 / run `46328368467` passed the patcher test and pinned BaseOS apply/check/restore steps. The patcher is the intended narrow substitution mechanism; it preserves the vendor header and active 32 KiB loader extent and binds the LK raw into generation/source hashes. The remaining gap is a full actual raw → native → SPL → capsule host pairing run, not implementation of a new override interface. The current 6,252 B raw remains stub-linked and non-bootable.
 
 ## 7. 文档地图
 
