@@ -576,6 +576,8 @@ SECTIONS
   _end = .;
   _end_of_ram = 0x{IMAGE_END:08x};
   ASSERT(_end <= _end_of_ram, "LK BL33 stub link exceeds the researched image arena")
+  _active_loader_end = 0x{IMAGE_BASE + ACTIVE_LOADER_EXTENT_BYTES:08x};
+  ASSERT(_end <= _active_loader_end, "minimal LK runtime/BSS exceeds the active 32 KiB BL33 slot")
   /DISCARD/ : {{ *(.ARM.exidx*) *(.ARM.extab*) *(.comment) *(.ARM.attributes) *(.note*) }}
 }}
 '''
