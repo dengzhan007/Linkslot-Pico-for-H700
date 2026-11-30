@@ -88,6 +88,31 @@ jobs:
           print(f"source_image={out} bytes={out.stat().st_size} sha256={digest}")
           assert digest==os.environ["SOURCE_IMAGE_SHA256"], "source image SHA-256 mismatch"
           PY
+      - name: Restore the pinned prepared-source cache from its release bundle
+        run: |
+          set -euo pipefail
+          mkdir -p build/prepared-cache .ci/baseos/work/rg34xx
+          curl --fail --location --silent --show-error \\
+            "https://github.com/pvaibhav/BaseOS/releases/download/prepared-20260914/baseos-prepared-20260914.tar.zst" \\
+            -o build/prepared-cache/baseos-prepared-20260914.tar.zst
+          printf '%s  %s\\n' '86a0186b5ac8ab907dc1d5c24220c9fcd94f38dd9dc3fddb7fb5cf59d4c7719f' 'build/prepared-cache/baseos-prepared-20260914.tar.zst' | sha256sum --check
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd
+          tar --use-compress-program=unzstd -xf build/prepared-cache/baseos-prepared-20260914.tar.zst \\
+            -C .ci/baseos/work rg34xx/boot-prefix.img rg34xx/stock-harvest.tar
+          cp .ci/baseos/manifest/prepared/rg34xx.json .ci/baseos/work/rg34xx/source.json
+          python3 .ci/baseos/tools/source_manifest.py verify .ci/baseos/work/rg34xx/source.json rg34xx
+          sha256sum .ci/baseos/work/rg34xx/boot-prefix.img | tee build/prepared-cache/boot-prefix.sha256
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root=pathlib.Path(".ci/baseos")
+          manifest=json.loads((root/"work/rg34xx/source.json").read_text())
+          prefix=root/"work/rg34xx/boot-prefix.img"
+          digest=hashlib.sha256(prefix.read_bytes()).hexdigest()
+          assert prefix.stat().st_size == manifest["boot_prefix"]["size"]
+          assert digest == manifest["boot_prefix"]["sha256"]
+          print(json.dumps({"target":"rg34xx","source":manifest["source"],"prefix_bytes":prefix.stat().st_size,"prefix_sha256":digest},indent=2))
+          PY
       - name: Record exact source and pinned builder provenance
         run: |
           set -euo pipefail
@@ -98,20 +123,20 @@ jobs:
           head -c 1048576 build/source/baseos-rg34xx.img > .ci/baseos/work/rg34xx/boot-prefix.img
           sha256sum .ci/baseos/work/rg34xx/boot-prefix.img | tee build/reproduction/boot-prefix.sha256
           echo "Source prefix restored; exact component pins are checked in the next stage."
-      - name: Validate RG34XX boot0 TOC1 and Android boot pins; derive prepared inputs
+      - name: Validate exact RG34XX boot0 TOC1 and Android boot pins; derive boot-gzip and inventory
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, pathlib, sys
+          import hashlib, json, pathlib
           root=pathlib.Path(".ci/baseos")
-          image=pathlib.Path("build/source/baseos-rg34xx.img")
+          prefix=root/"work/rg34xx/boot-prefix.img"
           catalog=json.loads((root/"manifest/kernel-gzip.json").read_text())
           p=catalog["profiles"]["rg34xx"]
           checks=[("boot0",8192,65536,p["boot0_sha256"]),
                   ("toc1_package",p["package_offset"],p["package_size"],p["package_sha256"]),
                   ("android_boot_partition",p["boot_partition_start"]*512,p["boot_partition_sectors"]*512,p["boot_partition_sha256"])]
-          report={"target":"rg34xx","source_image_sha256":hashlib.sha256(image.read_bytes()).hexdigest(),"checks":[]}
-          with image.open("rb") as f:
+          report={"target":"rg34xx","prefix_sha256":hashlib.sha256(prefix.read_bytes()).hexdigest(),"checks":[]}
+          with prefix.open("rb") as f:
               for name,offset,size,expected in checks:
                   f.seek(offset); actual=hashlib.sha256(f.read(size)).hexdigest()
                   report["checks"].append({"name":name,"offset":offset,"bytes":size,"expected_sha256":expected,"actual_sha256":actual,"match":actual==expected})
@@ -119,7 +144,7 @@ jobs:
           out.write_text(json.dumps(report,indent=2)+"\\n")
           print(json.dumps(report,indent=2))
           if not all(x["match"] for x in report["checks"]):
-              raise SystemExit("RG34XX source image does not match pinned kernel-gzip component pins; refusing to derive or build.")
+              raise SystemExit("Prepared RG34XX source does not match pinned boot-component hashes; refusing to derive or build.")
           PY
           python3 .ci/baseos/tools/kernel_gzip.py prepare rg34xx .ci/baseos/work/rg34xx/boot-prefix.img .ci/baseos/work/rg34xx/boot-gzip
           python3 - <<'PY'
@@ -141,7 +166,10 @@ jobs:
           name: h700-uart-native-reproduction-diagnostics-${{ github.run_id }}
           path: |
             build/reproduction/
+            build/prepared-cache/
             build-artifact-metadata.json
             .ci/baseos/work/rg34xx/boot-prefix.img
+            .ci/baseos/work/rg34xx/source.json
+            .ci/baseos/work/rg34xx/boot-gzip/
           if-no-files-found: warn
           retention-days: 30
