@@ -118,6 +118,65 @@ jobs:
           PY
           (cd build/minimal-link/result && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
 
+      - name: Generate UART0 opt-in raw and vendor-header diagnostic package (host-only)
+        run: |
+          set -euo pipefail
+          root=build/minimal-link/result
+          elf="$root/lk-bl33-overlay-uart0-optin-link-only.elf"
+          raw="$root/lk-bl33-overlay-uart0-optin-link-only.bin"
+          packaged="$root/lk-bl33-overlay-uart0-optin-packaged.bin"
+          test -s "$elf"
+          llvm-objcopy -O binary "$elf" "$raw"
+          python3 scripts/package-h700-bl33.py \
+            --lk-raw "$raw" \
+            --reference-header build/minimal-link/header-source/output/vendor-header-template.bin \
+            --reference-header-manifest build/minimal-link/header-source/output/manifest.json \
+            --output "$packaged"
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("build/minimal-link/result")
+          raw = root / "lk-bl33-overlay-uart0-optin-link-only.bin"
+          packaged = root / "lk-bl33-overlay-uart0-optin-packaged.bin"
+          manifest_path = Path(str(packaged) + ".manifest.json")
+          manifest = json.loads(manifest_path.read_text())
+          optin = json.loads((root / "uart0-optin-link-only-manifest.json").read_text())
+          assert raw.is_file() and raw.stat().st_size > 0
+          assert manifest["not_installable"] is True
+          assert manifest["not_hardware_validated"] is True
+          assert manifest["fits_active_loader_extent"] is True
+          assert optin["limits"]["executed"] is False
+          assert optin["limits"]["packaged"] is False
+          assert optin["limits"]["payload_execution_authorized"] is False
+          report = {
+              "schema": "h700-uart0-optin-host-package-v1",
+              "artifact_class": "UART0-enabled minimal LK diagnostic; raw plus vendor header only",
+              "raw_bytes": raw.stat().st_size,
+              "raw_sha256": hashlib.sha256(raw.read_bytes()).hexdigest(),
+              "packaged_bytes": packaged.stat().st_size,
+              "packaged_sha256": hashlib.sha256(packaged.read_bytes()).hexdigest(),
+              "package_manifest": manifest_path.name,
+              "checks": {
+                  "vendor_header_package_created": True,
+                  "active_loader_extent": True,
+                  "package_marked_not_installable": True,
+                  "package_marked_not_hardware_validated": True
+              },
+              "limits": {
+                  "native_firmware_paired": False,
+                  "spl_capsule_generated": False,
+                  "test_tf_image_generated": False,
+                  "bootable": False,
+                  "installable": False,
+                  "hardware_qualified": False,
+                  "device_io_performed": False,
+                  "payload_execution_performed": False,
+                  "payload_execution_authorized": False
+              }
+          }
+          (root / "uart0-optin-host-package.json").write_text(json.dumps(report, indent=2) + "\\n")
+          print(json.dumps(report, indent=2))
+          PY
       - name: Verify exact minimal LK ELF to raw and map provenance
         run: |
           python3 - <<'PY'
