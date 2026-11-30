@@ -27,7 +27,7 @@
 | 这是什么 | 面向 **Anbernic RG34XX（非 SP）/ Allwinner H700 / Cortex-A53** 的**裸机**游戏平台：开机直接进 Linkslot 游戏库，不启动 Linux |
 | 现在做什么 | **Milestone A：最小可诊断 LK 启动**（专用 TF 卡上点亮一个能输出字符的 LK，不是产品） |
 | 做完了吗 | **没有。** 从未在真机上启动过自建镜像；所有结论目前都是 host/CI 级或静态审计级 |
-| 还差什么 | 6,252 B raw 已经完成 Unicorn 控制流和 pinned native/SPL/capsule host-only 同代配对（36/36 + 2/2）；仍缺同代 stock capsule 二进制做精确 delta、外部可观测通道与内存/异常环境资格化；安全门仍关闭 |
+| 还差什么 | 6,252 B raw 已经完成 Unicorn 控制流和 pinned native/SPL/capsule host-only 同代配对（36/36 + 2/2）；同代 stock reference capsule binary 已保留，精确 delta/semantic audit 正在外部 fixture run #46344347904 执行；仍缺外部可观测通道与内存/异常环境资格化，安全门仍关闭 |
 | 最大风险 | 文档/审计产出远超固件代码（11-29 单日 620 提交里约 96% 是 docs/scripts/tools），"看起来在推进"但可上机的东西没增加 |
 | 能不能上机 | **不能。** 四道安全门全关，任何实机写入/执行都需要用户逐次单独授权 |
 
@@ -251,11 +251,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；新 6,252 B 最小 LK raw 已在 Linkslot run #46341851889 完成 Unicorn 控制流执行，并在外部 host-only fixture run #46342928259 完成 native/SPL/capsule 同代配对（36/36 + 2/2）。仍非 bootable/installable，静默 debug backend 无外部观测；新代 capsule delta 尚待同代 stock binary。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；新 6,252 B 最小 LK raw 已在 Linkslot run #46341851889 完成 Unicorn 控制流执行，并在外部 host-only fixture run #46342928259 完成 native/SPL/capsule 同代配对（36/36 + 2/2）。仍非 bootable/installable，静默 debug backend 无外部观测；新代 capsule delta/semantic audit 正由 fixture run #46344347904 验证。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **完成新 generation 的 capsule delta 和最小入口资格化**（A-blocker）：6,252 B raw 已完成 Unicorn 执行和 pinned native/SPL/capsule host-only 配对；先让 fixture rerun 全绿，再保留同一 pinned 输入下的 stock reference capsule，与 Linkslot capsule 做精确 delta/semantic audit；随后核查最小内存/异常环境和可观测 marker 路径。不得沿用旧 6,248 B stub generation 的 delta 偏移。
+1. **完成新 generation 的 capsule delta 和最小入口资格化**（A-blocker）：6,252 B raw 已完成 Unicorn 执行和 pinned native/SPL/capsule host-only 配对；fixture rerun #3/#4 已全绿，并已保留同一 pinned stock reference capsule。当前 #5 执行精确 delta/semantic audit；通过后核查最小内存/异常环境和可观测 marker 路径。不得沿用旧 6,248 B stub generation 的 delta 偏移。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
 3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
