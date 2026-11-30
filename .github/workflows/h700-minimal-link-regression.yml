@@ -7,6 +7,7 @@ on:
       - ".github/workflows/h700-minimal-link-regression.yml"
       - "scripts/apply-h700-lk-overlay.py"
       - "scripts/test-h700-lk-overlay.py"
+      - "scripts/test-h700-minimal-entry-unicorn.py"
       - "platform/h700/debug.c"
       - "platform/h700/rules.mk"
       - "platform/h700/power/h700_rg34xx_power_led.c"
@@ -48,10 +49,11 @@ jobs:
           path: .ci/lk-reference
           persist-credentials: false
 
-      - name: Install LLVM cross-link tools
+      - name: Install LLVM cross-link tools and pinned Unicorn emulator
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang llvm lld
+          python3 -m pip install --break-system-packages unicorn==2.1.4
 
       - name: Generate H700 BL33 source overlay
         run: |
@@ -65,6 +67,13 @@ jobs:
             --lk-source .ci/lk-reference \
             --overlay build/minimal-link/h700-lk-overlay \
             --out build/minimal-link/result
+
+      - name: Execute the linked minimal BL33 reset-to-halt path in Unicorn (no MMIO)
+        run: |
+          python3 scripts/test-h700-minimal-entry-unicorn.py \\
+            --elf build/minimal-link/result/lk-bl33-overlay-layout.elf \\
+            --raw build/minimal-link/result/lk-bl33-overlay-layout.bin \\
+            --output build/minimal-link/result/minimal-entry-unicorn.json
 
       - name: Fetch pinned read-only RG34XX TOC1 header source
         run: |
