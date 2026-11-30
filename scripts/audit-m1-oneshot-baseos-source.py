@@ -22,6 +22,10 @@ NATIVE_BOOT = Path("experiments/h700-boot-speed/spl/native-boot.c")
 CAPSULE = Path("experiments/h700-boot-speed/native/capsule/capsule.c")
 CAPSULE_BUILDER = Path("experiments/h700-boot-speed/native/capsule/build.py")
 RELEASE_DRIVER = Path("experiments/h700-boot-speed/native/build-release.py")
+NATIVE_HEALTH = Path("src/native-health.c")
+ATTEMPT_HEADER = Path("src/native-attempt.h")
+RC_S = Path("overlay/etc/init.d/rcS")
+HEALTH_TEST = Path("tests/native-health-test.c")
 
 
 def git_head(root: Path) -> str:
@@ -65,6 +69,10 @@ def audit(root: Path) -> dict:
     capsule = source(root, CAPSULE)
     capsule_builder = source(root, CAPSULE_BUILDER)
     release_driver = source(root, RELEASE_DRIVER)
+    native_health = source(root, NATIVE_HEALTH)
+    attempt_header = source(root, ATTEMPT_HEADER)
+    rc_s = source(root, RC_S)
+    health_test = source(root, HEALTH_TEST)
 
     if "#if defined(BASEOS_RAW_CAPSULE)" not in early or "#else" not in early:
         raise RuntimeError("early-mmc.c no longer has the audited raw/ordinary split")
@@ -193,6 +201,79 @@ def audit(root: Path) -> dict:
     ):
         require(release_driver, token, label)
 
+    # The dedicated raw-capsule test-TF protocol also requires one serialized
+    # Linux health supervisor. Verify the actual pinned implementation and its
+    # rcS placement; a protocol state-machine test alone does not prove this.
+    require(native_health, '#define ACK_LOCK "/run/baseos-native-health.lock"',
+            "native-health shared supervisor lock path")
+    require(native_health, "flock(lock, LOCK_EX | LOCK_NB)",
+            "nonblocking exclusive health-supervisor lock")
+    if native_health.count("flock(lock, LOCK_EX | LOCK_NB)") < 2:
+        raise RuntimeError("accept and stock-latch writers must share the supervisor lock")
+    accept_boot = native_health.split("static int accept_boot", 1)[1].split(
+        "/* Stock latch", 1
+    )[0]
+    require_order(
+        accept_boot,
+        (
+            "map_registers(&registers, 0)",
+            "pair_read(&io)",
+            "if (!pair_equal(before, pending) || !owns_watchdog(&registers))",
+            "if (platform_ready(mode)) break;",
+            "map_registers(&registers, 1)",
+            "attempt_ack(&io, 1, running, installed)",
+            "registers.timer[WDT_MODE] = 0;",
+            "result = registers.timer[WDT_MODE] == 0 &&",
+        ),
+        "health-first, write-remap, ack, then watchdog-stop ordering",
+    )
+    require(native_health, "#define READY_TIMEOUT_MS 6000",
+            "bounded readiness window")
+    require(native_health, "if (attempt_ack(&io, 1, running, installed) != IO_COMPLETE)",
+            "exact-generation attempt acknowledgement")
+    require(native_health, "registers.timer[WDT_MODE] = 0;",
+            "watchdog stop only after successful acknowledgement")
+    require(native_health, "if (now < 0 || now - started >= READY_TIMEOUT_MS)",
+            "health timeout without watchdog reload")
+    ack = attempt_header.split("static inline enum io_result attempt_ack", 1)[1].split(
+        "#endif", 1
+    )[0]
+    require_order(
+        ack,
+        (
+            "io->write(io->context, ATTEMPT_COOKIE, 0)",
+            "io->fence(io->context)",
+            "pair_equal(pair_read(io), clearing)",
+            "io->write(io->context, ATTEMPT_MARKER, 0)",
+            "io->fence(io->context)",
+            "pair_equal(pair_read(io), empty)",
+        ),
+        "cookie-first, marker-last verified attempt-pair clear",
+    )
+    require_order(
+        rc_s,
+        (
+            "native-health --accept-charger",
+            "while ! /usr/sbin/baseos-charger",
+            "native-health --accept 2>&1",
+            "baseos-update boot-check",
+            "baseos-update apply",
+        ),
+        "charger and normal health acceptance before blocking/updater paths",
+    )
+    require(rc_s, "while :; do /bin/sleep 60; done",
+            "health refusal waits without reloading the watchdog")
+    require(health_test, '#include "../src/native-health.c"',
+            "host test includes the actual health supervisor source")
+    require(health_test, "enum fault { NONE, DROP_COOKIE, DROP_MARKER",
+            "health test injects dropped attempt-pair writes")
+    require(health_test, "CHANGE_PAIR_DURING_DISARM",
+            "health test injects concurrent pair changes")
+    require(health_test, "CHANGE_WDT_DURING_DISARM",
+            "health test injects watchdog mutation during stop")
+    require(health_test, "native-health behavior passed: file/MMIO model only",
+            "health test reports fake-MMIO-only scope")
+
     # The current pinned tree has no separate no-state M1 mode. Fail if a future
     # edit introduces one without updating this audit and its contract.
     m1_mode_sources = {
@@ -246,6 +327,16 @@ def audit(root: Path) -> dict:
             "el3_reset_handoff": True,
         },
         "m1_one_shot_mode_present": False,
+        "dedicated_test_tf_health_supervisor": {
+            "exclusive_lock_shared_by_accept_and_latch": True,
+            "read_only_until_ready": True,
+            "generation_and_watchdog_checked": True,
+            "cookie_then_marker_ack_with_readback": True,
+            "watchdog_stopped_only_after_ack": True,
+            "rcs_accept_before_updater_and_charger_wait": True,
+            "actual_health_source_host_fixture_present": True,
+            "scope": "source contract plus fake-MMIO regression; no hardware qualification",
+        },
         "standard_release_driver": {
             "native_builder_raw_capsule": True,
             "spl_builder_raw_capsule": True,
@@ -256,6 +347,9 @@ def audit(root: Path) -> dict:
         "disposition": "Do not reuse ordinary or raw-capsule v2 unchanged for M1. A separate outer/SPL/native-handoff implementation is required.",
         "limits": [
             "The pinned build-release.py composes the raw-capsule v2 native/SPL/outer-capsule path; generation equality is not M1 protocol approval.",
+            "Raw-capsule v2 may only be considered under the separately approved dedicated test-TF protocol, not as a stateless one-shot design or ordinary release path.",
+            "The native-health flock serializes its own Linux accept/latch callers; it does not independently prove exclusive ownership against unrelated firmware or hardware writers.",
+            "Watchdog retention across the inner RMR3 handoff and recovery from every outer early-refusal branch remain unqualified.",
             "Source contract audit only; not an instruction-level audit of a newly linked M1 ELF.",
             "Does not prove a given conditional branch executes on the target device.",
             "Does not approve MMIO, DRAM, RTC, watchdog, PMIC, SD writes, or hardware execution.",
