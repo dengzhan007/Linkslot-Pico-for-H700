@@ -851,8 +851,11 @@ SECTIONS
             raise RuntimeError("unmatched Data Abort did not remain in the linked fail-stop loop")
         if (machine.reg_read(UC_ARM_REG_CPSR) & 0x1F) != 0x17:
             raise RuntimeError("unmatched Data Abort unexpectedly returned from ABT mode")
-        if machine.reg_read(UC_ARM_REG_SP) != expected_frame:
-            raise RuntimeError("unmatched Data Abort did not retain its fault frame for fail-stop")
+        fatal_sp = machine.reg_read(UC_ARM_REG_SP)
+        if fatal_sp != expected_frame:
+            raise RuntimeError(
+                f"unmatched Data Abort retained SP {fatal_sp:#x}, expected frame {expected_frame:#x}"
+            )
         return "FAIL_STOP"
 
     if run_abort_vector(1) != "RECOVERED" or run_abort_vector(0) != "FAIL_STOP":
