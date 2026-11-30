@@ -263,6 +263,8 @@ jobs:
           docker exec baseos-h700-mainline /bin/sh -c 'aarch64-linux-gnu-gcc --version | head -1'
           docker exec baseos-h700-mainline /bin/sh -c 'ls /work'
       - name: Build matched SPL from the same generation
+        id: spl
+        continue-on-error: true
         run: |
           set -euo pipefail
           cd .ci/baseos
@@ -273,6 +275,16 @@ jobs:
             --handoff-package work/rg34xx/boot-gzip/boot-package.bin \
             --native-loader build/native-uart \
             --raw-capsule
+      - name: Show SPL build logs
+        if: steps.spl.outcome != 'success'
+        run: |
+          set +e
+          docker exec baseos-h700-mainline /bin/sh -c 'ls -la /work/spl-uart 2>&1 | head -30'
+          echo "=== configure.log ==="
+          docker exec baseos-h700-mainline /bin/sh -c 'tail -n 80 /work/spl-uart/configure.log 2>&1'
+          echo "=== build.log ==="
+          docker exec baseos-h700-mainline /bin/sh -c 'tail -n 80 /work/spl-uart/build.log 2>&1'
+          exit 1
       - name: Build and verify the outer 128 KiB capsule
         run: |
           set -euo pipefail
