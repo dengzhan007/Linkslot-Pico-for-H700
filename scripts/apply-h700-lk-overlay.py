@@ -199,12 +199,12 @@ lk_bl33_entry:
     # 4 bytes (.align 2). Its top is then 4 mod 8, violating AAPCS at the
     # first C call. Raise alignment for this stack object only; retain its
     # exact 8192-byte size and leave all other BSS layout untouched.
-    stack_alignment = ".bss\\n.align 2\\n\\t/* the abort stack is for unrecoverable errors."
+    stack_alignment = ".bss\n.align 2\n\t/* the abort stack is for unrecoverable errors."
     if patched.count(stack_alignment) != 1:
         raise RuntimeError("unexpected pinned abort-stack definition; refusing to alter unrelated BSS alignment")
     patched = patched.replace(
         stack_alignment,
-        ".bss\\n.align 3\\n\\t/* the abort stack is for unrecoverable errors.",
+        ".bss\n.align 3\n\t/* the abort stack is for unrecoverable errors.",
         1,
     )
 
