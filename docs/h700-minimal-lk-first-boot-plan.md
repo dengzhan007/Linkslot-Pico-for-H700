@@ -92,7 +92,7 @@ The reduced path is already linked at the candidate target address for host veri
 
 The source-level bypass proves only that the minimal `kmain` branch does not *execute* the normal scheduler initialization. It does not yet prove that a complete LK link can omit every timer/thread/GIC symbol. The pinned LK build uses `-ffunction-sections` and `-gc-sections`, which may discard unreachable normal-kernel sections, but the selected kernel objects and exception-vector references still need a real map/undefined-symbol audit. Until that minimal-mode link is checked, scheduler/GIC hardware initialization is **B-deferred**, while residual link dependencies remain an **A-risk**.
 
-The current H700 debug backend deliberately makes `_dputc()` silent. The minimal hook emits the marker through `_dputs()` and then halts, but this is not yet externally observable proof-of-life. A qualified output provider (UART0 is the best-supported candidate) is still required before a device test can demonstrate successful entry.
+The current H700 debug backend deliberately makes `_dputc()` silent. The minimal hook emits the marker through `_dputs()` and then halts, but this is not yet externally observable proof-of-life. A separate UART0 opt-in ELF/raw/vendor-header host package is now available (see the dated UART packaging section above); the default candidate remains silent. The opt-in package is not yet paired with native firmware/SPL/capsule and is not a device candidate.
 
 ## Implementation status — 2026-11-29
 
