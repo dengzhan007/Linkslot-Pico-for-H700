@@ -24,6 +24,17 @@ def main() -> int:
         for item in hits
     ), hits
 
+    # Matched BL31 startup pattern: MOV X0,#0x2020; MOVK X0,#0x300,LSL#16;
+    # MOV W1,#0xfff; STR W1,[X0]; RET. This is DMA_SEC, not a channel transfer.
+    dma_raw = b"".join(struct.pack("<I", x) for x in (
+        0xD2840400, 0xF2A06000, 0x5281FFE1, 0xB9000001, 0xD65F03C0
+    ))
+    dma_hits = module.instruction_hits(dma_raw)
+    dma_hit = next(item for item in dma_hits if item["address"] == "0x03002020")
+    assert dma_hit["window"] == "DMA", dma_hit
+    assert dma_hit["dma_register"] == "DMA_SEC", dma_hit
+    assert dma_hit["dma_register_semantics"] == "per-channel security attribution", dma_hit
+
     literal_data = struct.pack("<II", 0x58000040, 0x090100C4)
     words = module.literal_hits(literal_data)
     assert len(words) == 1 and words[0]["value"] == "0x090100c4", words
@@ -31,7 +42,12 @@ def main() -> int:
     assert module.label(0x03001000) == "CPUX_CCU"
     assert module.label(0x03001520) == "CPUX_CCU"
     assert module.label(0x03001FFF) == "CPUX_CCU"
-    assert module.label(0x03002000) == "SID_SYS"
+    assert module.label(0x03002000) == "DMA"
+    assert module.label(0x03002020) == "DMA"
+    assert module.label(0x03002FFF) == "DMA"
+    assert module.label(0x03003000) == "SID_SYS"
+    assert module.dma_register(0x03002020) == ("DMA_SEC", "per-channel security attribution")
+    assert module.dma_register(0x0300201C) is None
     assert module.label(0x0300B000) == "PIO"
     assert module.label(0x0300B124) == "PIO"
     assert module.label(0x0300B130) == "PIO"
