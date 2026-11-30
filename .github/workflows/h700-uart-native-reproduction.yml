@@ -228,6 +228,75 @@ jobs:
           (root/'uart-native-summary.json').write_text(json.dumps(report,indent=2)+'\\n')
           print(json.dumps(report,indent=2))
           PY
+      - name: Extract stock Boot0 matching the native generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          root = pathlib.Path(".")
+          manifest = json.loads((root / "build/native-uart/manifest.json").read_text())
+          want = manifest["source_boot0_sha256"]
+          prefix = (root / "work/rg34xx/boot-prefix.img").read_bytes()
+          candidates = {"boot-prefix+8192": prefix[8192:8192 + 65536]}
+          inventory = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "build/reproduction/inventory"
+          for item in sorted(inventory.glob("*")):
+              if item.is_file() and item.stat().st_size == 65536:
+                  candidates["inventory/" + item.name] = item.read_bytes()
+          chosen = None
+          for name, blob in candidates.items():
+              if hashlib.sha256(blob).hexdigest() == want:
+                  chosen = (name, blob)
+                  break
+          assert chosen, f"no 64 KiB blob matches native source_boot0_sha256 {want}"
+          assert chosen[1][4:12] == b"eGON.BT0", "extracted Boot0 lacks eGON.BT0 magic"
+          (root / "work/rg34xx/stock-boot0.bin").write_bytes(chosen[1])
+          print(json.dumps({"source": chosen[0], "bytes": len(chosen[1]), "sha256": want}, indent=2))
+          PY
+      - name: Build matched SPL from the same generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/spl/build-early-mmc.py \
+            work/h700-loader/mainline/spl-uart \
+            --boot0 work/rg34xx/stock-boot0.bin \
+            --dram \
+            --handoff-package work/rg34xx/boot-gzip/boot-package.bin \
+            --native-loader build/native-uart \
+            --raw-capsule
+      - name: Build and verify the outer 128 KiB capsule
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/native/capsule/build.py \
+            work/h700-loader/mainline/spl-uart \
+            work/rg34xx/stock-boot0.bin \
+            build/native-uart/manifest.json \
+            build/capsule-uart
+          python3 experiments/h700-boot-speed/native/capsule/verify.py build/capsule-uart
+      - name: Summarize SPL and capsule artifacts
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          def sha(p):
+              return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+          spl = pathlib.Path(".ci/baseos/work/h700-loader/mainline/spl-uart")
+          cap = pathlib.Path(".ci/baseos/build/capsule-uart")
+          report = {
+              "spl": {"bytes": (spl / "spl.bin").stat().st_size, "sha256": sha(spl / "spl.bin")},
+              "capsule": {"bytes": (cap / "capsule.egon.bin").stat().st_size, "sha256": sha(cap / "capsule.egon.bin")},
+              "stock_boot0_sha256": sha(".ci/baseos/work/rg34xx/stock-boot0.bin"),
+              "spl_manifest": json.loads((spl / "manifest.json").read_text()),
+              "capsule_manifest": json.loads((cap / "manifest.json").read_text()),
+              "device_execution_verified": False,
+              "hardware_qualified": False,
+              "durable_install_eligible": False,
+          }
+          pathlib.Path("build/reproduction/boot-components.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps({k: report[k] for k in ("spl", "capsule", "stock_boot0_sha256")}, indent=2))
+          assert report["capsule"]["bytes"] == 131072, "outer capsule is not 128 KiB"
+          PY
       - name: Preserve diagnostics even when reproduction is blocked
         if: always()
         uses: actions/upload-artifact@v4
@@ -241,6 +310,9 @@ jobs:
             build/prepared-cache/
             build-artifact-metadata.json
             .ci/baseos/work/rg34xx/boot-prefix.img
+            .ci/baseos/work/rg34xx/stock-boot0.bin
+            .ci/baseos/work/h700-loader/mainline/spl-uart/
+            .ci/baseos/build/capsule-uart/
             .ci/baseos/work/rg34xx/source.json
             .ci/baseos/work/rg34xx/boot-gzip/
           if-no-files-found: warn
