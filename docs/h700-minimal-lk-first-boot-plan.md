@@ -56,6 +56,14 @@ The existing minimal-link regression already compiles and links a separate
 does not contain `h700_uart0_putc_inherited`. This remains a link-only
 qualification; it does not execute the UART writer.
 
+The host package step passed in [H700 minimal LK link regression #46424192484](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46424192484), artifact #15380465927, built from commit `df8e8f772e796b55422721ba14e4e3af9ac9eb8f`.
+
+Measured outputs:
+- opt-in ELF: 75,820 B, SHA-256 `9ddec9aa4630e9817d174e394045c09d41e3e8703869d5896a113750e2900c56`;
+- opt-in raw: 6,420 B, SHA-256 `3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a`;
+- vendor-header wrapped diagnostic: 6,656 B, SHA-256 `fd5667806ce98710429400aedcdbbaeec55975d84e2ae10736e6f1eb03516839`;
+- runtime `_end=0x4a00393c`, within the 32 KiB slot.
+
 The workflow now additionally:
 - converts only the opt-in ELF to a separate raw binary with `llvm-objcopy`;
 - wraps that raw with the pinned vendor header template using
