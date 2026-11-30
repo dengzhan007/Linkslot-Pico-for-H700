@@ -7,6 +7,8 @@ on:
       - "scripts/collect-rg34xx-pio-input-readonly.sh"
       - "scripts/collect-rg34xx-gpio-debugfs-readonly.sh"
       - "scripts/collect-rg34xx-dram-pfn-readonly.sh"
+      - "scripts/read-h700-cpu-state-readonly.py"
+      - "scripts/test-read-h700-cpu-state-readonly.py"
       - "platform/h700/uart0_inherited.c"
       - "platform/h700/uart0_inherited.h"
       - "tests/test_h700_uart0_inherited.c"
@@ -15,6 +17,8 @@ on:
       - "scripts/test-audit-rg34xx-dram-pfn-metadata.py"
       - "scripts/run-rg34xx-inventory.ps1"
       - "scripts/read-h700-rvbar-selector-readonly.py"
+      - "scripts/read-h700-cpu-state-readonly.py"
+      - "scripts/test-read-h700-cpu-state-readonly.py"
       - "platform/h700/uart0_inherited.c"
       - "platform/h700/uart0_inherited.h"
       - "tests/test_h700_uart0_inherited.c"
@@ -86,6 +90,8 @@ jobs:
 
       - name: Test read-only H700 RVBAR selector classification
         run: python3 scripts/test-read-h700-rvbar-selector-readonly.py
+      - name: Test read-only H700 CPU reset/status/RVBAR capture
+        run: python3 scripts/test-read-h700-cpu-state-readonly.py
 
       - name: Test opt-in UART0 writer with mocked MMIO
         run: python3 scripts/test-h700-uart0-inherited.py
