@@ -42,12 +42,21 @@ def main() -> None:
     syms = symbols(args.elf)
     if not image or len(image) > SLOT_BYTES:
         raise RuntimeError(f"raw image size is outside the reserved loader extent: {len(image)}")
-    required = ("_start", "lk_bl33_entry", "kmain", "h700_minimal_boot", "_dputs", "platform_halt")
+    required = ("_start", "lk_bl33_entry", "kmain", "h700_minimal_boot", "_dputs", "platform_halt", "abort_stack", "abort_stack_top", "_end")
     missing = [name for name in required if name not in syms]
     if missing:
         raise RuntimeError("linked ELF is missing execution symbols: " + ", ".join(missing))
     if syms["_start"] != BASE:
         raise RuntimeError(f"unexpected reset entry: {syms['_start']:#x}")
+    stack_begin = syms["abort_stack"]
+    stack_top = syms["abort_stack_top"]
+    image_end = syms["_end"]
+    if stack_top - stack_begin != 0x2000:
+        raise RuntimeError(f"early exception/SVC stack must be 8 KiB: [{stack_begin:#x}, {stack_top:#x})")
+    if not (BASE <= stack_begin < stack_top <= image_end <= BASE + SLOT_BYTES):
+        raise RuntimeError("linked BSS/stack bounds escape the active 32 KiB BL33 slot")
+    if stack_top & 7:
+        raise RuntimeError("early exception/SVC stack top is not 8-byte aligned")
 
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM | UC_MODE_LITTLE_ENDIAN)
     uc.mem_map(BASE, SLOT_BYTES)
@@ -59,6 +68,8 @@ def main() -> None:
     violations: list[str] = []
     invalid_accesses: list[str] = []
     last_pc = BASE
+    stack_samples: list[int] = []
+    stack_boundary_hits: dict[str, int] = {name: 0 for name in ("kmain", "h700_minimal_boot", "_dputs", "platform_halt")}
 
     by_address = {syms[name]: name for name in required}
 
@@ -68,6 +79,19 @@ def main() -> None:
         name = by_address.get(address)
         if name:
             hits[name] += 1
+            if name in stack_boundary_hits:
+                sp = machine.reg_read(UC_ARM_REG_SP)
+                stack_samples.append(sp)
+                stack_boundary_hits[name] += 1
+                if not (stack_begin <= sp <= stack_top):
+                    violations.append(f"SP outside linked early stack at {name}: {sp:#x}, bounds=[{stack_begin:#x},{stack_top:#x})")
+                    machine.emu_stop()
+                if sp & 7:
+                    violations.append(f"AAPCS stack alignment violation at {name}: SP={sp:#x}")
+                    machine.emu_stop()
+                if name == "kmain" and sp != stack_top:
+                    violations.append(f"kmain entry SP must equal abort_stack_top: {sp:#x} != {stack_top:#x}")
+                    machine.emu_stop()
             if name == "platform_halt":
                 machine.emu_stop()
 
