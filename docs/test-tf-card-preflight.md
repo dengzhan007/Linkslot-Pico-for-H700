@@ -24,7 +24,7 @@
 
 1. 校验整盘镜像的主/备 GPT header 和 partition-array CRC。
 2. 校验 \`boot\` 分区几何：起始 LBA 303104，长度 131072 sectors（64 MiB）。
-3. 校验源镜像 LBA16 的 64 KiB 原厂 Boot0、LBA512 的备份 Boot0，以及 capsule 内嵌原厂 Boot0/SPL。
+3. 校验源镜像 LBA16 的 primary Boot0：允许精确 pinned 64 KiB stock eGON，或 checksum-valid 的 128 KiB BaseOS eGON；并校验 LBA512 的 64 KiB secondary Boot0 exact stock hash，以及 capsule 内嵌原厂 Boot0/SPL。BaseOS CI image 当前使用 128 KiB primary eGON。
 4. 校验源 p4+40 MiB 原生 firmware 与 p4+48 MiB BOL4 的 pinned SHA-256。
 5. 校验 LK raw、native manifest、SPL manifest、capsule manifest、generation、firmware extent、eGON checksum 与配套关系。
 6. 在**输出副本**中仅替换两个范围：LBA16 起的 128 KiB capsule，以及 p4+40 MiB 的 287,232 B firmware。
@@ -36,7 +36,7 @@
 
 \`\`\`sh
 python3 scripts/build-h700-test-tf-image.py \\
-  --source-disk /path/to/rg34xx-original-full-disk.img \\
+  --source-disk /path/to/baseos-rg34xx-1.5.3-multi-frontend-test.img \\
   --lk-raw /path/to/lk-bl33-overlay-layout.bin \\
   --capsule /path/to/capsule.egon.bin \\
   --firmware /path/to/firmware.bin \\
@@ -51,8 +51,8 @@ python3 scripts/build-h700-test-tf-image.py \\
 ## 4. 写卡前人工检查
 
 - [ ] 确认设备是 RG34XX **非 SP**，不是 RG34XX SP / RG353PS。
-- [ ] 原始整盘镜像来自该目标卡的只读备份；备份 SHA-256 已另行保存。
-- [ ] 原始卡已物理拔出并妥善保存；后续只使用可牺牲、可替换的专用测试卡。
+- [ ] 源镜像来自已核验的 BaseOS-MultiFrontend CI artifact；build commit 与 SHA-256 记录在 `preflight.json`，不把用户原卡当构建输入。
+- [ ] 原卡已物理拔出并妥善保存；后续只使用可牺牲、可替换的专用测试卡。
 - [ ] 候选镜像 \`preflight.json\` 中所有 \`readback_checks\` 均为 \`true\`，且 \`source_unchanged=true\`。
 - [ ] 候选镜像 SHA-256 与 \`SHA256SUMS.txt\` 一致。
 - [ ] 目标测试卡容量不小于镜像文件大小，逻辑扇区大小为 512 B；确认系统识别出的整盘设备路径，不使用分区路径。
