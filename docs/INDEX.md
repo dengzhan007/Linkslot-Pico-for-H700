@@ -27,7 +27,7 @@
 | 这是什么 | 面向 **Anbernic RG34XX（非 SP）/ Allwinner H700 / Cortex-A53** 的**裸机**游戏平台：开机直接进 Linkslot 游戏库，不启动 Linux |
 | 现在做什么 | **Milestone A：最小可诊断 LK 启动**（专用 TF 卡上点亮一个能输出字符的 LK，不是产品） |
 | 做完了吗 | **没有。** 从未在真机上启动过自建镜像；所有结论目前都是 host/CI 级或静态审计级 |
-| 还差什么 | 一个 A-blocker：Milestone A 最小 LK BL33 raw 与同一代 native SPL/firmware 配对未闭环；一个 A-risk：外部可观测输出通道未资格化 |
+| 还差什么 | stub-LK → native/SPL/capsule host 配对已跑通但 59-byte capsule delta 未分类，且 payload 仍不可启动；另有 A-risk：外部可观测输出通道未资格化 |
 | 最大风险 | 文档/审计产出远超固件代码（11-29 单日 620 提交里约 96% 是 docs/scripts/tools），"看起来在推进"但可上机的东西没增加 |
 | 能不能上机 | **不能。** 四道安全门全关，任何实机写入/执行都需要用户逐次单独授权 |
 
@@ -96,14 +96,14 @@
 | VBAR 前一指令 | 改 PC 相对 `adr`，链接后反汇编确认 MCR→ISB |
 | BL31→BL33 EL1 交接（模拟） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`、`VBAR_EL1=0` |
 | UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`；**DLAB=1 时 `+0x04` 是 DLH 不是 IER**；DLL=13、FCR=7、LCR=3、MCR=3 |
-| BL33 stub 级 host 包装 | 6,252 B stub-linked raw + 固定 1,596 B TOC1 header → 6,656 B host-only wrapper；entry/vector/header SHA/512 B 对齐/32 KiB extent 回归通过；不是 production LK image 或 native SPL 配对 |
+| BL33 stub 级 host 包装与 native 配对 | 6,252 B stub-linked raw + 固定 1,596 B TOC1 header → 6,656 B host-only wrapper；随后 6,248 B raw 经 native firmware/SPL/capsule 配对，36 proofs + 2 entry checks 通过；capsule 59-byte delta 未分类；不是 production LK image，仍 NON-INSTALLABLE |
 | 原厂 native/SPL/capsule 同代基线 | BaseOS run #45301188593 @ `448d7f4f` 用 pinned source `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 重建；capsule SHA `bf886995...` 与当前 Boot0 primary capture 完全相同，firmware SHA/size/FNV 与 reports manifest 一致；36 个 Unicorn host cases 和 byte-exact reference comparison 通过；hardware/durable-install 均 false | BaseOS artifact #14877904442 |
 
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 原厂 v2 native/SPL/capsule 基线已在 BaseOS CI 重建（恢复 workflow run #46331498020，capsule byte-exact，36 host cases + 2 entry cases 通过）。现有 `scripts/patch-baseos-native-lk-override.py` 已实现固定 BaseOS pin 的 LK raw 注入、A32 entry/vector/header 校验、32 KiB extent 保持及 generation/source hash 绑定；patcher test 与 apply/check/restore 在 Linkslot run #46328368467 通过。仍缺实际 6,252 B stub-linked raw → native → SPL → capsule 的端到端配对构建；当前 raw 明确不可启动，所有候选必须 NON-INSTALLABLE。WDT 跨 RMR3 和外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 原厂 v2 stock 基线与 6,248 B stub-LK raw → native firmware → SPL → capsule 配对构建均已在 host CI 执行。配对 raw SHA `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515` 已绑定 generation/source hash，32 KiB extent 保持，36 capsule proofs + 2 entry checks 通过（外部 host-only run #46333086185 @ `59f7b52b`）。但 paired capsule 与 stock reference 相差 59 bytes；两个历史 artifact 均未包含 capsule 二进制，偏移未知。Linkslot delta reporter 已在 run #46334901470 @ `2812dded` 通过，需取得两份原始 capsule 后才能分类。当前 LK raw 是 stub-linked、`bootable=false`，所以候选必须 NON-INSTALLABLE。WDT 跨 RMR3 和外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
@@ -167,7 +167,7 @@ H700_UART0_DEBUG_ENABLE             = 未编译
 | `.github/workflows/` | 11 | CI 定义 | 加检查必须同时加 `paths:`，否则不会触发 |
 | `build/` | — | 采集输出、临时产物 | **不入库** |
 
-**11 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`。
+**12 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`、`capsule-delta-audit`。
 
 ---
 
