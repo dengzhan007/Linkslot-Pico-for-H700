@@ -118,6 +118,71 @@ jobs:
           PY
           (cd build/minimal-link/result && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
 
+      - name: Verify exact minimal LK ELF to raw and map provenance
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          root = Path("build/minimal-link/result")
+          elf = root / "lk-bl33-overlay-layout.elf"
+          raw = root / "lk-bl33-overlay-layout.bin"
+          map_file = root / "lk-bl33-overlay-layout.map"
+          linker = root / "lk-bl33-overlay-layout.ld"
+          packaged = root / "lk-bl33-overlay-layout-packaged.bin"
+          for path in (elf, raw, map_file, linker, packaged):
+              if not path.is_file() or path.stat().st_size == 0:
+                  raise SystemExit(f"missing/empty provenance input: {path}")
+          regenerated = root / "elf-reproduced.raw"
+          subprocess.run(["llvm-objcopy", "-O", "binary", str(elf), str(regenerated)], check=True)
+          if regenerated.read_bytes() != raw.read_bytes():
+              raise SystemExit("ELF -> raw reproduction mismatch")
+          hdr = subprocess.check_output(["readelf", "-h", str(elf)], text=True)
+          if "ELF32" not in hdr or "ARM" not in hdr or "Entry point address:               0x4a000000" not in hdr:
+              raise SystemExit("ELF header is not the expected ELF32/ARM BL33 entry")
+          symbols = subprocess.check_output(["llvm-nm", "-n", str(elf)], text=True)
+          required = ["_start", "lk_bl33_entry", "kmain", "h700_minimal_boot", "abort_stack", "abort_stack_top", "_end"]
+          for name in required:
+              if not any(line.split() and line.split()[-1] == name for line in symbols.splitlines()):
+                  raise SystemExit(f"ELF missing required symbol: {name}")
+          manifest = {
+              "schema": "h700-minimal-lk-artifact-provenance-v1",
+              "scope": "Milestone A minimal-kmain host candidate; not full production LK",
+              "source": {
+                  "linkslot_commit": os.environ["GITHUB_SHA"],
+                  "pinned_lk_commit": "9bf1419a49e0af6dba8b05916df382c9c9c6d0a8",
+                  "workflow": ".github/workflows/h700-minimal-link-regression.yml"
+              },
+              "files": {},
+              "checks": {
+                  "elf32_arm": True,
+                  "entry_0x4a000000": True,
+                  "required_symbols_present": True,
+                  "elf_objcopy_raw_byte_exact": True,
+                  "linker_map_present": True,
+                  "packaged_vendor_header_manifest_present": True
+              },
+              "limits": {
+                  "full_lk_production_target": False,
+                  "silicon_memory_ownership_qualified": False,
+                  "external_observation_qualified": False,
+                  "bootable": False,
+                  "installable": False,
+                  "hardware_qualified": False,
+                  "device_io_performed": False,
+                  "payload_execution_performed": False
+              }
+          }
+          for path in (elf, raw, map_file, linker, packaged,
+                       root / "lk-bl33-overlay-layout-packaged.bin.manifest.json",
+                       root / "minimal-entry-unicorn.json",
+                       root / "packaging-integration.json"):
+              data = path.read_bytes()
+              manifest["files"][path.name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+          (root / "minimal-lk-artifact-provenance.json").write_text(json.dumps(manifest, indent=2) + "\\n")
+          print(json.dumps(manifest, indent=2))
+          PY
+          (cd build/minimal-link/result && sha256sum minimal-lk-artifact-provenance.json >> SHA256SUMS.txt)
+
       - name: Upload non-installable minimal LK BL33 packaging regression
         uses: actions/upload-artifact@v4
         with:
