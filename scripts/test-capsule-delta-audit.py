@@ -149,9 +149,18 @@ def main() -> None:
     assert semantic_report["acceptance"] == "HOST_SEMANTIC_AUDIT_PASS"
     unexpected = bytearray(cand_blob)
     unexpected[0x1800] ^= 1  # deliberately alter a stock-payload byte
+    changed_stock = bytes(
+        unexpected[semantics.STOCK_OFFSET:semantics.STOCK_OFFSET + semantics.STOCK_BYTES]
+    )
+    changed_stock_fnv = semantics.fnv1a32(changed_stock)
+    struct.pack_into("<I", unexpected, semantics.STOCK_FNV_OFFSET, changed_stock_fnv)
+    struct.pack_into("<I", unexpected, 12, semantics.EGON_CHECKSUM_SEED)
+    outer_sum = sum(struct.unpack("<" + "I" * (len(unexpected) // 4), unexpected)) & 0xFFFFFFFF
+    struct.pack_into("<I", unexpected, 12, outer_sum)
+    changed_cap = dict(cand_cap, stock_fnv=changed_stock_fnv)
     try:
         semantics.classify_pair(
-            ref_blob, bytes(unexpected), ref_cap, cand_cap, ref_native, cand_native
+            ref_blob, bytes(unexpected), ref_cap, changed_cap, ref_native, cand_native
         )
     except ValueError as exc:
         assert "stock payload changed" in str(exc)
