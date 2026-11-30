@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 PACKAGE_SHA256 = "e6c20e3a54c51b9336c798e3a4fa1ca6c45b28c6f70456e2db9c252aa4ba4604"
-BOOT0_SHA256 = "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b"
+BOOT0_SHA256 = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
 BL33_START, BL33_END = 0x4A000000, 0x4A008000
 
 
@@ -19,10 +19,13 @@ def audit(state: dict, loader_manifest: dict) -> dict:
     eret = state.get("eret", [])
     if len(eret) != 1 or eret[0].get("entry") != hex(BL33_START) or eret[0].get("spsr") != "0x1d3":
         raise ValueError("matched BL31 ERET target/SPSR mismatch")
-    if state.get("bl33_candidate_sha256") != loader_manifest.get("loader_sha256"):
-        raise ValueError("candidate loader hash does not match native manifest")
-    if state.get("bl33_candidate_bytes") != BL33_END - BL33_START:
-        raise ValueError("candidate loader is not exactly the active 32 KiB extent")
+    loader_record = loader_manifest.get("extents", {}).get("loader", {})
+    expected_loader_sha256 = loader_manifest.get("loader_sha256", loader_record.get("sha256"))
+    expected_loader_bytes = loader_manifest.get("loader_bytes", loader_record.get("payload_bytes"))
+    if not expected_loader_sha256 or state.get("bl33_candidate_sha256") != expected_loader_sha256:
+        raise ValueError("active BL33 loader hash does not match pinned native firmware manifest")
+    if expected_loader_bytes != BL33_END - BL33_START or state.get("bl33_candidate_bytes") != expected_loader_bytes:
+        raise ValueError("active BL33 loader is not exactly the pinned 32 KiB extent")
     trace = state.get("dram_data_access_trace")
     if not isinstance(trace, list):
         raise ValueError("BL31 DRAM access trace missing")
@@ -45,8 +48,8 @@ def audit(state: dict, loader_manifest: dict) -> dict:
         "package_sha256": state["package_sha256"],
         "boot0_sha256": state["boot0_sha256"],
         "eret": eret[0],
-        "candidate_loader_sha256": loader_manifest["loader_sha256"],
-        "candidate_loader_bytes": BL33_END - BL33_START,
+        "active_loader_sha256": expected_loader_sha256,
+        "active_loader_bytes": expected_loader_bytes,
         "bl33_slot": [hex(BL33_START), hex(BL33_END)],
         "bl31_data_reads_overlapping_bl33_slot": len(reads),
         "bl31_data_writes_overlapping_bl33_slot": len(writes),
