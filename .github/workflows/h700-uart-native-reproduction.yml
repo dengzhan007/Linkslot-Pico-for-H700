@@ -253,16 +253,26 @@ jobs:
           (root / "work/rg34xx/stock-boot0.bin").write_bytes(chosen[1])
           print(json.dumps({"source": chosen[0], "bytes": len(chosen[1]), "sha256": want}, indent=2))
           PY
-      - name: Start the pinned H700 toolchain container
+      - name: Start the SPL build container with a cross toolchain
         run: |
           set -euo pipefail
-          image="ghcr.io/loveretro/h700-toolchain@sha256:bf5d8f9f5442cad789aa77176bc059ec823caefa3258bf30780eee681c777119"
-          docker pull "$image"
+          # The pinned ghcr.io/loveretro/h700-toolchain image does not carry
+          # aarch64-linux-gnu-gcc or bison, so the SPL build runs in a plain
+          # Ubuntu 24.04 container with the distro cross toolchain instead.
           docker rm -f baseos-h700-mainline >/dev/null 2>&1 || true
           mkdir -p "$PWD/.ci/baseos/work/h700-loader/mainline"
-          docker run -d --name baseos-h700-mainline -v "$PWD/.ci/baseos/work/h700-loader/mainline:/work" "$image" sleep infinity
-          docker exec baseos-h700-mainline /bin/sh -c 'aarch64-linux-gnu-gcc --version | head -1'
-          docker exec baseos-h700-mainline /bin/sh -c 'ls -la /work'
+          docker run -d --name baseos-h700-mainline \
+            -v "$PWD/.ci/baseos/work/h700-loader/mainline:/work" \
+            ubuntu:24.04 sleep infinity
+          docker exec baseos-h700-mainline bash -c '
+            apt-get update -qq &&
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+              bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
+              python3-dev swig device-tree-compiler ca-certificates' >/dev/null
+          docker exec baseos-h700-mainline bash -c 'command -v aarch64-linux-gnu-gcc'
+          docker exec baseos-h700-mainline bash -c 'command -v bison'
+          docker exec baseos-h700-mainline bash -c 'aarch64-linux-gnu-gcc --version | head -1'
       - name: Build matched SPL from the same generation
         id: spl
         continue-on-error: true
