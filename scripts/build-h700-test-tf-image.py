@@ -52,6 +52,16 @@ def spl_generation(manifest: dict) -> str | None:
     return manifest.get("generation") or manifest.get("native_loader", {}).get("generation")
 
 
+def valid_source_primary_boot0(data: bytes) -> bool:
+    """Accept the observed 64 KiB stock or 128 KiB BaseOS primary eGON layout."""
+    if len(data) != CAPSULE_BYTES:
+        return False
+    stock_64k = data[:BOOT0_BYTES]
+    return (
+        sha(stock_64k) == STOCK_BOOT0_SHA256 and egon_valid(stock_64k, BOOT0_BYTES)
+    ) or egon_valid(data, CAPSULE_BYTES)
+
+
 def fnv1a(data: bytes) -> int:
     value = 2166136261
     for byte in data:
@@ -219,10 +229,10 @@ def validate_inputs(source: Path, raw: Path, capsule: Path, firmware: Path,
     require(native.get("image_sha256") == STOCK_IMAGE_SHA256 and
             native.get("boot_partition_lba") == BOOT_PARTITION_LBA,
             "native candidate is not based on the pinned RG34XX BOL4/p4 layout")
-    original_boot0 = read_at(source, BOOT0_PRIMARY_LBA * SECTOR, BOOT0_BYTES)
+    original_boot0 = read_at(source, BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES)
     backup_boot0 = read_at(source, BOOT0_BACKUP_LBA * SECTOR, BOOT0_BYTES)
-    require(sha(original_boot0) == STOCK_BOOT0_SHA256 and egon_valid(original_boot0, BOOT0_BYTES),
-            "source disk primary Boot0 does not match the pinned RG34XX stock image")
+    require(valid_source_primary_boot0(original_boot0),
+            "source disk primary Boot0 is neither the pinned 64 KiB stock image nor a valid 128 KiB eGON image")
     require(egon_valid(backup_boot0, BOOT0_BYTES),
             "source disk secondary Boot0 is not a valid 64 KiB eGON image")
     old_firmware = read_at(source, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES)
