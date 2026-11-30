@@ -52,7 +52,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：缺少可启动的最小 LK BL33 payload** | 原厂 v2 stock 基线 byte-exact 复现完成；6,248 B stub-LK raw → native firmware → SPL → capsule host-only 配对完成，raw SHA/generation 绑定、32 KiB loader extent、36/36 capsule proofs、2/2 entry checks 均通过。capsule 59-byte / 9-range delta 已经语义分类：全部属于 outer/inner eGON checksum、native FNV、generation cookie、firmware FNV immediates 或 32-byte generation；64 KiB stock payload byte-exact 不变。语义审计 run #46338288190 / artifact #15340029722，结果 `HOST_SEMANTIC_AUDIT_PASS`。当前 raw 仍为 stub-linked、`bootable=false`，所以产物仅 NON-INSTALLABLE；下一项是构建真正可启动的最小 LK BL33 payload，而不是继续扩大 capsule delta 审计。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：真实最小入口尚未完成 native 同代配对与观测资格化** | 旧 6,248 B stub-LK raw 的 native firmware/SPL/capsule 配对及 59-byte / 9-range delta 语义分类已闭合（#46338288190，64 KiB stock payload byte-exact）。更新后的 6,252 B Linkslot-owned 最小 BL33 ELF/raw 已包含真实 CRT0、异常向量、实际提取的 `kmain`、RG34XX H700 board hook 与静默 debug/halt backend；H700 minimal link regression #17 / run [#46341851889](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46341851889) 在 Unicorn 中完整执行 `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt`，0 次外部内存/MMIO 访问。该过程同时暴露并修复 CRT0 self-relocation 4-byte 偏差（`adr r0, .Laddr`）。**新 6,252 B raw 尚未进入 native/SPL/capsule 同代配对；当前 debug backend 仍静默，marker 不可外部观测**。因此产物仍 `bootable=false`、NON-INSTALLABLE；内存、观测、执行安全门均保持关闭。下一步只做 6,252 B raw 的 pinned native host-only 配对与 capsule invariant 审计，不做设备写入或 payload 执行。完整 LK 正常运行时对象图/ELF 属于 B-deferred；WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -147,6 +147,17 @@ Historical note (superseded): the LK override patcher, apply/check/restore tests
 - SPL 49,152 B. Capsule 131,072 B SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502`. 36/36 host/Unicorn cases and 2/2 entry cases passed. The 59-byte delta from stock SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f` is fully mapped: outer checksum, capsule native-FNV/cookie, inner SPL checksum, SPL cookie/firmware-FNV immediates, and embedded generation. The 64 KiB stock payload is unchanged. See the semantic audit report; byte-exact whole-capsule comparison is expected to be false after LK substitution, not an unexplained mismatch.
 - Artifact classification: `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`. No media write, firmware install, or payload execution.
 - **Capsule semantic audit complete:** corrected external fixture workflow commit `ca91ac38228c54cc312f64116b5d488331e8f00f` ran successfully as #46338288190. Artifact #15340029722 includes both capsule binaries, delta JSON and semantic audit JSON. Linkslot semantic auditor commit `5a56030f7fd53b824cd5c158fa93756e61251b32` independently checked both generations/manifests, stock-payload invariance, FNV literals, AArch64 MOVZ/MOVK constants and outer/inner eGON checksums. Result: 59/59 changed bytes classified, 9/9 ranges mapped, no unexpected changed offsets. The result remains host-only and NON-INSTALLABLE.
+
+
+
+### 2026-11-30 最小 BL33 入口的 Unicorn 执行与 CRT0 重定位修复
+
+- Linkslot commit `fed590d08fa06c3f5261a5bda078ca6b2120dc65` 修正 `scripts/apply-h700-lk-overlay.py`：旧补丁在 `mov r0, pc` 后插入 offset `ldr`，使 `.Laddr` 比 ARM PC+8 多 4 B，计算得到 `0x49fffffc`；改为 `adr r0, .Laddr` 后再扣除 `.Laddr - _start`。源码回归断言已加入 `scripts/test-h700-lk-overlay.py`。
+- 新增 `scripts/test-h700-minimal-entry-unicorn.py`，在 32 KiB 映射窗口中执行链接后的 raw image；默认 H700 debug backend 静默、UART0 writer 不链接，所有越界内存/MMIO 访问均 fail-closed。
+- H700 minimal LK link regression #17 / run [#46341851889](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46341851889) passed。真实执行顺序 `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt`，每个符号恰好命中一次；raw 6,252 B；0 次外部内存/MMIO 访问。32 KiB 包装、header 提取和 BL33 package regression 随后完成；artifact #15342138906。
+- 这是 host Unicorn 控制流证据，不是 bootability 或硅片资格化：模拟器没有执行 BL31 ERET，只将 `CPSR=0x1d3` 作为已审计交接状态输入；未模拟 SPC/fuse、缓存一致性、DMA、时钟、引脚或 UART/PI12 物理通路。`_dputs` 仍静默，不能证明用户可观察的开机成功。
+- **状态纠正：** 可执行的最小 AArch32 控制流已在 host 模拟器内闭合；下一阻塞从“缺少入口代码”转为“新 6,252 B raw 尚未与 pinned native/SPL/capsule 同代配对，且外部观测通道/内存门未闭合”。不得把旧 6,248 B stub 配对结果套用到新 raw。
+- 无 BaseOS `main` 修改；无设备 I/O、Boot0/TOC1/TF 写入、固件安装或目标 payload 执行。所有安全门保持 false。
 
 ## 7. 文档地图
 
