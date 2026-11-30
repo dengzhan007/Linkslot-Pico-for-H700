@@ -54,7 +54,7 @@
 ### 仍未完成的主要系统门槛
 
 - 没有完整的 GammaOS LK H700 target link/BL33 镜像，也没有实机 LK 启动。
-- BL31→BL33 时 CPU1–CPU3 是否停驻尚未证明；在证明之前不能更改共享 CPUX PLL。
+- BL31→BL33 时 CPU1–CPU3 是否停驻尚未实机证明。最新 matched Boot0/BL31 静态审计认为 **hold-off probable**：clean-cold SPL2 handoff 只写 primary RVBAR；inner stock Boot0 的 CPU2/CPU3 reset helper 受未知 `0x03006248 bit29` gate 控制，H616 参考 reset-default 将 CPU1–CPU3 置于 asserted，但 H700 alias/reset 语义未读回。执行任何诊断 payload 前，需通过已有可信环境只读采集 `C0_RST_CTRL (0x09010000)`、`C0_CPU_STATUS (0x09010080)`、RVBARADDR0–3 和 DBG_REG0/1；不得为此向未知寄存器写值。证明前保持单核，不改共享 CPUX PLL。证据：run [#46372381883](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46372381883)，artifact [#15354757753](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46372381883/artifacts/15354757753)。
 - DRAM/reserved-memory/heap/stack/framebuffer 所有权仍未全部闭合；未知区域继续排除。
 - 实际 H700 显示扫描输出、GPIO/ADC 输入 producer、硬件 timer、PCM DMA audio、RTC、关机和真实存储写入服务尚未形成完整运行时。
 - 无经 RG34XX 实机验证的 CPU OPP 表、PMIC 调压流程、CPU PLL 切换流程或温控闭环。
