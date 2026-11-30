@@ -8,6 +8,11 @@ import tempfile
 from pathlib import Path
 
 MODULE = Path(__file__).with_name("audit-capsule-delta.py")
+SEMANTICS_MODULE = Path(__file__).with_name("audit-capsule-delta-semantics.py")
+semantics_spec = importlib.util.spec_from_file_location("capsule_delta_semantics", SEMANTICS_MODULE)
+semantics = importlib.util.module_from_spec(semantics_spec)
+assert semantics_spec and semantics_spec.loader
+semantics_spec.loader.exec_module(semantics)
 spec = importlib.util.spec_from_file_location("capsule_delta", MODULE)
 module = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
@@ -70,6 +75,22 @@ def main() -> None:
         assert persisted["different_byte_count"] == 4
         assert persisted["different_range_count"] == 3
         assert persisted["classification"] == "UNCLASSIFIED"
+    assert semantics.fnv1a32(b"") == 2166136261
+    generation = bytes(range(32))
+    cookie = semantics.fnv1a32(generation)
+    movz = 0x52800000 | ((cookie & 0xFFFF) << 5) | 4
+    movk = 0x72800000 | (1 << 21) | (((cookie >> 16) & 0xFFFF) << 5) | 4
+    instruction_pair = bytearray(8)
+    import struct
+    struct.pack_into("<II", instruction_pair, 0, movz, movk)
+    assert semantics.decode_aarch64_movz_movk32(bytes(instruction_pair), 0, 4) == cookie
+
+    egon = bytearray(64)
+    egon[4:12] = b"eGON.BT0"
+    struct.pack_into("<I", egon, 12, semantics.EGON_CHECKSUM_SEED)
+    checksum = sum(struct.unpack("<16I", egon)) & 0xFFFFFFFF
+    struct.pack_into("<I", egon, 12, checksum)
+    assert semantics.egon_checksum_valid(bytes(egon))[0]
     print("capsule delta audit: all tests passed")
 
 
