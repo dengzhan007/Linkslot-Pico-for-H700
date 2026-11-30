@@ -74,7 +74,7 @@ jobs:
         run: >-
           python tools/audit-monitor-bl33-slot-accesses.py
           --input monitor-entry-state.json
-          --loader-manifest evidence/reports/rg34xx-native-firmware/firmware-manifest.json
+          --loader-manifest evidence/reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/manifest.json
           --output monitor-bl33-slot-access-audit.json
 
       - name: Audit matched BL31 APB1 and PI12 access trace
