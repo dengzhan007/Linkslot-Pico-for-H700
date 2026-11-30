@@ -217,6 +217,19 @@ A USB-TTL adapter is a UART receiver, not merely a cable. It satisfies step 6 di
 - **PASS for physical TX mapping only:** one exact non-SP exposed pad has repeatable, correctly decoded `ttyS0` output, with ground and voltage range measured and documented.
 - **FAIL / stop:** no repeatable UART waveform; ambiguous pad identity; uncertain ground or voltage; unstable probe contact; risk of bridging adjacent pads; or any need to solder/drive an unknown signal. Preserve photos and measurements, then stop for a new evidence review.
 - A PASS maps the stock Linux PH0/TX signal to a physical pad. It does **not** prove UART0 MMIO/SPC access, clock/divisor continuity at BL33 entry, DRAM ownership, candidate bootability, or permission to execute the opt-in ELF. Those gates remain independent. The UART0 opt-in link-only ELF remains unexecuted and un-packaged.
+
+### 2026-11-30 first receive-only capture: P3 decodes, P2 does not
+
+- **Setup.** CH340 adapter, 115200 8N1, no flow control. Adapter loopback self-test passed before the board was touched. Three conductors only: adapter GND to the P1-confirmed board ground, adapter RX to one candidate pad, adapter TX left floating, VCC never connected. Logging started before power-on; each candidate received its own cold boot.
+- **P2.** 36 B in 60 s, all `00` plus scattered bytes (`00 00 01 08 24 ff fc 00 de 00 fa 00 01 00`). No decodable frame, no text.
+- **P3.** 879 B in 6 chunks, first chunk at `+2.351 s`, decoded with zero framing errors as the stock console:
+  - `U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)` / `DRAM: 1024 MiB`
+  - `NOTICE:  BL3-1: v1.0(debug):f30a720`, `Built : 16:02:57, 2024-06-26`, `Next image address = 0x4a000000`, `Next image spsr = 0x1d3`
+  - `Linux version 4.9.170 ... #19 SMP PREEMPT Tue May 26 13:58:08 CST 2026`, `bootconsole [earlycon0] enabled`, `rg34xx login:` at `+5.922 s`
+- **Status: PASS on the decode criterion, repeatability not yet executed.** Step 6 above requires a second cold boot to reject incidental activity. Only one capture per pad exists, so the mapping is recorded as **PASS-pending-repeat**, not closed. Reproducing the same leading lines on a second cold boot closes it.
+- **BL33 observation gap.** SPL and BL31 printed normally and Linux printed again later, yet nothing appeared between them, while the BL33 entry is the candidate slot `0x4a000000`. BL33-entry UART0 writability (clock, SPC, fuse) is therefore still unproven; this capture cannot close it.
+- **Kernel-stage silence.** After `bootconsole [earlycon0] enabled` the log jumps straight to `login:` with ~5.5 s of nothing. Physical UART is not the kernel console on this stock image. Do not expect kernel-stage output as a Milestone A acceptance signal.
+- **Not established here.** PH1/RX net identity, P2's role, candidate bootability, DRAM ownership, or any safety-gate change.
 - No device opening, probing, soldering, card write, target MMIO or payload execution is authorized by this document. The eventual candidate test still requires its own complete preflight and explicit per-test user authorization.
 
 ## 2026-11-30 secondary CPU hold-off static evidence and execution gate

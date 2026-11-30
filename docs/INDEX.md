@@ -101,12 +101,18 @@
 | H700 Linkslot 1.0.49 + mGBA 静态集成（host） | no_std Frontend/business crates、slot-retro VFS v3、真实 mGBA 静态库经 Rust API 表链接；H700 CMD17→GPT→FAT32/exFAT 与 VFS host regressions 通过。Linkslot LK Rust feasibility #1231 / run [#46359082887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082887) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3`，105/105 steps。仅 host/cross-compile 证据，不代表 Milestone B 已开始或设备运行已验证 |
 | 原厂 native/SPL/capsule 同代基线 | BaseOS run #45301188593 @ `448d7f4f` 用 pinned source `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 重建；capsule SHA `bf886995...` 与当前 Boot0 primary capture 完全相同，firmware SHA/size/FNV 与 reports manifest 一致；36 个 Unicorn host cases 和 byte-exact reference comparison 通过；hardware/durable-install 均 false | BaseOS artifact #14877904442 |
 
+### 3.1.1 真机级已闭合（不是 host 模拟，不要与前表混读）
+
+| 项 | 结论 |
+|---|---|
+| RG34XX 非 SP 主板 PH0/TX 焊盘映射 | 2026-11-30 实机：**P3 = PH0/TX**。CH340 receive-only、115200 8N1、TX 悬空、不接 VCC，解出 879 B 完整 stock 启动文本：`U-Boot SPL 2026.10` → `DRAM: 1024 MiB` → `BL3-1 f30a720` → `Next image address = 0x4a000000` / `spsr = 0x1d3` → `Linux 4.9.170 #19` → `rg34xx login:`（+5.922 s）。P2 同条件 60 s 仅 36 B 零值/噪声。单次冷启动，协议第 6 步要求的重复性验证待补，故记为 **PASS-pending-repeat**。**只证明板级 net 与适配器链路**；不证明 BL33 入口 UART0 时钟/SPC/fuse，不证明候选可启动 |
+
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
 | BL33 slot 硅片侧 ownership / handoff 资格化 | **A-risk** | 当前最小候选 raw、ELF/map provenance、vendor header 与 native/SPL/capsule host pairing 已闭合；匹配 BL31 Unicorn first-ERET 前 47,799 次 DRAM data accesses 对 `[0x4a000000,0x4a008000)` 为 0 read/0 write（fixture #46348323115）。matched BL31 primary-entry path 另有一条 `0x48002cc0 → 0x03002020=0x00000fff` DMA security-attribution 写入；它不是 DMA transfer 证据，DMA channel-register window 未发现 decoded access candidates。仍不能排除间接 DMA、其他 bus master、cache alias、secure-world 异步活动或真实硅片差异；不得将 host trace 当作物理 ownership 授权。详见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md) 与 run [#46356379045](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46356379045)。`H700_MEMORY_LAYOUT_APPROVED=false`，`bootable=false/installable=false/hardware_qualified=false` |
-| 外部可观测通道 | **A-risk** | UART0 的 SPL→BL31 静态链已闭合：匹配 SPL source/link map 支持 UART0 early setup，精确 BL31 binary 有 enabled-gate reuse 分支并尝试 SPC non-secure setup；但 fuse effectiveness、BL33-entry live access state 与 PH0/PH1 实际板级 net 未证明。FCC RG34XX/SP commonality letter 和 SP-side参考仅支持型号/SoC映射；FCC internal photos 没有 PH0/PH1 pad/net 标注，未找到非SP具体 PCB revision 的可追溯 PH0/PH1→test-pad 资料。PI12 虽由精确目标 DTB 标为 work_led，但 pinned native SPL panel sequence 实际设置的是 PI14/PI15，matched BL31 PIO scan 只发现 PH 寄存器访问；没有证据证明 PI12 在 BL33 handoff 时已配置/翻转，原厂 kernel consumer 与电气极性未知。PI11 是 low-power LED，不得复用。marker 仍只在 BSS 内；停止重复寄存器逆向，等待新的物理板级证据或另行批准的只读观测 |
+| 外部可观测通道（板级 net 已映射） | **A-risk（已收窄）** | UART0 的 SPL→BL31 静态链已闭合：匹配 SPL source/link map 支持 UART0 early setup，精确 BL31 binary 有 enabled-gate reuse 分支并尝试 SPC non-secure setup；但 fuse effectiveness、BL33-entry live access state 与 PH0/PH1 实际板级 net 未证明。FCC RG34XX/SP commonality letter 和 SP-side参考仅支持型号/SoC映射；FCC internal photos 没有 PH0/PH1 pad/net 标注，未找到非SP具体 PCB revision 的可追溯 PH0/PH1→test-pad 资料。PI12 虽由精确目标 DTB 标为 work_led，但 pinned native SPL panel sequence 实际设置的是 PI14/PI15，matched BL31 PIO scan 只发现 PH 寄存器访问；没有证据证明 PI12 在 BL33 handoff 时已配置/翻转，原厂 kernel consumer 与电气极性未知。PI11 是 low-power LED，不得复用。marker 仍只在 BSS 内；停止重复寄存器逆向，等待新的物理板级证据或另行批准的只读观测。**2026-11-30 实机更新（部分闭合）**：P3 已确认为 PH0/TX 板级 net（115200 8N1 解出 879 B stock 文本，P2 未观测到 TX）。缺口收窄为两项：BL33 入口 UART0 的 live 访问状态（时钟/SPC/fuse）、PH1/RX 的 net 归属。实测显示 BL33 阶段零输出、内核阶段近乎静默，故 marker 若要外部可见，必须由候选 LK 自己初始化并打印，不能指望继承内核已配好的 console。证据见 [journal/2026-11-30.md](journal/2026-11-30.md) |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | BL31 Unicorn trace 对当前 32 KiB BL33 slot 观察到 0 CPU data read/write，但 DMA/secure-world/cache alias/secondary-core 与全 DRAM PFN owner 未闭合；`0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
 | GIC/tick/heap/newlib/RTC/SDC0 与完整运行时 | B-deferred | Linkslot 1.0.49 no_std Frontend + 真实 mGBA 静态 API/VFS v3 cross-link、H700 CMD17→GPT→FAT32/exFAT host regressions 在 Linkslot LK Rust feasibility #1231 / run [#46359082887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082887) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3` 105/105 通过；未执行 ROM 生命周期或设备运行。LK scheduler 是单核全局状态，其他 A53 核 BL33 handoff 状态 UNKNOWN，必须在 B 运行时前资格化；不阻塞 CPU0-only Milestone A minimal `kmain` |
@@ -258,7 +264,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **UART0 + Boot-ROM lookup**：UART0 可读字符是首测验收口径；核实 PH0/PH1 到 RG34XX 非 SP 主板实际焊盘的映射，并确认 128 KiB capsule 的 ROM 查找/加载路径。首测时拆机、接线、串口采集一次规划到位。
+1. **UART0 + Boot-ROM lookup**：UART0 可读字符仍是首测验收口径。PH0/TX 到 RG34XX 非 SP 主板焊盘的映射已于 2026-11-30 实机闭合（**P3**）。剩余两项：确认 128 KiB capsule 的 ROM 查找/加载路径；确认 BL33 入口 UART0 的 live 访问条件（APB2 时钟/SPC/fuse）。实测已证明 BL33 阶段不继承可用 console，候选 LK 必须自行初始化 UART0 才可能产生首测可见字符。
 2. **BL33 硅片侧 memory ownership**：仅在出现新的具体 runtime consumer、DMA descriptor/start、secure-world 或其他 bus-master 证据时做针对性审查；不重复已完成的宽范围 DRAM/DMA 扫描。
 3. **测试介质候选已生成**：BaseOS-MultiFrontend test image run [#44694656416](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/44694656416) / artifact #14609459432 与 LK pairing artifact #15344845895 已配对；候选镜像 SHA-256 `9f8d607878d6488e6b44e80fae93f94d83950f863890b7bfba23cfa33c30b18b`，全量变更范围比较和 readback 通过；7/7 host tests run [#46368256947](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46368256947)。镜像保持 non-bootable/non-installable，不等于已获写卡或执行授权。
 4. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权后，才写专用测试卡并执行；原卡、Boot0/TOC1 备份保持不动。
