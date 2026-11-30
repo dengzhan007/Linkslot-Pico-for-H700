@@ -557,7 +557,7 @@ SECTIONS
   __data_start = .;
   .data : {{ *(.data .data.* .gnu.linkonce.d.*) }}
   __data_end = .;
-  . = ALIGN(4);
+  . = ALIGN(8);
   .bss (NOLOAD) : {{ __bss_start = .; *(.bss .bss.*) *(COMMON) }}
   . = ALIGN(4);
   _end = .;
@@ -659,6 +659,8 @@ SECTIONS
         )
     if abort_stack < IMAGE_BASE or abort_stack_top > end or abort_stack_top > slot_end:
         raise RuntimeError("minimal LK exception/SVC stack must be contained in the active BL33 slot and linked BSS")
+    if abort_stack_top & 7:
+        raise RuntimeError("minimal LK exception/SVC stack top must satisfy the 8-byte AAPCS alignment")
     if snapshot < vectors or snapshot + 20 > end:
         raise RuntimeError("five-word BL33 entry snapshot must be contained in the linked post-vector BSS")
 
