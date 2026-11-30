@@ -255,7 +255,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **完成新 generation 的 capsule delta 和最小入口资格化**（A-blocker）：6,252 B raw 已完成 Unicorn 执行和 pinned native/SPL/capsule host-only 配对；fixture rerun #3/#4 已全绿，并已保留同一 pinned stock reference capsule。当前 #5 执行精确 delta/semantic audit；通过后核查最小内存/异常环境和可观测 marker 路径。不得沿用旧 6,248 B stub generation 的 delta 偏移。
+1. **完成新 generation 的 capsule delta 和最小入口资格化**（A-blocker）：6,252 B raw 已完成 Unicorn 执行和 pinned native/SPL/capsule host-only 配对；fixture rerun #3/#4 已全绿，并已保留同一 pinned stock reference capsule。当前 #6 用动态语义审计器复验 58-byte / 9-range 差异；通过后核查最小内存/异常环境和可观测 marker 路径。不得沿用旧 6,248 B stub generation 的 delta 偏移。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
 3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
