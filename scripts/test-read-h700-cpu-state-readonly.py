@@ -24,7 +24,7 @@ def main() -> int:
         0x090100C4: 0x22,
     }
     def fake_open(path, flags):
-        assert flags & os.O_RDONLY
+        assert (flags & os.O_ACCMODE) == os.O_RDONLY
         assert not (flags & os.O_WRONLY)
         assert not (flags & os.O_RDWR)
         return 77
