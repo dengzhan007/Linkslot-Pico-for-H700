@@ -44,7 +44,7 @@
 - Linkslot Renderer 抽象和 H700 软件 framebuffer compositor 已可在隔离上游工作树编译；尚未接入已授权的真实 scanout buffer。
 - Linkslot `slot-retro` 静态核心接口、Libretro VFS v3 ABI、mGBA AArch32 静态 archive/newlib 构建和 host link probes 已完成；另已把真实 Linkslot Rust `Api` 表与真实 mGBA archive/newlib adapter 链接为无未解析符号的 AArch32 ELF（仅链接探针，不执行核心）。
 - H700 SD→CMD17→GPT→FAT→VFS 的合成设备/主机端到端只读路径通过；尚未在 RG34XX 上完成真实 sdc0 MMIO 和实体卡读扇区。
-- GammaOS LK H700 BL33 overlay 的部分 CRT0/异常向量、Cortex-A53 编译参数和 VBAR 处理通过 host/cross-build 检查；**不是完整 LK 镜像，也不是实机启动证明**。
+- GammaOS LK H700 BL33 overlay 的真实最小 CRT0/异常向量/kmain/board-hook 路径已在 32 KiB 内链接并通过 Unicorn host execution；exact 6,252 B raw 也已完成 pinned native/SPL/capsule host-only 同代配对（外部 fixture run #46342928259：36/36 capsule cases + 2/2 entry cases）。**仍不是完整 LK target、bootable/installable 镜像或实机启动证明**；debug backend 静默，外部观测、内存/异常环境及物理 handoff 未资格化。
 - CPU OPP 纯 C 选择器已实现，覆盖 Power Saver、Balanced、Performance、Auto、受门控的 Boost、Speed Bin mask、电压/温度上限和 fail-closed 证据门。
 - CPU Performance Service C ABI v1 已实现，细节见第 4 节。
 
