@@ -130,6 +130,8 @@ def main() -> None:
         raise RuntimeError(f"reset entry did not execute exactly once: {hits['_start']}")
     if last_pc != syms["platform_halt"]:
         raise RuntimeError(f"execution did not terminate at platform_halt: PC={last_pc:#x}")
+    if not stack_samples:
+        raise RuntimeError("no early-stack samples were collected")
     result = {
         "result": "HOST_UNICORN_MINIMAL_ENTRY_PASS",
         "execution": "reset->_start->lk_bl33_entry->kmain->h700_minimal_boot->_dputs->platform_halt",
@@ -138,6 +140,16 @@ def main() -> None:
         "loader_slot_bytes": SLOT_BYTES,
         "raw_image_bytes": len(image),
         "raw_image_sha256": hashlib.sha256(image).hexdigest(),
+        "linked_image_end": hex(image_end),
+        "linked_runtime_span_bytes": image_end - BASE,
+        "early_stack": {
+            "begin": hex(stack_begin),
+            "top": hex(stack_top),
+            "bytes": stack_top - stack_begin,
+            "min_observed_sp": hex(min(stack_samples)),
+            "max_observed_sp": hex(max(stack_samples)),
+            "sampled_function_entries": stack_boundary_hits,
+        },
         "symbol_hits": hits,
         "external_memory_or_mmio_accesses": 0,
         "hardware_qualified": False,
