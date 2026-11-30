@@ -185,7 +185,7 @@ This is a preparation protocol, not an instruction to open the device now and no
 
 - Exact target: RG34XX **non-SP**, with its exact PCB revision and both board sides identifiable in photographs. Do not substitute SP pad coordinates or SP board photos.
 - Use the known-good stock/BaseOS TF card for this identification pass, not the custom LK candidate.
-- A DMM for ground/voltage checks and a high-impedance oscilloscope probe or logic-analyzer input. Confirm the instrument's maximum input rating before attaching it. Do not assume the pad voltage is 3.3 V from the SoC family alone.
+- A DMM for ground/voltage checks. For serial identification, a **USB-TTL adapter operated receive-only is sufficient and is the preferred instrument**: its RX input is a high-impedance logic-level receiver that decodes 8N1 directly, which is exactly the pass criterion below. A high-impedance oscilloscope or logic analyzer is optional corroboration, not a prerequisite. Confirm the adapter's I/O level is 3.3 V (not the 5 V jumper position) and its maximum input rating before attaching it. Do not assume the pad voltage is 3.3 V from the SoC family alone.
 - Insulated fine probe tips and a stable, non-conductive board support. No soldering is required for the initial identification pass; if passive probing cannot reach a pad, stop rather than improvise.
 
 ### One-session sequence
@@ -197,6 +197,20 @@ This is a preparation protocol, not an instruction to open the device now and no
 5. Reinsert the stock TF card and boot the unmodified stock/BaseOS system. Capture candidate pads passively against the confirmed ground through cold boot and the period when the known `ttyS0,115200` Linux console emits text. The exact-device runtime inventory already records PH0/PH1 as UART0 and `console=ttyS0,115200`; this is Linux-runtime evidence, not BL33-entry evidence.
 6. Identify PH0/TX only if a candidate pad produces a repeatable waveform that decodes as the expected UART0 console at 115200 baud, 8 data bits, no parity, 1 stop bit, and whose decoded text matches the stock console. Repeat a cold boot to reject incidental activity. Record pad coordinate, idle voltage, measured high/low levels, capture sample rate, decoded text and a photograph showing the probe location.
 7. PH1/RX is not required for the Milestone A one-way proof-of-life marker. Do not connect or drive it during this pass. Do not probe SoC BGA balls, alter pinmux, write registers, or run a custom payload.
+
+### USB-TTL receive-only procedure (replaces the "no instrument" stop condition)
+
+A USB-TTL adapter is a UART receiver, not merely a cable. It satisfies step 6 directly by producing decoded characters, so the earlier decision to stop for lack of an oscilloscope/logic analyzer no longer applies. Rules:
+
+1. **Adapter self-test before touching the board.** Short the adapter's own TX to its RX and confirm typed characters echo back in the terminal. This separates "adapter/driver/terminal broken" from "board produced no output" and removes the dominant false negative.
+2. **Wiring is three conductors, no more.** Adapter GND to a confirmed board ground (P1 or the USB shell, continuity-checked); adapter **RX** to one candidate pad; adapter **TX left unconnected**. Never connect VCC — the handheld supplies its own power. Never connect the adapter's TX or 5 V pin to any pad.
+3. **Terminal settings.** 115200 baud, 8 data bits, no parity, 1 stop bit, no flow control. Enable logging to a file before power-on so the raw bytes are preserved.
+4. **One candidate per power cycle.** Connect first, then insert the stock card and power on. Watch through the whole boot, including the period after the splash when the Linux console is expected.
+5. **Interpretation.** Any decoded ASCII, even garbled, proves serial data is electrically present. Readable text consistent with the stock boot sequence proves TX. Garbled output is diagnosed in this order: probe contact, then baud rate (try 115200, 921600, 1500000), then level mismatch — not by rewiring.
+6. **Silence is ambiguous.** A pad with no characters may be RX (an input the device never drives) or may not be UART at all. Silence alone never downgrades a candidate to "not UART"; only a failed repeatable decode on all plausible bauds, with the adapter self-test passing, moves the search to another pad.
+7. **DMM averaging is not evidence.** A UART idles high and only dips the average while transmitting, and hold-off is idle, so a DC average is not a serial-data indicator. Use it only for level and safety checks.
+
+
 
 ### Pass/fail and boundary
 
