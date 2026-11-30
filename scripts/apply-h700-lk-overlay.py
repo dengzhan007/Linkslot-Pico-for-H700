@@ -195,6 +195,19 @@ lk_bl33_entry:
     prefix = prefix.lstrip()
     patched = original[:start] + prefix + original[reset:]
 
+    # The pinned LK source aligns the 8 KiB abort/initial stack to only
+    # 4 bytes (.align 2). Its top is then 4 mod 8, violating AAPCS at the
+    # first C call. Raise alignment for this stack object only; retain its
+    # exact 8192-byte size and leave all other BSS layout untouched.
+    stack_alignment = ".bss\\n.align 2\\n\\t/* the abort stack is for unrecoverable errors."
+    if patched.count(stack_alignment) != 1:
+        raise RuntimeError("unexpected pinned abort-stack definition; refusing to alter unrelated BSS alignment")
+    patched = patched.replace(
+        stack_alignment,
+        ".bss\\n.align 3\\n\\t/* the abort stack is for unrecoverable errors.",
+        1,
+    )
+
     # r4-r7 are shared between FIQ and the other AArch32 modes. Preserve the
     # original r4 loader argument, and keep CRT0's optional scratch references
     # from overwriting the captured r6/r7 stack and link registers.
