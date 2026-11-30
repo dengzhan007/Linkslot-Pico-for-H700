@@ -251,11 +251,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；本次外部 host-only run #46333086185 已完成 6,248 B stub-LK raw → native firmware → SPL → capsule 配对，36 个 capsule proofs 与 2 个 entry checks 通过，但生成 capsule 与 stock reference 相差 59 bytes。该差异尚未逐偏移分类，故配对集成仍未完全验收。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 reports 分支 `stub-lk-native-pairing-20261130/README.md`。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；host-only run #46333086185 完成 6,248 B stub-LK raw → native firmware → SPL → capsule 配对，36 个 capsule proofs 与 2 个 entry checks 通过，capsule 与 stock reference 相差 59 bytes。artifact 未包含两份 capsule 二进制；Linkslot delta reporter 已在 CI #46334901470 通过，等待原始输入才能定位偏移。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 reports 分支 `stub-lk-native-pairing-20261130/README.md`。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **端到端 LK/native/SPL/capsule host 配对**（A-blocker）：复用已通过单测的 `scripts/patch-baseos-native-lk-override.py`，在 BaseOS-side workflow 中重建 6,252 B stub-linked raw，执行 native builder、SPL builder、capsule builder 和 host proofs；校验 generation/source hashes、firmware FNV、32 KiB extent 与 SPL/capsule 同代关系。当前 raw 不可启动，产物全部 NON-INSTALLABLE；不把这一步等同于 production LK 或真机启动。
+1. **59-byte capsule delta 分类**（A-blocker）：配对构建已完成；Linkslot 已有 `scripts/audit-capsule-delta.py` 并在 CI #46334901470 通过。当前外部 artifact 缺少生成 capsule 与 stock reference capsule 两个二进制，因此不能得出具体偏移。下一步必须取得同代两份 capsule，生成精确差异范围，再审核变化字段并验证其余区域不变；不得猜偏移或直接豁免差异。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
 3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
