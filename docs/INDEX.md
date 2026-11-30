@@ -258,7 +258,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 1. **异常/故障路径（host gate 已闭合）**：最终链接反汇编与 seeded-ABT Unicorn recover-return/fail-stop 回归均通过（#46350220235、#46350828728）；不再重复。它不等同于真实硅片异常注入。
 2. **外部可观测通道**（A-risk，静态优先）：UART0 保持优先静态候选；寄存器契约与 matched BL31 fallback console trace 已闭合，剩余 APB2 输入时钟、SPC/fuse 和 PH0/PH1 实际板级 net 需要新的精确板级资料或单独批准的只读观测。PI12 仅在 APB1/PIO handoff + SPC decode/fuse 有可靠来源时重新评估。禁止猜焊盘、猜寄存器写入或进行硬件探测。
-3. **物理内存边界补充**（A-risk / gated）：现有 matched BL31 trace 对最终候选 32 KiB slot 为 0 CPU data read / 0 write；仅当出现可信 DMA/secure-world/secondary-core 证据时再补齐，不做无目标的全 DRAM 扫描，不以模拟结果冒充硅片 ownership。
+3. **物理内存边界补充**（A-risk / gated）：匹配 BL31 CPU trace 对候选 32 KiB slot 为 0 read / 0 write；新增 DMA audit 已确认 primary-entry-reachable 的 DMA_SEC 安全属性写入（0x03002020=0x00000fff），但没有 DMA channel-register decoded candidates，也没有 transfer descriptor/start 证据。此有界扫描已完成；不重复全镜像扫描。只有出现新的 DMA descriptor/channel-start、其他 bus-master 或 secure-world DRAM access 证据时才追加针对性审计；不以模拟结果冒充硅片 ownership。
 4. 上述静态门通过后，再评估是否需要用户批准一次**独立、可观测**的实机测试；此前不写 TF/Boot0/TOC1，不执行 payload。
 
 ---
