@@ -160,16 +160,17 @@ H700_UART0_DEBUG_ENABLE             = 未编译
 
 | 目录 | 文件数 | 职责 | 能不能改 |
 |---|---:|---|---|
-| `docs/` | 90 | 目标、方案、审计报告、按日日志 | 可改（遵守第 5 节规则） |
+| `docs/` | 91 | 目标、方案、审计报告、按日日志 | 可改（遵守第 5 节规则） |
 | `platform/h700/` | 131 | **真正的固件代码**：HAL、display、power、storage、runtime、UART | 改了必须过 `h700-arch-check` |
-| `scripts/` | 117 | 只读采集、审计、打包、构建编排 | 可加；**采集脚本改动必须逐行复审确保只读** |
+| `scripts/` | 118 | 只读采集、审计、打包、构建编排 | 可加；**采集脚本改动必须逐行复审确保只读** |
 | `tools/` | 36 | host 侧解析器（FDT/GPT/TOC1/PFN）与单测 | 可改 |
 | `integration/` | 45 | Linkslot 前端与 mGBA 的 host/CI 集成 | 可改 |
 | `ci/` | 1 | Boot0 反汇编流水 | 慎改（证据链） |
-| `.github/workflows/` | 11 | CI 定义 | 加检查必须同时加 `paths:`，否则不会触发 |
+| `tests/` | 1 | host-only 测试 TF 镜像预检工具单测 | 可加；不得接触块设备 |
+| `.github/workflows/` | 13 | CI 定义 | 加检查必须同时加 `paths:`，否则不会触发 |
 | `build/` | — | 采集输出、临时产物 | **不入库** |
 
-**12 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`、`capsule-delta-audit`。
+**12 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`、`capsule-delta-audit`、`h700-test-tf-image-preflight`。
 
 ---
 
@@ -257,11 +258,11 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **异常/故障路径（host gate 已闭合）**：最终链接反汇编与 seeded-ABT Unicorn recover-return/fail-stop 回归均通过（#46350220235、#46350828728）；不再重复。它不等同于真实硅片异常注入。
-2. **外部可观测通道**（A-risk，静态优先）：UART0 是唯一保留的主候选；寄存器契约与 matched BL31 fallback console trace 已闭合，但非 SP RG34XX PH0/PH1→测试点/连接器的物理映射、BL33-entry SPC/fuse 权限及 APB2 时钟连续性未证明。公开 RG34XX Linux capture 只证明 Linux 后 PH0/PH1 mux 到 UART0；RG35XXSP 社区资料不能外推。PI12 work LED 已判 NO-GO（SPL 只设置 PI14/PI15，未证明 PI12 在 handoff 时配置/翻转）；PI11 是 low-power LED，禁止复用。USB/DC 已判 NO-GO（缺 RG34XX 早期 UDC/PHY/连接器路由证据）。不猜焊盘、不猜寄存器写入、不做硬件探测。
-3. **物理内存边界补充**（A-risk / gated）：匹配 BL31 CPU trace 对候选 32 KiB slot 为 0 read / 0 write；新增 DMA audit 已确认 primary-entry-reachable 的 DMA_SEC 安全属性写入（0x03002020=0x00000fff），但没有 DMA channel-register decoded candidates，也没有 transfer descriptor/start 证据。此有界扫描已完成；不重复全镜像扫描。只有出现新的 DMA descriptor/channel-start、其他 bus-master 或 secure-world DRAM access 证据时才追加针对性审计；不以模拟结果冒充硅片 ownership。
-4. 上述静态门通过后，再评估是否需要用户批准一次**独立、可观测**的实机测试；此前不写 TF/Boot0/TOC1，不执行 payload。
-
+1. **生成完整测试 TF 候选镜像**：host 组装器与写卡前清单已提交，5 个 GPT/eGON/preflight tests 通过（run [#46364150178](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46364150178) @ `3cb4347a3d92893a6e89a333253db813ccce9c09`）。需要 RG34XX 非 SP 原卡的完整只读整盘镜像；仓库现有 36 MiB prefix 不是完整镜像。组装器只写输出文件，不接触块设备；候选仍 `bootable=false`，不授权上机。
+2. **UART0 一次性首测准备**：首测验收口径统一为 UART0 可读字符；确认 PH0/PH1 到非 SP 主板焊盘映射、ROM capsule 查找/加载行为和物理串口条件。若决定首测，拆机/接线/采集一次规划到位。
+3. **BL33 硅片侧 memory ownership**：不重复已完成的全镜像/DMA bounded scan；仅在出现新的具体 runtime consumer、DMA descriptor/start、secure-world 或其他 bus-master 证据时做针对性审查。测试卡可换不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
+4. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次启动单独授权后，才写专用测试卡并执行。原卡、Boot0/TOC1 备份保持不动。
+5. **B-deferred**：scheduler/GIC/timer、heap/newlib、完整存储/VFS 与 Linkslot runtime 不得阻塞最小 A。
 ---
 
 ## 9. 文档导航
