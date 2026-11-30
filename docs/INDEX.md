@@ -170,7 +170,7 @@ H700_UART0_DEBUG_ENABLE             = 未编译
 | `.github/workflows/` | 13 | CI 定义 | 加检查必须同时加 `paths:`，否则不会触发 |
 | `build/` | — | 采集输出、临时产物 | **不入库** |
 
-**12 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`、`capsule-delta-audit`、`h700-test-tf-image-preflight`。
+**13 个 CI workflow：** `h700-arch-check`、`h700-bl31-memory-audit`、`h700-boot-audit-tools`、`h700-linkslot-runtime`、`h700-minimal-link-regression`、`h700-monitor-entry-state`、`h700-newlib-adapter`、`h700-software-renderer`、`h700-uart0-source-audit`、`linkslot-lk-rust-feasibility`、`rg34xx-target-dtb-led-audit`、`capsule-delta-audit`、`h700-test-tf-image-preflight`。
 
 ---
 
@@ -269,7 +269,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 **必读（5 份）：** 本文件 · [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) · [CURRENT-STATE.md](CURRENT-STATE.md) · [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) · [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)
 
-**启动链真相：** [h700-bl33-memory-ownership.md](h700-bl33-memory-ownership.md) · [h700-bl33-image-format.md](h700-bl33-image-format.md) · [rg34xx-boot-handoff-audit.md](rg34xx-boot-handoff-audit.md) · [h700-boot-image-packaging.md](h700-boot-image-packaging.md)
+**启动链与测试介质：** [h700-bl33-memory-ownership.md](h700-bl33-memory-ownership.md) · [h700-bl33-image-format.md](h700-bl33-image-format.md) · [rg34xx-boot-handoff-audit.md](rg34xx-boot-handoff-audit.md) · [h700-boot-image-packaging.md](h700-boot-image-packaging.md) · [test-tf-card-preflight.md](test-tf-card-preflight.md)
 
 **按日日志：** [journal/2026-11-25](journal/2026-11-25.md) · [11-26](journal/2026-11-26.md) · [11-27](journal/2026-11-27.md) · [11-28](journal/2026-11-28.md) · [11-29](journal/2026-11-29.md)（共 297 节）
 
