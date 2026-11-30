@@ -2,9 +2,13 @@
 
 ## Index
 
+### 2026-11-30 — Capsule 59-byte delta semantic classification
+
+- [`capsule-delta-semantic-audit-20261130/`](capsule-delta-semantic-audit-20261130/README.md) — all 59 changed bytes in 9 ranges are mapped to outer/inner eGON checksums, capsule native-FNV and generation-cookie literals, SPL generation-cookie and firmware-FNV MOVZ/MOVK literals, and the embedded 32-byte generation. The 64 KiB stock payload is byte-exact; both eGON checksums validate. Linkslot semantic auditor reports `HOST_SEMANTIC_AUDIT_PASS`; this is not bootability or hardware qualification. External host-only fixture run [#46338288190](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190), artifact [#15340029722](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190/artifacts/15340029722).
+
 ### 2026-11-30 — Stub-LK native/SPL/capsule pairing
 
-- [`stub-lk-native-pairing-20261130/`](stub-lk-native-pairing-20261130/README.md) — successful host-only end-to-end pairing of the 6,248 B stub-linked LK raw through native firmware, SPL and capsule. Raw SHA/generation binding and 32 KiB extent verified; 36 capsule proofs and 2 entry checks pass. Important outstanding result: paired capsule differs from pinned stock capsule at 59 bytes; actual capsule and per-offset delta were not retained in the artifact, so exact changed-region classification remains open. NON-INSTALLABLE only. External fixture run [#46333086185](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185), artifact [#15338324190](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185/artifacts/15338324190).
+- [`stub-lk-native-pairing-20261130/`](stub-lk-native-pairing-20261130/README.md) — successful host-only end-to-end pairing of the 6,248 B stub-linked LK raw through native firmware, SPL and capsule. Raw SHA/generation binding and 32 KiB extent verified; 36 capsule proofs and 2 entry checks pass. The initial artifact omitted the capsule binaries; this was corrected in the audit fixture, and the 59-byte / 9-range delta is now semantically classified. NON-INSTALLABLE only. Initial run [#46333086185](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185); corrected run [#46338288190](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190), artifact [#15340029722](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190/artifacts/15340029722).
 
 
 ### 2026-11-30 — LK BL33 / BaseOS native-loader boundary audit
