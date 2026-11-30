@@ -103,7 +103,7 @@
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 原厂 v2 native/SPL/capsule 基线已在 BaseOS CI 同代重建，capsule SHA 与当前 primary Boot0 capture 相同；但 Linkslot 最小 LK raw 尚未注入并生成新的 native firmware/FNV/SPL generation。协议源码/health fake-MMIO 通过（Linkslot run #46328368467 @ `60ae4517` steps 11–12）。WDT 跨 RMR3 和外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 原厂 v2 native/SPL/capsule 基线已在 BaseOS CI 重建（恢复 workflow run #46331498020，capsule byte-exact，36 host cases + 2 entry cases 通过）。现有 `scripts/patch-baseos-native-lk-override.py` 已实现固定 BaseOS pin 的 LK raw 注入、A32 entry/vector/header 校验、32 KiB extent 保持及 generation/source hash 绑定；patcher test 与 apply/check/restore 在 Linkslot run #46328368467 通过。仍缺实际 6,252 B stub-linked raw → native → SPL → capsule 的端到端配对构建；当前 raw 明确不可启动，所有候选必须 NON-INSTALLABLE。WDT 跨 RMR3 和外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
@@ -251,7 +251,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **Production BL33 配对闭环**（A-blocker）：stub-linked host package 已通过，不重复该层。先完成完整 H700 LK selected-object compile/symbol audit；仅在内存布局门独立获批后，才做 production ELF/map/raw 与同一代 native SPL/firmware constants/package pairing。所有产物保持 NON-INSTALLABLE。
+1. **端到端 LK/native/SPL/capsule host 配对**（A-blocker）：复用已通过单测的 `scripts/patch-baseos-native-lk-override.py`，在 BaseOS-side workflow 中重建 6,252 B stub-linked raw，执行 native builder、SPL builder、capsule builder 和 host proofs；校验 generation/source hashes、firmware FNV、32 KiB extent 与 SPL/capsule 同代关系。当前 raw 不可启动，产物全部 NON-INSTALLABLE；不把这一步等同于 production LK 或真机启动。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
 3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
