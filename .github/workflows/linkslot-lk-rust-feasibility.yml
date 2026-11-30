@@ -289,6 +289,15 @@ jobs:
       - name: Audit pinned BaseOS M1 one-shot source side effects
         run: python3 scripts/audit-m1-oneshot-baseos-source.py --baseos-root .ci/baseos-native
 
+      - name: Test pinned BaseOS native-health supervisor with fake MMIO
+        run: |
+          mkdir -p build/audit-work/linkslot-1.0.49/native-health
+          cc -std=c11 -O2 -Wall -Wextra -Werror \
+            -I .ci/baseos-native/src \
+            .ci/baseos-native/tests/native-health-test.c \
+            -o build/audit-work/linkslot-1.0.49/native-health/native-health-test
+          build/audit-work/linkslot-1.0.49/native-health/native-health-test
+
       - name: Test pinned BaseOS RTC attempt-pair state with fake host registers
         run: python3 scripts/test-m1-native-attempt-state.py --baseos-root .ci/baseos-native
 
