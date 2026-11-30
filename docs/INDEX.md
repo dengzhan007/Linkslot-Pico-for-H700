@@ -257,7 +257,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 ## 8. 下一步（有界任务，按优先级）
 
 1. **异常/故障路径（host gate 已闭合）**：最终链接反汇编与 seeded-ABT Unicorn recover-return/fail-stop 回归均通过（#46350220235、#46350828728）；不再重复。它不等同于真实硅片异常注入。
-2. **外部可观测通道**（A-risk，静态优先）：UART0 保持优先静态候选；寄存器契约与 matched BL31 fallback console trace 已闭合，剩余 APB2 输入时钟、SPC/fuse 和 PH0/PH1 实际板级 net 需要新的精确板级资料或单独批准的只读观测。PI12 仅在 APB1/PIO handoff + SPC decode/fuse 有可靠来源时重新评估。禁止猜焊盘、猜寄存器写入或进行硬件探测。 USB/DC 无焊接候选已于 2026-11-30 筛查为当前 A 路径 NO-GO：RG34XX 只有 SoC OTG/Host 能力证据，机型级连接器/PHY/角色路由未闭合；现有 BaseOS gadget 参考为 RG40XXV 的 Linux UDC/configfs/FunctionFS 实现，不得外推。
+2. **外部可观测通道**（A-risk，静态优先）：UART0 是唯一保留的主候选；寄存器契约与 matched BL31 fallback console trace 已闭合，但非 SP RG34XX PH0/PH1→测试点/连接器的物理映射、BL33-entry SPC/fuse 权限及 APB2 时钟连续性未证明。公开 RG34XX Linux capture 只证明 Linux 后 PH0/PH1 mux 到 UART0；RG35XXSP 社区资料不能外推。PI12 work LED 已判 NO-GO（SPL 只设置 PI14/PI15，未证明 PI12 在 handoff 时配置/翻转）；PI11 是 low-power LED，禁止复用。USB/DC 已判 NO-GO（缺 RG34XX 早期 UDC/PHY/连接器路由证据）。不猜焊盘、不猜寄存器写入、不做硬件探测。
 3. **物理内存边界补充**（A-risk / gated）：匹配 BL31 CPU trace 对候选 32 KiB slot 为 0 read / 0 write；新增 DMA audit 已确认 primary-entry-reachable 的 DMA_SEC 安全属性写入（0x03002020=0x00000fff），但没有 DMA channel-register decoded candidates，也没有 transfer descriptor/start 证据。此有界扫描已完成；不重复全镜像扫描。只有出现新的 DMA descriptor/channel-start、其他 bus-master 或 secure-world DRAM access 证据时才追加针对性审计；不以模拟结果冒充硅片 ownership。
 4. 上述静态门通过后，再评估是否需要用户批准一次**独立、可观测**的实机测试；此前不写 TF/Boot0/TOC1，不执行 payload。
 
