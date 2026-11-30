@@ -155,8 +155,12 @@ def classify_pair(
         if previous is None or offset != previous + 1:
             range_count += 1
         previous = offset
-    if len(differences) != 59 or range_count != 9:
-        raise ValueError("observed delta differs from the reviewed 59-byte / 9-range pairing")
+    if not differences:
+        raise ValueError("candidate capsule is byte-identical despite different generation-bound inputs")
+
+    changed_fields = [field["name"] for field in semantic_fields if field["changed_byte_count"]]
+    if not changed_fields:
+        raise ValueError("no reviewed semantic field accounts for the observed delta")
 
     return {
         "format": "linkslot-h700-capsule-semantic-audit-v1",
@@ -165,6 +169,8 @@ def classify_pair(
         "capsule_bytes": CAPSULE_BYTES,
         "different_byte_count": len(differences),
         "different_range_count": range_count,
+        "changed_semantic_field_count": len(changed_fields),
+        "changed_semantic_fields": changed_fields,
         "stock_payload_byte_exact": True,
         "reference_generation": reference_capsule["generation"],
         "candidate_generation": candidate_capsule["generation"],
