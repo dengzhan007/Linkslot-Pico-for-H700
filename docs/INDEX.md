@@ -255,9 +255,9 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **异常/故障路径静态资格化**（A-blocker）：确认 VBAR 安装前后的异常窗口、共享 early stack 的 fatal-only 语义、同步 abort 是否必定 fail-stop；不扩展到完整 LK scheduler/runtime。
-2. **外部可观测通道资格化**（A-risk，静态优先）：UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据；PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论。**不允许猜焊盘、猜 APB1/SPC 写入或进行硬件探测。**
-3. **物理内存边界补充审计**（host/static only）：把 BL31 0 read/0 write 结论限定为 CPU data trace；仅当能取得可信 DMA/secure-world/secondary-core 证据时再补齐，不以模拟结果冒充硅片 ownership。
+1. **异常/故障路径资格化**（A-blocker）：对最终链接的 Data Abort vector 做反汇编断言，确认共享 8 KiB early stack 的 frame 构造、C handler 调用前 8-byte SP 对齐、recover-only return 的 SPSR/寄存器恢复，以及 unmatched fault 的 non-returning fail-stop。通过后停止，不扩展到完整 LK 异常诊断框架。
+2. **外部可观测通道**（A-risk，静态优先）：UART0 保持优先静态候选；寄存器契约与 matched BL31 fallback console trace 已闭合，剩余 APB2 输入时钟、SPC/fuse 和 PH0/PH1 实际板级 net 需要新的精确板级资料或单独批准的只读观测。PI12 仅在 APB1/PIO handoff + SPC decode/fuse 有可靠来源时重新评估。禁止猜焊盘、猜寄存器写入或进行硬件探测。
+3. **物理内存边界补充**（A-risk / gated）：现有 matched BL31 trace 对最终候选 32 KiB slot 为 0 CPU data read / 0 write；仅当出现可信 DMA/secure-world/secondary-core 证据时再补齐，不做无目标的全 DRAM 扫描，不以模拟结果冒充硅片 ownership。
 4. 上述静态门通过后，再评估是否需要用户批准一次**独立、可观测**的实机测试；此前不写 TF/Boot0/TOC1，不执行 payload。
 
 ---
