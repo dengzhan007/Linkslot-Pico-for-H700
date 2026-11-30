@@ -134,6 +134,12 @@ STATE_REPLACEMENT = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), c
          for item in dram_accesses.values()],
         key=lambda item: (item["kind"], int(item["pc"], 16), int(item["page"], 16)))
     state["dram_data_access_count"] = sum(item["count"] for item in dram_accesses.values())
+    if candidate_blob is not None:
+        active_bl33_blob = bytes(candidate_blob)
+    else:
+        active_bl33_blob = (traced / "uboot-traced.bin").read_bytes() if traced else items["u-boot"]
+    state["bl33_candidate_sha256"] = hashlib.sha256(active_bl33_blob).hexdigest()
+    state["bl33_candidate_bytes"] = len(active_bl33_blob)
     state["ccu_pio_access_trace"] = ccu_pio_accesses
 '''
 def main():
