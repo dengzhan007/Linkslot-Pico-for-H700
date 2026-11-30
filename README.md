@@ -50,28 +50,11 @@
 
 ## 当前工程进展
 
-**状态入口：** [项目当前状态与续接记录](docs/PROJECT-STATUS.md)。此文件记录当前工作分支、HEAD、最近 CI、已完成工作、硬件门槛和下一步任务；每轮移植后同步更新。
+项目阶段、最近验证结果、未闭合风险、安全门和下一步任务统一维护在[项目当前状态](docs/CURRENT-STATE.md)，该文档是唯一事实源。此处不复制具体 CI 编号、产物尺寸或阶段进度，避免 README 与状态文档发生版本漂移。
 
-- 当前移植工作分支：`porting/linkslot-1.0.45-feasibility`（分支名保留历史）；当前目标源码基线为 Linkslot main 1.0.49。现有 1.0.45 代码/CI 需迁移复验。旧 1.0.36 分支仅保留历史验证。
-- 已完成多个 Linkslot 纯业务 `no_std + alloc` crate 的抽取、三核心 picker 状态机、H700 software renderer、C Input ABI/queue、Libretro VFS v3、真实 mGBA AArch32 静态 archive 构建和 host/cross-build 集成验证。
-- H700 只读存储 host 路径已覆盖 sdc0/CMD17 → GPT → FAT → Libretro VFS；尚未完成目标机真实 sdc0 MMIO、实体卡读扇区和文件写入/断电一致性验证。
-- GammaOS LK AArch32 BL33 的部分 overlay、CRT0/vector、Cortex-A53 编译参数和 VBAR host/cross-build 检查通过；Milestone A 的极简 `kmain` 已在 32 KiB 槽内与真实 CRT0/异常向量/`arch_disable_ints` 完成 host 链接（raw 6,252 B，`_end=0x4a003890`）；**尚未完成完整 LK target link、可刷写镜像或 RG34XX 实机启动**。详见 [当前状态](docs/CURRENT-STATE.md)。
-- 已实现 H700 CPU OPP 纯 C 策略选择器及版本化 CPU Performance Service ABI v1；当前 facade 只做策略规划和遥测字段分离，明确返回 `POLICY_ONLY`，没有 PLL/PMIC 写入。详见 [CPU Performance / DVFS 设计](docs/h700-cpu-performance-service.md)。
-- 已增加 RG34XX 显示刷新策略后端：UI 默认请求 120Hz、游戏请求 60Hz、UI 偏好可选 60/120Hz；目前仅是纯 C policy/profile，未接入 Frontend 或持久化，也未实现真实 TCON/CCU/PLL 时序切换。参考时序和面板差异见 [Display Refresh Policy](docs/h700-display-refresh-policy.md)。
-- 已加入 Rust `no_std` CPU Service 客户端，并通过 [runtime slices #45387192778](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/45387192778) 验证；目前仍未接入 Linkslot 设置界面、实际 service 初始化或硬件 DVFS actuator。
-- 最近 CPU Service v1 验证：[runtime slices #45387192778](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/45387192778) 通过 Rust workspace tests、AArch32/AArch64 `no_std` 检查和 Linkslot overlay 编译；[H700 compile check #45387293421](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/45387293421) 通过 C ABI layout assertions、host regressions 和 AArch64/AArch32 ARM/Thumb-2 编译。
-- 启动交接、保留内存、secondary CPU、显示/输入/音频/RTC、温控和真实 CPU OPP 等硬件证据仍未全部闭合；不得把 host compile 说成设备运行通过。
+当前仍处于 Milestone A 的最小 LK 启动候选验证阶段；仓库中的 host/CI 结果不等于 RG34XX 实机启动、可刷写镜像或硬件资格化。未经独立证据和用户授权，不执行设备写入或 payload。
 
-本地运行 H700 C/汇编编译矩阵：
-
-```sh
-sudo apt install clang llvm
-bash scripts/build-h700-objects.sh
-H700_ARCH=aarch32 H700_A32_STATE=arm bash scripts/build-h700-objects.sh
-H700_ARCH=aarch32 H700_A32_STATE=thumb bash scripts/build-h700-objects.sh
-```
-
-详细说明见 [H700 构建基础](docs/h700-build-scaffold.md) 和 [开发路线与阶段验收](docs/roadmap.md)。
+详细构建步骤见 [H700 构建基础](docs/h700-build-scaffold.md)。
 
 ## Linkslot 上游同步
 
