@@ -45,6 +45,7 @@
 - Linkslot `slot-retro` 静态核心接口、Libretro VFS v3 ABI、mGBA AArch32 静态 archive/newlib 构建和 host link probes 已完成；另已把真实 Linkslot Rust `Api` 表与真实 mGBA archive/newlib adapter 链接为无未解析符号的 AArch32 ELF（仅链接探针，不执行核心）。
 - H700 SD→CMD17→GPT→FAT→VFS 的合成设备/主机端到端只读路径通过；尚未在 RG34XX 上完成真实 sdc0 MMIO 和实体卡读扇区。
 - GammaOS LK H700 BL33 overlay 的真实最小 CRT0/异常向量/kmain/board-hook 路径已在 32 KiB 内链接并通过 Unicorn host execution；exact 6,252 B raw 也已完成 pinned native/SPL/capsule host-only 同代配对（外部 fixture run #46342928259：36/36 capsule cases + 2/2 entry cases）。**仍不是完整 LK target、bootable/installable 镜像或实机启动证明**；debug backend 静默，外部观测、内存/异常环境及物理 handoff 未资格化。
+- Milestone A 外部观测状态（2026-11-30 纠偏）：UART0 是唯一保留的主静态候选，但非 SP RG34XX 的 PH0/PH1→测试点/连接器物理映射、BL33-entry SPC/fuse 权限与 APB2 时钟连续性仍未证明；公开 Linux capture 仅证明 Linux 后 pinmux。PI12 work LED 与 USB/DC gadget 均为当前 A 路径 NO-GO；RG35XXSP 测试点资料不得外推到 RG34XX 非 SP。没有拆机、硬件探测或设备 I/O。详见 [观测通道决策](m1-observation-channel-decision-20261129.md) 与 [2026-11-30 journal](journal/2026-11-30.md)。
 - CPU OPP 纯 C 选择器已实现，覆盖 Power Saver、Balanced、Performance、Auto、受门控的 Boost、Speed Bin mask、电压/温度上限和 fail-closed 证据门。
 - CPU Performance Service C ABI v1 已实现，细节见第 4 节。
 
