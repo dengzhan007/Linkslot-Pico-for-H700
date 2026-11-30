@@ -103,7 +103,7 @@
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：最小异常/故障路径资格化未闭合** | 最新 6,252 B raw SHA `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 已通过 Unicorn reset-to-halt + 8 KiB AAPCS stack 检查，并完成 native/SPL/capsule 配对与 59-byte/9-range semantic audit（external fixture #46346670420，artifact #15344845895；stock 64 KiB byte-exact）。进一步将精确候选 32 KiB loader 预载入匹配 BL31 Unicorn：47,799 次 DRAM data accesses 到 first ERET，BL33 slot `[0x4a000000,0x4a008000)` 0 read/0 write（fixture #46348323115，artifact #15345655180）。该 trace 不覆盖 DMA、secure-world、cache fill/prefetch 或物理硅片；它不替代 exception/fault path 资格化。仍 `bootable=false/installable=false/hardware_qualified=false`；完整 LK 正常运行时图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-risk：硅片侧资格化未完成（host gate 已闭合）** | 最新 6,252 B raw SHA `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 已通过 Unicorn reset-to-halt + 8 KiB AAPCS stack 检查，并完成 native/SPL/capsule 配对与 59-byte/9-range semantic audit。精确候选 32 KiB loader 预载入匹配 BL31 Unicorn 后，47,799 次 DRAM data accesses 到 first ERET，BL33 slot `[0x4a000000,0x4a008000)` 0 read/0 write（fixture #46348323115，artifact #15345655180）。Data Abort linked-vector 与 seeded-ABT Unicorn recover-return/fail-stop 回归通过（#46350220235、#46350828728）；这些均为 host 证据，不是硅片资格化。仍 `bootable=false/installable=false/hardware_qualified=false`；完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | UART0 是优先静态候选，但 BL33 入口 APB2 时钟、SPC/fuse 访问权限及 PH0/PH1 板级 net 未证明；PI12 的 APB1/PIO 与 SPC decode 未闭合，不作为首选。marker 仍只在 BSS 内，外部不可见；没有新板级资料前停止重复源级猜测 |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | BL31 Unicorn trace 对当前 32 KiB BL33 slot 观察到 0 CPU data read/write，但 DMA/secure-world/cache alias/secondary-core 与全 DRAM PFN owner 未闭合；`0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
@@ -255,7 +255,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **异常/故障路径资格化**（A-blocker）：最终链接反汇编断言已通过；只剩一次有界的 Unicorn seeded-ABT vector execution，分别验证 recover-only return 与 unmatched fault fail-stop。它不是硅片异常注入。通过后停止，不扩展到完整 LK 异常诊断框架。
+1. **异常/故障路径（host gate 已闭合）**：最终链接反汇编与 seeded-ABT Unicorn recover-return/fail-stop 回归均通过（#46350220235、#46350828728）；不再重复。它不等同于真实硅片异常注入。
 2. **外部可观测通道**（A-risk，静态优先）：UART0 保持优先静态候选；寄存器契约与 matched BL31 fallback console trace 已闭合，剩余 APB2 输入时钟、SPC/fuse 和 PH0/PH1 实际板级 net 需要新的精确板级资料或单独批准的只读观测。PI12 仅在 APB1/PIO handoff + SPC decode/fuse 有可靠来源时重新评估。禁止猜焊盘、猜寄存器写入或进行硬件探测。
 3. **物理内存边界补充**（A-risk / gated）：现有 matched BL31 trace 对最终候选 32 KiB slot 为 0 CPU data read / 0 write；仅当出现可信 DMA/secure-world/secondary-core 证据时再补齐，不做无目标的全 DRAM 扫描，不以模拟结果冒充硅片 ownership。
 4. 上述静态门通过后，再评估是否需要用户批准一次**独立、可观测**的实机测试；此前不写 TF/Boot0/TOC1，不执行 payload。
