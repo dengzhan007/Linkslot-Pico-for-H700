@@ -251,7 +251,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；最新 6,252 B raw 已完成 Unicorn 控制流/AAPCS stack、native/SPL/capsule 配对和 59-byte/9-range semantic audit。匹配 BL31 到 first ERET 的 47,799 次 DRAM data accesses 中，候选 32 KiB BL33 slot 为 0 read/0 write（#46348323115）。仍非 bootable/installable，debug backend 静默；物理观测、DMA/secure-world/cache 与异常资格化未闭合。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；最新 6,252 B raw 已完成 Unicorn 控制流/AAPCS stack、native/SPL/capsule 配对和 59-byte/9-range semantic audit。匹配 BL31 到 first ERET 的 47,799 次 DRAM data accesses 中，候选 32 KiB BL33 slot 为 0 read/0 write（#46348323115）。仍非 bootable/installable，debug backend 静默；Data Abort host gate 已闭合，硅片侧物理观测与 DMA/secure-world/cache ownership 风险仍未闭合。公开 RG34XX boot/pinctrl capture 佐证 Linux 后 PH0/PH1 复用 UART0，但不证明 PCB 测试点或 BL33-entry 状态。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
