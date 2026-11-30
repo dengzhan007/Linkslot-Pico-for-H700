@@ -96,6 +96,34 @@ STATE_ANCHOR = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), consol
                  el3_registers_modeled=True, system_register_accesses=system.accesses,
                  package_sha256=hashlib.sha256(package).hexdigest(), boot0_sha256=hashlib.sha256(boot0).hexdigest())
 '''
+VERIFY_SIGNATURE_ANCHOR = "def verify(package_path, boot0_path, output, traced=None, rtc_state=None, native_loader=None):"
+VERIFY_SIGNATURE_REPLACEMENT = "def verify(package_path, boot0_path, output, traced=None, rtc_state=None, native_loader=None, candidate_bl33=None):"
+CANDIDATE_LOAD_ANCHOR = '    m.mem_write(0x4a000000, (traced / "uboot-traced.bin").read_bytes() if traced else items["u-boot"])'
+CANDIDATE_LOAD_REPLACEMENT = CANDIDATE_LOAD_ANCHOR + """
+    candidate_blob = None
+    if candidate_bl33:
+        if native_loader:
+            raise ValueError("--candidate-bl33 and --native-loader are mutually exclusive")
+        candidate_blob = bytearray(candidate_bl33.read_bytes())
+        if len(candidate_blob) != 0x8000:
+            raise ValueError("candidate BL33 must be exactly 32 KiB")
+        candidate_blob[0x30:0xb0] = boot0[0x38:0xb8]
+        struct.pack_into("<I", candidate_blob, 0x4f8, struct.unpack_from("<I", boot0, 0x54)[0] >> 16)
+        struct.pack_into("<I", candidate_blob, 0xe4, 1)
+        candidate_blob[0x4e8:0x4eb] = bytes((0, 1, 0))
+        m.mem_write(0x4a000000, bytes(candidate_blob))
+"""
+STATE_CANDIDATE_ANCHOR = '    state["rtc_trace"] = trace'
+STATE_CANDIDATE_REPLACEMENT = STATE_CANDIDATE_ANCHOR + """
+    if candidate_blob is not None:
+        state["bl33_candidate_sha256"] = hashlib.sha256(candidate_blob).hexdigest()
+        state["bl33_candidate_bytes"] = len(candidate_blob)
+"""
+CLI_CANDIDATE_ANCHOR = '    parser.add_argument("--native-loader", type=Path)'
+CLI_CANDIDATE_REPLACEMENT = CLI_CANDIDATE_ANCHOR + '\n    parser.add_argument("--candidate-bl33", type=Path)'
+VERIFY_CALL_ANCHOR = '    verify(args.package, args.boot0, args.output, args.traced, args.rtc_state, args.native_loader)'
+VERIFY_CALL_REPLACEMENT = VERIFY_CALL_ANCHOR[:-1] + ", args.candidate_bl33)"
+
 STATE_REPLACEMENT = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), console="".join(console),
                  el3_registers_modeled=True, system_register_accesses=system.accesses,
                  package_sha256=hashlib.sha256(package).hexdigest(), boot0_sha256=hashlib.sha256(boot0).hexdigest())
@@ -113,6 +141,14 @@ def main():
     parser.add_argument("--seed-uart0-inherited", action="store_true")
     args = parser.parse_args()
     source = args.source.read_text()
+    for anchor in (VERIFY_SIGNATURE_ANCHOR, CANDIDATE_LOAD_ANCHOR, STATE_CANDIDATE_ANCHOR, CLI_CANDIDATE_ANCHOR, VERIFY_CALL_ANCHOR):
+        if source.count(anchor) != 1:
+            raise SystemExit("pinned verifier candidate-BL33 anchor missing or ambiguous: " + anchor)
+    source = source.replace(VERIFY_SIGNATURE_ANCHOR, VERIFY_SIGNATURE_REPLACEMENT)
+    source = source.replace(CANDIDATE_LOAD_ANCHOR, CANDIDATE_LOAD_REPLACEMENT)
+    source = source.replace(STATE_CANDIDATE_ANCHOR, STATE_CANDIDATE_REPLACEMENT)
+    source = source.replace(CLI_CANDIDATE_ANCHOR, CLI_CANDIDATE_REPLACEMENT)
+    source = source.replace(VERIFY_CALL_ANCHOR, VERIFY_CALL_REPLACEMENT)
     if source.count(ANCHOR) != 1:
         raise SystemExit("pinned verifier hook anchor missing or ambiguous")
     if source.count(STATE_ANCHOR) != 1:
