@@ -2,9 +2,9 @@
 
 ## Executive result
 
-**Correction required: do not inject Linkslot's current minimal LK raw into BaseOS `native/build.py`.**
+**The existing controlled override path should be used; do not substitute LK bytes by an ad-hoc edit.**
 
-The restored BaseOS workflow proves that the historical BaseOS native/SPL/capsule pipeline is reproducible. It does not prove that its AArch32 Linux handoff loader is an interchangeable container for LK, nor that Linkslot's current minimal LK package is bootable.
+The restored BaseOS workflow proves that the historical BaseOS native/SPL/capsule pipeline is reproducible. Linkslot also contains a narrow, reversible patcher that uses the BaseOS native builder as a pinned firmware/generation/SPL packaging pipeline while replacing the final loader payload with an independently validated LK raw image. This is not an ad-hoc substitution: it preserves the vendor header and 32 KiB extent and binds the raw input into generation/source hashes. The patcher mechanics have passed host tests, but the full LK-raw → native → SPL → capsule build has not yet run.
 
 ## Evidence
 
@@ -46,19 +46,25 @@ The current Linkslot workflow `H700 minimal LK link regression` links a 6,252-by
 
 It is a link/layout/package regression sample, not a qualified BL33 payload.
 
-### Why the builders must remain separate
+### Why the override must be controlled
+
+The current branch includes `scripts/patch-baseos-native-lk-override.py` and `scripts/test-baseos-native-lk-override.py`. The patcher pins BaseOS at `cbe253a43f46cf551cc9a6c79a84015bde3686cf`, validates A32 entry/vector branches and the reserved vendor-header window, appends the LK raw to generation/source inputs, replaces only the final loader bytes after the native template map check, preserves the active 32 KiB extent, and records that the template ELF/map do not describe the final LK loader. It supports guarded apply/check/restore.
+
+The patcher host test and BaseOS apply/check/restore steps passed in Linkslot LK Rust feasibility #1211 / run [#46328368467](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46328368467). This is implementation-mechanics evidence, not an end-to-end pairing build.
+
+## Why the builders must remain separate
 
 BaseOS `experiments/h700-boot-speed/native/build.py` derives the stock Linux image and TOC inputs, compiles a separate AArch32 native loader from `entry32.S`, `loader.c`, `runtime.c` and related FDT/display sources, injects the vendor header material into that loader, and emits monitor/DTBO/DTB/loader firmware extents. This is a Linux handoff path.
 
-Linkslot LK-as-BL33 is a distinct design: LK itself must be the BL33 entry payload. It requires a separate, explicit artifact builder and manifest. A flag that substitutes arbitrary LK bytes into the BaseOS Linux native loader would not establish that architecture.
+Linkslot LK-as-BL33 is a distinct design: LK itself must be the BL33 entry payload. It requires a separate, explicit artifact builder and manifest. The controlled patcher does provide the intended LK-as-BL33 substitution route: it retains BaseOS's pinned firmware/SPL packaging and source-provenance machinery while ensuring the final 32 KiB loader bytes are LK raw plus the vendor header. The native Linux loader ELF/map remain template artifacts only. This route still requires an actual paired build and must not be confused with the ordinary BaseOS Linux boot path.
 
 ## Corrected next steps
 
-1. Keep the restored BaseOS workflow as a stock-only regression; do not add LK override to it.
-2. Define a separate LK-as-BL33 builder using the confirmed vendor BL33 header/TOC1 input.
-3. Specify and statically verify the BL31 → BL33 contract: AArch32 SVC/EL1 mode, entry address, register state, stack, exception vector/VBAR setup, MMU/cache assumptions, alignment, and the 32 KiB BL33 extent.
-4. Ensure generation/manifests bind all source inputs and raw LK SHA-256. Preserve a default-off, host-only, NON-INSTALLABLE artifact classification.
-5. Only after static contract closure consider an independently authorized, observable first-boot test.
+1. Keep the restored BaseOS stock-only reproduction as the byte-exact baseline.
+2. Add a separate BaseOS-side host-only workflow that regenerates the current 6,252 B stub-linked LK raw, applies the existing patcher, and builds native → SPL → capsule.
+3. Verify BL31 → BL33 contract fields, raw/header/entry/vector hashes, 32 KiB extent, generation/source hash binding, firmware FNV, and SPL/capsule generation linkage.
+4. Mark the resulting artifact `bootable=false`, `installable=false`, `hardware_qualified=false`; it is only a pairing regression because the current raw is stub-linked.
+5. Only after the payload and static contract are upgraded should an independently authorized, observable first-boot test be considered.
 
 ## Safety and scope
 
