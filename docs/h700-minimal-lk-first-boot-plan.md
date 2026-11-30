@@ -154,3 +154,14 @@ The fast regression now checks both source and final linked disassembly: the vec
 The final linked disassembly has no memory load before VBAR installation. H700 minimal LK link regression [run 46248520956](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520956) passed, including the real CRT0/vector/minimal-kmain link and package artifact [15304789112](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520956/artifacts/15304789112). AArch32/AArch64/Thumb-2 compile plus storage-host regression [run 46248520952](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46248520952) also passed.
 
 This closes one avoidable pre-vector data-read risk in the source/linked-image path. It does not prove exception behavior on silicon, BL33 memory ownership, output observability, bootability, or hardware qualification. The artifact remains non-bootable/non-installable and no target payload was executed.
+
+
+## 2026-11-30 executable minimal-entry host proof (supersedes earlier placeholder-link notes)
+
+The latest minimal-link workflow no longer stops at a symbol/link proof. It compiles the actual pinned LK CRT0/vector overlay, extracted `kmain`, RG34XX H700 board hook, generic logger and silent H700 debug/halt backend into a 6,252-byte raw image. `scripts/test-h700-minimal-entry-unicorn.py` executes that image from `_start` through `platform_halt` under Unicorn, with a 32 KiB-only memory map and fail-closed external-memory/MMIO hooks. Run [#46341851889](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46341851889) passed; every expected symbol was hit exactly once and no external memory/MMIO access occurred.
+
+During this work the emulator exposed a real 4-byte CRT0 self-relocation error: the overlay had inserted an offset-load instruction after `mov r0, pc`, but retained the old PC-relative label distance. The computed source became `0x49fffffc`. `scripts/apply-h700-lk-overlay.py` now uses `adr r0, .Laddr` before subtracting `.Laddr - _start`; the source regression asserts this and the Unicorn path now reaches the board halt hook.
+
+This is **not** a bootable/qualified device image. Unicorn seeds `CPSR=0x1d3` from the separately audited BL31 handoff rather than executing BL31 ERET; it does not model MMU/cache coherence, DMA, SPC/fuse, clocks, pads or physical UART/PI12. The default `_dputs` provider is silent. The 6,252-byte raw has not yet been run through the pinned native/SPL/capsule builder; the old 6,248-byte stub pairing is not evidence for this new image. All memory/install/hardware gates remain false.
+
+**Next bounded task:** pair this exact 6,252-byte raw in the existing pinned host-only native/SPL/capsule fixture, retain both capsule binaries, and run the Linkslot semantic auditor. Do not modify BaseOS product code; any fixture-only integration remains external test infrastructure. No device I/O or firmware/payload execution.
