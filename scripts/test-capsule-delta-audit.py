@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic tests for scripts/audit-capsule-delta.py."""
 import importlib.util
+import json
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -43,6 +46,30 @@ def main() -> None:
         assert "length mismatch" in str(exc)
     else:
         raise AssertionError("length mismatch must fail closed")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        reference_path = root / "reference.bin"
+        candidate_path = root / "candidate.bin"
+        output_path = root / "delta.json"
+        reference_path.write_bytes(reference)
+        candidate_path.write_bytes(bytes(candidate))
+        subprocess.run(
+            [
+                sys.executable, str(MODULE),
+                "--reference", str(reference_path),
+                "--candidate", str(candidate_path),
+                "--output", str(output_path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        raw = output_path.read_bytes()
+        assert raw.endswith(b"\\n")
+        persisted = json.loads(raw)
+        assert persisted["different_byte_count"] == 4
+        assert persisted["different_range_count"] == 3
+        assert persisted["classification"] == "UNCLASSIFIED"
     print("capsule delta audit: all tests passed")
 
 
