@@ -28,7 +28,7 @@
 
 **并行线（存在，但不计入 Milestone A 进度）：** M1 自建 SPL 路线并未终止，2026-11-29 19:00 起在 `main` 上以 **geometry-only 契约**继续推进——链接出 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，用于证明 SRAM/heap/GPT 表地址几何关系；审计强制 `execution_authorized=false`，CI 只产出 `M1-GEOMETRY-CONTRACT.json`。
 
-- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的 LK stub raw → native firmware → SPL → capsule host-only 配对链现已跑通，但 stub 不可启动且 capsule 59-byte delta 未分类，因此仍不能进入可启动候选验收。A 的其余关键缺口是可用的最小 LK payload 与外部可观测通道资格化，见第 3 节。
+- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；LK stub raw → native firmware → SPL → capsule 的 host-only 配对与 59-byte capsule delta 分类均已完成。该 delta 全部映射到派生校验值/生成代际字段，64 KiB stock payload 完全不变。当前真正的 A-blocker 是可启动的最小 LK BL33 payload；外部可观测通道资格化仍是独立 A-risk，见第 3 节。
 - 该线的价值在于：一旦 A 需要"真 SPL"，几何关系已有可复用结论。风险在于：它持续吸收工时（11-29 原则文档发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR），容易再次压过 A。
 
 
@@ -52,7 +52,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 stock 基线已通过 byte-exact 复现。stub-LK raw → native firmware → SPL → capsule 的 host-only 配对链也已执行成功（BaseOS pinned source 仅作外部构建器；Linkslot 负责 payload、patcher、集成策略与验收）。LK raw 6,248 B，SHA-256 `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515`；native generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`；firmware 287,232 B / SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb` / FNV `0x93b888df`；loader extent 32,768 B；SPL 49,152 B；36/36 capsule proofs 与 2/2 entry checks 通过。raw SHA 已绑定 generation/source manifest。**配对构建已闭合（host 级），但配对验收未闭合**：capsule SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502` 与 stock reference SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f` 不同，比较器报告 59 bytes 不同。下载并检查了 paired artifact #15338324190 与 stock baseline artifact #14877904442，两者都未包含 capsule 二进制，因此具体偏移无法从现有证据恢复；不得猜测。Linkslot delta reporter 与 CLI JSON 输出回归已在 Capsule delta audit #4 / run `46336079614` @ `4a601851` 通过；此前发现并修复了 JSON 末尾换行转义及测试断言转义问题。等待两份原始 capsule 输入后分类。当前 raw 仍为 stub-linked、`bootable=false`，产物仅 NON-INSTALLABLE。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：缺少可启动的最小 LK BL33 payload** | 原厂 v2 stock 基线 byte-exact 复现完成；6,248 B stub-LK raw → native firmware → SPL → capsule host-only 配对完成，raw SHA/generation 绑定、32 KiB loader extent、36/36 capsule proofs、2/2 entry checks 均通过。capsule 59-byte / 9-range delta 已经语义分类：全部属于 outer/inner eGON checksum、native FNV、generation cookie、firmware FNV immediates 或 32-byte generation；64 KiB stock payload byte-exact 不变。语义审计 run #46338288190 / artifact #15340029722，结果 `HOST_SEMANTIC_AUDIT_PASS`。当前 raw 仍为 stub-linked、`bootable=false`，所以产物仅 NON-INSTALLABLE；下一项是构建真正可启动的最小 LK BL33 payload，而不是继续扩大 capsule delta 审计。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -97,7 +97,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **纠正 59-byte capsule mismatch**：配对构建 run #46333086185 已完成 raw → native → SPL → capsule，host proofs 36/36 + 2/2 通过，但 59-byte delta 尚未分类。已确认 artifact #15338324190 的上传清单漏掉两个 capsule 二进制。为此已在外部 BaseOS 审计分支 `audit/rg34xx-native-reproduction-restore-20261130` 修正 host-only fixture workflow：保留原厂 reference 与生成 capsule，并调用固定 Linkslot delta auditor。新运行 #46336657906（fixture commit `8566b504`）正在执行；只有该运行成功且产物可下载后，才开始偏移分类。不得简单豁免差异。
+1. **Capsule delta 分类已闭合（host 语义级）**：外部 fixture run #46338288190 / artifact #15340029722 保留了两份原始 capsule，并调用固定 Linkslot semantic auditor。报告确认 59 个不同字节分布在 9 个范围，全部映射到派生校验值或 generation-bound 字段；64 KiB stock payload byte-exact，外层 128 KiB 与内层 48 KiB eGON checksum 均通过。详细逐偏移证据见 reports 分支 `capsule-delta-semantic-audit-20261130/README.md`。此项不代表 payload 可启动或硬件资格化。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
@@ -108,7 +108,7 @@ hardware_applied            = 0
 
 ### 2026-11-30 workflow availability correction
 
-Historical note (superseded): BaseOS `main` does not contain the restored reproduction workflow; the pinned host-only workflow and LK substitution path are maintained only on the dedicated BaseOS audit branch. Stock byte-exact reproduction and stub-LK pairing have both run. The current remaining fixture task is to retain the two capsule binaries and emit the delta report; this was addressed by fixture commit `8566b504` and is being rerun as #46336657906. This is external test infrastructure, not BaseOS product development.
+Historical note (superseded): BaseOS `main` does not contain the restored reproduction workflow; the pinned host-only workflow and LK substitution path are maintained only on the dedicated BaseOS audit branch. The audit fixture now retains both capsule binaries and emits a semantic report. The 59-byte delta is fully mapped to derived/generation-bound fields in run #46338288190. This is external test infrastructure, not BaseOS product development.
 
 
 
@@ -134,7 +134,7 @@ Historical note (superseded): BaseOS `main` does not contain the restored reprod
 
 ### 2026-11-30 LK override patcher re-found and verified
 
-Historical note (superseded): the LK override patcher and apply/check/restore tests passed; the subsequent end-to-end stub-LK raw → native → SPL → capsule host pairing also passed at host level in #46333086185. The current gap is capsule-delta evidence retention/classification, not a missing pairing implementation. The 6,248 B input remains stub-linked and non-bootable.
+Historical note (superseded): the LK override patcher, apply/check/restore tests, end-to-end stub-LK pairing and capsule delta semantic classification have all passed at host level. The 6,248 B input remains stub-linked and non-bootable; the active blocker is a real minimal bootable LK BL33 payload.
 
 
 
@@ -144,9 +144,9 @@ Historical note (superseded): the LK override patcher and apply/check/restore te
 - 外部 host-only CI run [#46333086185](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185)，审计分支提交 `59f7b52be30f247dbbc4a53e7718d98de495ad5a`，artifact #15338324190（SHA-256 `20f6366406262e871b12658d8b6c4ef81848243af9878af467c0ffd7647ef0f1`）。
 - LK raw: 6,248 B, SHA-256 `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515`; Linkslot source pin `636099699f56f402ecfa9e7848f5618b431639bc`; GammaOS LK pin `9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`.
 - Native: generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`; firmware 287,232 B SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb`, FNV decimal `2478344415`; final loader 32,768 B SHA `771564f435bc1a2531fc351aad90738222b103299f3e7aa24447fee1f280fb50`. Manifest confirms raw SHA source binding and template ELF/map are not misrepresented as final LK loader metadata.
-- SPL 49,152 B. Capsule 131,072 B SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502`. 36/36 host/Unicorn cases and 2/2 entry cases passed. However, capsule differs from pinned stock capsule at 59 bytes (expected stock SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f)); therefore byte-exact comparison is false. This is not a regression by itself because LK substitution changes the loader/generation, but the exact differing offsets and expected-field policy must be audited before treating pairing as closed.
+- SPL 49,152 B. Capsule 131,072 B SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502`. 36/36 host/Unicorn cases and 2/2 entry cases passed. The 59-byte delta from stock SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f` is fully mapped: outer checksum, capsule native-FNV/cookie, inner SPL checksum, SPL cookie/firmware-FNV immediates, and embedded generation. The 64 KiB stock payload is unchanged. See the semantic audit report; byte-exact whole-capsule comparison is expected to be false after LK substitution, not an unexplained mismatch.
 - Artifact classification: `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`. No media write, firmware install, or payload execution.
-- **Artifact gap diagnosed and fixture correction underway:** artifact #15338324190 omitted both 131,072-byte capsule binaries because the workflow upload list did not include them. The external audit-branch fixture now explicitly uploads `build/native-capsule/capsule.egon.bin` and `expected-reference/manifest/native/rg34xx/capsule.bin`, then invokes the pinned Linkslot delta auditor. Rerun #46336657906 is in progress. Linkslot's reporter and CLI regression pass (#46336079614); it emits exact changed ranges/old-new hex but leaves classification `UNCLASSIFIED` / acceptance `NOT_EVALUATED`. After the new artifact is published, download both inputs and independently verify the generated delta JSON before semantic classification.
+- **Capsule semantic audit complete:** corrected external fixture workflow commit `ca91ac38228c54cc312f64116b5d488331e8f00f` ran successfully as #46338288190. Artifact #15340029722 includes both capsule binaries, delta JSON and semantic audit JSON. Linkslot semantic auditor commit `5a56030f7fd53b824cd5c158fa93756e61251b32` independently checked both generations/manifests, stock-payload invariance, FNV literals, AArch64 MOVZ/MOVK constants and outer/inner eGON checksums. Result: 59/59 changed bytes classified, 9/9 ranges mapped, no unexpected changed offsets. The result remains host-only and NON-INSTALLABLE.
 
 ## 7. 文档地图
 
