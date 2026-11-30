@@ -97,12 +97,13 @@
 | BL31→BL33 EL1 交接（模拟） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`、`VBAR_EL1=0` |
 | UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`；**DLAB=1 时 `+0x04` 是 DLH 不是 IER**；DLL=13、FCR=7、LCR=3、MCR=3 |
 | BL33 stub 级 host 包装 | 6,252 B stub-linked raw + 固定 1,596 B TOC1 header → 6,656 B host-only wrapper；entry/vector/header SHA/512 B 对齐/32 KiB extent 回归通过；不是 production LK image 或 native SPL 配对 |
+| 原厂 native/SPL/capsule 同代基线 | BaseOS run #45301188593 @ `448d7f4f` 用 pinned source `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 重建；capsule SHA `bf886995...` 与当前 Boot0 primary capture 完全相同，firmware SHA/size/FNV 与 reports manifest 一致；36 个 Unicorn host cases 和 byte-exact reference comparison 通过；hardware/durable-install 均 false | BaseOS artifact #14877904442 |
 
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 最小 LK host link/wrapper 已闭合；BaseOS raw-capsule v2 外层 RTC/WDT + 内层只读 adopt + `native-health` 串行 supervisor 的源码/假 MMIO 检查通过（run #46328368467 @ `60ae4517` steps 11–12）。仍缺最小 LK raw 与同一代 native SPL/firmware constants/FNV/manifest 配对；必要的 p4/active-boot 准备字节未在仓库完整归档，且 WDT 跨 RMR3 / 早期拒绝恢复未证明。完整 LK 正常运行时图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 原厂 v2 native/SPL/capsule 基线已在 BaseOS CI 同代重建，capsule SHA 与当前 primary Boot0 capture 相同；但 Linkslot 最小 LK raw 尚未注入并生成新的 native firmware/FNV/SPL generation。协议源码/health fake-MMIO 通过（Linkslot run #46328368467 @ `60ae4517` steps 11–12）。WDT 跨 RMR3 和外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
