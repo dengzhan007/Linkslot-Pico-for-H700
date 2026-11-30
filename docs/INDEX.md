@@ -109,7 +109,7 @@
 | 外部可观测通道 | **A-risk** | UART0 的 SPL→BL31 静态链已闭合：匹配 SPL source/link map 支持 UART0 early setup，精确 BL31 binary 有 enabled-gate reuse 分支并尝试 SPC non-secure setup；但 fuse effectiveness、BL33-entry live access state 与 PH0/PH1 实际板级 net 未证明。FCC RG34XX/SP commonality letter 和 SP-side参考仅支持型号/SoC映射；FCC internal photos 没有 PH0/PH1 pad/net 标注，未找到非SP具体 PCB revision 的可追溯 PH0/PH1→test-pad 资料。PI12 虽由精确目标 DTB 标为 work_led，但 pinned native SPL panel sequence 实际设置的是 PI14/PI15，matched BL31 PIO scan 只发现 PH 寄存器访问；没有证据证明 PI12 在 BL33 handoff 时已配置/翻转，原厂 kernel consumer 与电气极性未知。PI11 是 low-power LED，不得复用。marker 仍只在 BSS 内；停止重复寄存器逆向，等待新的物理板级证据或另行批准的只读观测 |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | BL31 Unicorn trace 对当前 32 KiB BL33 slot 观察到 0 CPU data read/write，但 DMA/secure-world/cache alias/secondary-core 与全 DRAM PFN owner 未闭合；`0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
-| GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
+| GIC/tick/heap/newlib/RTC/SDC0 与完整运行时 | B-deferred | Linkslot 1.0.49 no_std Frontend + 真实 mGBA 静态 API/VFS v3 cross-link、H700 CMD17→GPT→FAT32/exFAT host regressions 在 Linkslot LK Rust feasibility #1231 / run [#46359082887](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082887) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3` 105/105 通过；未执行 ROM 生命周期或设备运行。LK scheduler 是单核全局状态，其他 A53 核 BL33 handoff 状态 UNKNOWN，必须在 B 运行时前资格化；不阻塞 CPU0-only Milestone A minimal `kmain` |
 
 ### 3.3 并行线（存在，但不计入 A 进度）
 
