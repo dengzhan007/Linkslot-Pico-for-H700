@@ -27,7 +27,7 @@
 | 这是什么 | 面向 **Anbernic RG34XX（非 SP）/ Allwinner H700 / Cortex-A53** 的**裸机**游戏平台：开机直接进 Linkslot 游戏库，不启动 Linux |
 | 现在做什么 | **Milestone A：最小可诊断 LK 启动**（专用 TF 卡上点亮一个能输出字符的 LK，不是产品） |
 | 做完了吗 | **没有。** 从未在真机上启动过自建镜像；所有结论目前都是 host/CI 级或静态审计级 |
-| 还差什么 | capsule host 配对与 59-byte delta 语义分类已完成；A-blocker 是可启动的最小 LK BL33 payload，另有 A-risk：外部可观测输出通道未资格化 |
+| 还差什么 | 6,252 B 最小 BL33 控制流已在 Unicorn 执行通过；新 raw 尚未 native/SPL/capsule 同代配对，且静默 debug backend 无外部可观测输出；内存/硬件安全门仍关闭 |
 | 最大风险 | 文档/审计产出远超固件代码（11-29 单日 620 提交里约 96% 是 docs/scripts/tools），"看起来在推进"但可上机的东西没增加 |
 | 能不能上机 | **不能。** 四道安全门全关，任何实机写入/执行都需要用户逐次单独授权 |
 
@@ -251,11 +251,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；host-only run #46333086185 完成 6,248 B stub-LK raw → native firmware → SPL → capsule 配对，36 个 capsule proofs 与 2 个 entry checks 通过；后续 semantic audit run #46338288190 将 59-byte / 9-range delta 全部映射到派生/代际字段，确认 64 KiB stock payload 不变。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 reports 分支 `capsule-delta-semantic-audit-20261130/README.md`。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；旧 6,248 B stub raw 的 host pairing 与 59-byte delta semantic audit 已闭合。新 6,252 B 最小 LK raw 在 Linkslot run #46341851889 完成 Unicorn 控制流执行并发现/修复 CRT0 self-relocation 4-byte 偏差；新 raw 尚未 native/SPL/capsule 配对。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **可启动最小 LK BL33 payload**（A-blocker）：stub-LK native/SPL/capsule 配对和 59-byte delta 语义分类均已闭合，不能继续把 capsule mismatch 当作阻塞项。下一步应沿 Linkslot-owned LK overlay / minimal-link 路线实现真正可执行的 AArch32 BL33 入口与最小平台初始化，继续 host link / ELF / memory-layout 静态验证；真机写入与 payload 执行仍需独立授权。
+1. **新 6,252 B 最小 LK raw 的 native 同代配对**（A-blocker）：真实 CRT0/vector/kmain/board-hook 控制流已在 Unicorn 执行通过；下一步将该 exact raw 作为 Linkslot-owned 输入送入 pinned native/SPL/capsule host-only 构建，保留二进制并审计 generation、loader extent、stock payload invariance 和 capsule 派生字段。不得沿用旧 6,248 B stub raw 的配对证据。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
 3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
