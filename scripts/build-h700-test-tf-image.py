@@ -48,6 +48,10 @@ def sha_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def spl_generation(manifest: dict) -> str | None:
+    return manifest.get("generation") or manifest.get("native_loader", {}).get("generation")
+
+
 def fnv1a(data: bytes) -> int:
     value = 2166136261
     for byte in data:
@@ -169,7 +173,7 @@ def validate_inputs(source: Path, raw: Path, capsule: Path, firmware: Path,
             native.get("loader_sha256") == "695189f54c1acb41febbcd9b076ff3075def437f7ad15933661f4b75ceed9e88",
             "native loader extent/hash differs from the paired candidate")
     require(spl.get("spl_bytes") == 49152 and spl.get("spl_sha256") == SPL_SHA256 and
-            spl.get("native_loader", {}).get("generation") == GENERATION and spl.get("native_dram") is True and
+            spl_generation(spl) == GENERATION and spl.get("native_dram") is True and
             spl.get("inner_mode") == "adopt-only" and spl.get("protocol_version") == 2 and
             spl.get("raw_capsule") == native.get("raw_capsule"),
             "SPL is not the paired RG34XX raw-capsule v2 adopt-only build")
