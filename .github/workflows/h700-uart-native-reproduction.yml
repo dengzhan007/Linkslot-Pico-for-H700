@@ -269,7 +269,8 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
               build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
               bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
-              python3-dev swig device-tree-compiler ca-certificates' >/dev/null
+              python3-dev python3-setuptools python3-pip swig \
+              device-tree-compiler ca-certificates' >/dev/null
           docker exec baseos-h700-mainline bash -c 'command -v aarch64-linux-gnu-gcc'
           docker exec baseos-h700-mainline bash -c 'command -v bison'
           docker exec baseos-h700-mainline bash -c 'aarch64-linux-gnu-gcc --version | head -1'
@@ -293,8 +294,9 @@ jobs:
           docker exec baseos-h700-mainline /bin/sh -c 'ls -la /work/spl-uart 2>&1 | head -30'
           echo "=== configure.log ==="
           docker exec baseos-h700-mainline /bin/sh -c 'tail -n 80 /work/spl-uart/configure.log 2>&1'
-          echo "=== build.log ==="
-          docker exec baseos-h700-mainline /bin/sh -c 'tail -n 80 /work/spl-uart/build.log 2>&1'
+          echo "=== build.log (errors first) ==="
+          docker exec baseos-h700-mainline /bin/sh -c 'grep -inE "error|not found|Traceback|undefined" /work/spl-uart/build.log 2>&1 | head -25'
+          docker exec baseos-h700-mainline /bin/sh -c 'tail -n 40 /work/spl-uart/build.log 2>&1'
           exit 1
       - name: Build and verify the outer 128 KiB capsule
         run: |
