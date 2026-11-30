@@ -177,6 +177,17 @@ jobs:
           (root / "uart0-optin-host-package.json").write_text(json.dumps(report, indent=2) + "\\n")
           print(json.dumps(report, indent=2))
           PY
+          (
+            cd "$root"
+            sha256sum \
+              lk-bl33-overlay-uart0-optin-link-only.elf \
+              lk-bl33-overlay-uart0-optin-link-only.map \
+              lk-bl33-overlay-uart0-optin-link-only.bin \
+              lk-bl33-overlay-uart0-optin-packaged.bin \
+              lk-bl33-overlay-uart0-optin-packaged.bin.manifest.json \
+              uart0-optin-link-only-manifest.json \
+              uart0-optin-host-package.json >> SHA256SUMS.txt
+          )
       - name: Verify exact minimal LK ELF to raw and map provenance
         run: |
           python3 - <<'PY'
