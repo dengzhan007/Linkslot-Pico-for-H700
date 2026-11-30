@@ -137,7 +137,7 @@ jobs:
           if regenerated.read_bytes() != raw.read_bytes():
               raise SystemExit("ELF -> raw reproduction mismatch")
           hdr = subprocess.check_output(["readelf", "-h", str(elf)], text=True)
-          if "ELF32" not in hdr or "ARM" not in hdr or not re.search(r"Entry point address:\\s+0x4a000000", hdr):
+          if "ELF32" not in hdr or "ARM" not in hdr or not re.search(r"Entry point address:\s+0x4a000000", hdr):
               raise SystemExit("ELF header is not the expected ELF32/ARM BL33 entry")
           symbols = subprocess.check_output(["llvm-nm", "-n", str(elf)], text=True)
           required = ["_start", "lk_bl33_entry", "kmain", "h700_minimal_boot", "abort_stack", "abort_stack_top", "_end"]
@@ -178,7 +178,7 @@ jobs:
                        root / "packaging-integration.json"):
               data = path.read_bytes()
               manifest["files"][path.name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-          (root / "minimal-lk-artifact-provenance.json").write_text(json.dumps(manifest, indent=2) + "\\n")
+          (root / "minimal-lk-artifact-provenance.json").write_text(json.dumps(manifest, indent=2) + chr(10))
           print(json.dumps(manifest, indent=2))
           PY
           (cd build/minimal-link/result && sha256sum minimal-lk-artifact-provenance.json >> SHA256SUMS.txt)
