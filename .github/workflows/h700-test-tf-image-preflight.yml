@@ -1,0 +1,27 @@
+name: H700 test TF image preflight tools
+
+on:
+  push:
+    branches: [porting/linkslot-1.0.45-feasibility]
+    paths:
+      - ".github/workflows/h700-test-tf-image-preflight.yml"
+      - "scripts/build-h700-test-tf-image.py"
+      - "tests/test_build_h700_test_tf_image.py"
+      - "docs/test-tf-card-preflight.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Python syntax
+        run: python3 -m py_compile scripts/build-h700-test-tf-image.py tests/test_build_h700_test_tf_image.py
+      - name: GPT and eGON preflight unit tests
+        run: python3 tests/test_build_h700_test_tf_image.py
