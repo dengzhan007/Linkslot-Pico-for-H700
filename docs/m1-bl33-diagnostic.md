@@ -1,3 +1,7 @@
+> **作废 / 历史规格（2026-11-30）**：本文件中的旧 M1 编号、PI12 首选信号及无拆机 TF1 测试流程均不再构成有效执行要求。保留本文仅供历史追溯；不得按本文单独构建或执行诊断 payload。当前唯一有效里程碑为 Milestone A/B/C，当前 A 状态与验收定义以 [CURRENT-STATE.md](CURRENT-STATE.md) 和 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md) 为准。首测建议采用 UART0 可读字符作为验收信号，但仍须先完成板级接入核对、测试镜像交付及独立安全门；此标注不授权任何硬件操作。
+
+---
+
 # M1 — RG34XX AArch32 BL33 诊断启动规格
 
 **状态：** M1 已改为无拆机 / 独立 TF1 测试路线；尚未生成 M1 设备 payload、尚未写入测试卡、尚未执行实机启动。  
