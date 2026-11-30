@@ -100,11 +100,12 @@ hardware_applied            = 0
 
 候选镜像已由仓库现有 CI 产物生成，不再等待用户提供整张 TF 卡或完整源盘镜像。
 
-1. **外部观测通道与 Boot-ROM 查找行为（A-risk）**：UART0 保持首选，首测验收统一为 **UART0 可读字符**。需要将 PH0/PH1 映射到 RG34XX 非 SP 主板上的实际焊盘，并核实 128 KiB capsule 的 ROM 查找/加载路径。公开 Linux pinctrl 只能证明 Linux 后复用状态；不得拿 RG35XX SP 焊盘资料替代。若决定首测，拆机、UART 接线和串口采集一次规划到位，不先用亮灯/黑屏试错。
-2. **BL33 槽硅片侧 ownership（A-risk）**：保留现有匹配 BL31 47,799 次 DRAM data access trace、DMA_SEC 安全属性写入和有限 channel-register 扫描结论；不重复全 DRAM/DMA 审计。只有新出现具体 runtime consumer、descriptor/start、secure-world 或其他 bus-master 证据时才做针对性审查。测试卡可换/原卡不碰仅是介质可恢复性策略，不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
-3. **候选镜像交付与写卡前检查**：候选镜像基于 BaseOS-MultiFrontend run #44694656416/artifact #14609459432 和配对 LK artifact #15344845895；源 SHA `6edf7e98...`，候选 SHA `9f8d6078...`。完整读回与变更范围比较通过，7/7 host tests 通过 run #46368256947。写卡前仍需人工确认专用 TF 卡设备节点/容量/备份，严禁指向原卡；当前不写卡。
-4. **执行门**：只有 artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权，才可将候选镜像写入专用测试卡并上机。原卡、Boot0/TOC1 原始备份必须保持不动；当前不执行 payload。
-5. **B-deferred**：完整 LK scheduler/GIC/timer、heap/newlib、存储/VFS 与 Linkslot runtime 不得倒灌为 A 前置条件。
+1. **外部观测通道（A-risk）**：UART0 保持首选，首测验收统一为 **UART0 可读字符**。剩余实质缺口是把 PH0（TX）映射到 RG34XX 非 SP 主板的可接入焊盘，并确认安全电平与 BL33 阶段的 UART0 访问条件；PH1（RX）不是单向 proof-of-life 的必要条件。不得拿 RG34XX-SP 焊盘资料替代。拆机、被动探测、串口采集与后续诊断镜像准备一次规划到位，不先用亮灯/黑屏试错。
+2. **BootROM 媒体位置（A-risk 已收敛，不再单独阻塞）**：当前候选仍放在 stock primary LBA16（8 KiB）位置，源镜像和 capsule 的 primary eGON header/checksum 均已校验。独立 H700-family ROM 分析报告 128 KiB image load，并在 LBA16 primary checksum failure 时 retry LBA512；报告使用 RG34XX-SP 与 RG40XX V 的 ROM dumps / fallback controls，但原始 dumps 未公开，故不是本机非 SP 的直接硅片证明。结合 KNULLI 的 H700 stock 8 KiB 位置记录，现有证据支持保留 LBA16，不应因通用 Allwinner 文档提及 LBA256 而把候选移位。只有出现本机反证或新的精确 ROM dump，才重开此项。
+3. **BL33 槽硅片侧 ownership（A-risk）**：保留现有匹配 BL31 47,799 次 DRAM data access trace、DMA_SEC 安全属性写入和有限 channel-register 扫描结论；不重复全 DRAM/DMA 审计。只有新出现具体 runtime consumer、descriptor/start、secure-world 或其他 bus-master 证据时才做针对性审查。测试卡可换/原卡不碰仅是介质可恢复性策略，不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
+4. **候选镜像交付与写卡前检查**：候选镜像基于 BaseOS-MultiFrontend run #44694656416/artifact #14609459432 和配对 LK artifact #15344845895；源 SHA `6edf7e98...`，候选 SHA `9f8d6078...`。完整读回与变更范围比较通过，7/7 host tests 通过 run #46368256947。写卡前仍需人工确认专用 TF 卡设备节点/容量/备份，严禁指向原卡；当前不写卡。
+5. **执行门**：只有 artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权，才可将候选镜像写入专用测试卡并上机。原卡、Boot0/TOC1 原始备份必须保持不动；当前不执行 payload。
+6. **B-deferred**：完整 LK scheduler/GIC/timer、heap/newlib、存储/VFS 与 Linkslot runtime 不得倒灌为 A 前置条件。
 
 **停止规则**：不重复已闭合的 ELF/raw/map provenance、capsule 59-byte/9-range semantic audit、Data Abort host execution、UART0 寄存器契约或宽范围 DRAM/DMA 扫描。后续每轮必须推进具体外部观测证据或独立安全门之一。
 
