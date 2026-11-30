@@ -29,17 +29,18 @@ def make_semantic_capsule(generation: bytes, firmware_fnv: int):
     spl[semantics.GENERATION_OFFSET - semantics.NATIVE_OFFSET:
         semantics.GENERATION_OFFSET - semantics.NATIVE_OFFSET + semantics.GENERATION_BYTES] = generation
 
-    def mov_pair(value: int) -> bytes:
+    def mov_pair(value: int) -> tuple[int, int]:
         movz = 0x52800000 | ((value & 0xFFFF) << 5) | 4
         movk = 0x72800000 | (1 << 21) | (((value >> 16) & 0xFFFF) << 5) | 4
-        return struct.pack("<II", movz, movk)
+        return movz, movk
 
-    for offset, value in (
-        (semantics.COOKIE_MOVZ_OFFSET, cookie),
-        (semantics.FIRMWARE_FNV_MOVZ_OFFSET, firmware_fnv),
+    for movz_offset, movk_offset, value in (
+        (semantics.COOKIE_MOVZ_OFFSET, semantics.COOKIE_MOVK_OFFSET, cookie),
+        (semantics.FIRMWARE_FNV_MOVZ_OFFSET, semantics.FIRMWARE_FNV_MOVK_OFFSET, firmware_fnv),
     ):
-        rel = offset - semantics.NATIVE_OFFSET
-        spl[rel:rel + 8] = mov_pair(value)
+        movz, movk = mov_pair(value)
+        struct.pack_into("<I", spl, movz_offset - semantics.NATIVE_OFFSET, movz)
+        struct.pack_into("<I", spl, movk_offset - semantics.NATIVE_OFFSET, movk)
 
     struct.pack_into("<I", spl, 12, semantics.EGON_CHECKSUM_SEED)
     inner_sum = sum(struct.unpack("<" + "I" * (len(spl) // 4), spl)) & 0xFFFFFFFF
