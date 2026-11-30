@@ -7,6 +7,7 @@ cache coherency, peripheral permissions, physical clocks/pads, or silicon.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 from pathlib import Path
@@ -112,6 +113,7 @@ def main() -> None:
         "image_base": hex(BASE),
         "loader_slot_bytes": SLOT_BYTES,
         "raw_image_bytes": len(image),
+        "raw_image_sha256": hashlib.sha256(image).hexdigest(),
         "symbol_hits": hits,
         "external_memory_or_mmio_accesses": 0,
         "hardware_qualified": False,
