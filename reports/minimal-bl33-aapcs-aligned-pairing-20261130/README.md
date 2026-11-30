@@ -4,7 +4,8 @@
 **Linkslot code / test commit:** `7def27e3d73b5071964bde8e45eaf3ef4b17db43`  
 **Linkslot stack + control-flow regression:** [run #46346077675](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46346077675)  
 **External native/SPL/capsule fixture:** [run #46346224098](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346224098)  
-**Artifact:** [#15344337039](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346224098/artifacts/15344337039)
+**Final provenance-corrected rerun:** [run #46346670420](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346670420)  
+**Artifact:** [#15344845895](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346670420/artifacts/15344845895)
 
 ## AAPCS stack and control-flow result
 
@@ -58,6 +59,6 @@ Candidate capsule SHA-256: `55c62e4f469b578dcfb73937809dee51c620ba359e66d4028810
 
 This is host-side control-flow, stack-layout and binary-pairing evidence only. Unicorn does not execute BL31 ERET or model physical cache/MMU, DMA, SPC/fuse, clocks, pads, UART/PI12, or silicon exception behavior. The default debug backend remains silent. BL31 runtime memory ownership and external marker delivery are not qualified.
 
-The external fixture reports `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`, `payload_execution_performed=false`, `external_observation_qualified=false`, and `physical_wdt_retention_proven=false`.
+The provenance-corrected fixture artifact confirms `unicorn_entry_run` points to the AAPCS stack-verified Linkslot run #46346077675. The external fixture reports `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`, `payload_execution_performed=false`, `external_observation_qualified=false`, and `physical_wdt_retention_proven=false`.
 
 No BaseOS `main` changes, device I/O, TF/Boot0/TOC1 writes, firmware installation, or target payload execution occurred.
