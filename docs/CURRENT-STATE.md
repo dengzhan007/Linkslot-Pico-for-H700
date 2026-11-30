@@ -45,12 +45,13 @@
 | BL31 数据访问边界（模拟级） | 47,799 次访问全部落在 `[0x48000000,0x49000000)`，无一落在 `[0x40080000,0x42000000)` | 入口状态审计 #14 |
 | UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`/`THR=0x00`；DLAB=1 时 `+0x04` 是 DLH 而非 IER；DLL=13、FCR=7、LCR=3、MCR=3 | UART0 source audit #9 |
 | 通用 LK 对象去 MTK 化 | `kmain`/`debug.c` 的 MTK GPT/RTC/ram-console 依赖已条件排除，H700 提供静默 `_dputc` 与非返回 `platform_halt` | [h700-lk-project.md](h700-lk-project.md) |
+| BaseOS raw-capsule v2 专用 test-TF 协议（源码/假 MMIO 级） | 外层拥有 GP14/GP15 + WDT commit；内层仅 adopt/read；Linux `native-health` 使用共享 `flock`、先健康检查后写入、清 pair 后停 WDT；source audit 与实际 health C fake-MMIO 回归通过 | Linkslot LK Rust feasibility run #46328368467 @ `60ae4517350857eb5b763acb3609fc2f2318e243`，steps 11–12 |
 
 **未闭合（阻塞 Milestone A 或构成 A-risk）：**
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 6,252 B 最小 LK raw 已与真实 pinned CRT0/异常向量/`arch_disable_ints` 完成 host link；固定 TOC1 header + wrapper 输出 6,656 B host-only 包，entry/vector/header SHA/512 B 对齐/32 KiB extent 检查通过。仍缺将这份最小 raw 与同一代 native SPL、firmware constants/FNV 和 manifest 做安全的 host-only 配对。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**；所有产物保持 NON-INSTALLABLE。详见 `h700-bl33-image-format.md` §3.1 |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 6,252 B 最小 LK raw + 固定 TOC1 header 的 6,656 B host-only wrapper 已通过。BaseOS raw-capsule v2 的外层 RTC/WDT 所有权、内层只读 adopt、`native-health` 串行健康确认源码/假 MMIO 检查已通过；但尚未与此 LK raw 生成同一代 native SPL/firmware constants/FNV/manifest。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。配对产物必须 NON-INSTALLABLE；物理 WDT 跨 RMR3 保持与外层早期拒绝恢复仍未证明。详见 `h700-bl33-image-format.md` §3.1 与 `m1-oneshot-capsule-audit.md`（历史 M1 方案边界） |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -95,7 +96,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **Milestone A 最小 BL33/native 配对**：不再要求完整 LK 86-object runtime graph。以已闭合的 6,252 B 最小 LK raw 为输入，先审查 pinned BaseOS raw-capsule v2 的外层 GP14/GP15 + WDT commit、内层 adopt-only 校验和 failure/recovery 未闭合项，判断它是否满足已接受的专用 test-TF 协议及监督者要求；再决定 host-only pairing 是否可复用该路径，或需独立 M1 one-shot builder。任何输出均 NON-INSTALLABLE，不写设备、不执行 payload，内存门与执行门保持关闭。
+1. **补齐精确 host-build 输入，再做最小 BL33/native 配对**：raw-capsule v2 的源代码与 Linux health supervisor 已按专用 test-TF 口径审计，见 run #46328368467 @ `60ae4517350857eb5b763acb3609fc2f2318e243`（steps 11–12 success；整个大 workflow 尚在后续步骤）。但标准 `build-release.py` 不是无状态 one-shot，且精确配对构建依赖 BaseOS `work/rg34xx/boot-prefix.img`、`work/rg34xx/boot-gzip/boot.img` 与 `boot-package.bin`。这些准备输入目前未在 pinned BaseOS Git tree 或 Linkslot `reports` 分支完整保存：现有报告注明 64 MiB p4 dump、active-boot.img 和拆分 firmware binaries 留在原采集机本地；仓库只保存其清单以及 TOC1 package。缺少原始字节时不得合成或猜测。先将这些 host-only 输入按 SHA-256 清单归档/提供，再在 disposable checkout 中调用已审计的 v2 native/SPL/outer builder，生成 NON-INSTALLABLE 同代配对并核对 generation、firmware size/FNV、SPL 和 manifest。WDT 跨 RMR3 与外层早期拒绝恢复仍是硬停止条件；不得写设备或执行 payload。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
