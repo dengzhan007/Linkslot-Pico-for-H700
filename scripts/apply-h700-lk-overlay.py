@@ -220,7 +220,7 @@ lk_bl33_entry:
         raise RuntimeError("unexpected crt0 self-relocation instruction; refusing to patch")
     patched = patched.replace(
         relocation,
-        "ldr\t\tr1, =(.Laddr - _start)\n\tsub\t\tr0, r0, r1",
+        "adr\t\tr0, .Laddr\n\tldr\t\tr1, =(.Laddr - _start)\n\tsub\t\tr0, r0, r1",
         1,
     )
 
