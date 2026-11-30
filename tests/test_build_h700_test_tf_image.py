@@ -38,7 +38,9 @@ def make_gpt(path):
     header[:8] = b"EFI PART"
     struct.pack_into("<I", header, 8, 0x00010000)
     struct.pack_into("<I", header, 12, 92)
-    struct.pack_into("<QQQQQ", header, 24, 1, sectors - 1, 34, sectors - 34, 2)
+    struct.pack_into("<QQQQ", header, 24, 1, sectors - 1, 34, sectors - 34)
+    header[56:72] = bytes.fromhex("00112233445566778899aabbccddeeff")
+    struct.pack_into("<Q", header, 72, 2)
     struct.pack_into("<III", header, 80, 128, 128, table_crc)
     check = bytearray(header[:92])
     struct.pack_into("<I", check, 16, 0)
