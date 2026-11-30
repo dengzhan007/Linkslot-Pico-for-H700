@@ -258,10 +258,10 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **生成完整测试 TF 候选镜像**：host 组装器与写卡前清单已提交，6 个 GPT/eGON/preflight tests 通过（run [#46366396616](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46366396616) @ `f06dbebca8502cb99cafd073ce694acd8576ac94`）；当前配对 artifact 的 raw/native/SPL/capsule manifest、generation、eGON、SHA/FNV 10 项交叉检查通过。需要 RG34XX 非 SP 原卡的完整只读整盘镜像；仓库现有 36 MiB prefix 不是完整镜像。组装器只写输出文件，不接触块设备；候选仍 `bootable=false`，不授权上机。
-2. **UART0 一次性首测准备**：首测验收口径统一为 UART0 可读字符；确认 PH0/PH1 到非 SP 主板焊盘映射、ROM capsule 查找/加载行为和物理串口条件。若决定首测，拆机/接线/采集一次规划到位。
-3. **BL33 硅片侧 memory ownership**：不重复已完成的全镜像/DMA bounded scan；仅在出现新的具体 runtime consumer、DMA descriptor/start、secure-world 或其他 bus-master 证据时做针对性审查。测试卡可换不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
-4. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次启动单独授权后，才写专用测试卡并执行。原卡、Boot0/TOC1 备份保持不动。
+1. **UART0 + Boot-ROM lookup**：UART0 可读字符是首测验收口径；核实 PH0/PH1 到 RG34XX 非 SP 主板实际焊盘的映射，并确认 128 KiB capsule 的 ROM 查找/加载路径。首测时拆机、接线、串口采集一次规划到位。
+2. **BL33 硅片侧 memory ownership**：仅在出现新的具体 runtime consumer、DMA descriptor/start、secure-world 或其他 bus-master 证据时做针对性审查；不重复已完成的宽范围 DRAM/DMA 扫描。
+3. **测试介质候选已生成**：BaseOS-MultiFrontend test image run [#44694656416](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/44694656416) / artifact #14609459432 与 LK pairing artifact #15344845895 已配对；候选镜像 SHA-256 `9f8d607878d6488e6b44e80fae93f94d83950f863890b7bfba23cfa33c30b18b`，全量变更范围比较和 readback 通过；7/7 host tests run [#46368256947](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46368256947)。镜像保持 non-bootable/non-installable，不等于已获写卡或执行授权。
+4. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权后，才写专用测试卡并执行；原卡、Boot0/TOC1 备份保持不动。
 5. **B-deferred**：scheduler/GIC/timer、heap/newlib、完整存储/VFS 与 Linkslot runtime 不得阻塞最小 A。
 ---
 
