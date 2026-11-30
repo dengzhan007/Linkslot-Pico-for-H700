@@ -49,6 +49,31 @@ Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platfor
 | Heap, newlib, RTC, SDC0/VFS, Rust runtime | **B-deferred** | Not touched by a no-heap proof-of-life |
 | Display, audio, input, emulator cores, cloud/MOD/Web | **C-deferred** | Product functionality, not first entry proof |
 
+## UART0 opt-in diagnostic host packaging — 2026-11-30
+
+The existing minimal-link regression already compiles and links a separate
+`H700_UART0_DEBUG_ENABLE=1` ELF while asserting that the default silent ELF
+does not contain `h700_uart0_putc_inherited`. This remains a link-only
+qualification; it does not execute the UART writer.
+
+The workflow now additionally:
+- converts only the opt-in ELF to a separate raw binary with `llvm-objcopy`;
+- wraps that raw with the pinned vendor header template using
+  `scripts/package-h700-bl33.py`;
+- records raw/package SHA-256 and byte counts in
+  `uart0-optin-host-package.json`;
+- asserts the wrapper marks the package non-installable and not
+  hardware-validated.
+
+This is deliberately **not** the native firmware/SPL/capsule pairing step.
+No SPL or capsule is generated, no test-TF image is assembled, and the
+default silent raw/package remains unchanged. The opt-in package is a
+host-side diagnostic artifact only; it is not bootable, installable or
+authorized for execution. The physical P3 TX route is confirmed, but BL33
+UART MMIO permission and clock continuity remain unqualified. Silicon
+memory ownership and secondary-core state also remain open. Do not write
+this artifact to a card or execute it.
+
 ## What this changes
 
 The previous plan treated a real LK scheduler timer/GIC provider as a near-term blocker. That was too broad for Milestone A. It remains a blocker for **Milestone B normal LK runtime**, but it should no longer prevent construction of a reduced first-boot candidate.
