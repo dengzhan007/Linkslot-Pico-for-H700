@@ -5,6 +5,7 @@
 ### 2026-11-30 — Capsule 59-byte delta semantic classification
 
 - [`capsule-delta-semantic-audit-20261130/`](capsule-delta-semantic-audit-20261130/README.md) — all 59 changed bytes in 9 ranges are mapped to outer/inner eGON checksums, capsule native-FNV and generation-cookie literals, SPL generation-cookie and firmware-FNV MOVZ/MOVK literals, and the embedded 32-byte generation. The 64 KiB stock payload is byte-exact; both eGON checksums validate. Linkslot semantic auditor reports `HOST_SEMANTIC_AUDIT_PASS`; this is not bootability or hardware qualification. External host-only fixture run [#46338288190](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190), artifact [#15340029722](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190/artifacts/15340029722).
+- [`minimal-bl33-unicorn-entry-20261130/`](minimal-bl33-unicorn-entry-20261130/README.md) — executes the linked 6,252 B H700 minimal BL33 image from `_start` through `platform_halt` under Unicorn, with a 32 KiB-only map and zero external memory/MMIO accesses. Also records the CRT0 self-relocation 4-byte fix. Host-only; image remains non-bootable/non-installable and is not yet paired through native/SPL/capsule.
 
 ### 2026-11-30 — Stub-LK native/SPL/capsule pairing
 
