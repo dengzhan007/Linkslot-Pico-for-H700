@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_MODE_LITTLE_ENDIAN
-from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_PC, UC_ARM_REG_R4, UC_ARM_REG_SP
+from unicorn.arm_const import (UC_ARM_REG_CPSR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_SP)
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_INVALID
 
 BASE = 0x4A000000
@@ -78,7 +78,9 @@ def main() -> None:
             machine.emu_stop()
 
     def on_invalid(machine: Uc, access: int, address: int, size: int, value: int, _data: object) -> bool:
-        invalid_accesses.append(f"unmapped access={access} address={address:#x} size={size} value={value:#x}")
+        regs = {name: machine.reg_read(reg) for name, reg in (("cpsr", UC_ARM_REG_CPSR), ("sp", UC_ARM_REG_SP), ("r0", UC_ARM_REG_R0), ("r1", UC_ARM_REG_R1), ("r2", UC_ARM_REG_R2), ("r3", UC_ARM_REG_R3), ("r4", UC_ARM_REG_R4), ("pc", UC_ARM_REG_PC))}
+        insn = bytes(machine.mem_read(last_pc, 4)).hex() if BASE <= last_pc <= BASE + SLOT_BYTES - 4 else "unmapped"
+        invalid_accesses.append(f"unmapped access={access} address={address:#x} size={size} value={value:#x} insn@{last_pc:#x}={insn} regs={regs}")
         return False
 
     uc.hook_add(UC_HOOK_CODE, on_code)
