@@ -11,13 +11,14 @@ spec.loader.exec_module(audit_module)
 
 
 def fixture():
-    loader = {"extents": {"loader": {"sha256": "a" * 64, "payload_bytes": 32768}}}
+    loader_sha256 = "a" * 64
+    loader = {"extents": {"loader": {"sha256": loader_sha256, "payload_bytes": 32768}}}
     state = {
         "package_sha256": audit_module.PACKAGE_SHA256,
         "boot0_sha256": audit_module.BOOT0_SHA256,
         "errors": [],
         "eret": [{"entry": "0x4a000000", "spsr": "0x1d3"}],
-        "bl33_candidate_sha256": loader["loader_sha256"],
+        "bl33_candidate_sha256": loader_sha256,
         "bl33_candidate_bytes": 32768,
         "dram_data_access_trace": [
             {"kind": "read", "first": "0x4a000100", "last": "0x4a000103", "count": 1},
