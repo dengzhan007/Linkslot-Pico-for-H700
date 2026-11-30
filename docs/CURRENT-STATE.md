@@ -97,7 +97,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **纠正 59-byte capsule mismatch**：现有端到端 run #46333086185 已经完成 raw → native → SPL → capsule 配对，Linkslot patcher 本身正常，generation/source hash 绑定正确，32 KiB extent 保持，36/36 + 2/2 host proofs 通过。失败/未通过项是与 stock capture 的 capsule byte-exact 比较：59 bytes 不同；同时 firmware/generation/loader hash 按预期因 LK substitution 而改变。下一步从 artifact #15338324190 取回完整原始/生成 capsule，定位 59 个 offset，区分 header/derived checksum/generation cookie/SPL 内容；修正比较基准或真实构建问题，不能简单豁免差异。
+1. **纠正 59-byte capsule mismatch**：配对构建 run #46333086185 已完成 raw → native → SPL → capsule，host proofs 36/36 + 2/2 通过，但 59-byte delta 尚未分类。已确认 artifact #15338324190 的上传清单漏掉两个 capsule 二进制。为此已在外部 BaseOS 审计分支 `audit/rg34xx-native-reproduction-restore-20261130` 修正 host-only fixture workflow：保留原厂 reference 与生成 capsule，并调用固定 Linkslot delta auditor。新运行 #46336657906（fixture commit `8566b504`）正在执行；只有该运行成功且产物可下载后，才开始偏移分类。不得简单豁免差异。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
@@ -108,7 +108,7 @@ hardware_applied            = 0
 
 ### 2026-11-30 workflow availability correction
 
-The historical BaseOS native-generation reproduction result remains valid, but its workflow is not present on current BaseOS `main`: it was removed by commit `30bcc4d83a8d2b77ec0ca580ea330be72b2ee42c`. The current BaseOS tree also does not contain the previously referenced `patch-baseos-native-lk-override.py`. Treat both as historical references, not executable current infrastructure. The immediate engineering task is to restore a pinned, host-only reproduction path on a dedicated BaseOS audit branch, add a reviewed LK-raw substitution interface, and first reproduce the stock capsule byte-for-byte before attempting the non-installable LK-paired build. This correction changes workflow availability, not the validity of historical #45301188593 evidence or any hardware safety gate.
+Historical note (superseded): BaseOS `main` does not contain the restored reproduction workflow; the pinned host-only workflow and LK substitution path are maintained only on the dedicated BaseOS audit branch. Stock byte-exact reproduction and stub-LK pairing have both run. The current remaining fixture task is to retain the two capsule binaries and emit the delta report; this was addressed by fixture commit `8566b504` and is being rerun as #46336657906. This is external test infrastructure, not BaseOS product development.
 
 
 
@@ -134,7 +134,7 @@ The historical BaseOS native-generation reproduction result remains valid, but i
 
 ### 2026-11-30 LK override patcher re-found and verified
 
-The earlier statement that `scripts/patch-baseos-native-lk-override.py` was absent is corrected: it exists in the current Linkslot branch, together with `scripts/test-baseos-native-lk-override.py`. Linkslot LK Rust feasibility #1211 / run `46328368467` passed the patcher test and pinned BaseOS apply/check/restore steps. The patcher is the intended narrow substitution mechanism; it preserves the vendor header and active 32 KiB loader extent and binds the LK raw into generation/source hashes. The remaining gap is a full actual raw → native → SPL → capsule host pairing run, not implementation of a new override interface. The current 6,252 B raw remains stub-linked and non-bootable.
+Historical note (superseded): the LK override patcher and apply/check/restore tests passed; the subsequent end-to-end stub-LK raw → native → SPL → capsule host pairing also passed at host level in #46333086185. The current gap is capsule-delta evidence retention/classification, not a missing pairing implementation. The 6,248 B input remains stub-linked and non-bootable.
 
 
 
@@ -146,7 +146,7 @@ The earlier statement that `scripts/patch-baseos-native-lk-override.py` was abse
 - Native: generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`; firmware 287,232 B SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb`, FNV decimal `2478344415`; final loader 32,768 B SHA `771564f435bc1a2531fc351aad90738222b103299f3e7aa24447fee1f280fb50`. Manifest confirms raw SHA source binding and template ELF/map are not misrepresented as final LK loader metadata.
 - SPL 49,152 B. Capsule 131,072 B SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502`. 36/36 host/Unicorn cases and 2/2 entry cases passed. However, capsule differs from pinned stock capsule at 59 bytes (expected stock SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f)); therefore byte-exact comparison is false. This is not a regression by itself because LK substitution changes the loader/generation, but the exact differing offsets and expected-field policy must be audited before treating pairing as closed.
 - Artifact classification: `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`. No media write, firmware install, or payload execution.
-- **Artifact gap confirmed:** I downloaded and inspected artifact #15338324190. It contains manifests, reports, LK raw, SPL manifest and capsule verification JSON, but **neither the generated 131,072-byte capsule nor the 131,072-byte stock reference capsule**. Therefore the 59 differing offsets cannot be recovered from this artifact; do not invent or infer them from the count/hash. Linkslot now has `scripts/audit-capsule-delta.py` and deterministic tests. The tool emits all contiguous changed ranges with exact old/new hex and SHA-256, rejects length mismatch, and deliberately leaves classification `UNCLASSIFIED` / acceptance `NOT_EVALUATED`. Linkslot CI run #46334901470 passed. Next input requirement is the two exact capsule binaries from the same pinned build/reference; once present, run the tool, classify all ranges, then add explicit expected-change policy and invariant-byte assertions.
+- **Artifact gap diagnosed and fixture correction underway:** artifact #15338324190 omitted both 131,072-byte capsule binaries because the workflow upload list did not include them. The external audit-branch fixture now explicitly uploads `build/native-capsule/capsule.egon.bin` and `expected-reference/manifest/native/rg34xx/capsule.bin`, then invokes the pinned Linkslot delta auditor. Rerun #46336657906 is in progress. Linkslot's reporter and CLI regression pass (#46336079614); it emits exact changed ranges/old-new hex but leaves classification `UNCLASSIFIED` / acceptance `NOT_EVALUATED`. After the new artifact is published, download both inputs and independently verify the generated delta JSON before semantic classification.
 
 ## 7. 文档地图
 
