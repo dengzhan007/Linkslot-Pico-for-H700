@@ -687,14 +687,48 @@ SECTIONS
         raise RuntimeError("UART0 opt-in diagnostic link omitted the LK debug/entry path")
     uart0_optin_undefined = run(["llvm-nm", "-u", str(uart0_optin_elf)])
     if uart0_optin_undefined.strip():
-        raise RuntimeError("UART0 opt-in diagnostic link has unresolved symbols:\\n" + uart0_optin_undefined)
+        raise RuntimeError("UART0 opt-in diagnostic link has unresolved symbols:\n" + uart0_optin_undefined)
     uart0_optin_end = symbol_address(uart0_optin_nm, "_end")
     if uart0_optin_end >= IMAGE_BASE + ACTIVE_LOADER_EXTENT_BYTES:
         raise RuntimeError("UART0 opt-in link-only variant exceeds the active 32 KiB BL33 slot")
+    uart0_optin_manifest = {
+        "schema": "h700-uart0-optin-link-only-v1",
+        "scope": "compile/link integration only; never a device payload",
+        "pinned_lk_commit": LK_PIN,
+        "uart0_debug_enable": True,
+        "elf": {
+            "name": uart0_optin_elf.name,
+            "bytes": uart0_optin_elf.stat().st_size,
+            "sha256": sha256(uart0_optin_elf.read_bytes()),
+        },
+        "map": {
+            "name": uart0_optin_map.name,
+            "bytes": uart0_optin_map.stat().st_size,
+            "sha256": sha256(uart0_optin_map.read_bytes()),
+        },
+        "checks": {
+            "writer_symbol_linked": True,
+            "lk_debug_entry_linked": True,
+            "no_undefined_symbols": True,
+            "fits_active_32k_loader_extent": True,
+        },
+        "limits": {
+            "executed": False,
+            "packaged": False,
+            "installable": False,
+            "hardware_qualified": False,
+            "device_io_performed": False,
+            "payload_execution_authorized": False,
+        },
+        "runtime_end": f"0x{uart0_optin_end:08x}",
+    }
+    (out / "uart0-optin-link-only-manifest.json").write_text(
+        json.dumps(uart0_optin_manifest, indent=2) + "\\n", encoding="utf-8"
+    )
     (out / "uart0-optin-link-only-status.txt").write_text(
-        "linked=true\\nexecuted=false\\npackaged=false\\ninstallable=false\\n"
-        "hardware_qualified=false\\ndevice_io_performed=false\\n"
-        f"end=0x{uart0_optin_end:08x}\\n",
+        "linked=true\nexecuted=false\npackaged=false\ninstallable=false\n"
+        "hardware_qualified=false\ndevice_io_performed=false\n"
+        f"end=0x{uart0_optin_end:08x}\n",
         encoding="utf-8",
     )
 
