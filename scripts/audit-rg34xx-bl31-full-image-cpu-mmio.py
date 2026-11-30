@@ -243,7 +243,7 @@ def main() -> int:
     report = {
         "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v1",
         "monitor": {"size": len(raw), "sha256": digest, "base": "0x48000000"},
-        "method": "all aligned overlapping AArch64 decode windows, max 16 instructions",
+        "method": "all aligned overlapping AArch64 decode windows, max %d instructions" % WINDOW,
         "literal_word_hits": literals,
         "decoded_memory_access_candidates": accesses,
         "candidate_counts_by_window": counts,
@@ -255,6 +255,7 @@ def main() -> int:
             "Overlapping disassembly may decode data/literal bytes as instructions.",
             "Window-local register tracking is not a call graph and can produce false positives.",
             "No candidate does not prove the peripheral is never accessed through indirect or secure paths.",
+            "DMA_SEC configures channel security attribution; a write to it is not evidence of a DMA transfer or DRAM destination.",
             "Use candidates only to guide a second control-flow/source review.",
             "No device MMIO, writes, flash or payload execution were performed.",
         ],
