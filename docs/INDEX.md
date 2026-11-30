@@ -103,10 +103,10 @@
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：缺少可启动的最小 LK BL33 payload** | 原厂 stock 基线 byte-exact 复现、stub-LK native/SPL/capsule host 配对、59-byte delta 语义分类均已完成。59 个不同字节全部映射到 checksum、FNV、generation cookie 或 generation 数据，64 KiB stock payload 不变（semantic audit run #46338288190）。当前 LK raw 仍为 stub-linked、`bootable=false`，候选 NON-INSTALLABLE。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：外部可观测 marker 与异常/物理内存边界未闭合** | 最新 6,252 B raw SHA `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 已通过 Unicorn reset-to-halt + 8 KiB AAPCS stack 检查，并完成 native/SPL/capsule 配对与 59-byte/9-range semantic audit（external fixture #46346670420，artifact #15344845895；stock 64 KiB byte-exact）。进一步将精确候选 32 KiB loader 预载入匹配 BL31 Unicorn：47,799 次 DRAM data accesses 到 first ERET，BL33 slot `[0x4a000000,0x4a008000)` 0 read/0 write（fixture #46348323115，artifact #15345655180）。仍 `bootable=false/installable=false/hardware_qualified=false`；该 trace 不覆盖 DMA、secure-world、cache fill/prefetch 或物理硅片。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
-| DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
+| DRAM 所有权完整映射 | B-deferred | BL31 Unicorn trace 对当前 32 KiB BL33 slot 观察到 0 CPU data read/write，但 DMA/secure-world/cache alias/secondary-core 与全 DRAM PFN owner 未闭合；`0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
 | GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
 
 ### 3.3 并行线（存在，但不计入 A 进度）
@@ -251,14 +251,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；新 6,252 B 最小 LK raw 已完成 Unicorn 控制流与 AAPCS stack 验证；最新 raw SHA `40c6ad62…3b08a491` 已将 8 KiB early stack 对齐至 8 字节。最新 raw 已在外部 fixture run #46346224098 完成同代配对与 59-byte / 9-range semantic audit。仍非 bootable/installable，静默 debug backend 无外部观测；BL31 内存所有权和异常路径未资格化。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；最新 6,252 B raw 已完成 Unicorn 控制流/AAPCS stack、native/SPL/capsule 配对和 59-byte/9-range semantic audit。匹配 BL31 到 first ERET 的 47,799 次 DRAM data accesses 中，候选 32 KiB BL33 slot 为 0 read/0 write（#46348323115）。仍非 bootable/installable，debug backend 静默；物理观测、DMA/secure-world/cache 与异常资格化未闭合。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **完成新 generation 的 capsule delta 和最小入口资格化**（A-blocker）：6,252 B raw 已完成 Unicorn 执行和 pinned native/SPL/capsule host-only 配对；fixture rerun #3/#4 已全绿，并已保留同一 pinned stock reference capsule。capsule semantic audit 已通过（58-byte / 9-range）；下一步核查最小内存/异常环境与可观测 marker 路径。不得沿用旧 6,248 B stub generation 的 delta 偏移。
-2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
-3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
-4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
+1. **异常/故障路径静态资格化**（A-blocker）：确认 VBAR 安装前后的异常窗口、共享 early stack 的 fatal-only 语义、同步 abort 是否必定 fail-stop；不扩展到完整 LK scheduler/runtime。
+2. **外部可观测通道资格化**（A-risk，静态优先）：UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据；PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论。**不允许猜焊盘、猜 APB1/SPC 写入或进行硬件探测。**
+3. **物理内存边界补充审计**（host/static only）：把 BL31 0 read/0 write 结论限定为 CPU data trace；仅当能取得可信 DMA/secure-world/secondary-core 证据时再补齐，不以模拟结果冒充硅片 ownership。
+4. 上述静态门通过后，再评估是否需要用户批准一次**独立、可观测**的实机测试；此前不写 TF/Boot0/TOC1，不执行 payload。
 
 ---
 
