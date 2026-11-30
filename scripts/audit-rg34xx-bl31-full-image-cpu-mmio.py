@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import struct
 from pathlib import Path
 from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
@@ -195,6 +196,14 @@ def region_disassembly(raw: bytes, start: int, end: int) -> tuple[str, list[dict
     return "\n".join(listing) + "\n", branches
 
 
+def reachable_instruction_addresses(disassembly: str) -> set[int]:
+    """Parse instruction PCs emitted by the primary-entry reachable CFG walk."""
+    return {
+        int(match.group(1), 16)
+        for match in re.finditer(r"(?m)^([0-9a-fA-F]{8}):", disassembly)
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--reports-root", type=Path, required=True)
@@ -207,6 +216,14 @@ def main() -> int:
         raise RuntimeError("monitor payload identity mismatch; refusing whole-image scan")
     literals = literal_hits(raw)
     accesses = instruction_hits(raw)
+    out = args.out.resolve()
+    reachable_path = out / "bl31-reachable-disassembly.txt"
+    reachable_pcs = (
+        reachable_instruction_addresses(reachable_path.read_text(encoding="utf-8"))
+        if reachable_path.is_file() else set()
+    )
+    for hit in accesses:
+        hit["primary_entry_reachable"] = int(hit["pc"], 16) in reachable_pcs
     # The full-image candidate pass identified a dense cluster of CPUCFG
     # accesses here. Save a contiguous linear listing so reviewers can inspect
     # function shape and direct calls; it remains a candidate region, not CFG proof.
@@ -218,6 +235,7 @@ def main() -> int:
         hit for hit in accesses
         if hit["address"] == "0x%08x" % (DMA_BASE + DMA_SECURITY_OFFSET)
     ]
+    reachable_dma_security_hits = [hit for hit in dma_security_hits if hit["primary_entry_reachable"]]
     dma_channel_hits = [
         hit for hit in accesses
         if DMA_BASE + 0x100 <= int(hit["address"], 16) < DMA_BASE + 0x500
@@ -229,7 +247,9 @@ def main() -> int:
         "literal_word_hits": literals,
         "decoded_memory_access_candidates": accesses,
         "candidate_counts_by_window": counts,
+        "reachable_disassembly_present": reachable_path.is_file(),
         "dma_security_register_candidates": dma_security_hits,
+        "primary_entry_reachable_dma_security_candidates": reachable_dma_security_hits,
         "dma_channel_register_candidate_count": len(dma_channel_hits),
         "limitations": [
             "Overlapping disassembly may decode data/literal bytes as instructions.",
@@ -239,7 +259,6 @@ def main() -> int:
             "No device MMIO, writes, flash or payload execution were performed.",
         ],
     }
-    out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     report["cpu_control_region_direct_branches"] = cpu_region_branches
     (out / "full-image-cpu-mmio-candidates.json").write_text(
@@ -261,9 +280,11 @@ def main() -> int:
     lines += ["", "## DMA security-attribute candidates", ""]
     if dma_security_hits:
         for hit in dma_security_hits:
-            lines.append("- `%s`: `%s %s` (%s)." % (
+            reachability = "primary-entry reachable" if hit["primary_entry_reachable"] else "not proven primary-entry reachable"
+            lines.append("- `%s`: `%s %s` (%s; %s)." % (
                 hit["pc"], hit["mnemonic"], hit["operands"],
-                hit.get("dma_register_semantics", "register identity unresolved")
+                hit.get("dma_register_semantics", "register identity unresolved"),
+                reachability
             ))
     else:
         lines.append("- No statically decoded access candidate to DMA_SEC.")
