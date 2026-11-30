@@ -105,6 +105,7 @@ CANDIDATE_LOAD_REPLACEMENT = CANDIDATE_LOAD_ANCHOR + """
         if native_loader:
             raise ValueError("--candidate-bl33 and --native-loader are mutually exclusive")
         candidate_blob = bytearray(candidate_bl33.read_bytes())
+        candidate_file_sha256 = hashlib.sha256(candidate_blob).hexdigest()
         if len(candidate_blob) != 0x8000:
             raise ValueError("candidate BL33 must be exactly 32 KiB")
         candidate_blob[0x30:0xb0] = boot0[0x38:0xb8]
@@ -116,7 +117,8 @@ CANDIDATE_LOAD_REPLACEMENT = CANDIDATE_LOAD_ANCHOR + """
 STATE_CANDIDATE_ANCHOR = '    state["rtc_trace"] = trace'
 STATE_CANDIDATE_REPLACEMENT = STATE_CANDIDATE_ANCHOR + """
     if candidate_blob is not None:
-        state["bl33_candidate_sha256"] = hashlib.sha256(candidate_blob).hexdigest()
+        state["bl33_candidate_sha256"] = candidate_file_sha256
+        state["bl33_loaded_sha256_after_spl_header_patch"] = hashlib.sha256(candidate_blob).hexdigest()
         state["bl33_candidate_bytes"] = len(candidate_blob)
 """
 CLI_CANDIDATE_ANCHOR = '    parser.add_argument("--native-loader", type=Path)'
