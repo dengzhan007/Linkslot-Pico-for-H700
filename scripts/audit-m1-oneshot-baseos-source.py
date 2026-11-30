@@ -238,10 +238,10 @@ def audit(root: Path) -> dict:
     ack = attempt_header.split("static inline enum io_result attempt_ack", 1)[1].split(
         "#endif", 1
     )[0]
+    ack_clear = ack.split("io->write(io->context, ATTEMPT_COOKIE, 0)", 1)[1]
     require_order(
-        ack,
+        ack_clear,
         (
-            "io->write(io->context, ATTEMPT_COOKIE, 0)",
             "io->fence(io->context)",
             "pair_equal(pair_read(io), clearing)",
             "io->write(io->context, ATTEMPT_MARKER, 0)",
