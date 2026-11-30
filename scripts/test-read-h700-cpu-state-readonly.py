@@ -34,7 +34,12 @@ def main() -> int:
         return struct.pack("<I", values.get(offset, offset & 0xffffffff))
     def fake_close(fd):
         closed.append(fd)
-    got = module.read_words("/dev/mock", fake_open, fake_pread, fake_close)
+    original_geteuid = os.geteuid
+    os.geteuid = lambda: 0  # emulate the required root identity; no real device is opened
+    try:
+        got = module.read_words("/dev/mock", fake_open, fake_pread, fake_close)
+    finally:
+        os.geteuid = original_geteuid
     assert len(calls) == 5 + 16
     assert len(set(calls)) == len(calls)
     assert closed == [77]
@@ -42,7 +47,11 @@ def main() -> int:
     assert got["SYS_CFG_VER_REG"]["value"] == "0x00000000"
     assert module.classify_selector(got)["rules_match"] is True
     values[0x03000024] = 1
-    got2 = module.read_words("/dev/mock", fake_open, fake_pread, fake_close)
+    os.geteuid = lambda: 0
+    try:
+        got2 = module.read_words("/dev/mock", fake_open, fake_pread, fake_close)
+    finally:
+        os.geteuid = original_geteuid
     assert module.classify_selector(got2)["rules_match"] is False
     print("PASS: CPU state probe uses read-only pread, captures exact register set, closes fd, and classifies selector")
     return 0
