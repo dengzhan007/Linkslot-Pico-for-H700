@@ -11,15 +11,17 @@ spec.loader.exec_module(audit_module)
 
 
 def fixture():
-    loader_sha256 = "a" * 64
-    loader = {"extents": {"loader": {"sha256": loader_sha256, "payload_bytes": 32768}}}
+    item_sha256 = audit_module.TOC1_UBOOT_SHA256
+    loader = {"items": [{"name": "u-boot", "sha256": item_sha256, "size": 1048576}]}}
     state = {
         "package_sha256": audit_module.PACKAGE_SHA256,
         "boot0_sha256": audit_module.BOOT0_SHA256,
         "errors": [],
         "eret": [{"entry": "0x4a000000", "spsr": "0x1d3"}],
-        "bl33_candidate_sha256": loader_sha256,
-        "bl33_candidate_bytes": 32768,
+        "bl33_package_item_sha256": item_sha256,
+        "bl33_package_item_bytes": 1048576,
+        "bl33_active_slot_sha256": audit_module.BL33_PREFIX_SHA256,
+        "bl33_active_slot_bytes": 32768,
         "dram_data_access_trace": [
             {"kind": "read", "first": "0x4a000100", "last": "0x4a000103", "count": 1},
             {"kind": "write", "first": "0x48001000", "last": "0x48001003", "count": 1},
