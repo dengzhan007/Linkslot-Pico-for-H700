@@ -12,7 +12,7 @@ spec.loader.exec_module(audit_module)
 
 def fixture():
     item_sha256 = audit_module.TOC1_UBOOT_SHA256
-    loader = {"items": [{"name": "u-boot", "sha256": item_sha256, "size": 1048576}]}}
+    loader = {"items": [{"name": "u-boot", "sha256": item_sha256, "size": 1048576}]}
     state = {
         "package_sha256": audit_module.PACKAGE_SHA256,
         "boot0_sha256": audit_module.BOOT0_SHA256,
