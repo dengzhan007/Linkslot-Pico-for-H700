@@ -1,6 +1,6 @@
 # 当前状态（单一事实源）
 
-**更新：** 2026-11-29　**分支：** `porting/linkslot-1.0.45-feasibility`（分支名为历史遗留，目标源码基线为 Linkslot main 1.0.49）
+**更新：** 2026-11-30　**分支：** `porting/linkslot-1.0.45-feasibility`（分支名为历史遗留，目标源码基线为 Linkslot main 1.0.49）
 **用途：** 本文件回答"现在处于哪个阶段、还差什么、下一步做什么"。**新接手请先读 [INDEX.md](INDEX.md)**（仓库主索引：目标、方案、验收、进度、目录导航），**改文档前必读 [DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md)**。历史变更流水见 [docs/journal/](journal/)，路线与阶段验收见 [roadmap.md](roadmap.md)，执行准则见 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)。
 
 > 说明：历史流水已于 2026-11-29 **按日拆分**到 `docs/journal/YYYY-MM-DD.md`，`PROJECT-STATUS.md` 与 `roadmap.md` 只保留结构化章节 + 索引。journal 是**过程与证据记录**，旧段落未就地更正；**任何冲突以本文件 + 最新日期的专题审计为准。**
@@ -97,12 +97,18 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **用已证明的 BaseOS CI 输入恢复路径，生成 Linkslot 新配对**：原厂基线已由 BaseOS native generation reproduction #45301188593（BaseOS source `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，artifact #14877904442）重建成功。其 workflow `rg34xx-native-generation-rebuild.yml` 的做法是：`fetch-prepared.sh rg34xx` 恢复 `work/rg34xx/boot-prefix.img`（SHA-256 `fb75bc4c835fa74ff41c0a1fdbe79b8871a960fc249716847fb7be529835c3c3`）；从 BaseOS run #44644638985 下载 `RG34XX-MultiFrontend-Upgrade-05c39a7...` artifact #14588761000；从其中 rootfs 恢复 `boot.img`（SHA-256 `5b1e30930a9b0e7642da39ce5c699cfdb03970346c6f2757dcfb063bfc8a0b51`）与 `boot-package.bin`（SHA-256 `56371d984e29e74db63009ce27f829eb0a55ce9007ee5e40c52479b22418af3d`）；再按已固定哈希恢复 inventory、原生 builder、SPL raw-capsule 与 36-case capsule host proofs。下一步是在 BaseOS 侧执行同一恢复流程，同时用 `patch-baseos-native-lk-override.py` 注入 Linkslot 6,252 B raw，重新生成新的 generation/firmware size+FNV/SPL/capsule manifest。跨仓库下载 artifact 需要 BaseOS repo 的 Actions 读取权限，不能假定 Linkslot 的 `GITHUB_TOKEN` 可跨仓库读取；应优先建立 BaseOS-side host-only workflow 或显式配置授权输入。**绝不走设备写入或 payload 执行**。WDT 跨 RMR3 与外层早期拒绝恢复仍是实机前硬停止条件。
+1. **先恢复可重复的 BaseOS-side host pipeline，再做 LK override 配对**：原厂基线的历史 CI 结果仍有效——BaseOS native generation reproduction #45301188593（source pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，artifact #14877904442）证明原厂 generation/loader/firmware/SPL/capsule 可 byte-exact 重建。但本轮复核发现，曾执行该工作的 `.github/workflows/rg34xx-native-generation-rebuild.yml` 已在 BaseOS 提交 `30bcc4d83a8d2b77ec0ca580ea330be72b2ee42c` 删除；当前 BaseOS `main` 也没有该 workflow，且当前树中未找到此前提及的 `patch-baseos-native-lk-override.py`。因此不能把历史 workflow 或 LK override patcher 描述为当前可直接调用的能力。下一步必须在 BaseOS 独立审计分支恢复最小 host-only reproduction workflow，并实现/审查明确的 `--lk-raw` 输入替换接口；先验证输入恢复与原厂 capsule byte-exact 回归，再用 Linkslot 6,252 B minimal-LK raw 生成单独 NON-INSTALLABLE 的配对产物。必须逐项核实新 generation、firmware size/FNV、SPL manifest、capsule manifest 和 host proofs。跨仓库下载 artifact 使用 BaseOS repo 自身 Actions 权限；不得假定 Linkslot `GITHUB_TOKEN` 有跨仓库 `actions:read`。**绝不进行设备写入、固件刷写或 payload 执行**。WDT 跨 RMR3 与 outer early-reject recovery 仍是实机前硬停止条件。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
 
 **停止规则**：不再扩大审计范围到与 Milestone A 无关的子系统；已闭合项（极简 kmain 链接、BL31 入口寄存器、UART0 寄存器契约）不得重复审计。
+
+
+
+### 2026-11-30 workflow availability correction
+
+The historical BaseOS native-generation reproduction result remains valid, but its workflow is not present on current BaseOS `main`: it was removed by commit `30bcc4d83a8d2b77ec0ca580ea330be72b2ee42c`. The current BaseOS tree also does not contain the previously referenced `patch-baseos-native-lk-override.py`. Treat both as historical references, not executable current infrastructure. The immediate engineering task is to restore a pinned, host-only reproduction path on a dedicated BaseOS audit branch, add a reviewed LK-raw substitution interface, and first reproduce the stock capsule byte-for-byte before attempting the non-installable LK-paired build. This correction changes workflow availability, not the validity of historical #45301188593 evidence or any hardware safety gate.
 
 ## 7. 文档地图
 
