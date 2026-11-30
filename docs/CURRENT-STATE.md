@@ -28,7 +28,7 @@
 
 **并行线（存在，但不计入 Milestone A 进度）：** M1 自建 SPL 路线并未终止，2026-11-29 19:00 起在 `main` 上以 **geometry-only 契约**继续推进——链接出 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，用于证明 SRAM/heap/GPT 表地址几何关系；审计强制 `execution_authorized=false`，CI 只产出 `M1-GEOMETRY-CONTRACT.json`。
 
-- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；LK stub raw → native firmware → SPL → capsule 的 host-only 配对与 59-byte capsule delta 分类均已完成。该 delta 全部映射到派生校验值/生成代际字段，64 KiB stock payload 完全不变。当前真正的 A-blocker 是可启动的最小 LK BL33 payload；外部可观测通道资格化仍是独立 A-risk，见第 3 节。
+- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；LK stub raw → native firmware → SPL → capsule 的 host-only 配对与 59-byte capsule delta 分类均已完成。该 delta 全部映射到派生校验值/生成代际字段，64 KiB stock payload 完全不变。当前真正的 A-blocker 已从入口代码转移为外部可观测通道与最小内存/异常环境资格化；6,252 B raw 已完成 Unicorn 执行和 pinned native/SPL/capsule host-only 配对，仍非 bootable/installable。
 - 该线的价值在于：一旦 A 需要"真 SPL"，几何关系已有可复用结论。风险在于：它持续吸收工时（11-29 原则文档发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR），容易再次压过 A。
 
 
@@ -52,7 +52,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：真实最小入口尚未完成 native 同代配对与观测资格化** | 旧 6,248 B stub-LK raw 的 native firmware/SPL/capsule 配对及 59-byte / 9-range delta 语义分类已闭合（#46338288190，64 KiB stock payload byte-exact）。更新后的 6,252 B Linkslot-owned 最小 BL33 ELF/raw 已包含真实 CRT0、异常向量、实际提取的 `kmain`、RG34XX H700 board hook 与静默 debug/halt backend；H700 minimal link regression #17 / run [#46341851889](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46341851889) 在 Unicorn 中完整执行 `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt`，0 次外部内存/MMIO 访问。该过程同时暴露并修复 CRT0 self-relocation 4-byte 偏差（`adr r0, .Laddr`）。**新 6,252 B raw 尚未进入 native/SPL/capsule 同代配对；当前 debug backend 仍静默，marker 不可外部观测**。因此产物仍 `bootable=false`、NON-INSTALLABLE；内存、观测、执行安全门均保持关闭。下一步只做 6,252 B raw 的 pinned native host-only 配对与 capsule invariant 审计，不做设备写入或 payload 执行。完整 LK 正常运行时对象图/ELF 属于 B-deferred；WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：外部观测与最小内存/异常环境资格化未闭合** | 新 6,252 B Linkslot-owned raw（SHA-256 `7fcbfd7630595122dbaccc2b0dfb83c35763b64c24684d2ac5f5825927c6feb3`）已完成 Unicorn 控制流执行，并经 pinned native/SPL/capsule host-only 同代配对：fixture run [#46342928259](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46342928259)，artifact #15342209640。最终 32 KiB loader SHA `5861cffd…8dbaf68`、287,232 B firmware SHA `9cdba42d…2218ec2`、49,152 B SPL SHA `1502668d…a540303`、131,072 B capsule SHA `2b27827e…c17ff5d`；generation `86fe8be8…08e9c235`。36/36 capsule host cases、2/2 entry cases 均通过，vendor header 与 32 KiB loader extent 检查通过。该 fixture run 的构建/验证阶段全部通过；最终清理步骤因对整个工作树执行 `git status`、把预期的未跟踪构建产物误判为污染而失败，已将检查收窄到唯一被临时 patch 的 `native/build.py` 并触发复跑。**当前 debug backend 仍静默，marker 不可外部观测；Unicorn 没有执行 BL31 ERET，也不模拟 MMU/cache、DMA、SPC/fuse、时钟、pad 或真实 UART/PI12**。因此仍 `bootable=false`、`installable=false`、`hardware_qualified=false`；内存/观测/执行安全门保持关闭。下一步：确认修复后的 fixture rerun 全绿，取得同一 pinned 输入下的 stock reference capsule 二进制以做新 generation 的精确 delta 分类，然后完成静态内存/异常环境审计。完整 LK 正常运行时对象图/ELF 属于 B-deferred；WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
@@ -116,7 +116,7 @@ Historical note (superseded): BaseOS `main` does not contain the restored reprod
 
 - Restored the historical stock-only workflow on BaseOS branch `audit/rg34xx-native-reproduction-restore-20261130`, commit `aad2d090ce8140179c399d4ac1cae0267a4cff6e`.
 - Run `46331498020` is executing the pinned host-only reproduction. The workflow is deliberately stock-only: no LK raw override, no device access, no firmware application and no payload execution.
-- Architecture correction: BaseOS `native/build.py` builds its own AArch32 Linux handoff loader. Linkslot's current 6,252-byte minimal LK output is explicitly marked non-bootable/non-installable. Do not pass it to the BaseOS native builder as if that were an established BL33 substitution path.
+- Architecture correction: BaseOS `native/build.py` builds its own AArch32 Linux handoff loader; the separately audited reversible fixture patcher now replaces only the final 32 KiB loader slot with Linkslot's exact 6,252-byte raw while preserving the vendor header and extent. This is a host-only pairing mechanism, not proof of physical BL33 handoff or a bootable image.
 - After stock byte-exact regression passes, design a separate LK-as-BL33 host builder with an explicit BL31 entry contract and non-installable output. All hardware safety gates remain false.
 
 
@@ -134,7 +134,7 @@ Historical note (superseded): BaseOS `main` does not contain the restored reprod
 
 ### 2026-11-30 LK override patcher re-found and verified
 
-Historical note (superseded): the LK override patcher, apply/check/restore tests, end-to-end stub-LK pairing and capsule delta semantic classification have all passed at host level. The 6,248 B input remains stub-linked and non-bootable; the active blocker is a real minimal bootable LK BL33 payload.
+Historical note (superseded): the original 6,248 B stub raw pairing is no longer the active integration evidence. The 6,252 B real minimal-entry raw now completes Unicorn control flow and pinned native/SPL/capsule host-only pairing; it remains non-bootable/non-installable and has no qualified external observation channel.
 
 
 
@@ -158,6 +158,18 @@ Historical note (superseded): the LK override patcher, apply/check/restore tests
 - 这是 host Unicorn 控制流证据，不是 bootability 或硅片资格化：模拟器没有执行 BL31 ERET，只将 `CPSR=0x1d3` 作为已审计交接状态输入；未模拟 SPC/fuse、缓存一致性、DMA、时钟、引脚或 UART/PI12 物理通路。`_dputs` 仍静默，不能证明用户可观察的开机成功。
 - **状态纠正：** 可执行的最小 AArch32 控制流已在 host 模拟器内闭合；下一阻塞从“缺少入口代码”转为“新 6,252 B raw 尚未与 pinned native/SPL/capsule 同代配对，且外部观测通道/内存门未闭合”。不得把旧 6,248 B stub 配对结果套用到新 raw。
 - 无 BaseOS `main` 修改；无设备 I/O、Boot0/TOC1/TF 写入、固件安装或目标 payload 执行。所有安全门保持 false。
+
+
+
+### 2026-11-30 6,252 B minimal BL33 native/SPL/capsule host pairing
+
+- External fixture run [#46342928259](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46342928259), audit branch `audit/rg34xx-native-reproduction-restore-20261130`, commit `15100de929c5f8d980f14648d6f77b8cd3b4a4b0`; artifact [#15342209640](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46342928259/artifacts/15342209640).
+- Exact Linkslot raw: 6,252 B SHA-256 `7fcbfd7630595122dbaccc2b0dfb83c35763b64c24684d2ac5f5825927c6feb3`. Native generation `86fe8be885d81d3c43fc54486be67e926c8575fa0d30af3ab4aa017808e9c235`, cookie `1457909245`.
+- Final loader: 32,768 B SHA-256 `5861cffdcf56f68fe9a35d1a76861e7f3c09587d34c8332112608c3088dbaf68`; firmware: 287,232 B SHA-256 `9cdba42d217835d1440decc3d5a12ac8abdf0d8d9b651246f7abb35662218ec2`, FNV `1558394801`; SPL: 49,152 B SHA-256 `1502668d570149dca6b9925ab71b4917a38e0c2076e7b64152e8e2f36a540303`; capsule: 131,072 B SHA-256 `2b27827eeeabf24d14776d648a7eece8ff0463ecb1e0535a8d0486041c17ff5d`.
+- Host checks: exact Linkslot raw binding, preserved vendor header, 32 KiB loader extent, native generation/cookie consistency, 36/36 capsule cases, and 2/2 entry cases passed. Pairing classification says `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`, `payload_execution_performed=false`, `external_observation_qualified=false`.
+- Workflow overall marked failure only at final restore hygiene check: the patcher restored the sole tracked source file, but broad `git status --porcelain` also rejected expected untracked build outputs in this disposable CI workspace. Fixture workflow commit `71e69d54caa49fa222119517a8c9a94be0553fa4` scopes cleanliness validation to the patched `experiments/h700-boot-speed/native/build.py` only; rerun is pending.
+- Artifact now retains the exact new capsule binary. Stock baseline artifact #15337764650 retains only its manifest/comparison (stock capsule SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`), not the binary; therefore exact offsets for this new generation's capsule delta remain uncomputed. Next fixture change should retain a same-input stock capsule binary alongside the Linkslot capsule, then invoke Linkslot's delta/semantic auditor. Do not infer offsets from the previous 59-byte audit.
+- No BaseOS `main` changes, device I/O, media writes, firmware installation or payload execution. This is external host-only test infrastructure.
 
 ## 7. 文档地图
 
