@@ -71,6 +71,13 @@ class TestImagePreflight(unittest.TestCase):
         invalid[100] ^= 1
         self.assertFalse(mod.egon_valid(bytes(invalid), 65536))
 
+    def test_valid_128k_baseos_primary_boot0(self):
+        boot0 = make_egon(mod.CAPSULE_BYTES)
+        self.assertTrue(mod.valid_source_primary_boot0(boot0))
+        corrupted = bytearray(boot0)
+        corrupted[0x100] ^= 1
+        self.assertFalse(mod.valid_source_primary_boot0(bytes(corrupted)))
+
     def test_gpt_primary_backup_geometry(self):
         with tempfile.TemporaryDirectory() as tmp:
             image = pathlib.Path(tmp) / "disk.img"
