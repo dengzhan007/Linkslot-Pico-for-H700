@@ -92,11 +92,11 @@
 | 项 | 结论 |
 |---|---|
 | 极简 `kmain` 链接（`H700_MINIMAL_BOOT`） | 与 pinned LK CRT0/异常向量同一链接，无未解析符号 |
-| 32 KiB 槽内布局 | raw 6,252 B；`_end=0x4a003890`；8 KiB 异常栈；余量 26,516 B |
+| 32 KiB 槽内布局 | raw 6,252 B；`_end=0x4a003894`；8 KiB 栈 `[0x4a001870,0x4a003870)`；至槽末余量 18,284 B |
 | VBAR 前一指令 | 改 PC 相对 `adr`，链接后反汇编确认 MCR→ISB |
 | BL31→BL33 EL1 交接（模拟） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`、`VBAR_EL1=0` |
 | UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`；**DLAB=1 时 `+0x04` 是 DLH 不是 IER**；DLL=13、FCR=7、LCR=3、MCR=3 |
-| BL33 stub 级 host 包装与 native 配对 | 6,252 B stub-linked raw + 固定 1,596 B TOC1 header → 6,656 B host-only wrapper；随后 6,248 B raw 经 native firmware/SPL/capsule 配对，36 proofs + 2 entry checks 通过；59-byte / 9-range delta 已全部映射到派生/代际字段，stock payload 不变；仍是 stub-linked，NON-INSTALLABLE |
+| BL33 minimal raw 与 native/SPL/capsule 配对 | 当前 6,252 B raw SHA `40c6ad62...` 已通过 Unicorn reset-to-halt/AAPCS 检查及 pinned native/SPL/capsule 同代配对；59-byte / 9-range capsule delta 全部映射到派生校验/代际字段，stock payload byte-exact；该镜像仍是 minimal/stub-linked host artifact，NON-INSTALLABLE |
 | 原厂 native/SPL/capsule 同代基线 | BaseOS run #45301188593 @ `448d7f4f` 用 pinned source `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 重建；capsule SHA `bf886995...` 与当前 Boot0 primary capture 完全相同，firmware SHA/size/FNV 与 reports manifest 一致；36 个 Unicorn host cases 和 byte-exact reference comparison 通过；hardware/durable-install 均 false | BaseOS artifact #14877904442 |
 
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
@@ -104,7 +104,7 @@
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
 | Milestone A 最小 BL33 镜像与 native 配对 | **A-risk：硅片侧资格化未完成（host gate 已闭合）** | 最新 6,252 B raw SHA `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 已通过 Unicorn reset-to-halt + 8 KiB AAPCS stack 检查，并完成 native/SPL/capsule 配对与 59-byte/9-range semantic audit。精确候选 32 KiB loader 预载入匹配 BL31 Unicorn 后，47,799 次 DRAM data accesses 到 first ERET，BL33 slot `[0x4a000000,0x4a008000)` 0 read/0 write（fixture #46348323115，artifact #15345655180）。Data Abort linked-vector 与 seeded-ABT Unicorn recover-return/fail-stop 回归通过（#46350220235、#46351526336）；这些均为 host 证据，不是硅片资格化。仍 `bootable=false/installable=false/hardware_qualified=false`；完整 LK 正常运行时图不属于 A |
-| 外部可观测通道 | **A-risk** | UART0 是优先静态候选，但 BL33 入口 APB2 时钟、SPC/fuse 访问权限及 PH0/PH1 板级 net 未证明；PI12 的 APB1/PIO 与 SPC decode 未闭合，不作为首选。marker 仍只在 BSS 内，外部不可见；没有新板级资料前停止重复源级猜测 |
+| 外部可观测通道 | **A-risk** | UART0 的 SPL→BL31 静态链已闭合：匹配 SPL source/link map 支持 UART0 early setup，精确 BL31 binary 有 enabled-gate reuse 分支并尝试 SPC non-secure setup；但 fuse effectiveness、BL33-entry live access state 与 PH0/PH1 实际板级 net 未证明。FCC RG34XX/SP commonality letter 和 SP-side参考仅支持型号/SoC映射；FCC internal photos 没有 PH0/PH1 pad/net 标注，未找到非SP具体 PCB revision 的可追溯 PH0/PH1→test-pad 资料。PI12 仅为 work/status LED 候选，APB1/PIO/SPC 仍未闭合。marker 仍只在 BSS 内；停止重复寄存器逆向，等待新的物理板级证据或另行批准的只读观测 |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | BL31 Unicorn trace 对当前 32 KiB BL33 slot 观察到 0 CPU data read/write，但 DMA/secure-world/cache alias/secondary-core 与全 DRAM PFN owner 未闭合；`0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
 | GIC/tick/heap/newlib/RTC/SDC0 | B-deferred | 被极简 `kmain` 绕过 |
