@@ -99,7 +99,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **Capsule delta 分类已闭合（host 语义级）**：外部 fixture run #46338288190 / artifact #15340029722 保留了两份原始 capsule，并调用固定 Linkslot semantic auditor。报告确认 59 个不同字节分布在 9 个范围，全部映射到派生校验值或 generation-bound 字段；64 KiB stock payload byte-exact，外层 128 KiB 与内层 48 KiB eGON checksum 均通过。详细逐偏移证据见 reports 分支 `capsule-delta-semantic-audit-20261130/README.md`。此项不代表 payload 可启动或硬件资格化。
+1. **当前 AAPCS-aligned capsule delta 分类已闭合（host 语义级）**：最终候选 raw SHA-256 `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 的外部 fixture run [#46346670420](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346670420) / artifact [#15344845895](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346670420/artifacts/15344845895) 确认 59 个不同字节分布在 9 个范围，全部映射到派生校验值或 generation-bound 字段；64 KiB stock payload byte-exact，外层/内层 eGON checksum 均通过。报告见 reports 分支 `minimal-bl33-aapcs-aligned-pairing-20261130/README.md`。较早 #46338288190 属于前一代 raw，不再作为当前候选证据。此项不代表 payload 可启动或硬件资格化。
 2. **异常/故障路径（host gate 已闭合）**：最终链接反汇编与 seeded-ABT Unicorn recover-return/fail-stop 回归均通过（#46350220235、#46350828728）。不再重复此项；这不等同于真实硅片异常注入。
 3. **外部可观测通道（A-risk）**：UART0 保持优先静态候选；现有证据已足以停止更多寄存器逆向，剩余 APB2 输入时钟、SPC/fuse 与 PH0/PH1 实际板级 net 需要新的精确板级资料或单独批准的只读观测。PI12 只有在 APB1/PIO handoff + SPC decode/fuse 有可靠来源时才重新评估。禁止猜焊盘、猜寄存器写入或进行硬件探测。
 4. **物理内存边界补充（A-risk / gated）**：现有匹配 BL31 Unicorn trace 对候选 32 KiB slot 为 0 read / 0 write；仅当出现可信 DMA/secure-world/secondary-core 证据时再补齐，不做无目标的全 DRAM 扫描，不以模拟结果冒充硅片 ownership。
