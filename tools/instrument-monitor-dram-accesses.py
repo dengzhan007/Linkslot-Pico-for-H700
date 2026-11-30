@@ -134,17 +134,6 @@ STATE_REPLACEMENT = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), c
          for item in dram_accesses.values()],
         key=lambda item: (item["kind"], int(item["pc"], 16), int(item["page"], 16)))
     state["dram_data_access_count"] = sum(item["count"] for item in dram_accesses.values())
-    if candidate_blob is not None:
-        active_bl33_blob = bytes(candidate_blob)
-    else:
-        active_bl33_blob = (traced / "uboot-traced.bin").read_bytes() if traced else items["u-boot"]
-    active_bl33_extent = active_bl33_blob[:0x8000]
-    if len(active_bl33_extent) != 0x8000:
-        raise ValueError("matched TOC1 BL33 loader extent is shorter than 32 KiB")
-    state["bl33_package_item_sha256"] = hashlib.sha256(active_bl33_blob).hexdigest()
-    state["bl33_package_item_bytes"] = len(active_bl33_blob)
-    state["bl33_active_slot_sha256"] = hashlib.sha256(active_bl33_extent).hexdigest()
-    state["bl33_active_slot_bytes"] = len(active_bl33_extent)
     state["ccu_pio_access_trace"] = ccu_pio_accesses
 '''
 def main():
