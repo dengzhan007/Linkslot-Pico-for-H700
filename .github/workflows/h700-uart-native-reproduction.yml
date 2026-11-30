@@ -96,7 +96,7 @@ jobs:
           bundle_url="https://github.com/pvaibhav/BaseOS/releases/download/prepared-20260914/baseos-prepared-20260914.tar.zst"
           curl --fail --location --show-error --retry 3 --retry-all-errors --output build/prepared-cache/baseos-prepared-20260914.tar.zst "$bundle_url"
           ls -lh build/prepared-cache/baseos-prepared-20260914.tar.zst
-          printf '%s  %s\\n' '86a0186b5ac8ab907dc1d5c24220c9fcd94f38dd9dc3fddb7fb5cf59d4c7719f' 'build/prepared-cache/baseos-prepared-20260914.tar.zst' | sha256sum --check
+          echo '86a0186b5ac8ab907dc1d5c24220c9fcd94f38dd9dc3fddb7fb5cf59d4c7719f  build/prepared-cache/baseos-prepared-20260914.tar.zst' | sha256sum --check
           if ! command -v unzstd >/dev/null 2>&1; then sudo apt-get install -y zstd; fi
           tar --use-compress-program=unzstd -tf build/prepared-cache/baseos-prepared-20260914.tar.zst > build/prepared-cache/members.txt
           grep -F 'rg34xx/boot-prefix.img' build/prepared-cache/members.txt
