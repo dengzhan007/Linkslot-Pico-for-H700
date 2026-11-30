@@ -12,6 +12,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, UC_MODE_LITTLE_ENDIAN, Uc
+from unicorn.arm_const import (
+    UC_ARM_REG_CPSR, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0,
+    UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4,
+    UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8,
+    UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R11, UC_ARM_REG_R12,
+    UC_ARM_REG_SP, UC_ARM_REG_SPSR,
+)
+
 LK_PIN = "9bf1419a49e0af6dba8b05916df382c9c9c6d0a8"
 IMAGE_BASE = 0x4A000000
 HEADER_END = 0x640
@@ -763,6 +772,91 @@ SECTIONS
     )
     if fatal_loop is None or int(fatal_loop.group(1), 16) != int(fatal_loop.group(2), 16):
         raise RuntimeError("unmatched Data Abort must branch to its own instruction and fail-stop")
+
+    # Execute the linked A32 vector with seeded ABT-mode architectural state.
+    # The handler is patched only in this disposable Unicorn address space to
+    # isolate vector mechanics; the real H700 matcher is covered by C tests.
+    abort_entry = symbol_address(nm, "arm_data_abort")
+    handler_entry = symbol_address(nm, "arm_data_abort_handler") & ~1
+    resume_pc = IMAGE_BASE + HEADER_END
+    general_regs = [
+        UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
+        UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7,
+        UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R11,
+        UC_ARM_REG_R12,
+    ]
+    original_gprs = [0x11000000 + index * 0x101 for index in range(13)]
+    svc_sp = IMAGE_BASE + 0x700
+    svc_lr = IMAGE_BASE + 0x720
+
+    def run_abort_vector(handler_result):
+        machine = Uc(UC_ARCH_ARM, UC_MODE_ARM | UC_MODE_LITTLE_ENDIAN)
+        machine.mem_map(IMAGE_BASE, ACTIVE_LOADER_EXTENT_BYTES)
+        machine.mem_write(IMAGE_BASE, bytes(data))
+        machine.mem_write(
+            handler_entry,
+            b"\x01\x20\x70\x47" if handler_result else b"\x00\x20\x70\x47",
+        )
+        machine.reg_write(UC_ARM_REG_CPSR, 0x1D3)  # SVC, A/I/F masked, A32
+        machine.reg_write(UC_ARM_REG_SP, svc_sp)
+        machine.reg_write(UC_ARM_REG_LR, svc_lr)
+        for register, value in zip(general_regs, original_gprs, strict=True):
+            machine.reg_write(register, value)
+        machine.reg_write(UC_ARM_REG_CPSR, 0x1D7)  # ABT mode
+        machine.reg_write(UC_ARM_REG_SP, abort_stack_top)
+        machine.reg_write(UC_ARM_REG_LR, resume_pc)
+        machine.reg_write(UC_ARM_REG_SPSR, 0x1D3)
+        handler_entries = []
+
+        def observe_handler(emu, address, size, user_data):
+            if address == handler_entry:
+                handler_entries.append((
+                    emu.reg_read(UC_ARM_REG_SP),
+                    emu.reg_read(UC_ARM_REG_R0),
+                    emu.reg_read(UC_ARM_REG_CPSR),
+                ))
+
+        machine.hook_add(UC_HOOK_CODE, observe_handler)
+        machine.emu_start(
+            abort_entry,
+            resume_pc if handler_result else IMAGE_BASE + ACTIVE_LOADER_EXTENT_BYTES,
+            count=300 if handler_result else 100,
+        )
+        if len(handler_entries) != 1:
+            raise RuntimeError("Data Abort vector did not call its Thumb C handler exactly once")
+        handler_sp, frame_pointer, handler_cpsr = handler_entries[0]
+        expected_frame = abort_stack_top - 68
+        if handler_sp & 7:
+            raise RuntimeError("Data Abort C handler entry SP is not 8-byte aligned")
+        if frame_pointer != expected_frame:
+            raise RuntimeError("Data Abort C handler received the wrong 68-byte fault-frame base")
+        frame = struct.unpack("<17I", bytes(machine.mem_read(frame_pointer, 68)))
+        if frame[0] != 0x1D3 or frame[3:16] != tuple(original_gprs) or frame[16] != resume_pc:
+            raise RuntimeError("Data Abort vector constructed an incorrect SPSR/GPR/PC frame")
+        if handler_result:
+            if machine.reg_read(UC_ARM_REG_PC) != resume_pc:
+                raise RuntimeError("recoverable Data Abort did not return to the frame PC")
+            if (machine.reg_read(UC_ARM_REG_CPSR) & 0x1F) != 0x13:
+                raise RuntimeError("recoverable Data Abort did not restore the original SVC mode")
+            if [machine.reg_read(register) for register in general_regs] != original_gprs:
+                raise RuntimeError("recoverable Data Abort did not restore r0-r12")
+            if machine.reg_read(UC_ARM_REG_SP) != svc_sp or machine.reg_read(UC_ARM_REG_LR) != svc_lr:
+                raise RuntimeError("recoverable Data Abort changed the interrupted SVC SP/LR")
+            machine.reg_write(UC_ARM_REG_CPSR, 0x1D7)
+            abort_sp_after_return = machine.reg_read(UC_ARM_REG_SP)
+            if abort_sp_after_return != abort_stack_top:
+                raise RuntimeError("recoverable Data Abort did not restore the shared abort stack")
+            return "RECOVERED"
+        if machine.reg_read(UC_ARM_REG_PC) != int(fatal_loop.group(1), 16):
+            raise RuntimeError("unmatched Data Abort did not remain in the linked fail-stop loop")
+        if (machine.reg_read(UC_ARM_REG_CPSR) & 0x1F) != 0x17:
+            raise RuntimeError("unmatched Data Abort unexpectedly returned from ABT mode")
+        if machine.reg_read(UC_ARM_REG_SP) != expected_frame:
+            raise RuntimeError("unmatched Data Abort did not retain its fault frame for fail-stop")
+        return "FAIL_STOP"
+
+    if run_abort_vector(1) != "RECOVERED" or run_abort_vector(0) != "FAIL_STOP":
+        raise RuntimeError("Data Abort vector Unicorn recovery/fail-stop regression failed")
 
     return_block = re.search(
         r"<h700_arm_data_abort_exception_return>:\n(?P<body>.*?)(?=\n[0-9a-f]+ <[^>]+>:|\Z)",
