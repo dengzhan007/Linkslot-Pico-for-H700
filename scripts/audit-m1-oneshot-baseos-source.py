@@ -53,9 +53,14 @@ def reject(text: str, token: str, label: str) -> None:
 
 
 def require_order(text: str, tokens: tuple[str, ...], label: str) -> None:
-    positions = [text.find(token) for token in tokens]
-    if any(position < 0 for position in positions) or positions != sorted(positions):
-        raise RuntimeError(f"pinned BaseOS source order changed: {label}")
+    positions = []
+    cursor = 0
+    for token in tokens:
+        position = text.find(token, cursor)
+        if position < 0:
+            raise RuntimeError(f"pinned BaseOS source order changed: {label}; missing/out-of-order token: {token}")
+        positions.append(position)
+        cursor = position + len(token)
 
 
 def audit(root: Path) -> dict:
