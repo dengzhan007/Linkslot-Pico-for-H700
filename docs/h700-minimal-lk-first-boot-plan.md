@@ -39,9 +39,9 @@ Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platfor
 
 | Item | Classification | Reason / stopping condition |
 |---|---|---|
-| Exact BL33 entry address and image header/entry packaging | **A-blocker** | Must prove the actual package invokes the expected A32 entry and does not collide with BL31/loader metadata |
-| Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **Partially closed for minimal A** | The target-address overlay link now checks raw file <=32 KiB, `_end <= 0x4a008000`, and the full 8 KiB stack inside the active 32 KiB BL33 slot. It is not a full LK link or hardware placement approval |
-| DRAM ownership and non-overlap with monitor, handoff records, display/DMA and unknown reservations | **Not required for minimal A external arena; remains open for full runtime** | The no-heap minimal path is constrained to the existing 32 KiB BL33 slot. Matched BL31 trace #14 observed no data accesses outside its reserved 16 MiB monitor window before ERET. This does not approve the separate low-DRAM app arena or rule out DMA/secure-world activity |
+| Exact BL33 entry address and image header/entry packaging | **Host gate 已闭合（Milestone A minimal candidate）** | ELF32/ARM entry `0x4a000000`、A32 branch/vector、vendor header、32 KiB active loader extent 与 native/SPL/capsule 同代配对均有 host 证据；run #46354681574 的 provenance manifest 还验证 ELF→raw byte-exact 并记录 ELF/map/linker/package hashes。仍非 bootable/installable，不是硅片 handoff 资格化 |
+| Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **Host gate 已闭合（minimal candidate）** | 最终 ELF/map/raw 精确配对；`_end=0x4a003894`，8 KiB stack `[0x4a001870,0x4a003870)`，全部位于 `[0x4a000000,0x4a008000)`。这是 minimal-kmain candidate 的完整链接布局，不是完整 LK 产品 target，也不是硅片内存授权 |
+| BL33 runtime footprint 与 DRAM ownership | **Host footprint 已闭合；硅片 ownership 仍为 A-risk；低 DRAM app arena 为 B-deferred** | minimal path 不启用 heap/page table/framebuffer/DMA；raw 6,252 B、runtime `_end=0x4a003894`、8 KiB stack 均在 active 32 KiB BL33 slot。匹配 BL31 first-ERET trace 对该 slot 为 0 CPU read/0 write；仍不能排除 DMA/bus-master、cache alias、secure-world 异步活动或真实硅片差异。不得把 1 GiB DRAM、1 MiB nominal arena 或 `0x4a0e0000` policy bound 当作分配授权 |
 | CPU mode / entry register and cache/MMU contract | **Partially closed for matched path** | Actual matched BL31 binary in Unicorn explicitly writes `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, and `SCTLR_EL1=0x30c00820` (M/C/I clear); explicit zero writes cover TTBR0/1, TCR, MAIR/AMAIR, ACTLR, CPACR and VBAR. See the 2026-11-29 ERET audit. This is not physical silicon qualification; VBAR is zero until the wrapper installs it.
 | Minimal `kmain` that does not call the normal scheduler path | **A-implementation** | Can be implemented and host-checked without a GIC/timer provider |
 | Diagnostic output path | **A-risk / code candidate ready** | Both unseeded fallback and synthetic SPL-inherited reuse paths pass in Unicorn; generated H700 defconfig confirms SPL serial, console index 1 and 115200; opt-in polling-only writer is host-tested and A32/A64 compiled but remains disabled. Physical pad route, live BL33 access and SPC/fuse state remain unqualified |
@@ -53,7 +53,7 @@ Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platfor
 
 The previous plan treated a real LK scheduler timer/GIC provider as a near-term blocker. That was too broad for Milestone A. It remains a blocker for **Milestone B normal LK runtime**, but it should no longer prevent construction of a reduced first-boot candidate.
 
-The reduced path still cannot be linked at a real target address or tested until the A-blockers above are closed. The current `H700_MEMORY_LAYOUT_APPROVED=false` guard is correct and remains in force.
+The reduced path is already linked at the candidate target address for host verification; the remaining open items are silicon-side BL33 slot ownership/handoff, externally observable output, and separate execution authorization. `H700_MEMORY_LAYOUT_APPROVED=false` remains in force.
 
 ### Important link-closure qualification
 
@@ -71,11 +71,11 @@ The current H700 debug backend deliberately makes `_dputc()` silent. The minimal
 
 ## Next bounded task
 
-The combined host-link stop condition is closed by Linkslot LK Rust #1145: the extracted minimal `kmain` object is included in the same pinned CRT0/exception-vector link, the board hook is present, and the link has no unresolved symbols. Do not repeat this closure task.
+The combined host-link stop condition, AAPCS/exception-path tests, same-generation native/SPL/capsule pairing, capsule semantic delta, and exact minimal-candidate ELF/raw/map provenance are closed. Latest provenance workflow: H700 minimal LK link regression #38 / run [#46354681574](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46354681574), artifact #15348180371. Do not repeat these host closures.
 
 The bounded memory-ownership reconciliation is complete and recorded in `docs/h700-bl33-memory-ownership.md` and `docs/PROJECT-STATUS.md`. No complete positive free interval is proven for LK + BSS + stack + page tables + heap + DMA. The exact remaining gap is a complete pre-Linux runtime consumer/lifetime map for the matched BL31/secure-world image, including indirect/dynamic scratch, cache aliases and DMA-visible regions. The 1 GiB DRAM window, 32 KiB active loader extent, and `0x4a000000..0x4a0e0000` project bound are not allocation grants. Do not repeat the broad inventory without a new concrete evidence source.
 
-**Stop condition:** combined host link and bounded memory-evidence reconciliation are complete. Continue only against a new, concrete Milestone A evidence source for the package/entry/cache/MMU contract or externally observable diagnostic output. No target-address image, firmware payload, or hardware action while the memory gate is closed. UART hardware output and any physical test remain separately gated.
+**Stop condition:** do not repeat the closed host link, capsule delta, ELF/raw/map provenance, or broad DRAM inventory. Continue only with new evidence that can close the active BL33 slot's source-backed ownership/lifetime question or establish a no-solder externally observable marker (UART0 physical route/access, or a separately justified onboard indicator path). Do not execute or apply any payload while the memory/observation/execution gates remain open/closed as applicable; all hardware safety flags remain false. UART hardware output and any physical test remain separately gated.
 
 
 ## 2026-11-29 BL33 entry cache/MMU contract result
