@@ -13,7 +13,7 @@ from pathlib import Path
 
 from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_MODE_LITTLE_ENDIAN
 from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_PC, UC_ARM_REG_R4, UC_ARM_REG_SP
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_INVALID
 
 BASE = 0x4A000000
 SLOT_BYTES = 0x8000
@@ -56,6 +56,7 @@ def main() -> None:
     uc.reg_write(UC_ARM_REG_R4, 0)  # no boot-argument dereference is expected on this path
     hits: dict[str, int] = {name: 0 for name in required}
     violations: list[str] = []
+    invalid_accesses: list[str] = []
     last_pc = BASE
 
     by_address = {syms[name]: name for name in required}
@@ -76,18 +77,25 @@ def main() -> None:
             )
             machine.emu_stop()
 
+    def on_invalid(machine: Uc, access: int, address: int, size: int, value: int, _data: object) -> bool:
+        invalid_accesses.append(f"unmapped access={access} address={address:#x} size={size} value={value:#x}")
+        return False
+
     uc.hook_add(UC_HOOK_CODE, on_code)
     uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, on_memory)
+    uc.hook_add(UC_HOOK_MEM_INVALID, on_invalid)
 
     try:
         uc.emu_start(BASE, BASE + SLOT_BYTES, count=250_000)
     except UcError as exc:
         raise RuntimeError(
-            f"Unicorn execution fault at PC={last_pc:#x}: {exc}; hits={hits}"
+            f"Unicorn execution fault at PC={last_pc:#x}: {exc}; invalid={invalid_accesses}; hits={hits}"
         ) from exc
 
     if violations:
         raise RuntimeError("; ".join(violations))
+    if invalid_accesses:
+        raise RuntimeError("; ".join(invalid_accesses))
     for name in ("lk_bl33_entry", "kmain", "h700_minimal_boot", "_dputs", "platform_halt"):
         if hits[name] != 1:
             raise RuntimeError(f"expected exactly one {name} call, got {hits[name]}; PC={last_pc:#x}; hits={hits}")
