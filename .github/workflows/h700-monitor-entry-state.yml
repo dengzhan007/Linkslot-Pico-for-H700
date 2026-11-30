@@ -10,6 +10,8 @@ on:
       - "tools/instrument-monitor-dram-accesses.py"
       - "tools/audit-monitor-dram-accesses.py"
       - "tools/audit-monitor-pio-inheritance.py"
+      - "tools/audit-monitor-bl33-slot-accesses.py"
+      - "tools/test-audit-monitor-bl33-slot-accesses.py"
       - "docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md"
 
 permissions:
@@ -39,6 +41,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Test BL31-to-BL33 slot access classifier
+        run: python tools/test-audit-monitor-bl33-slot-accesses.py
 
       - name: Install emulator dependencies
         run: python -m pip install --disable-pip-version-check capstone unicorn
