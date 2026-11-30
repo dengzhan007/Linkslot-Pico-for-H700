@@ -22,6 +22,7 @@ WINDOW = 40
 # reports distinguish CCU and PIO candidates without losing other SYS reads.
 RANGES = (
     (0x03001000, 0x03002000, "CPUX_CCU"),
+    (0x03002000, 0x03003000, "DMA"),
     (0x0300B000, 0x0300B400, "PIO"),
     (0x03000000, 0x03010000, "SID_SYS"),
     (0x07000000, 0x07010000, "AON_CPUCFG_PRCM"),
@@ -29,6 +30,8 @@ RANGES = (
     (0x09010000, 0x09010200, "C0_CPUX_CFG"),
 )
 
+DMA_BASE = 0x03002000
+DMA_SECURITY_OFFSET = 0x20
 PIO_BASE = 0x0300B000
 # Source-family labels from the sun50iw9p1 pinctrl bank layout.
 # PH is bank 7 (7 * 0x24 = 0xfc); PI is bank 8 (8 * 0x24 = 0x120).
@@ -47,6 +50,13 @@ def label(address: int) -> str | None:
         if low <= address < high:
             return name
     return None
+
+def dma_register(address: int) -> tuple[str, str] | None:
+    """Return only the independently corroborated DMA security-register identity."""
+    if address == DMA_BASE + DMA_SECURITY_OFFSET:
+        return ("DMA_SEC", "per-channel security attribution")
+    return None
+
 
 def pio_register(address: int) -> tuple[str, str] | None:
     """Return family-reference register and pin-field names for known PIO offsets."""
@@ -150,6 +160,10 @@ def instruction_hits(raw: bytes) -> list[dict]:
                             "decode_window_start": "0x%08x" % start,
                             "context": listing[-WINDOW:],
                         }
+                        dma_info = dma_register(address)
+                        if dma_info:
+                            row["dma_register"] = dma_info[0]
+                            row["dma_register_semantics"] = dma_info[1]
                         pio_info = pio_register(address)
                         if pio_info:
                             row["pio_register"] = pio_info[0]
@@ -200,6 +214,14 @@ def main() -> int:
         raw, 0x48002D00, 0x48003180
     )
     counts = {name: sum(1 for hit in accesses if hit["window"] == name) for _, _, name in RANGES}
+    dma_security_hits = [
+        hit for hit in accesses
+        if hit["address"] == "0x%08x" % (DMA_BASE + DMA_SECURITY_OFFSET)
+    ]
+    dma_channel_hits = [
+        hit for hit in accesses
+        if DMA_BASE + 0x100 <= int(hit["address"], 16) < DMA_BASE + 0x500
+    ]
     report = {
         "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v1",
         "monitor": {"size": len(raw), "sha256": digest, "base": "0x48000000"},
@@ -207,6 +229,8 @@ def main() -> int:
         "literal_word_hits": literals,
         "decoded_memory_access_candidates": accesses,
         "candidate_counts_by_window": counts,
+        "dma_security_register_candidates": dma_security_hits,
+        "dma_channel_register_candidate_count": len(dma_channel_hits),
         "limitations": [
             "Overlapping disassembly may decode data/literal bytes as instructions.",
             "Window-local register tracking is not a call graph and can produce false positives.",
@@ -234,6 +258,16 @@ def main() -> int:
     ]
     for name, count in counts.items():
         lines.append("- %s: %d" % (name, count))
+    lines += ["", "## DMA security-attribute candidates", ""]
+    if dma_security_hits:
+        for hit in dma_security_hits:
+            lines.append("- `%s`: `%s %s` (%s)." % (
+                hit["pc"], hit["mnemonic"], hit["operands"],
+                hit.get("dma_register_semantics", "register identity unresolved")
+            ))
+    else:
+        lines.append("- No statically decoded access candidate to DMA_SEC.")
+    lines.append("- Decoded candidates in the DMA channel-register window `[0x03002100,0x03002500)`: %d." % len(dma_channel_hits))
     lines += [
         "", "## Interpretation", "",
         "- These are leads only. Overlapping decoding can interpret data as instructions.",
