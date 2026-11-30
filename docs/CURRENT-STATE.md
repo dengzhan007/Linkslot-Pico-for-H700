@@ -28,7 +28,7 @@
 
 **并行线（存在，但不计入 Milestone A 进度）：** M1 自建 SPL 路线并未终止，2026-11-29 19:00 起在 `main` 上以 **geometry-only 契约**继续推进——链接出 entry 为"非返回空循环、零可达 store、零可达设备路径"的 SPL，用于证明 SRAM/heap/GPT 表地址几何关系；审计强制 `execution_authorized=false`，CI 只产出 `M1-GEOMETRY-CONTRACT.json`。
 
-- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的关键未闭合项是最小 LK BL33 raw/native SPL/firmware 配对（A-blocker）与外部可观测通道资格化（A-risk），见第 3 节。
+- 它**不是** Milestone A 的 A-blocker，也**不能**算作 A 的进展；A 的 LK stub raw → native firmware → SPL → capsule host-only 配对链现已跑通，但 stub 不可启动且 capsule 59-byte delta 未分类，因此仍不能进入可启动候选验收。A 的其余关键缺口是可用的最小 LK payload 与外部可观测通道资格化，见第 3 节。
 - 该线的价值在于：一旦 A 需要"真 SPL"，几何关系已有可复用结论。风险在于：它持续吸收工时（11-29 原则文档发布后仍有 71 个提交涉及 Boot0/SPL2/RVBAR），容易再次压过 A。
 
 
@@ -52,7 +52,7 @@
 
 | 项目 | 分类 | 缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 stock 基线已通过 byte-exact 复现。随后已完成一次真实的 stub-LK raw → native firmware → SPL → capsule host-only 配对运行（外部构建器使用 BaseOS pinned source；Linkslot 是 payload、patcher、集成策略及验收规则的主项目）。LK raw 6,248 B，SHA-256 `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515`；native generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`；firmware 287,232 B / SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb` / FNV `0x93b888df`；loader extent 32,768 B。raw SHA 已绑定到 generation/source manifest，SPL 49,152 B，36/36 capsule proofs 与 2/2 entry checks 通过。但 capsule SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502` 与 stock capture 不同，差异 59 bytes；外部构建 artifact 未保留两份 capsule 二进制，当前无法计算具体偏移。Linkslot 已新增 delta reporter（CI #46334901470 通过），等待两份原始 capsule 输入后再分类；不可宣称 byte-exact。当前 raw 仍为 stub-linked、`bootable=false`，所以产物仅 NON-INSTALLABLE。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker（最小 LK host link 与 wrapper 已闭合）** | 原厂 v2 stock 基线已通过 byte-exact 复现。stub-LK raw → native firmware → SPL → capsule 的 host-only 配对链也已执行成功（BaseOS pinned source 仅作外部构建器；Linkslot 负责 payload、patcher、集成策略与验收）。LK raw 6,248 B，SHA-256 `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515`；native generation `e4f81fcae50e05b9f909249c6ae2a88619d792139da3f4f4d9db519238bdbba5`；firmware 287,232 B / SHA `42e265d99f7178eda2f0b06ab364ebe415b8804536430964356be0aecb6120cb` / FNV `0x93b888df`；loader extent 32,768 B；SPL 49,152 B；36/36 capsule proofs 与 2/2 entry checks 通过。raw SHA 已绑定 generation/source manifest。**配对构建已闭合（host 级），但配对验收未闭合**：capsule SHA `ec12fd2d759f5e14a0ec17f8a933b331ced2c9d8e289e76d67761757d86e8502` 与 stock reference SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f` 不同，比较器报告 59 bytes 不同。下载并检查了 paired artifact #15338324190 与 stock baseline artifact #14877904442，两者都未包含 capsule 二进制，因此具体偏移无法从现有证据恢复；不得猜测。Linkslot delta reporter 已在 CI #46334901470 通过，等待两份原始 capsule 输入后分类。当前 raw 仍为 stub-linked、`bootable=false`，产物仅 NON-INSTALLABLE。**完整 LK 正常运行时对象图/ELF 不属于 Milestone A**。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明。 |
 | 外部可观测通道 | **A-risk** | PI12 首选、UART0 备用，两者都缺"物理焊盘/网络 + BL33 入口时钟与访问权限"证据；当前 marker 只在 BSS 内，不可外部观测 |
 | 完整 LK 正常运行时对象图编译/符号审计 | **B-deferred** | 默认与 `H700_MINIMAL_BOOT=yes` 两份 Make 图均已在 host CI 捕获；最小宏进入 `DEFINES`，但 86 个对象列表不变，说明它只切换 `kmain` 编译路径，不裁剪全局对象图。Milestone A 的独立最小链接已含真实 CRT0/异常向量/`arch_disable_ints` 且无未解析符号；编译完整 86 对象及 `nm -u` 清单属于 Milestone B 正常 LK runtime，不得继续作为 A 前置条件。run #46282726803 @ `a8c778e3` step 21 passed |
 | DRAM 所有权完整映射 | B-deferred（minimal A 不需要） | 低 DRAM 应用区未获批准；`0x4a0e0000` 与 32 KiB 都是策略上限，不是分配授权 |
