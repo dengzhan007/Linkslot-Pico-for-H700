@@ -19,6 +19,56 @@ assert spec and spec.loader
 spec.loader.exec_module(module)
 
 
+def make_semantic_capsule(generation: bytes, firmware_fnv: int):
+    import struct
+
+    cookie = semantics.fnv1a32(generation)
+    stock = bytes((i * 13 + 7) & 0xFF for i in range(semantics.STOCK_BYTES))
+    spl = bytearray(semantics.NATIVE_BYTES)
+    spl[4:12] = b"eGON.BT0"
+    spl[semantics.GENERATION_OFFSET - semantics.NATIVE_OFFSET:
+        semantics.GENERATION_OFFSET - semantics.NATIVE_OFFSET + semantics.GENERATION_BYTES] = generation
+
+    def mov_pair(value: int) -> bytes:
+        movz = 0x52800000 | ((value & 0xFFFF) << 5) | 4
+        movk = 0x72800000 | (1 << 21) | (((value >> 16) & 0xFFFF) << 5) | 4
+        return struct.pack("<II", movz, movk)
+
+    for offset, value in (
+        (semantics.COOKIE_MOVZ_OFFSET, cookie),
+        (semantics.FIRMWARE_FNV_MOVZ_OFFSET, firmware_fnv),
+    ):
+        rel = offset - semantics.NATIVE_OFFSET
+        spl[rel:rel + 8] = mov_pair(value)
+
+    struct.pack_into("<I", spl, 12, semantics.EGON_CHECKSUM_SEED)
+    inner_sum = sum(struct.unpack("<" + "I" * (len(spl) // 4), spl)) & 0xFFFFFFFF
+    struct.pack_into("<I", spl, 12, inner_sum)
+
+    blob = bytearray(semantics.CAPSULE_BYTES)
+    blob[4:12] = b"eGON.BT0"
+    blob[semantics.STOCK_OFFSET:semantics.STOCK_OFFSET + semantics.STOCK_BYTES] = stock
+    blob[semantics.NATIVE_OFFSET:semantics.NATIVE_OFFSET + semantics.NATIVE_BYTES] = spl
+    native_fnv = semantics.fnv1a32(bytes(spl))
+    stock_fnv = semantics.fnv1a32(stock)
+    struct.pack_into("<I", blob, semantics.NATIVE_FNV_OFFSET, native_fnv)
+    struct.pack_into("<I", blob, semantics.COOKIE_OFFSET, cookie)
+    struct.pack_into("<I", blob, semantics.STOCK_FNV_OFFSET, stock_fnv)
+    struct.pack_into("<I", blob, 12, semantics.EGON_CHECKSUM_SEED)
+    outer_sum = sum(struct.unpack("<" + "I" * (len(blob) // 4), blob)) & 0xFFFFFFFF
+    struct.pack_into("<I", blob, 12, outer_sum)
+
+    capsule_manifest = {
+        "raw_image_bytes": semantics.CAPSULE_BYTES,
+        "generation": generation.hex(),
+        "generation_cookie": cookie,
+        "native_fnv": native_fnv,
+        "stock_fnv": stock_fnv,
+    }
+    native_manifest = {"generation": generation.hex(), "firmware_fnv": firmware_fnv}
+    return bytes(blob), capsule_manifest, native_manifest
+
+
 def main() -> None:
     reference = bytes(range(32))
     candidate = bytearray(reference)
@@ -84,6 +134,28 @@ def main() -> None:
     import struct
     struct.pack_into("<II", instruction_pair, 0, movz, movk)
     assert semantics.decode_aarch64_movz_movk32(bytes(instruction_pair), 0, 4) == cookie
+
+    ref_gen = bytes(range(32))
+    cand_gen = bytes((255 - i) for i in range(32))
+    ref_blob, ref_cap, ref_native = make_semantic_capsule(ref_gen, 0x12345678)
+    cand_blob, cand_cap, cand_native = make_semantic_capsule(cand_gen, 0x89ABCDEF)
+    semantic_report = semantics.classify_pair(
+        ref_blob, cand_blob, ref_cap, cand_cap, ref_native, cand_native
+    )
+    assert semantic_report["different_byte_count"] > 0
+    assert semantic_report["different_range_count"] > 0
+    assert semantic_report["stock_payload_byte_exact"] is True
+    assert semantic_report["acceptance"] == "HOST_SEMANTIC_AUDIT_PASS"
+    unexpected = bytearray(cand_blob)
+    unexpected[0x1800] ^= 1  # deliberately alter a stock-payload byte
+    try:
+        semantics.classify_pair(
+            ref_blob, bytes(unexpected), ref_cap, cand_cap, ref_native, cand_native
+        )
+    except ValueError as exc:
+        assert "stock payload changed" in str(exc)
+    else:
+        raise AssertionError("stock payload mutation must fail closed")
 
     egon = bytearray(64)
     egon[4:12] = b"eGON.BT0"
