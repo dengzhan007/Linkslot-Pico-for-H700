@@ -258,7 +258,7 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **生成完整测试 TF 候选镜像**：host 组装器与写卡前清单已提交，5 个 GPT/eGON/preflight tests 通过（run [#46364150178](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46364150178) @ `3cb4347a3d92893a6e89a333253db813ccce9c09`）。需要 RG34XX 非 SP 原卡的完整只读整盘镜像；仓库现有 36 MiB prefix 不是完整镜像。组装器只写输出文件，不接触块设备；候选仍 `bootable=false`，不授权上机。
+1. **生成完整测试 TF 候选镜像**：host 组装器与写卡前清单已提交，6 个 GPT/eGON/preflight tests 通过（run [#46366396616](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46366396616) @ `f06dbebca8502cb99cafd073ce694acd8576ac94`）；当前配对 artifact 的 raw/native/SPL/capsule manifest、generation、eGON、SHA/FNV 10 项交叉检查通过。需要 RG34XX 非 SP 原卡的完整只读整盘镜像；仓库现有 36 MiB prefix 不是完整镜像。组装器只写输出文件，不接触块设备；候选仍 `bootable=false`，不授权上机。
 2. **UART0 一次性首测准备**：首测验收口径统一为 UART0 可读字符；确认 PH0/PH1 到非 SP 主板焊盘映射、ROM capsule 查找/加载行为和物理串口条件。若决定首测，拆机/接线/采集一次规划到位。
 3. **BL33 硅片侧 memory ownership**：不重复已完成的全镜像/DMA bounded scan；仅在出现新的具体 runtime consumer、DMA descriptor/start、secure-world 或其他 bus-master 证据时做针对性审查。测试卡可换不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
 4. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次启动单独授权后，才写专用测试卡并执行。原卡、Boot0/TOC1 备份保持不动。
