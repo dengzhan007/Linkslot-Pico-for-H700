@@ -39,7 +39,7 @@
 | 项目 | 结果 | 证据 |
 |---|---|---|
 | 极简 `kmain` 分支（`H700_MINIMAL_BOOT`） | 与 pinned LK CRT0/异常向量/真实 `arch_disable_ints` 同一链接，无未解析符号，仅 heap 生命周期回调为桩 | H700 minimal LK link regression #2 |
-| 32 KiB 槽内布局 | raw 6,252 B；`_end=0x4a003894`；8 KiB abort/initial stack `[0x4a001870,0x4a003870)`，栈顶 8-byte aligned；链接期 `ASSERT(_end <= 0x4a008000)` + post-link/Unicorn 边界检查均约束到 active slot，余量 26,516 B | H700 minimal LK link regression #40 / run [#46359082896](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082896) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3` |
+| 32 KiB 槽内布局 | raw 6,252 B；`_end=0x4a003894`；8 KiB abort/initial stack `[0x4a001870,0x4a003870)`，栈顶 8-byte aligned；链接期 `ASSERT(_end <= 0x4a008000)` + post-link/Unicorn 边界检查均约束到 active slot；raw 文件填充余量 26,516 B，按 runtime `_end` 计算的槽内余量为 18,284 B | H700 minimal LK link regression #40 / run [#46359082896](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082896) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3` |
 | VBAR 前无数据访问 | 改为 PC 相对 `adr`，链接后反汇编确认 MCR→ISB 序列 | [minimal LK plan](h700-minimal-lk-first-boot-plan.md) |
 | BL31→BL33 EL1 交接（模拟级） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`（M/C/I=0）、`VBAR_EL1=0` | 入口状态审计 #16 |
 | BL31 数据访问边界（模拟级） | 47,799 次访问全部落在 `[0x48000000,0x49000000)`，无一落在 `[0x40080000,0x42000000)` | 入口状态审计 #14 |
