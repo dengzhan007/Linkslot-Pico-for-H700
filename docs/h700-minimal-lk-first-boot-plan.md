@@ -204,3 +204,15 @@ This is a preparation protocol, not an instruction to open the device now and no
 - **FAIL / stop:** no repeatable UART waveform; ambiguous pad identity; uncertain ground or voltage; unstable probe contact; risk of bridging adjacent pads; or any need to solder/drive an unknown signal. Preserve photos and measurements, then stop for a new evidence review.
 - A PASS maps the stock Linux PH0/TX signal to a physical pad. It does **not** prove UART0 MMIO/SPC access, clock/divisor continuity at BL33 entry, DRAM ownership, candidate bootability, or permission to execute the opt-in ELF. Those gates remain independent. The UART0 opt-in link-only ELF remains unexecuted and un-packaged.
 - No device opening, probing, soldering, card write, target MMIO or payload execution is authorized by this document. The eventual candidate test still requires its own complete preflight and explicit per-test user authorization.
+
+## 2026-11-30 secondary CPU hold-off static evidence and execution gate
+
+The latest identity-matched Boot0/BL31 audit completed successfully: [run #46372381883](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46372381883), [artifact #15354757753](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46372381883/artifacts/15354757753), report `BOOT0-CPU-STARTUP.md`.
+
+- On the normal clean-cold outer-selector path, the 48 KiB SPL2 candidate performs an A32-to-A64 warm-reset handoff and programs the primary RVBAR pair before entering vendor BL31. This is not evidence that CPU2/CPU3 were started.
+- The separate inner stock Boot0 CPU reset helper is only conditionally reached under bit 29 of `0x03006248`, whose meaning/value is unknown. It clears a debug power-up request, ORs a one-hot value into `0x09010044`, and clears a bit in `C0_RST_CTRL`. Under the H616 reference map, `0x09010044` is CPU0 RVBARADDR0_H, not CPU2/CPU3 RVBAR high words; do not interpret this as secondary vector programming.
+- H616 reference reset-default `C0_RST_CTRL=0x13ff0101` has CPU1–CPU3 asserted. This is family-level reference only; H700 alias semantics and the live reset state have not been read. Native SPL writes the primary RVBAR pair only. The evidence supports **secondary-core hold-off probable, not hardware-verified**.
+
+**Pre-execution gate:** before any diagnostic BL33 payload is executed, collect read-only `C0_RST_CTRL (0x09010000)`, `C0_CPU_STATUS (0x09010080)`, `RVBARADDR0–3`, and `DBG_REG0/1` through an already trusted environment. Do not write these registers, do not enable SMP, and do not change shared CPUX PLL settings until CPU1–CPU3 state is established. If the existing trusted environment cannot safely expose these values, keep the gate open; do not substitute a guessed register write or an experimental payload.
+
+This static result does not block continued host-side work or the UART pad-identification preparation. It is a separate execution safety gate. No hardware MMIO, device readback, payload execution, or firmware write occurred in this audit.
