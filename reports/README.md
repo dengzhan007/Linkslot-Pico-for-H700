@@ -2,6 +2,11 @@
 
 ## Index
 
+### 2026-11-30 — Stub-LK native/SPL/capsule pairing
+
+- [`stub-lk-native-pairing-20261130/`](stub-lk-native-pairing-20261130/README.md) — successful host-only end-to-end pairing of the 6,248 B stub-linked LK raw through native firmware, SPL and capsule. Raw SHA/generation binding and 32 KiB extent verified; 36 capsule proofs and 2 entry checks pass. Important outstanding result: paired capsule differs from pinned stock capsule at 59 bytes; actual capsule and per-offset delta were not retained in the artifact, so exact changed-region classification remains open. NON-INSTALLABLE only. External fixture run [#46333086185](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185), artifact [#15338324190](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46333086185/artifacts/15338324190).
+
+
 ### 2026-11-30 — LK BL33 / BaseOS native-loader boundary audit
 
 - [`lk-bl33-native-boundary-20261130/`](lk-bl33-native-boundary-20261130/README.md) — restores and reruns the historical BaseOS stock-only native/SPL/capsule workflow; confirms byte-exact stock capsule reproduction (36 host/Unicorn cases + 2 entry-verification cases). Corrects the proposed integration route: BaseOS `native/build.py` builds a Linux handoff loader, while Linkslot's current 6,252 B LK package is explicitly non-bootable/non-installable. These must not be conflated. Defines the separate LK-as-BL33 contract and preserves all hardware safety gates as false. BaseOS run [#46331498020](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46331498020), artifact [#15337764650](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46331498020/artifacts/15337764650).
