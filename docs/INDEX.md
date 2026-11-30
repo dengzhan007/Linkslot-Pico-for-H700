@@ -249,6 +249,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ---
 
+### 2026-11-30 配对构建状态更新
+
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；本次外部 host-only run #46333086185 已完成 6,248 B stub-LK raw → native firmware → SPL → capsule 配对，36 个 capsule proofs 与 2 个 entry checks 通过，但生成 capsule 与 stock reference 相差 59 bytes。该差异尚未逐偏移分类，故配对集成仍未完全验收。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 reports 分支 `stub-lk-native-pairing-20261130/README.md`。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+
 ## 8. 下一步（有界任务，按优先级）
 
 1. **端到端 LK/native/SPL/capsule host 配对**（A-blocker）：复用已通过单测的 `scripts/patch-baseos-native-lk-override.py`，在 BaseOS-side workflow 中重建 6,252 B stub-linked raw，执行 native builder、SPL builder、capsule builder 和 host proofs；校验 generation/source hashes、firmware FNV、32 KiB extent 与 SPL/capsule 同代关系。当前 raw 不可启动，产物全部 NON-INSTALLABLE；不把这一步等同于 production LK 或真机启动。
