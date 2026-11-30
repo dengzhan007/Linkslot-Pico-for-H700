@@ -102,7 +102,7 @@
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 6,252 B 最小 LK raw（真实 CRT0/异常向量/`arch_disable_ints` host link）与固定 TOC1 header 经 wrapper 生成 6,656 B host-only 包，entry/vector/header/extent 检查通过；仍缺同一代 native SPL/firmware constants/FNV/manifest host-only 配对。完整 LK 正常运行时对象图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 最小 LK host link/wrapper 已闭合；BaseOS raw-capsule v2 外层 RTC/WDT + 内层只读 adopt + `native-health` 串行 supervisor 的源码/假 MMIO 检查通过（run #46328368467 @ `60ae4517` steps 11–12）。仍缺最小 LK raw 与同一代 native SPL/firmware constants/FNV/manifest 配对；必要的 p4/active-boot 准备字节未在仓库完整归档，且 WDT 跨 RMR3 / 早期拒绝恢复未证明。完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
