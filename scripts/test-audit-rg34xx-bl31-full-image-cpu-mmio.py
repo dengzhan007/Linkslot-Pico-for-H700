@@ -35,6 +35,11 @@ def main() -> int:
     assert dma_hit["dma_register"] == "DMA_SEC", dma_hit
     assert dma_hit["dma_register_semantics"] == "per-channel security attribution", dma_hit
 
+    reachable = module.reachable_instruction_addresses(
+        "48002cc0: 01 00 00 b9 str w1, [x0]\\n48002cc4: 00 1c 90 d2 mov x0, #0x80e0\\n"
+    )
+    assert 0x48002CC0 in reachable and 0x48002CC4 in reachable, reachable
+
     literal_data = struct.pack("<II", 0x58000040, 0x090100C4)
     words = module.literal_hits(literal_data)
     assert len(words) == 1 and words[0]["value"] == "0x090100c4", words
