@@ -736,7 +736,7 @@ SECTIONS
     def require_linked_order(body, patterns, label):
         matches = [re.search(pattern, body) for pattern in patterns]
         if any(match is None for match in matches):
-            raise RuntimeError(label + " is missing a required linked instruction")
+            raise RuntimeError(label + " is missing linked instruction pattern " + repr(patterns[matches.index(None)]) + "; block=" + body[:1800])
         offsets = [match.start() for match in matches]
         if offsets != sorted(offsets):
             raise RuntimeError(label + " linked instruction order is unsafe")
