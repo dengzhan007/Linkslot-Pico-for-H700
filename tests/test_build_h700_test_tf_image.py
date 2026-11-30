@@ -60,6 +60,11 @@ def make_gpt(path):
 
 
 class TestImagePreflight(unittest.TestCase):
+    def test_spl_generation_nested_native_loader_field(self):
+        generation = "7f27078b518cd6ec7853b6c3715fe9d8bf7e9d1ca8d5e3d4d59722b52b51c3d7"
+        self.assertEqual(mod.spl_generation({"native_loader": {"generation": generation}}), generation)
+        self.assertIsNone(mod.spl_generation({"native_loader": {}}))
+
     def test_egon_header_and_checksum(self):
         self.assertTrue(mod.egon_valid(make_egon(65536), 65536))
         invalid = bytearray(make_egon(65536))
