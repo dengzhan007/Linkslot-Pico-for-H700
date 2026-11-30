@@ -2,6 +2,11 @@
 
 ## Index
 
+### 2026-11-30 — LK BL33 / BaseOS native-loader boundary audit
+
+- [`lk-bl33-native-boundary-20261130/`](lk-bl33-native-boundary-20261130/README.md) — restores and reruns the historical BaseOS stock-only native/SPL/capsule workflow; confirms byte-exact stock capsule reproduction (36 host/Unicorn cases + 2 entry-verification cases). Corrects the proposed integration route: BaseOS `native/build.py` builds a Linux handoff loader, while Linkslot's current 6,252 B LK package is explicitly non-bootable/non-installable. These must not be conflated. Defines the separate LK-as-BL33 contract and preserves all hardware safety gates as false. BaseOS run [#46331498020](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46331498020), artifact [#15337764650](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46331498020/artifacts/15337764650).
+
+
 ### 2026-11-27 — RG34XX fixed DRAM-source PFN metadata (read-only)
 
 - [`rg34xx-dram-pfn-20261127/`](rg34xx-dram-pfn-20261127/) — `scripts/collect-rg34xx-dram-pfn-readonly.sh` (porting branch `3f61baa`) run as root (`adb shell id -u` = 0; no escalation, no boot-argument change) against the page holding the stock BL31 DRAM source window `[0x40000000, 0x40000140)`. Page size 4096, PFN `0x40000` (262144), `kpageflags` at byte offset 2 097 152. `/proc/kpageflags` and `/proc/kpagecount` were both readable (raw `6858000000000000` and `0100000000000000`), `page_owner` not present; `CONFIG_PROC_PAGE_MONITOR=y` and `CONFIG_DEBUG_VM=y`. The output deliberately leaves flag decoding deferred until the matching 4.9.170 flag definitions are checked, and the script itself notes that `H700_MEMORY_LAYOUT_APPROVED` remains unset, so no ownership approval is implied. No DRAM contents, SMC, MMIO or suspend operation. Ships the verbatim output and `SHA256SUMS.txt`; no serial, MAC or host path.
