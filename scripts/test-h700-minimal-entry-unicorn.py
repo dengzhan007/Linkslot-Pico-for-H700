@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Execute the linked H700 minimal BL33 path in Unicorn, with all MMIO forbidden.
+
+This is a host-only control-flow proof. It does not model the BL31 handoff,
+cache coherency, peripheral permissions, physical clocks/pads, or silicon.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+from pathlib import Path
+
+from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_MODE_LITTLE_ENDIAN
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_PC, UC_ARM_REG_R4, UC_ARM_REG_SP
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+
+BASE = 0x4A000000
+SLOT_BYTES = 0x8000
+INITIAL_CPSR = 0x1D3  # AArch32 SVC, IRQ/FIQ/async abort masked (matched BL31 tuple)
+
+
+def symbols(elf: Path) -> dict[str, int]:
+    output = subprocess.check_output(["llvm-nm", "-n", str(elf)], text=True)
+    result: dict[str, int] = {}
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and re.fullmatch(r"[0-9a-fA-F]+", fields[0]):
+            result[fields[-1]] = int(fields[0], 16)
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--elf", type=Path, required=True)
+    parser.add_argument("--raw", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+
+    image = args.raw.read_bytes()
+    syms = symbols(args.elf)
+    if not image or len(image) > SLOT_BYTES:
+        raise RuntimeError(f"raw image size is outside the reserved loader extent: {len(image)}")
+    required = ("_start", "lk_bl33_entry", "kmain", "h700_minimal_boot", "_dputs", "platform_halt")
+    missing = [name for name in required if name not in syms]
+    if missing:
+        raise RuntimeError("linked ELF is missing execution symbols: " + ", ".join(missing))
+    if syms["_start"] != BASE:
+        raise RuntimeError(f"unexpected reset entry: {syms['_start']:#x}")
+
+    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM | UC_MODE_LITTLE_ENDIAN)
+    uc.mem_map(BASE, SLOT_BYTES)
+    uc.mem_write(BASE, image)
+    uc.reg_write(UC_ARM_REG_CPSR, INITIAL_CPSR)
+    uc.reg_write(UC_ARM_REG_SP, BASE + SLOT_BYTES - 0x100)
+    uc.reg_write(UC_ARM_REG_R4, 0)  # no boot-argument dereference is expected on this path
+    hits: dict[str, int] = {name: 0 for name in required}
+    violations: list[str] = []
+    last_pc = BASE
+
+    by_address = {syms[name]: name for name in required}
+
+    def on_code(machine: Uc, address: int, size: int, _data: object) -> None:
+        nonlocal last_pc
+        last_pc = address
+        name = by_address.get(address)
+        if name:
+            hits[name] += 1
+            if name == "platform_halt":
+                machine.emu_stop()
+
+    def on_memory(machine: Uc, access: int, address: int, size: int, value: int, _data: object) -> None:
+        if address < BASE or address + size > BASE + SLOT_BYTES:
+            violations.append(
+                f"external memory access access={access} address={address:#x} size={size} value={value:#x}"
+            )
+            machine.emu_stop()
+
+    uc.hook_add(UC_HOOK_CODE, on_code)
+    uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, on_memory)
+
+    try:
+        uc.emu_start(BASE, BASE + SLOT_BYTES, count=250_000)
+    except UcError as exc:
+        raise RuntimeError(
+            f"Unicorn execution fault at PC={last_pc:#x}: {exc}; hits={hits}"
+        ) from exc
+
+    if violations:
+        raise RuntimeError("; ".join(violations))
+    for name in ("lk_bl33_entry", "kmain", "h700_minimal_boot", "_dputs", "platform_halt"):
+        if hits[name] != 1:
+            raise RuntimeError(f"expected exactly one {name} call, got {hits[name]}; PC={last_pc:#x}; hits={hits}")
+    if hits["_start"] != 1:
+        raise RuntimeError(f"reset entry did not execute exactly once: {hits['_start']}")
+    if last_pc != syms["platform_halt"]:
+        raise RuntimeError(f"execution did not terminate at platform_halt: PC={last_pc:#x}")
+    result = {
+        "result": "HOST_UNICORN_MINIMAL_ENTRY_PASS",
+        "execution": "reset->_start->lk_bl33_entry->kmain->h700_minimal_boot->_dputs->platform_halt",
+        "entry_cpsr": hex(INITIAL_CPSR),
+        "image_base": hex(BASE),
+        "loader_slot_bytes": SLOT_BYTES,
+        "raw_image_bytes": len(image),
+        "symbol_hits": hits,
+        "external_memory_or_mmio_accesses": 0,
+        "hardware_qualified": False,
+        "installable": False,
+        "bootable": False,
+        "device_io_performed": False,
+        "limitations": [
+            "Unicorn execution is not physical silicon qualification",
+            "No BL31-to-BL33 register handoff is executed; CPSR is seeded from the matched handoff audit",
+            "The default H700 debug backend is silent; this proves control flow, not externally observable output",
+            "No MMIO, DMA, cache coherency, SPC/fuse or pad/clock behavior is modeled",
+        ],
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    import json
+    args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
