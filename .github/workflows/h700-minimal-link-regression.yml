@@ -69,11 +69,11 @@ jobs:
             --out build/minimal-link/result
 
       - name: Execute the linked minimal BL33 reset-to-halt path in Unicorn (no MMIO)
-        run: |
-          python3 scripts/test-h700-minimal-entry-unicorn.py \\
-            --elf build/minimal-link/result/lk-bl33-overlay-layout.elf \\
-            --raw build/minimal-link/result/lk-bl33-overlay-layout.bin \\
-            --output build/minimal-link/result/minimal-entry-unicorn.json
+        run: >-
+          python3 scripts/test-h700-minimal-entry-unicorn.py
+          --elf build/minimal-link/result/lk-bl33-overlay-layout.elf
+          --raw build/minimal-link/result/lk-bl33-overlay-layout.bin
+          --output build/minimal-link/result/minimal-entry-unicorn.json
 
       - name: Fetch pinned read-only RG34XX TOC1 header source
         run: |
