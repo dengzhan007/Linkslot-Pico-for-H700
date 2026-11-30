@@ -56,7 +56,7 @@ The existing minimal-link regression already compiles and links a separate
 does not contain `h700_uart0_putc_inherited`. This remains a link-only
 qualification; it does not execute the UART writer.
 
-The host package step passed in [H700 minimal LK link regression #46424192484](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46424192484), artifact #15380465927, built from commit `df8e8f772e796b55422721ba14e4e3af9ac9eb8f`.
+The host package step passed in [H700 minimal LK link regression #46425097087](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46425097087), artifact #15381031129, built from commit `33085b64bf23c318a5d2f216fb3c0865273b43eb`. The final artifact's 100 SHA256SUMS entries all verify; the package report parses as valid JSON and ends with a real newline.
 
 Measured outputs:
 - opt-in ELF: 75,820 B, SHA-256 `9ddec9aa4630e9817d174e394045c09d41e3e8703869d5896a113750e2900c56`;
