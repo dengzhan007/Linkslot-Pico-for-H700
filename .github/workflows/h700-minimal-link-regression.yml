@@ -174,7 +174,7 @@ jobs:
                   "payload_execution_authorized": False
               }
           }
-          (root / "uart0-optin-host-package.json").write_text(json.dumps(report, indent=2) + "\\n")
+          (root / "uart0-optin-host-package.json").write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
           PY
           (
