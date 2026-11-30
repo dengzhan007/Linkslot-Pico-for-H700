@@ -745,7 +745,7 @@ SECTIONS
         abort_body,
         [
             r"\bcpsid\s+if\b",
-            r"\b(?:stmfd|push)\s+sp!",
+            r"\b(?:stmfd\s+sp!|push\s+\{)",
             r"\bsub\s+sp,\s*sp,\s*#(?:12|0xc)\b",
             r"\bmov\s+r4,\s*sp\b",
             r"\bbic\s+sp,\s*sp,\s*#(?:7|0x7)\b",
