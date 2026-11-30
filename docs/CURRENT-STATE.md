@@ -49,6 +49,7 @@
 | Data Abort 异常路径（host/链接/模拟级） | 最终链接反汇编断言确认 8-byte C-call SP、68-byte frame、recover-only SPSR/GPR/PC restore、unmatched fault 自环；seeded-ABT Unicorn 分别执行 recover-return 与 fail-stop 均通过 | H700 minimal LK link regression run [#46351526336](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46351526336) @ `996f7505fd128efb7a801a4fa2536cd1522084b0`（显式日志 `PASS: seeded-ABT Data Abort vector recover-return and fail-stop`） |
 | BaseOS raw-capsule v2 专用 test-TF 协议（源码/假 MMIO 级） | 外层拥有 GP14/GP15 + WDT commit；内层仅 adopt/read；Linux `native-health` 使用共享 `flock`、先健康检查后写入、清 pair 后停 WDT；source audit 与实际 health C fake-MMIO 回归通过 | Linkslot LK Rust feasibility run #46328368467 @ `60ae4517350857eb5b763acb3609fc2f2318e243`，steps 11–12 |
 | 原厂 RG34XX native/SPL/capsule 基线同代复现 | BaseOS raw-capsule v2 host build generation `022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee`；firmware 287,232 B / SHA-256 `dc9dc3ae66b30244911e7054ca66136991626cabb0d59c796c4b253a126f28e9` / FNV `0xaf0018cb`；SPL 49,152 B / SHA-256 `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`；capsule 131,072 B / SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`，与当前 Boot0 primary capture 完全相同；36 个 Unicorn cases passed，byte-exact match to committed reference | BaseOS native generation reproduction run #45301188593，artifact #14877904442；BaseOS source pinned at `cbe253a43f46cf551cc9a6c79a84015bde3686cf`；`hardware_qualified=false` / `durable_install_eligible=false` |
+| 专用测试 TF 候选镜像组装器 | **host 工具门已闭合；完整镜像待源卡输入** | `scripts/build-h700-test-tf-image.py` 接收完整原始整盘镜像、6,252 B LK raw、配套 128 KiB capsule/287,232 B firmware 与三份 generation-bound manifest；验证主/备 GPT CRC、p4 几何、原厂 Boot0、eGON、SHA/FNV、配对关系，并只在输出副本替换 LBA16 capsule 与 p4+40 MiB firmware，逐字节验证其余区域不变。5 个 host tests 通过：H700 test TF image preflight tools / run [#46364150178](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46364150178) @ `3cb4347a3d92893a6e89a333253db813ccce9c09`。当前仓库没有完整原始整盘镜像，因此尚未生成 `.img`；Boot-ROM capsule lookup 及实机执行仍未资格化，输出保持 `bootable=false/installable=false`。详见 [test-tf-card-preflight.md](test-tf-card-preflight.md)。 |
 
 **未闭合（阻塞 Milestone A 或构成 A-risk）：**
 
@@ -99,17 +100,13 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **当前 AAPCS-aligned capsule delta 分类已闭合（host 语义级）**：最终候选 raw SHA-256 `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` 的外部 fixture run [#46346670420](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346670420) / artifact [#15344845895](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46346670420/artifacts/15344845895) 确认 59 个不同字节分布在 9 个范围，全部映射到派生校验值或 generation-bound 字段；64 KiB stock payload byte-exact，外层/内层 eGON checksum 均通过。报告见 reports 分支 `minimal-bl33-aapcs-aligned-pairing-20261130/README.md`。较早 #46338288190 属于前一代 raw，不再作为当前候选证据。此项不代表 payload 可启动或硬件资格化。
-2. **异常/故障路径（host gate 已闭合）**：最终链接反汇编与 seeded-ABT Unicorn recover-return/fail-stop 回归均通过（#46350220235、#46350828728）。不再重复此项；这不等同于真实硅片异常注入。
-3. **外部可观测通道（A-risk）**：UART0 保持优先静态候选；现有证据已足以停止更多寄存器逆向，剩余 APB2 输入时钟、SPC/fuse 与 PH0/PH1 实际板级 net 需要新的精确板级资料或单独批准的只读观测。PI12 只有在 APB1/PIO handoff + SPC decode/fuse 有可靠来源时才重新评估。禁止猜焊盘、猜寄存器写入或进行硬件探测。
-   USB/DC 无焊接替代方案已筛查并排除为当前 A 路径：RG34XX hardware profile 仅确认 H700 SoC OTG/Host 能力、明确指出本机连接器角色/PHY 路由仍待确认；现有 BaseOS USB gadget 文档是 RG40XXV 专用 Linux 实现（UDC/configfs/FunctionFS），不能作为 RG34XX BL33 证据。没有匹配 RG34XX 早期 USB 初始化与可用 UDC/PHY 证据前，不开发 USB gadget/CDC。
-4. **物理内存边界补充（A-risk / gated）**：现有匹配 BL31 Unicorn trace 对候选 32 KiB slot 为 0 read / 0 write；仅当出现可信 DMA/secure-world/secondary-core 证据时再补齐，不做无目标的全 DRAM 扫描，不以模拟结果冒充硅片 ownership。
-5. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
-6. 上述静态门通过后再评估：是否需要用户批准一次独立的、可观测的实机测试。
+1. **生成完整测试 TF 候选镜像**：host 组装器与写卡前清单已提交，5 个 GPT/eGON/preflight host tests 通过（H700 test TF image preflight tools / run [#46364150178](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46364150178) @ `3cb4347a3d92893a6e89a333253db813ccce9c09`）。下一输入是 RG34XX 非 SP 原卡的完整只读整盘镜像；当前仓库的 36 MiB prefix/inventory 不能替代完整整盘镜像。收到该输入后才运行组装器，产出 `.img` + `preflight.json` + SHA256SUMS。组装器不操作块设备；不代表允许上机启动。
+2. **外部观测通道与 Boot-ROM 查找行为（A-risk）**：UART0 保持首选，首测验收统一为 **UART0 可读字符**。需要将 PH0/PH1 映射到 RG34XX 非 SP 主板上的实际焊盘，并核实 128 KiB capsule 的 ROM 查找/加载路径。公开 Linux pinctrl 只能证明 Linux 后复用状态；不得拿 RG35XX SP 焊盘资料替代。若首测决定执行，拆机、UART 接线和串口采集一次规划到位，不先用亮灯/黑屏试错。
+3. **BL33 槽硅片侧 ownership（A-risk）**：保留现有匹配 BL31 47,799 次 DRAM data access trace、DMA_SEC 安全属性写入和有限 channel-register 扫描结论；不重复全 DRAM/DMA 审计。只有新出现具体 runtime consumer、descriptor/start、secure-world 或其他 bus-master 证据时才做针对性审查。测试卡可换/原卡不碰仅是介质可恢复性策略，不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
+4. **执行门**：只有 artifact、memory、observation、execution 四道门分别通过，并由用户对该次实机启动单独授权，才可将候选镜像写入专用测试卡并上机。原卡、Boot0/TOC1 原始备份必须保持不动；当前不执行 payload。
+5. **B-deferred**：完整 LK scheduler/GIC/timer、heap/newlib、存储/VFS 与 Linkslot runtime 不得倒灌为 A 前置条件。
 
-**停止规则**：不再扩大审计范围到与 Milestone A 无关的子系统；已闭合项（极简 kmain 链接、BL31 入口寄存器、UART0 寄存器契约）不得重复审计。
-
-
+**停止规则**：不重复已闭合的 ELF/raw/map provenance、capsule 59-byte/9-range semantic audit、Data Abort host execution、UART0 寄存器契约或宽范围 DRAM/DMA 扫描。后续每轮必须推进候选镜像、具体外部观测证据或独立安全门之一。
 
 ### 2026-11-30 workflow availability correction
 
