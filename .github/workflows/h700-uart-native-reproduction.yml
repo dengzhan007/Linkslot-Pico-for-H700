@@ -212,7 +212,7 @@ jobs:
             "$GITHUB_WORKSPACE/.ci/baseos/build/native-uart" --raw-capsule
           python3 - <<'PY'
           import hashlib, json, pathlib
-          root=pathlib.Path('.ci/baseos/build/native-uart')
+          root=pathlib.Path('build/native-uart')
           m=json.loads((root/'manifest.json').read_text())
           override=m.get('lk_bl33_override')
           assert override and override['raw_bytes']==6420
