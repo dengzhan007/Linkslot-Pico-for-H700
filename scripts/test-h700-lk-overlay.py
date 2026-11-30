@@ -723,7 +723,7 @@ SECTIONS
         "runtime_end": f"0x{uart0_optin_end:08x}",
     }
     (out / "uart0-optin-link-only-manifest.json").write_text(
-        json.dumps(uart0_optin_manifest, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(uart0_optin_manifest, indent=2) + "\n", encoding="utf-8"
     )
     (out / "uart0-optin-link-only-status.txt").write_text(
         "linked=true\nexecuted=false\npackaged=false\ninstallable=false\n"
