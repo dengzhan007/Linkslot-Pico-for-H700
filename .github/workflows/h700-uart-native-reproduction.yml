@@ -1,0 +1,109 @@
+name: H700 UART native SPL capsule reproduction
+
+on:
+  push:
+    branches: [porting/linkslot-1.0.45-feasibility]
+    paths:
+      - ".github/workflows/h700-uart-native-reproduction.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: h700-uart-native-reproduction-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BASEOS_REPOSITORY: dengzhan007/BaseOS-MultiFrontend
+  BASEOS_COMMIT: cbe253a43f46cf551cc9a6c79a84015bde3686cf
+  BASEOS_RUN_ID: "44694656416"
+  BASEOS_ARTIFACT_ID: "14609459432"
+  SOURCE_IMAGE_SHA256: 6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0
+  UART_RAW_SHA256: 3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Linkslot project
+        uses: actions/checkout@v4
+      - name: Checkout pinned BaseOS source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BASEOS_REPOSITORY }}
+          ref: ${{ env.BASEOS_COMMIT }}
+          path: .ci/baseos
+          persist-credentials: false
+      - name: Validate cross-repository artifact access
+        env:
+          BASEOS_READ_TOKEN: ${{ secrets.BASEOS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${BASEOS_READ_TOKEN}" || {
+            echo "::error::Missing BASEOS_READ_TOKEN secret. It must have Actions read access to ${BASEOS_REPOSITORY}; no source artifact was downloaded."
+            exit 2
+          }
+          curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${BASEOS_READ_TOKEN}" \
+            "https://api.github.com/repos/${BASEOS_REPOSITORY}/actions/artifacts/${BASEOS_ARTIFACT_ID}" \
+            -o build-artifact-metadata.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open("build-artifact-metadata.json"))
+          assert str(d["id"]) == "${BASEOS_ARTIFACT_ID}"
+          assert d["expired"] is False
+          print(json.dumps({k:d.get(k) for k in ("id","name","size_in_bytes","expired","workflow_run")},indent=2))
+          PY
+      - name: Download and verify original BaseOS image artifact
+        env:
+          BASEOS_READ_TOKEN: ${{ secrets.BASEOS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/source
+          curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${BASEOS_READ_TOKEN}" \
+            "https://api.github.com/repos/${BASEOS_REPOSITORY}/actions/artifacts/${BASEOS_ARTIFACT_ID}/zip" \
+            -o build/source/artifact.zip
+          unzip -q build/source/artifact.zip -d build/source/artifact
+          find build/source/artifact -type f -maxdepth 3 -print
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          root=pathlib.Path("build/source/artifact")
+          zips=list(root.glob("*.img.zip"))
+          assert len(zips)==1, f"expected one image zip, found {zips}"
+          image_zip=zips[0]
+          with zipfile.ZipFile(image_zip) as z:
+              names=[n for n in z.namelist() if n.endswith(".img")]
+              assert len(names)==1, f"expected one .img in {image_zip}: {names}"
+              info=z.getinfo(names[0])
+              out=pathlib.Path("build/source/baseos-rg34xx.img")
+              with z.open(info) as src, out.open("wb") as dst:
+                  import shutil; shutil.copyfileobj(src,dst)
+          digest=hashlib.sha256(out.read_bytes()).hexdigest()
+          print(f"source_image={out} bytes={out.stat().st_size} sha256={digest}")
+          assert digest=="${SOURCE_IMAGE_SHA256}", "source image SHA-256 mismatch"
+          PY
+      - name: Record exact source and pinned builder provenance
+        run: |
+          set -euo pipefail
+          mkdir -p build/reproduction
+          git -C .ci/baseos rev-parse HEAD | tee build/reproduction/baseos-commit.txt
+          test "$(git -C .ci/baseos rev-parse HEAD)" = "${BASEOS_COMMIT}"
+          cp build/source/baseos-rg34xx.img build/reproduction/source.img
+          head -c 1048576 build/source/baseos-rg34xx.img > .ci/baseos/work/rg34xx/boot-prefix.img
+          echo "Source prefix restored; boot-gzip derivation and inventory validation are next."
+      - name: Preserve diagnostics even when reproduction is blocked
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: h700-uart-native-reproduction-diagnostics-${{ github.run_id }}
+          path: |
+            build/
+            .ci/baseos/work/rg34xx/boot-prefix.img
+          if-no-files-found: warn
+          retention-days: 30
