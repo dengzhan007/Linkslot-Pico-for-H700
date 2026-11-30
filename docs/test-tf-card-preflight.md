@@ -4,20 +4,19 @@
 
 ## 1. 输入要求
 
-必须准备一份**完整 RG34XX（非 SP）TF 卡原始整盘镜像**，不是单独分区、不是 \`prefix.bin\`，也不是 RG34XX SP 镜像。镜像只作为只读输入；脚本不会修改它。
+完整源镜像**无需用户提供**：已从 BaseOS-MultiFrontend 最新成功 RG34XX test-image run [#44694656416](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/44694656416) / artifact #14609459432 获取。build commit `d2003a0543ab9d5508bb2be890d7e4d1d8b9a745`；解包后的 1,498,415,104 B image SHA-256 `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0`。此构建的 `boot` 分区、p4+40 MiB firmware 与 p4+48 MiB BOL4 均与当前 pinned native generation 精确匹配。不要使用 RG34XX SP 或不同 generation 的镜像。
 
-另需同一代配套产物：
+另需同一代配套产物（来自 LK pairing artifact #15344845895）：
 
 | 输入 | 预期 |
 |---|---|
-| LK raw | 6,252 B，SHA-256 \`40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491\` |
-| native firmware | 287,232 B，SHA-256 \`845b601993717c4e2c4b9602d4be1492f0f2d02280adda8ad73d3cbfbc257ded\` |
-| SPL | 49,152 B，SHA-256 \`b9ffa2396b6b5153e3e37a38311dc3eb1cec953c98ef3c506b12296e42cf0c69\` |
-| capsule | 131,072 B，SHA-256 \`55c62e4f469b578dcfb73937809dee51c620ba359e66d4028810940f26deb569\` |
-| generation | \`7f27078b518cd6ec7853b6c3715fe9d8bf7e9d1ca8d5e3d4d59722b52b51c3d7\` |
+| LK raw | 6,252 B，SHA-256 `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` |
+| native firmware | 287,232 B，SHA-256 `845b601993717c4e2c4b9602d4be1492f0f2d02280adda8ad73d3cbfbc257ded` |
+| SPL | 49,152 B，SHA-256 `b9ffa2396b6b5153e3e37a38311dc3eb1cec953c98ef3c506b12296e42cf0c69` |
+| capsule | 131,072 B，SHA-256 `55c62e4f469b578dcfb73937809dee51c620ba359e66d4028810940f26deb569` |
+| generation | `7f27078b518cd6ec7853b6c3715fe9d8bf7e9d1ca8d5e3d4d59722b52b51c3d7` |
 
-还需要对应的 \`native/manifest.json\`、\`spl/manifest.json\` 和 \`capsule/manifest.json\`。不要把不同 generation 的文件混在一起。
-
+另需对应的 native、SPL、capsule 三份 manifest。所有输入必须绑定同一 generation。
 ## 2. 镜像组装器做什么
 
 \`scripts/build-h700-test-tf-image.py\` 只创建一个新的普通文件，不接收 \`/dev/sdX\`、\`PhysicalDriveN\` 或其他块设备路径：
