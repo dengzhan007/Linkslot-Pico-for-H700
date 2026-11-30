@@ -97,7 +97,7 @@ hardware_applied            = 0
 
 按优先级，且每项都必须能给出 pass/fail：
 
-1. **恢复原厂基线回归，并独立定义 LK BL33 builder（禁止混用）**：已在 BaseOS-MultiFrontend 创建审计分支 `audit/rg34xx-native-reproduction-restore-20261130`，恢复历史 stock-only workflow `.github/workflows/rg34xx-native-generation-rebuild.yml`，提交 `aad2d090ce8140179c399d4ac1cae0267a4cff6e`；run #46331498020 已启动。它只验证原厂 BaseOS native/SPL/capsule 重现，不含 LK override。历史成功证据 #45301188593 / artifact #14877904442 继续有效。架构复核纠正：BaseOS `native/build.py` 编译的是 Linux 启动用 AArch32 native loader；Linkslot 的 6,252 B 文件目前是 `bootable=false` 的链接/封装回归产物，不能作为已验证 BL33 payload 直接替换。原厂回归通过后，单独建立 LK-as-BL33 builder/manifest：以已采集的 vendor BL33 header 为封装基准，明确并验证 BL31 handoff 的 AArch32 SVC/EL1 入口、寄存器、地址、栈、向量、MMU/cache 前提和 32 KiB 边界；只生成 NON-INSTALLABLE host artifact。不得给 BaseOS Linux native builder 加未经证明的 `--lk-raw` 替换。跨仓库 artifact 由 BaseOS-side Actions 权限读取。**不进行设备写入、固件刷写或 payload 执行**；WDT 跨 RMR3 与 outer early-reject recovery 仍是实机前硬停止条件。
+1. **恢复原厂基线回归，并独立定义 LK BL33 builder（禁止混用）**：已在 BaseOS-MultiFrontend 创建审计分支 `audit/rg34xx-native-reproduction-restore-20261130`，恢复历史 stock-only workflow `.github/workflows/rg34xx-native-generation-rebuild.yml`，提交 `aad2d090ce8140179c399d4ac1cae0267a4cff6e`；run #46331498020 已成功完成：generation、image、firmware、loader 四项 SHA 与固定期望全部匹配；capsule 131,072 B byte-exact match，36 个 host/Unicorn cases 与 2 个 entry-verification cases 全部通过。artifact #15337764650。它只验证原厂 BaseOS native/SPL/capsule 重现，不含 LK override。历史成功证据 #45301188593 / artifact #14877904442 继续有效。架构复核纠正：BaseOS `native/build.py` 编译的是 Linux 启动用 AArch32 native loader；Linkslot 的 6,252 B 文件目前是 `bootable=false` 的链接/封装回归产物，不能作为已验证 BL33 payload 直接替换。原厂回归通过后，单独建立 LK-as-BL33 builder/manifest：以已采集的 vendor BL33 header 为封装基准，明确并验证 BL31 handoff 的 AArch32 SVC/EL1 入口、寄存器、地址、栈、向量、MMU/cache 前提和 32 KiB 边界；只生成 NON-INSTALLABLE host artifact。不得给 BaseOS Linux native builder 加未经证明的 `--lk-raw` 替换。跨仓库 artifact 由 BaseOS-side Actions 权限读取。**不进行设备写入、固件刷写或 payload 执行**；WDT 跨 RMR3 与 outer early-reject recovery 仍是实机前硬停止条件。
 2. **可观测通道资格化**（择一，静态优先）：UART0 先核对 Boot0→native SPL→BL31 的输入时钟与 PH0/PH1 pad/mux 继承证据；PI12 只有在 APB1/PIO handoff 值 + SPC decode-port/fuse 结论有来源时才继续。禁止猜焊盘、猜 APB1/SPC 写入或进行硬件探测。
 3. **B-deferred：**完整 LK 正常运行时 86-object compile-only、逐对象 `arm-none-eabi-nm -u`、scheduler/GIC/timer provider 审计，等 Milestone B 开始后再做；不阻塞最小 A。
 4. 上述任一完成后再评估：是否需要用户批准一次独立的、可观测的实机测试。
@@ -118,6 +118,17 @@ The historical BaseOS native-generation reproduction result remains valid, but i
 - Run `46331498020` is executing the pinned host-only reproduction. The workflow is deliberately stock-only: no LK raw override, no device access, no firmware application and no payload execution.
 - Architecture correction: BaseOS `native/build.py` builds its own AArch32 Linux handoff loader. Linkslot's current 6,252-byte minimal LK output is explicitly marked non-bootable/non-installable. Do not pass it to the BaseOS native builder as if that were an established BL33 substitution path.
 - After stock byte-exact regression passes, design a separate LK-as-BL33 host builder with an explicit BL31 entry contract and non-installable output. All hardware safety gates remain false.
+
+
+
+### 2026-11-30 restored stock-only pipeline passed
+
+- BaseOS branch: `audit/rg34xx-native-reproduction-restore-20261130`; commit `aad2d090ce8140179c399d4ac1cae0267a4cff6e`.
+- Workflow run: [#46331498020](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46331498020), success. Artifact: #15337764650.
+- Native generation reproduced exact: generation `022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee`; image SHA `d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3`; firmware 287,232 B SHA `dc9dc3ae66b30244911e7054ca66136991626cabb0d59c796c4b253a126f28e9` / FNV `0xaf0018cb`; loader 32,768 B SHA `48b2a837ac5d8daad8f524c976f2b3911d26a838f8b68fa695e3283412dd8590` / FNV `0x366...?` (manifest is authoritative; see artifact).
+- SPL: 49,152 B SHA `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`; raw capsule 131,072 B SHA `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`; byte-exact match, zero differing bytes.
+- Host verification: 36/36 capsule cases passed; 2/2 entry-verification cases passed. The entry report explicitly says physical reset/WDT retention is not proven. `hardware_qualified=false`, `durable_install_eligible=false`.
+- Interpretation: this closes the repeatability check for the stock BaseOS native chain only. It does not close the LK BL33 packaging/integration blocker and must not be counted as Linkslot LK boot validation.
 
 ## 7. 文档地图
 
