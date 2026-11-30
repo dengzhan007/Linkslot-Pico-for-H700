@@ -101,12 +101,27 @@ hardware_applied            = 0
 
 候选镜像已由仓库现有 CI 产物生成，不再等待用户提供整张 TF 卡或完整源盘镜像。
 
-1. **外部观测通道（A-risk，板级 net 已闭合）**：UART0 保持首选，首测验收统一为 **UART0 可读字符**。2026-11-30 实机已把 PH0（TX）映射到 RG34XX 非 SP 主板的可接入焊盘 **P3**——115200 8N1 解出 879 B BaseOS 启动文本，P2 同条件仅噪声、排除（同日 20:51 第二次冷启动复现同样 17 行文本、零差异，重复性已闭合；见 [journal/2026-11-30.md](journal/2026-11-30.md)）。剩余缺口收窄为两项：①BL33 入口时 UART0 的 live 访问状态（APB2 时钟/SPC/fuse）；②PH1（RX）的 net 归属与 P2 身份判定——后者不是单向 proof-of-life 的必要条件。实测已证明 BL33 阶段零输出、内核阶段基本静默，故首测判据只能是候选 LK 自己在 SPL/BL31 之后打印的字符。安全电平：P2/P3 开机约 3.28 V 属 3.3 V 域，适配器须工作在 3.3 V 电平（CH340 若 5 V 供电，RX 阈值约 3.5 V，会读不到 3.3 V 信号而产生假静默）。
+1. **外部观测通道（UART0，板级 TX 已闭合；BL33 输出待首测）**：首测验收为 P3 上捕获到 LK 自己打印的 `H700_MINIMAL_LK_ENTRY`。P3=PH0/UART0 TX 已由两次独立冷启动确认，115200 8N1，17 行 SPL→BL31→Linux 文本逐行一致；适配器为 receive-only、3.3 V TTL、GND=P1，适配器 TX 悬空且不接 VCC。**PH1/RX 与 P2 身份不是单向 proof-of-life 的前置条件**；本轮不再为此停工，也不向 P2 驱动信号。当前 `H700_UART0_DEBUG_ENABLE=1` writer 只轮询 `USR.TFNF` 并写 `THR`，不重配 DLL/DLH/LCR/FCR/MCR、CCU、reset 或 pinmux；这是最小风险的输出探针。仍未闭合的是 BL33 入口时 APB2/UART 时钟连续性及 SPC/fuse 访问权限。若继承状态可用，UART 可在一次启动内给出成功标记，显著缩短黑屏排查；若无输出，单次静默不能区分未进入 LK、MMIO 被拒、时钟停止或适配器设置问题。
 2. **BootROM 媒体位置（A-risk 已收敛，不再单独阻塞）**：当前候选仍放在 stock primary LBA16（8 KiB）位置，源镜像和 capsule 的 primary eGON header/checksum 均已校验。独立 H700-family ROM 分析报告 128 KiB image load，并在 LBA16 primary checksum failure 时 retry LBA512；报告使用 RG34XX-SP 与 RG40XX V 的 ROM dumps / fallback controls，但原始 dumps 未公开，故不是本机非 SP 的直接硅片证明。结合 KNULLI 的 H700 stock 8 KiB 位置记录，现有证据支持保留 LBA16，不应因通用 Allwinner 文档提及 LBA256 而把候选移位。只有出现本机反证或新的精确 ROM dump，才重开此项。
 3. **BL33 槽硅片侧 ownership（A-risk）**：保留现有匹配 BL31 47,799 次 DRAM data access trace、DMA_SEC 安全属性写入和有限 channel-register 扫描结论；不重复全 DRAM/DMA 审计。最新 run [#46425422353](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46425422353) 的 artifact #15380602042 进一步确认：第一 retention source page `[0x40000000,0x40001000)` 的 PFN `0x40000` 为 `LINUX_ACTIVE_ANON_MAPPED_PAGE`（KPF_UPTODATE/LRU/ACTIVE/MMAP/ANON/SWAPBACKED，mapcount=1，非 buddy、非 reserved），绝不能当作空闲 scratch；第二窗口 `[0x60000000,0x60000140)` 的 PFN 元数据仍未采集，ownership 未证明。两者继续排除于 LK 分配。候选 `[0x40080000,0x42000000)` 仍无直接静态引用，但没有硅片 ownership 许可。只有新出现具体 runtime consumer、descriptor/start、secure-world 或其他 bus-master 证据时才做针对性审查。测试卡可换/原卡不碰仅是介质可恢复性策略，不等于 `H700_MEMORY_LAYOUT_APPROVED=true`。
-4. **候选镜像交付与写卡前检查**：候选镜像基于 BaseOS-MultiFrontend run #44694656416/artifact #14609459432 和配对 LK artifact #15344845895；源 SHA `6edf7e98...`，候选 SHA `9f8d6078...`。完整读回与变更范围比较通过，7/7 host tests 通过 run #46368256947。写卡前仍需人工确认专用 TF 卡设备节点/容量/备份，严禁指向原卡；当前不写卡。
-5. **执行门**：只有 artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权，才可将候选镜像写入专用测试卡并上机。原卡、Boot0/TOC1 原始备份必须保持不动；当前不执行 payload。
+4. **候选镜像交付与写卡前检查**：已组装并审计的候选镜像仍绑定默认静默 raw（6,252 B），不能作为 UART 首测镜像。独立 UART opt-in raw（6,420 B）及 vendor-header 包（6,656 B）已在 [H700 minimal LK link regression #46425097087](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46425097087) host 打包、100 项 SHA256SUMS 全通过，但**尚未与 native firmware/SPL/capsule 同代重新配对，也没有对应 test-TF 镜像**。因此仍需一个有界 host-only 工程步骤：把 UART opt-in raw 作为 `BASEOS_LK_BL33_RAW` 输入，重跑 pinned native builder，核验 firmware generation/hash/FNV、loader 32 KiB extent、capsule、GPT 和仅预期范围差异，再产出标记 `bootable=false/installable=false` 的候选镜像；在 memory gate 通过前不得写卡。旧静默镜像的源 SHA/候选 SHA仅适用于旧配对，不能套用于 UART 变体。
+5. **执行门**：首次 UART proof-of-life 仍有三个实际阻断：①memory gate：BL33 32 KiB loader slot 的硅片侧 owner/lifetime 与 BL31/secure-world/DMA/cache 交互未完全证明，`H700_MEMORY_LAYOUT_APPROVED=false`；②artifact gate：UART opt-in 包还未完成 native/SPL/capsule 同代配对和专用镜像审计；③execution gate：尚无针对该精确镜像的单次实机启动授权。observation gate 的 P3 TX 物理路径已闭合，BL33 inherited UART 权限/时钟仍需通过精确交接证据或首测验证。**不需要等待完整 LK、GIC/timer、存储、Rust、显示或输入**；这些属于 B/C。只有前三项逐项关闭后，才写入专用测试卡并上机；原卡及 Boot0/TOC1 原始备份保持不动。
 6. **B-deferred**：完整 LK scheduler/GIC/timer、heap/newlib、存储/VFS 与 Linkslot runtime 不得倒灌为 A 前置条件。
+
+### 首次上机测试距离（2026-11-30）
+
+首次目标不是完整 Linkslot，而是**最小 LK proof-of-life**：stock SPL/BL31 之后进入 32 KiB BL33 slot，运行真实 CRT0/向量与最小 `kmain`，通过 P3/UART0 输出一行标记，然后 halt。它不需要 scheduler、GIC/timer、heap、SD、Rust、显示或模拟器核心。
+
+| Gate | 当前状态 | 首测前剩余工作 |
+|---|---|---|
+| Artifact | 进行中 | UART opt-in raw/header 已 host 包装；尚未与 pinned native firmware/SPL/capsule 同代配对，也未生成 UART 版专用 TF 镜像 |
+| Memory | 未闭合（硬阻断） | 必须有足够的 BL33 loader-slot ownership/lifetime 证据；现有 0-read/0-write Unicorn trace 与 Linux PFN 采样都不能单独批准硅片地址 |
+| Observation | 部分已闭合 | P3=PH0/TX、3.3 V receive-only 接法和重复性已闭合；BL33-entry UART 访问/时钟连续性仍是 A-risk。P2/PH1/RX 不阻挡单向 TX 测试 |
+| Execution | 未授权 | UART 版精确候选与 hash 审核后，用户对该次专用 TF 冷启动单独授权 |
+
+**距离判断：**不是“还差完整系统”，而是 **1 个 host 配对/镜像审计任务 + 1 个尚未关闭的硬件内存 ownership gate + 1 次精确镜像授权**。其中 memory gate 是不确定性最大、不能用 UART 绕过的唯一硬阻断；若新证据不能证明 slot 可用，必须继续停在 host-only。按工作量估计，UART 配对属于短链 CI 工程任务；内存 ownership 不能可靠换算成天数，取决于能否从匹配 BL31/Boot0/安全世界契约找到闭合证据，而非多跑几次 CI。
+
+**UART 加速判断：**能加速“观察与定位”，不能加速“内存安全许可”。P3 是被动接收端，设备只需输出 TX；PH1 RX 不必接。LK 入口 marker 可以一次性回答“CPU 是否到达最小 kmain”。后续若 marker 成功，可再增加少量阶段码；若静默，则需要先核对 3.3 V TTL、115200 8N1 与候选是否确实使用 opt-in writer，不能直接判定 BL33 未执行。UART writer 不得自行初始化/重置 UART 或修改 pinmux/clock/security 寄存器。
 
 ### 2026-11-30 matched BL31 ownership / CPU_ON follow-up
 
