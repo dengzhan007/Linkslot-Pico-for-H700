@@ -8,7 +8,7 @@
 
 ## Result
 
-<badge>HOST_SEMANTIC_AUDIT_PASS</badge>
+**HOST_SEMANTIC_AUDIT_PASS**
 
 | Property | Stock reference | Linkslot candidate |
 |---|---|---|
