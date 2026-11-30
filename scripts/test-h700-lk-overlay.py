@@ -867,6 +867,7 @@ SECTIONS
 
         if run_abort_vector(1) != "RECOVERED" or run_abort_vector(0) != "FAIL_STOP":
             raise RuntimeError("Data Abort vector Unicorn recovery/fail-stop regression failed")
+        print("PASS: seeded-ABT Data Abort vector recover-return and fail-stop")
 
     else:
         print("SKIP seeded-ABT vector execution: Unicorn is absent in this compile-only workflow; dedicated minimal-link CI executes it.")
