@@ -27,7 +27,7 @@
 | 这是什么 | 面向 **Anbernic RG34XX（非 SP）/ Allwinner H700 / Cortex-A53** 的**裸机**游戏平台：开机直接进 Linkslot 游戏库，不启动 Linux |
 | 现在做什么 | **Milestone A：最小可诊断 LK 启动**（专用 TF 卡上点亮一个能输出字符的 LK，不是产品） |
 | 做完了吗 | **没有。** 从未在真机上启动过自建镜像；所有结论目前都是 host/CI 级或静态审计级 |
-| 还差什么 | stub-LK → native/SPL/capsule host 配对已跑通但 59-byte capsule delta 未分类，且 payload 仍不可启动；另有 A-risk：外部可观测输出通道未资格化 |
+| 还差什么 | capsule host 配对与 59-byte delta 语义分类已完成；A-blocker 是可启动的最小 LK BL33 payload，另有 A-risk：外部可观测输出通道未资格化 |
 | 最大风险 | 文档/审计产出远超固件代码（11-29 单日 620 提交里约 96% 是 docs/scripts/tools），"看起来在推进"但可上机的东西没增加 |
 | 能不能上机 | **不能。** 四道安全门全关，任何实机写入/执行都需要用户逐次单独授权 |
 
@@ -96,14 +96,14 @@
 | VBAR 前一指令 | 改 PC 相对 `adr`，链接后反汇编确认 MCR→ISB |
 | BL31→BL33 EL1 交接（模拟） | `SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=0x4a000000`、`SCTLR_EL1=0x30c00820`、`VBAR_EL1=0` |
 | UART0 寄存器契约（源码级） | `USR=0x7c`/`TFNF=bit1`；**DLAB=1 时 `+0x04` 是 DLH 不是 IER**；DLL=13、FCR=7、LCR=3、MCR=3 |
-| BL33 stub 级 host 包装与 native 配对 | 6,252 B stub-linked raw + 固定 1,596 B TOC1 header → 6,656 B host-only wrapper；随后 6,248 B raw 经 native firmware/SPL/capsule 配对，36 proofs + 2 entry checks 通过；capsule 59-byte delta 未分类；不是 production LK image，仍 NON-INSTALLABLE |
+| BL33 stub 级 host 包装与 native 配对 | 6,252 B stub-linked raw + 固定 1,596 B TOC1 header → 6,656 B host-only wrapper；随后 6,248 B raw 经 native firmware/SPL/capsule 配对，36 proofs + 2 entry checks 通过；59-byte / 9-range delta 已全部映射到派生/代际字段，stock payload 不变；仍是 stub-linked，NON-INSTALLABLE |
 | 原厂 native/SPL/capsule 同代基线 | BaseOS run #45301188593 @ `448d7f4f` 用 pinned source `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 重建；capsule SHA `bf886995...` 与当前 Boot0 primary capture 完全相同，firmware SHA/size/FNV 与 reports manifest 一致；36 个 Unicorn host cases 和 byte-exact reference comparison 通过；hardware/durable-install 均 false | BaseOS artifact #14877904442 |
 
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
 
 | 项 | 分类 | 具体缺口 |
 |---|---|---|
-| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker** | 原厂 v2 stock 基线与 6,248 B stub-LK raw → native firmware → SPL → capsule 配对构建均已在 host CI 执行。配对 raw SHA `a2d2168842d3c631405ce3501ba60b770b9caef7fb35d5f3cb05d3f816a17515` 已绑定 generation/source hash，32 KiB extent 保持，36 capsule proofs + 2 entry checks 通过（外部 host-only run #46333086185 @ `59f7b52b`）。但 paired capsule 与 stock reference 相差 59 bytes；两个历史 artifact 均未包含 capsule 二进制，偏移未知。Linkslot delta reporter 已在 run #46334901470 @ `2812dded` 通过，需取得两份原始 capsule 后才能分类。当前 LK raw 是 stub-linked、`bootable=false`，所以候选必须 NON-INSTALLABLE。WDT 跨 RMR3 和外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
+| Milestone A 最小 BL33 镜像与 native 配对 | **A-blocker：缺少可启动的最小 LK BL33 payload** | 原厂 stock 基线 byte-exact 复现、stub-LK native/SPL/capsule host 配对、59-byte delta 语义分类均已完成。59 个不同字节全部映射到 checksum、FNV、generation cookie 或 generation 数据，64 KiB stock payload 不变（semantic audit run #46338288190）。当前 LK raw 仍为 stub-linked、`bootable=false`，候选 NON-INSTALLABLE。WDT 跨 RMR3 与外层早期拒绝恢复仍未证明；完整 LK 正常运行时图不属于 A |
 | 外部可观测通道 | **A-risk** | PI12 与 UART0 都缺"物理焊盘 + BL33 入口时钟/访问权限"证据；当前 marker 只在 BSS 内，外部看不见 → **没有可观测量，A 的验收标准无法判定** |
 | 完整 LK 正常运行时对象编译/符号审计 | B-deferred | 默认与 `H700_MINIMAL_BOOT=yes` 两份图已捕获；最小宏只切换 `kmain` 编译路径，不裁剪 86 个对象。A 的独立最小链接已无未解析符号；全对象 compile-only / `nm -u` 属于 B，不阻塞 A |
 | DRAM 所有权完整映射 | B-deferred | `0x4a0e0000`、32 KiB 都是**策略上限，不是分配授权** |
@@ -251,11 +251,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 ### 2026-11-30 配对构建状态更新
 
-Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；host-only run #46333086185 完成 6,248 B stub-LK raw → native firmware → SPL → capsule 配对，36 个 capsule proofs 与 2 个 entry checks 通过，capsule 与 stock reference 相差 59 bytes。artifact 未包含两份 capsule 二进制；Linkslot delta reporter 已在 CI #46334901470 通过，等待原始输入才能定位偏移。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 reports 分支 `stub-lk-native-pairing-20261130/README.md`。这不是 BaseOS 产品开发，也不授权任何硬件操作。
+Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项目决策。BaseOS 仅作为 pinned 外部构建器/输入来源；host-only run #46333086185 完成 6,248 B stub-LK raw → native firmware → SPL → capsule 配对，36 个 capsule proofs 与 2 个 entry checks 通过；后续 semantic audit run #46338288190 将 59-byte / 9-range delta 全部映射到派生/代际字段，确认 64 KiB stock payload 不变。详见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 reports 分支 `capsule-delta-semantic-audit-20261130/README.md`。这不是 BaseOS 产品开发，也不授权任何硬件操作。
 
 ## 8. 下一步（有界任务，按优先级）
 
-1. **59-byte capsule delta 分类**（A-blocker）：配对构建已完成；Linkslot 已有 `scripts/audit-capsule-delta.py` 并在 CI #46334901470 通过。当前外部 artifact 缺少生成 capsule 与 stock reference capsule 两个二进制，因此不能得出具体偏移。下一步必须取得同代两份 capsule，生成精确差异范围，再审核变化字段并验证其余区域不变；不得猜偏移或直接豁免差异。
+1. **可启动最小 LK BL33 payload**（A-blocker）：stub-LK native/SPL/capsule 配对和 59-byte delta 语义分类均已闭合，不能继续把 capsule mismatch 当作阻塞项。下一步应沿 Linkslot-owned LK overlay / minimal-link 路线实现真正可执行的 AArch32 BL33 入口与最小平台初始化，继续 host link / ELF / memory-layout 静态验证；真机写入与 payload 执行仍需独立授权。
 2. **可观测通道资格化**（A-risk，择一，静态优先）：PI12 需 APB1/PIO handoff 值 + SPC decode/fuse 结论；UART0 需 BL33 入口时钟与 PH0/PH1 物理通路证据。**不允许猜焊盘、猜 APB1/SPC 写入。**
 3. **选中对象编译审计**（A-risk）：make 图已在 CI 捕获；compile-only 构建全部 86 个选中对象，生成逐对象 undefined-symbol 清单，并单独捕获 `H700_MINIMAL_BOOT=yes` 配置。不得执行最终 link。
 4. 以上任一完成，再讨论是否请用户批准一次**独立、可观测**的实机测试。
