@@ -105,7 +105,7 @@
 
 | 项 | 结论 |
 |---|---|
-| RG34XX 非 SP 主板 PH0/TX 焊盘映射 | 2026-11-30 实机：**P3 = PH0/TX**。CH340 receive-only、115200 8N1、TX 悬空、不接 VCC，解出 879 B 完整 stock 启动文本：`U-Boot SPL 2026.10` → `DRAM: 1024 MiB` → `BL3-1 f30a720` → `Next image address = 0x4a000000` / `spsr = 0x1d3` → `Linux 4.9.170 #19` → `rg34xx login:`（+5.922 s）。P2 同条件 60 s 仅 36 B 零值/噪声。单次冷启动，协议第 6 步要求的重复性验证待补，故记为 **PASS-pending-repeat**。**只证明板级 net 与适配器链路**；不证明 BL33 入口 UART0 时钟/SPC/fuse，不证明候选可启动 |
+| RG34XX 非 SP 主板 PH0/TX 焊盘映射 | 2026-11-30 实机：**P3 = PH0/TX**。CH340 receive-only、115200 8N1、TX 悬空、不接 VCC，解出 879 B 完整 BaseOS 启动文本：`U-Boot SPL 2026.10` → `DRAM: 1024 MiB` → `BL3-1 f30a720` → `Next image address = 0x4a000000` / `spsr = 0x1d3` → `Linux 4.9.170 #19` → `rg34xx login:`（+5.922 s）。P2 同条件 60 s 仅 36 B 零值/噪声。单次冷启动，协议第 6 步要求的重复性验证待补，故记为 **PASS-pending-repeat**。**只证明板级 net 与适配器链路**；不证明 BL33 入口 UART0 时钟/SPC/fuse，不证明候选可启动 |
 
 ### 3.2 未闭合（阻塞 A 或构成 A-risk）
 
