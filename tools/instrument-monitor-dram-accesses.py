@@ -141,8 +141,10 @@ STATE_REPLACEMENT = '''    state.update(pc=hex(m.reg_read(a.UC_ARM64_REG_PC)), c
     active_bl33_extent = active_bl33_blob[:0x8000]
     if len(active_bl33_extent) != 0x8000:
         raise ValueError("matched TOC1 BL33 loader extent is shorter than 32 KiB")
-    state["bl33_candidate_sha256"] = hashlib.sha256(active_bl33_extent).hexdigest()
-    state["bl33_candidate_bytes"] = len(active_bl33_extent)
+    state["bl33_package_item_sha256"] = hashlib.sha256(active_bl33_blob).hexdigest()
+    state["bl33_package_item_bytes"] = len(active_bl33_blob)
+    state["bl33_active_slot_sha256"] = hashlib.sha256(active_bl33_extent).hexdigest()
+    state["bl33_active_slot_bytes"] = len(active_bl33_extent)
     state["ccu_pio_access_trace"] = ccu_pio_accesses
 '''
 def main():
