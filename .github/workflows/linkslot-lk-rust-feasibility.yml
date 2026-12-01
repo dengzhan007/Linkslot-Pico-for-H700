@@ -225,6 +225,13 @@ jobs:
           path: .ci/upstream-linkslot
           persist-credentials: false
 
+      - name: Resolve the exact centralized Linkslot source pin
+        run: |
+          snapshot="$(tr -d '\r\n' < integration/linkslot/upstream-snapshot.sha)"
+          git -C .ci/upstream-linkslot fetch --no-tags origin "$snapshot"
+          git -C .ci/upstream-linkslot checkout --detach "$snapshot"
+          test "$(git -C .ci/upstream-linkslot rev-parse HEAD)" = "$snapshot"
+
       - name: Checkout pinned mGBA source
         uses: actions/checkout@v4
         with:
