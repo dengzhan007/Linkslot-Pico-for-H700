@@ -145,6 +145,168 @@ fn adds_a_rom_to_the_chosen_platform() {
     assert_eq!(added["platform"], "GBA");
 }
 
+fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write as _;
+
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in entries {
+        writer.start_file(*name, options).unwrap();
+        writer.write_all(data).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_variant_container_the_core_cannot_read_is_refused() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    // 66SLOT-style container: ROMs only under folders that are not the set name.
+    let upload = zip_bytes(&[
+        ("ddonpacha/rom.bin", b"asia"),
+        ("ddonpachj/rom.bin", b"japan"),
+    ]);
+    let response = post_bytes(
+        &shared,
+        "/api/rom/add",
+        &add_query("Arcade", "ddonpach.zip"),
+        &upload,
+        true,
+    );
+    assert_eq!(response.status, 400, "{}", body_text(&response));
+    assert!(
+        body_text(&response).contains("No romset found"),
+        "the error has to say why the set would not boot: {}",
+        body_text(&response)
+    );
+    assert!(
+        !dir.path().join("Games/Arcade/ddonpach.zip").exists(),
+        "a set that cannot boot must not be stored"
+    );
+}
+
+#[test]
+fn an_arcade_set_with_root_roms_is_stored_byte_for_byte() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let upload = zip_bytes(&[("41_01.bin", b"rom")]);
+    let response = post_bytes(
+        &shared,
+        "/api/rom/add",
+        &add_query("Arcade", "1941.zip"),
+        &upload,
+        true,
+    );
+    assert_eq!(response.status, 200, "{}", body_text(&response));
+    let stored = std::fs::read(dir.path().join("Games/Arcade/1941.zip")).unwrap();
+    assert_eq!(stored, upload, "an accepted archive is never rewritten");
+}
+
+#[test]
+fn a_folder_named_after_the_set_is_accepted() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let upload = zip_bytes(&[("mslug/201-p1.p1", b"rom")]);
+    let response = post_bytes(
+        &shared,
+        "/api/rom/add",
+        &add_query("NeoGeo", "mslug.zip"),
+        &upload,
+        true,
+    );
+    assert_eq!(response.status, 200, "{}", body_text(&response));
+    assert!(dir.path().join("Games/NeoGeo/mslug.zip").is_file());
+}
+
+#[test]
+fn deletes_a_batch_of_roms_and_reports_the_misses() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    // The fixture ships a couple of GBA games; add one more so the batch has a
+    // survivor to check.
+    for stem in ["BatchA", "BatchB", "BatchKeep"] {
+        // Distinct bodies: the add endpoint refuses duplicate content.
+        let body = format!("{stem}-bytes");
+        let response = post_bytes(
+            &shared,
+            "/api/rom/add",
+            &add_query("GBA", &format!("{stem}.gba")),
+            body.as_bytes(),
+            true,
+        );
+        assert_eq!(response.status, 200, "{}: {}", stem, body_text(&response));
+    }
+    let response = post(
+        &shared,
+        "/api/roms/delete",
+        serde_json::json!({
+            "roms": [
+                "Games/GBA/BatchA.gba",
+                "Games/GBA/BatchB.gba",
+                "Games/GBA/Missing.gba"
+            ]
+        }),
+        true,
+    );
+    assert_eq!(response.status, 200, "{}", body_text(&response));
+    let body = response_json(&response);
+    assert_eq!(body["count"], 2, "{body}");
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    assert!(!dir.path().join("Games/GBA/BatchA.gba").exists());
+    assert!(!dir.path().join("Games/GBA/BatchB.gba").exists());
+    assert!(dir.path().join("Games/GBA/BatchKeep.gba").is_file());
+
+    // Escape attempts never reach the filesystem.
+    let response = post(
+        &shared,
+        "/api/roms/delete",
+        serde_json::json!({ "roms": ["Games/GBA/../GBA/BatchKeep.gba"] }),
+        true,
+    );
+    assert_eq!(response.status, 200, "{}", body_text(&response));
+    assert_eq!(response_json(&response)["count"], 0);
+    assert!(dir.path().join("Games/GBA/BatchKeep.gba").is_file());
+}
+
+#[test]
+fn adds_an_arcade_set_to_the_arcade_directory() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let response = post_bytes(
+        &shared,
+        "/api/rom/add",
+        &add_query("Arcade", "sf2.zip"),
+        b"PK\x03\x04 fake fbneo set",
+        true,
+    );
+    assert_eq!(response.status, 200, "{}", body_text(&response));
+    assert!(dir.path().join("Games/Arcade/sf2.zip").is_file());
+
+    // The set stays invisible to the library until a platform pack activates
+    // the machine (the device does the same: no pack, no cabinet rack).
+    let games = response_json(&get(&shared, "/api/roms", ""));
+    assert!(
+        !games["games"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|game| game["stem"] == "sf2"),
+        "an inactive arcade machine leaked into the library listing"
+    );
+
+    // The NeoGeo cabinet has its own directory.
+    let response = post_bytes(
+        &shared,
+        "/api/rom/add",
+        &add_query("NeoGeo", "mslug.zip"),
+        b"PK\x03\x04 fake neogeo set",
+        true,
+    );
+    assert_eq!(response.status, 200, "{}", body_text(&response));
+    assert!(dir.path().join("Games/NeoGeo/mslug.zip").is_file());
+}
+
 #[test]
 fn renames_a_rom_and_moves_its_sidecars() {
     let dir = rom_fixture();
@@ -1969,6 +2131,86 @@ fn backdrop_upload_is_scoped_and_can_be_deleted() {
     assert!(!dir.path().join("linkSlot/Backdrops/gba.png").exists());
 }
 
+fn tiny_png() -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGMUkdP4z4AHMOGTHD4KAGhbAWkfkDthAAAAAElFTkSuQmCC")
+        .unwrap()
+}
+
+fn png_4x3() -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAFUlEQVR4nGP8z8DQwIAHMOGTHCwKACq0AYu5g3q4AAAAAElFTkSuQmCC")
+        .unwrap()
+}
+
+fn png_16x9() -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAGklEQVR4nGNkYPjfwEABYKJE86gBEDAMAhEAfUEBkeh8HyQAAAAASUVORK5CYII=")
+        .unwrap()
+}
+
+#[test]
+fn every_backdrop_can_be_restored_to_the_default() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let png = tiny_png();
+    for platform in ["GBA", "GB"] {
+        let saved = put(
+            &shared,
+            "/api/backdrops",
+            &format!("platform={platform}"),
+            &png,
+            true,
+        );
+        assert_eq!(saved.status, 200, "{}", body_text(&saved));
+    }
+    let reset = post(&shared, "/api/backdrops/reset", serde_json::json!({}), true);
+    assert_eq!(reset.status, 200, "{}", body_text(&reset));
+    assert!(!dir.path().join("linkSlot/Backdrops/gba.png").exists());
+    assert!(!dir.path().join("linkSlot/Backdrops/gb.png").exists());
+    let list = body_json(&get(&shared, "/api/backdrops", ""));
+    assert!(list["platforms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["configured"] == false));
+}
+
+#[test]
+fn a_screen_overlay_can_be_uploaded_and_removed() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let saved = put(&shared, "/api/bezel", "", &png_4x3(), true);
+    assert_eq!(saved.status, 200, "{}", body_text(&saved));
+    assert!(dir.path().join("linkSlot/Bezel/8x6.png").is_file());
+    let info = body_json(&get(&shared, "/api/bezel", ""));
+    assert_eq!(info["configured"], true);
+    assert_eq!(info["width"], 8);
+    assert_eq!(info["height"], 6);
+    let removed = post(&shared, "/api/bezel/delete", serde_json::json!({}), true);
+    assert_eq!(removed.status, 200, "{}", body_text(&removed));
+    assert!(!dir.path().join("linkSlot/Bezel/8x6.png").exists());
+    assert_eq!(body_json(&get(&shared, "/api/bezel", ""))["configured"], false);
+}
+
+#[test]
+fn a_non_4x3_screen_overlay_is_refused() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let refused = put(&shared, "/api/bezel", "", &png_16x9(), true);
+    assert_eq!(refused.status, 400, "{}", body_text(&refused));
+    assert!(!dir.path().join("linkSlot/Bezel").exists());
+}
+
+#[test]
+fn a_non_png_screen_overlay_is_refused() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let refused = put(&shared, "/api/bezel", "", b"GIF89a not a png", true);
+    assert_eq!(refused.status, 400, "{}", body_text(&refused));
+    assert!(!dir.path().join("linkSlot/Bezel").exists());
+}
+
 #[test]
 fn a_user_crypto_key_is_persisted_and_used_by_default() {
     let dir = rom_fixture();
@@ -2817,8 +3059,7 @@ fn uploading_intro_and_video_uses_the_rom_stem() {
         "一段介绍"
     );
 
-    let mut mp4 = b"\0\0\0\x18ftypisom".to_vec();
-    mp4.extend_from_slice(&[0u8; 16]);
+    let mp4 = include_bytes!("../../tests/fixtures/carousel-small.mp4").to_vec();
     let response = put(&shared, "/api/rom/video", &query, &mp4, true);
     assert_eq!(response.status, 200, "{}", body_text(&response));
     assert_eq!(
@@ -2850,6 +3091,72 @@ fn uploading_intro_and_video_uses_the_rom_stem() {
     .unwrap();
     assert_eq!(meta.intro.as_deref(), Some("Info/GBA/宝可梦.txt"));
     assert_eq!(meta.video.as_deref(), Some("Info/GBA/宝可梦.mp4"));
+}
+
+/// The upload form is also the device compatibility gate: a file that the
+/// handheld cannot decode must be rejected before it reaches the card.
+#[test]
+fn a_video_the_handheld_cannot_play_is_rejected() {
+    let dir = rom_fixture();
+    let shared = test_support::test_shared(dir.path().to_path_buf());
+    let query = rom_query("Games/GBA/宝可梦.gba");
+    let target = dir.path().join("Info/GBA/宝可梦.mp4");
+    let small = include_bytes!("../../tests/fixtures/carousel-small.mp4");
+
+    let mut high10 = small.to_vec();
+    let avcc = high10
+        .windows(4)
+        .position(|window| window == b"avcC")
+        .expect("the fixture has an avcC box");
+    high10[avcc + 5] = 110;
+    let response = put(&shared, "/api/rom/video", &query, &high10, true);
+    assert_eq!(response.status, 400, "{}", body_text(&response));
+    assert!(
+        body_text(&response).contains("H.264 配置"),
+        "{}",
+        body_text(&response)
+    );
+
+    let mut hevc = small.to_vec();
+    let stsd = hevc
+        .windows(4)
+        .position(|window| window == b"stsd")
+        .expect("the fixture has an stsd box");
+    let avc1 = stsd
+        + hevc[stsd..]
+            .windows(4)
+            .position(|window| window == b"avc1")
+            .expect("the fixture has an avc1 sample entry");
+    hevc[avc1..avc1 + 4].copy_from_slice(b"hev1");
+    let response = put(&shared, "/api/rom/video", &query, &hevc, true);
+    assert_eq!(response.status, 400, "{}", body_text(&response));
+    assert!(
+        body_text(&response).contains("H.265"),
+        "{}",
+        body_text(&response)
+    );
+
+    let mut too_big = small.to_vec();
+    let stsd = too_big
+        .windows(4)
+        .position(|window| window == b"stsd")
+        .expect("the fixture has an stsd box");
+    let avc1 = stsd
+        + too_big[stsd..]
+            .windows(4)
+            .position(|window| window == b"avc1")
+            .expect("the fixture has an avc1 sample entry");
+    too_big[avc1 + 28..avc1 + 30].copy_from_slice(&1280u16.to_be_bytes());
+    too_big[avc1 + 30..avc1 + 32].copy_from_slice(&720u16.to_be_bytes());
+    let response = put(&shared, "/api/rom/video", &query, &too_big, true);
+    assert_eq!(response.status, 400, "{}", body_text(&response));
+    assert!(
+        body_text(&response).contains("640×480"),
+        "{}",
+        body_text(&response)
+    );
+
+    assert!(!target.exists(), "a refused video was written to the card");
 }
 
 #[test]

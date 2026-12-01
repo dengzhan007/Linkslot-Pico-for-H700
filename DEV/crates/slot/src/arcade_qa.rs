@@ -565,8 +565,9 @@ fn only_left_and_right_move_the_selection() {
     assert_eq!(screen.index, 2, "往回也要循环");
 
     for (key, expected) in [
-        (ArcadeKey::Favorite, ArcadeAction::Favorite),
-        (ArcadeKey::Back, ArcadeAction::Back),
+        // B 不再退出街机（换机种走 L1/R1），只吞掉按键。
+        (ArcadeKey::Back, ArcadeAction::None),
+        // 空槽里 A 是"插卡"；插入后自动通电，不需要再按一次 A。
         (ArcadeKey::Insert, ArcadeAction::Insert),
         (ArcadeKey::Service, ArcadeAction::None),
     ] {

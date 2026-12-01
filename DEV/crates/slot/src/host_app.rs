@@ -15,6 +15,8 @@ struct Slot {
     gfx: Option<(HostSurface, Compositor)>,
     frontend: Frontend,
     input: HostInput,
+    last_frame: Instant,
+    room_started_was: bool,
 }
 
 impl Slot {
@@ -23,11 +25,63 @@ impl Slot {
             gfx: None,
             frontend: Frontend::boot(Box::new(SimPlatform::new())),
             input: HostInput::new(),
+            last_frame: Instant::now(),
+            room_started_was: false,
+        }
+    }
+
+    /// Draw and advance one frame.  This is deliberately not tied only to
+    /// `RedrawRequested`: Windows can stop delivering that event for an
+    /// occluded window while the emulator keeps running and its input still
+    /// reaches the link peers.  The event loop's `about_to_wait` also ticks,
+    /// so the picture cannot freeze behind a still-live game.
+    fn tick(&mut self, events: &ActiveEventLoop) {
+        let Some((surface, compositor)) = self.gfx.as_mut() else {
+            return;
+        };
+        if self.last_frame.elapsed() < FRAME {
+            surface.request_redraw();
+            return;
+        }
+        self.last_frame = Instant::now();
+        // Apply this frame's input and room step before sampling the picture.
+        // Rendering first would leave the on-screen frame one step behind; a
+        // host in a room could then look frozen on a menu while its inputs
+        // already reached the joiners.
+        self.frontend.advance(&mut self.input);
+        let window = surface.window_size();
+        self.frontend.render(compositor, window);
+        #[cfg(windows)]
+        {
+            let began = Instant::now();
+            let pixels = compositor.read_default_frame(window);
+            surface.present_rgba(window.0, window.1, &pixels);
+            slot::latency::swapped(began.elapsed().as_secs_f64() * 1000.0);
+        }
+        #[cfg(not(windows))]
+        {
+            let swap = Instant::now();
+            let swapped = surface.swap();
+            slot::latency::swapped(swap.elapsed().as_secs_f64() * 1000.0);
+            if let Err(e) = swapped {
+                eprintln!("slot: {e}");
+                events.exit();
+                return;
+            }
+        }
+        surface.request_redraw();
+        if self.frontend.restarting() {
+            self.frontend.restart();
+        }
+        self.room_started_was = self.frontend.room_started();
+        if self.frontend.powering_off() {
+            self.frontend.poweroff();
+            events.exit();
         }
     }
 }
 
-impl ApplicationHandler for Slot {
+impl ApplicationHandler<()> for Slot {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.gfx.is_some() {
             return;
@@ -47,38 +101,43 @@ impl ApplicationHandler for Slot {
         self.gfx = Some((surface, compositor));
     }
 
-    fn window_event(&mut self, events: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        self.tick(events);
+    }
+
+    fn user_event(&mut self, events: &ActiveEventLoop, _event: ()) {
+        // The frame-driver thread wakes an occluded window here.  Its winit
+        // redraw requests can be throttled while it is not focused, but user
+        // events still reach the loop, so this instance keeps ticking and
+        // presenting the same as the focused windows.
+        self.tick(events);
+    }
+
+    fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some((surface, _)) = &self.gfx {
+            if id != surface.window_id() {
+                return;
+            }
+        }
         self.input.on_window_event(&event);
-        let Some((surface, compositor)) = self.gfx.as_mut() else {
-            return;
-        };
         match event {
             WindowEvent::CloseRequested => events.exit(),
-            WindowEvent::Resized(size) => surface.resize(size),
+            WindowEvent::Resized(size) => {
+                if let Some((surface, _)) = self.gfx.as_mut() {
+                    surface.resize(size);
+                }
+            }
+            // An occluded window stops receiving RedrawRequested while the
+            // game keeps running (a link peer is a good example).  Ask for a
+            // fresh frame as soon as it comes back instead of leaving the
+            // last pre-link picture on screen.
+            WindowEvent::Focused(true) | WindowEvent::Occluded(false) => {
+                if let Some((surface, _)) = self.gfx.as_mut() {
+                    surface.request_redraw();
+                }
+            }
             WindowEvent::RedrawRequested => {
-                let began = Instant::now();
-                self.frontend.render(compositor, surface.window_size());
-                let swap = std::time::Instant::now();
-                let swapped = surface.swap();
-                slot::latency::swapped(swap.elapsed().as_secs_f64() * 1000.0);
-                if let Err(e) = swapped {
-                    eprintln!("slot: {e}");
-                    events.exit();
-                    return;
-                }
-                surface.request_redraw();
-                self.frontend.advance(&mut self.input);
-                if self.frontend.restarting() {
-                    self.frontend.restart();
-                }
-                if self.frontend.powering_off() {
-                    self.frontend.poweroff();
-                    events.exit();
-                    return;
-                }
-                if let Some(left) = FRAME.checked_sub(began.elapsed()) {
-                    std::thread::sleep(left);
-                }
+                self.tick(events);
             }
             _ => {}
         }
@@ -86,13 +145,23 @@ impl ApplicationHandler for Slot {
 }
 
 pub fn run() {
-    let events = match EventLoop::new() {
+    let events = match EventLoop::<()>::with_user_event().build() {
         Ok(e) => e,
         Err(e) => {
             eprintln!("slot: {e}");
             return;
         }
     };
+    let proxy = events.create_proxy();
+    std::thread::Builder::new()
+        .name("slot-frame-driver".into())
+        .spawn(move || loop {
+            std::thread::sleep(FRAME);
+            if proxy.send_event(()).is_err() {
+                break;
+            }
+        })
+        .ok();
     events.set_control_flow(ControlFlow::Poll);
     if let Err(e) = events.run_app(&mut Slot::new()) {
         eprintln!("slot: {e}");

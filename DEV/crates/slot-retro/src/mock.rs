@@ -18,6 +18,10 @@ pub struct MockCore {
     audio: Vec<i16>,
     sram: Option<Vec<u8>>,
     skip_next: bool,
+    /// What `rotation()` answers; `None` mimics a core that never asks.
+    rotation: Option<u32>,
+    /// The masks the last frame was run with, so tests can see four ports.
+    last_pads: [ButtonMask; 4],
 }
 
 impl Default for MockCore {
@@ -34,9 +38,27 @@ impl MockCore {
             audio: Vec::new(),
             sram: None,
             skip_next: false,
+            rotation: None,
+            last_pads: [ButtonMask::default(); 4],
         };
         c.render();
         c
+    }
+
+    /// Pretend the core asked the frontend for this rotation at load.
+    pub fn with_rotation(mut self, rotation: u32) -> Self {
+        self.rotation = Some(rotation);
+        self
+    }
+
+    /// The four masks the last frame was run with.
+    pub fn last_pads(&self) -> [ButtonMask; 4] {
+        self.last_pads
+    }
+
+    /// Frames this mock has run since it was created or loaded.
+    pub fn frames(&self) -> u64 {
+        self.frame
     }
 
     fn render(&mut self) {
@@ -70,7 +92,17 @@ impl RetroCore for MockCore {
         Ok(())
     }
 
-    fn run_frame(&mut self, _input: ButtonMask) {
+    fn run_frame(&mut self, input: ButtonMask) {
+        self.run_frame_pads([
+            input,
+            ButtonMask::default(),
+            ButtonMask::default(),
+            ButtonMask::default(),
+        ]);
+    }
+
+    fn run_frame_pads(&mut self, pads: [ButtonMask; 4]) {
+        self.last_pads = pads;
         let start = samples_at(self.frame);
         self.frame += 1;
         let end = samples_at(self.frame);
@@ -99,6 +131,10 @@ impl RetroCore for MockCore {
     /// answer keeps the mock honest if GBA_W ever moves.
     fn frame_size(&self) -> (u32, u32) {
         (GBA_W, GBA_H)
+    }
+
+    fn rotation(&self) -> Option<u32> {
+        self.rotation
     }
 
     fn take_audio(&mut self) -> Vec<i16> {
@@ -143,5 +179,38 @@ impl RetroCore for MockCore {
             fps: FPS,
             sample_rate: SAMPLE_RATE,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_frame_pads_keeps_every_port() {
+        let mut core = MockCore::new();
+        let pads = [
+            ButtonMask(ButtonMask::A),
+            ButtonMask(ButtonMask::B),
+            ButtonMask(ButtonMask::START),
+            ButtonMask(ButtonMask::SELECT),
+        ];
+        core.run_frame_pads(pads);
+        assert_eq!(core.last_pads(), pads);
+    }
+
+    #[test]
+    fn a_single_pad_frame_zeroes_the_other_ports() {
+        let mut core = MockCore::new();
+        core.run_frame(ButtonMask(ButtonMask::A));
+        assert_eq!(
+            core.last_pads(),
+            [
+                ButtonMask(ButtonMask::A),
+                ButtonMask::default(),
+                ButtonMask::default(),
+                ButtonMask::default(),
+            ]
+        );
     }
 }

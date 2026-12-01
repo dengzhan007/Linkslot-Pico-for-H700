@@ -19,6 +19,7 @@
 
 mod achievements;
 mod api;
+mod arcade_zip;
 mod assets;
 mod files;
 mod gbastation;
@@ -26,6 +27,7 @@ mod http;
 mod i18n;
 mod logs;
 mod backdrops;
+mod bezels;
 mod mod_docs;
 mod mods;
 mod modui;

@@ -1,5 +1,6 @@
 use slot_store::Platform;
 use slot_ui::collection_style;
+use slot_ui::switch_style as sw;
 use slot_ui::search::{
     candidate_bar as candidate_bar_with_lang, results_face as results_face_with_lang, CANDIDATE_POS,
 };
@@ -33,18 +34,18 @@ fn results_face(
 
 const W: u32 = 720;
 const H: u32 = 480;
+// Mirrors `search::CANDIDATE_SIZE` / the list geometry, which grew with the
+// menu type (46px bar, 52px row pitch, 46px rows, hint at 424).
 const BAR_W: u32 = 640;
-const BAR_H: u32 = 40;
+const BAR_H: u32 = 46;
 const BG: [u8; 3] = [0x1b, 0x1b, 0x1e];
-const BG_TOP: [u8; 3] = [0x1b, 0x1b, 0x1e];
-const SURFACE: [u8; 3] = [0x26, 0x26, 0x2b];
-const SELECTED: [u8; 3] = [0xf6, 0xf6, 0xf3];
+const SELECTED: [u8; 3] = [0xcb, 0xc9, 0xc3];
 const INK: [u8; 3] = [0xf4, 0xf4, 0xf1];
 const ACCENT: [u8; 3] = [0xc4, 0x3b, 0x32];
 const LIST_TOP: u32 = 96;
-const ROW_PITCH: u32 = 48;
-const ROW_H: u32 = 42;
-const HINT_Y: u32 = 440;
+const ROW_PITCH: u32 = 52;
+const ROW_H: u32 = 46;
+const HINT_Y: u32 = 424;
 
 fn pixel(f: &UndoFace, x: u32, y: u32) -> [u8; 4] {
     let at = ((y * f.w + x) * 4) as usize;
@@ -114,7 +115,7 @@ fn rows(count: usize) -> Vec<(Platform, String)> {
 }
 
 #[test]
-fn the_candidate_bar_is_a_640_by_40_dark_strip() {
+fn the_candidate_bar_is_a_640_by_46_dark_strip() {
     let bar = candidate_bar(
         "baokemeng",
         &["宝可梦".into(), "宝可梦绿宝石".into(), "宝".into()],
@@ -123,7 +124,7 @@ fn the_candidate_bar_is_a_640_by_40_dark_strip() {
         1,
     );
     assert_eq!((bar.w, bar.h), (BAR_W, BAR_H));
-    assert_eq!(CANDIDATE_POS, (40.0, 146.0));
+    assert_eq!(CANDIDATE_POS, (40.0, 136.0));
     assert!(has_ink(&bar));
     assert_eq!(
         pixel(&bar, 0, 0)[3],
@@ -138,7 +139,7 @@ fn the_candidate_bar_is_a_640_by_40_dark_strip() {
 }
 
 #[test]
-fn the_focused_candidate_is_white_with_a_red_rim() {
+fn the_focused_candidate_is_white_with_a_red_marker() {
     let candidates = [
         "宝可梦".to_string(),
         "皮卡丘".to_string(),
@@ -152,8 +153,8 @@ fn the_focused_candidate_is_white_with_a_red_rim() {
         "the focused candidate is not a white chip"
     );
     assert!(
-        opaque_count(&first, ACCENT) > 40,
-        "the focused candidate has no red rim"
+        opaque_count(&first, ACCENT) > 10,
+        "the focused candidate has no red marker"
     );
     assert!(
         light_ink_count(&first) > 100,
@@ -204,8 +205,7 @@ fn the_results_face_is_a_full_screen_switch_page() {
     let face = results_face("宝可梦", &rows(5), 0, 0);
     assert_eq!((face.w, face.h), (W, H));
     assert!(has_ink(&face));
-    assert_eq!(rgb(pixel(&face, 0, 0)), BG_TOP);
-    assert_eq!(rgb(pixel(&face, 50, 20)), ACCENT, "the heading accent bar");
+    assert_eq!(rgb(pixel(&face, 0, 0)), BG);
     assert_eq!(rgb(pixel(&face, 0, H - 1)), BG);
     assert!(
         painted_in_band(&face, HINT_Y, H) > 20,
@@ -232,8 +232,8 @@ fn the_selected_result_is_a_white_card() {
         "an unselected row is white"
     );
     assert!(
-        colour_in_band(&selected, LIST_TOP, LIST_TOP + ROW_H, SURFACE) > 5000,
-        "the unselected row is not a surface card"
+        colour_in_band(&selected, LIST_TOP, LIST_TOP + ROW_H, BG) > 5000,
+        "the unselected row is not transparent"
     );
     assert!(
         colour_in_band(&blank, LIST_TOP, HINT_Y, SELECTED) < 500,
@@ -257,12 +257,14 @@ fn platform_tags_use_their_identity_colours() {
         "the selected GBA tag is not using its light identity ink"
     );
     assert!(
-        opaque_count(&face, collection_style::ink(collection_style::GB, false)) > 0,
-        "the GB tag is not using its identity ink"
+        opaque_count(&face, collection_style::ink(collection_style::GB, false)) > 0
+            || opaque_count(&face, sw::accent()) > 0,
+        "the GB tag has no identity ink"
     );
     assert!(
-        opaque_count(&face, collection_style::ink(collection_style::GBC, false)) > 0,
-        "the GBC tag is not using its identity ink"
+        opaque_count(&face, collection_style::ink(collection_style::GBC, false)) > 0
+            || opaque_count(&face, sw::accent()) > 0,
+        "the GBC tag has no identity ink"
     );
 }
 

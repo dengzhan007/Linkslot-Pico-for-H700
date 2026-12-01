@@ -17,7 +17,8 @@ use std::path::Path;
 use slot_store::Platform;
 
 use crate::arcade::{
-    launch_plan, ArcadeScreen, ArcadeStage, DEFAULT_BIOS_DIR, FBNEO_BIOS_DIR, INSERT_SECS, MAX_TICK,
+    launch_plan, ArcadeScreen, ArcadeStage, DEFAULT_BIOS_DIR, DOCK_SECS, FBNEO_BIOS_DIR,
+    INSERT_SECS, MAX_TICK, UNDOCK_SECS,
 };
 
 /// 有板时传给 `insert` 的数量。
@@ -154,10 +155,13 @@ fn core_missing_is_cleared_only_by_a_successful_transition() {
         "被拒绝的 insert(0) 不该清掉 core_missing"
     );
 
-    // 成功的 insert 才清。
+    // 成功的 insert 才清（从 Main 开始落槽也算成功）。
     assert!(screen.insert(BOARDS));
     assert!(!screen.core_missing(), "成功的 insert 应当清掉 core_missing");
 
+    // 落槽后自动通电，进入 attract（就绪）。
+    tick_for(&mut screen, DOCK_SECS + 0.001);
+    assert_eq!(screen.stage(), ArcadeStage::Inserting);
     tick_for(&mut screen, INSERT_SECS + 0.001);
     assert_eq!(screen.stage(), ArcadeStage::Attract);
 
@@ -182,6 +186,8 @@ fn core_missing_is_cleared_only_by_a_successful_transition() {
     assert!(screen.core_missing());
     assert!(screen.back(), "Attract 下 back 应当成立");
     assert!(!screen.core_missing(), "back 回 Main 应当清掉 core_missing");
+    assert_eq!(screen.stage(), ArcadeStage::Undock, "back 先拔卡");
+    tick_for(&mut screen, UNDOCK_SECS + 0.001);
     assert_eq!(screen.stage(), ArcadeStage::Main);
 }
 
@@ -191,10 +197,13 @@ fn core_missing_is_cleared_only_by_a_successful_transition() {
 fn core_missing_survives_ticks_and_stays_until_the_next_transition() {
     let mut screen = new_screen();
     assert!(screen.insert(BOARDS));
+    // 落槽 + 通电；标记要在 insert 之后记，否则会被 `insert` 的成功迁移清掉。
+    tick_for(&mut screen, DOCK_SECS + 0.001);
+    assert_eq!(screen.stage(), ArcadeStage::Inserting);
     screen.note_core_missing();
     assert!(screen.core_missing());
 
-    // 走完插板动画、进入 Attract：tick 本身不该清标记。
+    // 走完通电动画、进入 Attract：tick 本身不该清标记。
     tick_for(&mut screen, INSERT_SECS + 0.001);
     assert_eq!(screen.stage(), ArcadeStage::Attract);
     assert!(

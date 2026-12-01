@@ -32,6 +32,17 @@ const INTRO_MAX_BYTES: u64 = 1024 * 1024;
 const COVER_MAX_BYTES: usize = 8 * 1024 * 1024;
 const CHEAT_MAX_BYTES: usize = 1024 * 1024;
 const MAX_ROM_PATH_BYTES: usize = 1024;
+/// Upper bound for one batch delete, so a stale tab cannot ask for the world.
+pub(crate) const MAX_BULK_DELETE: usize = 2000;
+
+/// The handheld decodes H.264 in software and shows the demo on a 320x240
+/// CRT.  Larger frames do not fit that budget: the 836x720 / 30 fps demo that
+/// prompted the check reached its first frame only after a long delay on the
+/// H700, so the upload form refuses anything above this envelope instead of
+/// accepting a file the device cannot present.
+const VIDEO_MAX_W: u16 = 640;
+const VIDEO_MAX_H: u16 = 480;
+const VIDEO_MAX_FPS: f64 = 30.0;
 
 static COVER_TEMP: AtomicU64 = AtomicU64::new(0);
 
@@ -1172,6 +1183,10 @@ pub(super) fn intro_put(shared: &Shared, request: &Request) -> Response {
 }
 
 /// `PUT /api/rom/video?rom=Games/GBA/Game.gba` — raw MP4 bytes.
+///
+/// The demo is visible on the handheld only when it is H.264 8-bit 4:2:0 in a
+/// standard MP4 within the screen's decode budget.  The check lives here so
+/// every client of the upload endpoint gets the same answer.
 pub(super) fn video_put(shared: &Shared, request: &Request) -> Response {
     let handled = (|| -> Result<Response, Response> {
         guard_write(shared, request)?;
@@ -1184,6 +1199,9 @@ pub(super) fn video_put(shared: &Shared, request: &Request) -> Response {
         }
         if request.body.len() < 12 || &request.body[4..8] != b"ftyp" {
             return Err(Response::error(400, "视频必须是 MP4 文件"));
+        }
+        if let Some(reason) = device_video_error(&request.body) {
+            return Err(Response::error(400, reason));
         }
         let entry = find(shared, request)?;
         let target = labels_file(&shared.root, &entry.cart, "mp4");
@@ -1202,6 +1220,80 @@ pub(super) fn video_put(shared: &Shared, request: &Request) -> Response {
         ))
     })();
     handled.unwrap_or_else(|response| response)
+}
+
+/// Name the non-H.264 codec a rejected file carries, when the container's
+/// sample entry can still be recognised after a failed parse.  Without this a
+/// broken HEVC file would only say "unparseable MP4", which is less useful
+/// than "this is H.265".
+fn other_video_codec(body: &[u8]) -> Option<&'static str> {
+    for window in body.windows(4) {
+        if window == b"hvc1" || window == b"hev1" {
+            return Some("H.265/HEVC");
+        }
+        if window == b"av01" {
+            return Some("AV1");
+        }
+        if window == b"vp09" {
+            return Some("VP9");
+        }
+    }
+    None
+}
+
+/// Why this MP4 cannot be presented on the handheld, or `None` when it can.
+///
+/// Only H.264 8-bit 4:2:0 is decoded (OpenH264); the `mp4` crate's
+/// `video_profile` accepts Baseline/Main/Extended/High and rejects High 10,
+/// 4:2:2 and 4:4:4.  The software decoder cannot keep up with the H700's
+/// screen beyond the resolution/frame-rate envelope above.
+fn device_video_error(body: &[u8]) -> Option<String> {
+    let reader = match mp4::Mp4Reader::read_header(Cursor::new(body), body.len() as u64) {
+        Ok(reader) => reader,
+        Err(_) => {
+            if let Some(codec) = other_video_codec(body) {
+                return Some(format!("视频是 {codec}；掌机只支持 H.264 MP4"));
+            }
+            return Some("无法解析 MP4，请使用标准 H.264 MP4".to_string());
+        }
+    };
+    let track = match reader
+        .tracks()
+        .values()
+        .find(|track| track.media_type().ok() == Some(mp4::MediaType::H264))
+    {
+        Some(track) => track,
+        None => {
+            if let Some(codec) = other_video_codec(body) {
+                return Some(format!("视频是 {codec}；掌机只支持 H.264 MP4"));
+            }
+            return Some("视频没有 H.264 视频轨；掌机只支持 H.264 MP4".to_string());
+        }
+    };
+    if track.video_profile().is_err() {
+        return Some(
+            "H.264 配置不受支持；掌机只支持 8-bit 4:2:0 的 Baseline/Main/High".to_string(),
+        );
+    }
+    let (width, height) = (track.width(), track.height());
+    if width == 0 || height == 0 {
+        return Some("视频分辨率无效".to_string());
+    }
+    if width > VIDEO_MAX_W || height > VIDEO_MAX_H {
+        return Some(format!(
+            "掌机只播放最大 {VIDEO_MAX_W}×{VIDEO_MAX_H} 的视频，当前 {width}×{height}；请先压缩"
+        ));
+    }
+    if track.sample_count() == 0 {
+        return Some("视频没有可播放的帧".to_string());
+    }
+    let fps = track.frame_rate();
+    if fps > VIDEO_MAX_FPS + 0.5 {
+        return Some(format!(
+            "掌机只播放 ≤ {VIDEO_MAX_FPS:.0} fps 的视频，当前约 {fps:.0} fps；请先降帧"
+        ));
+    }
+    None
 }
 
 /// `PUT /api/rom/color?rom=Games/GBA/Game.gba` — JSON `{"color":"#rrggbb"}`.
@@ -1586,6 +1678,11 @@ pub(super) fn add(shared: &Shared, request: &Request) -> Response {
             .map_err(|e| Response::error(e.status, e.message))?
             .ok_or_else(|| Response::error(400, "缺少文件名"))?;
         let name = rom_file_name(&raw_name, platform)?;
+        // FBNeo reads a set's ROMs from the archive root or from a folder named
+        // after the set.  A variant container (ROMs only under ddonpacha/, …)
+        // cannot boot, so refuse it here with the reason instead of storing a
+        // dead board.  The archive itself is stored untouched.
+        refuse_unreadable_arcade_layout(platform, &name, &request.body)?;
         let dir = shared.root.join("Games").join(platform.dir_name());
         std::fs::create_dir_all(&dir)
             .map_err(|e| Response::error(500, format!("无法创建平台目录：{e}")))?;
@@ -1684,6 +1781,69 @@ pub(super) fn delete(shared: &Shared, request: &Request) -> Response {
     handled.unwrap_or_else(|response| response)
 }
 
+
+/// `POST /api/roms/delete` — delete a batch of ROMs in one round trip.
+///
+/// Same rule as the single delete: only the ROM file goes, saves / covers /
+/// guides stay.  Every entry reports its own outcome so the dialog can list the
+/// ones that failed (a card pulled mid-way, a stale entry from another tab).
+pub(super) fn delete_many(shared: &Shared, request: &Request) -> Response {
+    let handled = (|| -> Result<Response, Response> {
+        guard_write(shared, request)?;
+        let body = http::json_body(request).map_err(|e| Response::error(e.status, e.message))?;
+        let Some(roms) = body.get("roms").and_then(Value::as_array) else {
+            return Err(Response::error(400, "缺少 roms 参数"));
+        };
+        if roms.is_empty() {
+            return Err(Response::error(400, "没有选择要删除的游戏"));
+        }
+        if roms.len() > MAX_BULK_DELETE {
+            return Err(Response::error(
+                400,
+                format!("一次最多删除 {MAX_BULK_DELETE} 个游戏"),
+            ));
+        }
+        let mut deleted: Vec<String> = Vec::new();
+        let mut failed: Vec<Value> = Vec::new();
+        for value in roms {
+            let Some(raw) = value.as_str() else {
+                failed.push(json!({ "rom": "", "error": "参数不合法" }));
+                continue;
+            };
+            match remove_one(&shared.root, raw) {
+                Ok(rom) => deleted.push(rom),
+                Err(error) => failed.push(json!({ "rom": raw, "error": error })),
+            }
+        }
+        if !deleted.is_empty() {
+            shared.touch_library_changed();
+        }
+        Ok(Response::json(
+            200,
+            json!({
+                "ok": failed.is_empty(),
+                "deleted": deleted,
+                "failed": failed,
+                "count": deleted.len(),
+            }),
+        ))
+    })();
+    handled.unwrap_or_else(|response| response)
+}
+
+/// Delete one ROM: parse, check it is really there and matches its platform.
+fn remove_one(root: &Path, raw: &str) -> Result<String, String> {
+    let rom = parse_rom_value(raw).map_err(|_| "参数不合法".to_string())?;
+    let path = rom.rom(root);
+    if !path.is_file() {
+        return Err("游戏不存在".to_string());
+    }
+    if !rom.platform.accepts(&path) {
+        return Err("扩展名与机种不匹配".to_string());
+    }
+    std::fs::remove_file(&path).map_err(|error| format!("删除失败：{error}"))?;
+    Ok(raw.to_string())
+}
 
 /// `POST /api/rom/rename` — rename the ROM and its conventional sidecars.
 ///
@@ -2039,6 +2199,27 @@ fn rom_file_name(raw: &str, platform: slot_store::Platform) -> Result<String, Re
     Ok(base.to_string())
 }
 
+/// Arcade ZIPs are stored untouched, but a variant container the core cannot
+/// read is refused up front with a reason the uploader can act on.
+fn refuse_unreadable_arcade_layout(
+    platform: slot_store::Platform,
+    file_name: &str,
+    body: &[u8],
+) -> Result<(), Response> {
+    use crate::web::arcade_zip::Layout;
+
+    match crate::web::arcade_zip::for_upload(platform, file_name, body) {
+        Some(Layout::Elsewhere) => Err(Response::error(
+            400,
+            format!(
+                "{file_name} 的 ROM 只在别的子目录里：FBNeo 只认 zip 根目录或以 set 名命名的子目录，\
+                 这个合集启动时会报 No romset found。请换成单套 set，或把该 set 的 ROM 放到 zip 根目录"
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn rom_put(shared: &Shared, request: &Request) -> Response {
     let handled = (|| -> Result<Response, Response> {
         guard_write(shared, request)?;
@@ -2053,6 +2234,14 @@ pub(super) fn rom_put(shared: &Shared, request: &Request) -> Response {
         if !entry.cart.platform.accepts(&entry.cart.rom) {
             return Err(Response::error(400, "ROM 扩展名与平台不匹配"));
         }
+        // Replacing an arcade ROM takes the same layout guard as adding one.
+        let file_name = entry
+            .cart
+            .rom
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        refuse_unreadable_arcade_layout(entry.cart.platform, file_name, &request.body)?;
         let digest = crate::rom_id::sha256_hex(&request.body);
         if let Some(existing) = duplicate_rom_by_sha(
             &shared.root,

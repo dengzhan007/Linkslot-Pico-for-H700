@@ -7,9 +7,28 @@ use crate::atomic::atomic_write;
 use crate::gb_palette::GbPalette;
 use crate::Platform;
 
-pub const BRIGHTNESS_MAX: u8 = 9;
+/// 亮度：0 = 关背光，1..=19 有效（共 20 档）。
+///
+/// 老卡存的是 0..=9 的刻度，读盘时按 [`OLD_BRIGHTNESS_MAX`] 换算（见
+/// [`rescale_brightness`]），不需要玩家手动重调。
+pub const BRIGHTNESS_MAX: u8 = 19;
+/// 改 20 档之前的状态文件用的刻度上限。
+pub const OLD_BRIGHTNESS_MAX: u8 = 9;
 pub const BLUE_LIGHT_MAX: u8 = 9;
 pub const VOLUME_MAX: u8 = 100;
+
+/// 把老状态文件的 0..=9 亮度换算到 0..=[`BRIGHTNESS_MAX`]：0 仍是 0（关背光），
+/// 其余按比例铺开，保证升级后屏幕亮度不会突然掉一半。
+pub fn rescale_brightness(level: u8) -> u8 {
+    if level == 0 {
+        return 0;
+    }
+    let old = u32::from(level.min(OLD_BRIGHTNESS_MAX) - 1);
+    let old_span = u32::from(OLD_BRIGHTNESS_MAX - 1);
+    let new_span = u32::from(BRIGHTNESS_MAX - 1);
+    let scaled = (old * new_span + old_span / 2) / old_span;
+    (1 + scaled as u8).min(BRIGHTNESS_MAX)
+}
 
 pub const UTC_OFFSET_MIN: i16 = -720;
 pub const UTC_OFFSET_MAX: i16 = 840;
@@ -39,6 +58,8 @@ pub enum ResumeKind {
 pub struct SlotState {
     pub show_rom_title: bool,
     pub fallback_cover: bool,
+    /// 竖屏（TATE）街机板：画面朝哪边转。`false` = 正转（反时针 90°…见前端）。
+    pub tate_flip: bool,
     pub show_recents: bool,
     pub lid_minutes: u8,
     pub button_layout: ButtonLayout,
@@ -267,12 +288,13 @@ impl Default for SlotState {
         SlotState {
             show_rom_title: true,
             fallback_cover: false,
+            tate_flip: false,
             show_recents: false,
             lid_minutes: 3,
             button_layout: ButtonLayout::Off,
             cart: None,
             cart_platform: None,
-            brightness: 5,
+            brightness: 10,
             blue_light: 0,
             volume: 60,
             volume_hp: 60,
@@ -364,7 +386,7 @@ fn write_list(root: &Path, name: &str, list: &[Recent]) -> std::io::Result<()> {
 
 pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     let mut text = format!(
-        "cart={}\ncart_platform={}\nbrightness={}\nblue_light={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nutc_offset_min={}\nutc_offset_initialized=1\nrumble={}\nff_speed={}\nff_sound={}\ncolour_correction={}\nshader_gba={}\nshader_gb={}\nturbo_enabled={}\nrewind={}\ngb_palettes={}\ngb_palette={}\nfc_mask={}\ngb_mask={}\ngbc_mask={}\nsfc_mask={}\nbutton_layout={}\nshow_rom_title={}\nfallback_cover={}\nlid_minutes={}\nresume_load_default={}\nresume_save_default={}\n",
+        "cart={}\ncart_platform={}\nbrightness={}\nblue_light={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nutc_offset_min={}\nutc_offset_initialized=1\nrumble={}\nff_speed={}\nff_sound={}\ncolour_correction={}\nshader_gba={}\nshader_gb={}\nturbo_enabled={}\nrewind={}\ngb_palettes={}\ngb_palette={}\nfc_mask={}\ngb_mask={}\ngbc_mask={}\nsfc_mask={}\nbutton_layout={}\nshow_rom_title={}\nfallback_cover={}\nlid_minutes={}\nresume_load_default={}\nresume_save_default={}\ntate_flip={}\n",
         s.cart.as_deref().unwrap_or(""),
         s.cart_platform.map_or(String::new(), platform_key),
         s.brightness,
@@ -396,7 +418,8 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
         s.fallback_cover as u8,
         s.lid_minutes,
         s.resume_load_default as u8,
-        s.resume_save_default as u8
+        s.resume_save_default as u8,
+        s.tate_flip as u8
     );
     // 每机种开关写成一行 CSV（`gba:1,fc:0`），只有玩家显式设置过的机种才会出现；
     // 没有出现的机种跟随 `resume_*_default`。旧版本的前端读不懂这两个 key，
@@ -424,6 +447,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
         "transfer_content={}\n",
         s.transfer_content.min(TRANSFER_CONTENT_MAX)
     ));
+    // 新版写 `brightness_scale=20`；没有这行的老卡亮度是按 0..9 存的，
+    // 读盘时换算到 20 档，否则同一份设置升级后会明显变暗。
+    text.push_str("brightness_scale=20\n");
     if let Some(path) = &s.folder_path {
         text.push_str(&format!(
             "folder_path={}\n",
@@ -439,6 +465,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut cart = None;
     let mut cart_platform = None;
     let mut brightness = None;
+    let mut brightness_scale = None;
     let mut blue_light = None;
     let mut volume = None;
     let mut volume_hp = None;
@@ -460,6 +487,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut turbo = None;
     let mut button_layout = ButtonLayout::Off;
     let mut show_rom_title = true;
+    let mut tate_flip = false;
     let mut fallback_cover = false;
     let mut show_recents = None;
     let mut shelf = None;
@@ -509,6 +537,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "cart" => cart = Some(value.to_string()),
             "cart_platform" => cart_platform = platform_value(value),
             "brightness" => brightness = Some(level(value, BRIGHTNESS_MAX)?),
+            "brightness_scale" => brightness_scale = value.parse::<u8>().ok(),
             "blue_light" => blue_light = Some(level(value, BLUE_LIGHT_MAX)?),
             "volume" => volume = Some(level(value, VOLUME_MAX)?),
             "volume_hp" => volume_hp = Some(level(value, VOLUME_MAX)?),
@@ -531,6 +560,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "lid_minutes" => lid_minutes = value.parse::<u8>().ok().filter(|v| [0,3,10,30].contains(v)).unwrap_or(3),
             "show_rom_title" => show_rom_title = flag(value).unwrap_or(true),
             "fallback_cover" => fallback_cover = flag(value).unwrap_or(false),
+            "tate_flip" => tate_flip = flag(value).unwrap_or(false),
             "show_recents" => show_recents = flag(value),
             "shelf" => shelf = Some(value.to_string()).filter(|v| !v.is_empty()),
             "shelf_cart" => shelf_cart = recent_value(value),
@@ -578,9 +608,18 @@ fn parse(text: &str) -> Option<SlotState> {
         // survives from then on.
         utc_offset_min = 480;
     }
+    // 老卡（没有 `brightness_scale`）的亮度是 0..9 的旧刻度：换算到 20 档。
+    let brightness = brightness.map(|value| {
+        if brightness_scale == Some(20) {
+            value
+        } else {
+            rescale_brightness(value)
+        }
+    });
     Some(SlotState {
         show_rom_title,
         fallback_cover,
+        tate_flip,
         show_recents: show_recents.unwrap_or(fallback.show_recents),
         lid_minutes,
         button_layout,
