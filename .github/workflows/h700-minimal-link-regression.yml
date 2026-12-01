@@ -188,6 +188,17 @@ jobs:
               uart0-optin-link-only-manifest.json \
               uart0-optin-host-package.json >> SHA256SUMS.txt
           )
+      - name: Execute UART-enabled minimal LK in Unicorn with synthetic UART0 MMIO
+        run: |
+          set -euo pipefail
+          root=build/minimal-link/result
+          python3 scripts/test-h700-minimal-entry-unicorn.py \
+            --elf "$root/lk-bl33-overlay-uart0-optin-link-only.elf" \
+            --raw "$root/lk-bl33-overlay-uart0-optin-link-only.bin" \
+            --output "$root/uart0-minimal-entry-unicorn.json" \
+            --uart0-model
+          (cd "$root" && sha256sum uart0-minimal-entry-unicorn.json >> SHA256SUMS.txt)
+
       - name: Verify exact minimal LK ELF to raw and map provenance
         run: |
           python3 - <<'PY'
@@ -245,6 +256,7 @@ jobs:
           for path in (elf, raw, map_file, linker, packaged,
                        root / "lk-bl33-overlay-layout-packaged.bin.manifest.json",
                        root / "minimal-entry-unicorn.json",
+                       root / "uart0-minimal-entry-unicorn.json",
                        root / "packaging-integration.json"):
               data = path.read_bytes()
               manifest["files"][path.name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
