@@ -59,6 +59,13 @@ jobs:
           ref: upstream/linkslot
           path: .ci/upstream-linkslot
 
+      - name: Resolve the exact centralized Linkslot source pin
+        run: |
+          snapshot="$(tr -d '\r\n' < integration/linkslot/upstream-snapshot.sha)"
+          git -C .ci/upstream-linkslot fetch --no-tags origin "$snapshot"
+          git -C .ci/upstream-linkslot checkout --detach "$snapshot"
+          test "$(git -C .ci/upstream-linkslot rev-parse HEAD)" = "$snapshot"
+
       - name: Install pinned Rust and freestanding targets
         uses: dtolnay/rust-toolchain@1.96.0
         with:
