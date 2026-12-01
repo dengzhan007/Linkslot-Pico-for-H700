@@ -1,0 +1,50 @@
+name: H700 RTC attempt-pair tool
+
+# Builds tools/rtc-gp-clear.c into a static aarch64 binary. The tool is READ ONLY
+# by default; writing the RTC attempt pair requires an explicit --commit at run
+# time and a separate authorization record. This workflow only compiles it and
+# publishes the artifact plus its hash. It performs no device I/O.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tools/rtc-gp-clear.c
+      - .github/workflows/h700-rtc-gp-tool.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install static aarch64 toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu
+
+      - name: Build
+        run: |
+          mkdir -p out
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror \
+            -o out/rtc-gp-clear tools/rtc-gp-clear.c
+          file out/rtc-gp-clear
+          sha256sum out/rtc-gp-clear | tee out/SHA256SUMS.txt
+
+      - name: Confirm it is aarch64 static
+        run: |
+          aarch64-linux-gnu-readelf -h out/rtc-gp-clear | grep -E 'Class|Machine|Type'
+          if aarch64-linux-gnu-readelf -d out/rtc-gp-clear 2>/dev/null | grep -q NEEDED; then
+            echo "ERROR: binary is dynamically linked" >&2
+            exit 1
+          fi
+          echo "static linkage confirmed"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtc-gp-clear
+          path: out/
+          if-no-files-found: error
