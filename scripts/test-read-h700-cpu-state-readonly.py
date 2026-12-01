@@ -13,6 +13,7 @@ if spec is None or spec.loader is None:
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
+
 def main() -> int:
     calls = []
     closed = []
@@ -23,38 +24,80 @@ def main() -> int:
         0x090100C0: 0x11,
         0x090100C4: 0x22,
     }
-    def fake_open(path, flags):
+    expected_offsets = list(module.REGISTERS.values())
+    for base in module.RVBAR_BANKS.values():
+        for core in range(4):
+            expected_offsets.extend((base + core * 8, base + core * 8 + 4))
+
+    def fake_open(device, flags):
+        assert device == "/dev/mock"
         assert (flags & os.O_ACCMODE) == os.O_RDONLY
         assert not (flags & os.O_WRONLY)
         assert not (flags & os.O_RDWR)
         return 77
+
     def fake_pread(fd, size, offset):
         assert fd == 77 and size == 4
         calls.append(offset)
         return struct.pack("<I", values.get(offset, offset & 0xffffffff))
+
     def fake_close(fd):
         closed.append(fd)
+
     original_geteuid = os.geteuid
-    os.geteuid = lambda: 0  # emulate the required root identity; no real device is opened
+    os.geteuid = lambda: 0  # emulate root; no real /dev/mem is opened
     try:
         got = module.read_words("/dev/mock", fake_open, fake_pread, fake_close)
-    finally:
-        os.geteuid = original_geteuid
-    assert len(calls) == 5 + 16
-    assert len(set(calls)) == len(calls)
-    assert closed == [77]
-    assert got["C0_RST_CTRL"]["value"] == "0x13ff0101"
-    assert got["SYS_CFG_VER_REG"]["value"] == "0x00000000"
-    assert module.classify_selector(got)["rules_match"] is True
-    values[0x03000024] = 1
-    os.geteuid = lambda: 0
-    try:
+        assert calls == expected_offsets
+        assert len(calls) == 21 and len(set(calls)) == 21
+        assert closed == [77]
+        assert got["C0_RST_CTRL"]["value"] == "0x13ff0101"
+        assert got["SYS_CFG_VER_REG"]["value"] == "0x00000000"
+        assert module.classify_selector(got)["rules_match"] is True
+
+        values[0x03000024] = 1
         got2 = module.read_words("/dev/mock", fake_open, fake_pread, fake_close)
+        assert module.classify_selector(got2)["rules_match"] is False
+        assert closed == [77, 77]
+
+        short_calls = []
+        short_closed = []
+
+        def short_pread(fd, size, offset):
+            short_calls.append(offset)
+            if offset == module.REGISTERS["C0_RST_CTRL"]:
+                return b"\\x01\\x02"
+            return struct.pack("<I", values.get(offset, offset & 0xffffffff))
+
+        short = module.read_words("/dev/mock", fake_open, short_pread,
+                                  lambda fd: short_closed.append(fd))
+        assert short["C0_RST_CTRL"]["status"] == "SHORT_READ"
+        assert short["C0_RST_CTRL"]["bytes"] == 2
+        assert short_calls == expected_offsets
+        assert short_closed == [77]
+
+        error_calls = []
+        error_closed = []
+
+        def failing_pread(fd, size, offset):
+            error_calls.append(offset)
+            raise OSError(14, "Bad address")
+
+        try:
+            module.read_words("/dev/mock", fake_open, failing_pread,
+                              lambda fd: error_closed.append(fd))
+        except OSError as exc:
+            assert exc.errno == 14
+        else:
+            raise AssertionError("pread EFAULT was swallowed or bypassed")
+        assert error_calls == [expected_offsets[0]]
+        assert error_closed == [77]
     finally:
         os.geteuid = original_geteuid
-    assert module.classify_selector(got2)["rules_match"] is False
-    print("PASS: CPU state probe uses read-only pread, captures exact register set, closes fd, and classifies selector")
+
+    print("PASS: exact 21-address O_RDONLY/pread capture; no retry/fallback; fd closes on success, short read, and EFAULT")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
