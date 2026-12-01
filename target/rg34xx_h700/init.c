@@ -18,12 +18,81 @@ extern void platform_halt(void);
  * qualified; a separate build may explicitly opt in after that review.
  * No MTK fastboot/eMMC services are imported or enabled.
  */
+
 /*
- * Compile-time-only Milestone A entry. This bypasses normal LK platform,
- * heap, scheduler, timer and application initialization. _dputs() is routed
- * through the H700 debug backend; it is intentionally silent until a
- * separately qualified observation provider replaces that backend.
+ * Milestone A entry: bounded proof-of-entry plus a fixed, read-only diagnostic
+ * set. This bypasses normal LK platform, heap, scheduler, timer and application
+ * initialization and always ends in platform_halt().
+ *
+ * Why the diagnostic set stops where it does
+ * ------------------------------------------
+ * platform_init_mmu_mappings() installs exactly three identity sections before
+ * this code runs (platform/h700/arch/h700_pio_mmu_mapping.c):
+ *
+ *   0x40000000 .. 0x80000000   1 GiB DRAM, normal write-back
+ *   0x03000000 .. 0x03100000   SYS_CFG / PIO / CCU / GIC / timer, Device/XN
+ *   0x05000000 .. 0x05100000   UART0 aperture, Device/XN
+ *
+ * Anything outside those three windows is unmapped, and a read there takes a
+ * data abort that would destroy the very evidence this path exists to produce.
+ * So the diagnostic set deliberately excludes the RTC block at 0x07000000:
+ * GP14/GP15 (0x07000138 / 0x0700013c) and the retention word (0x070001f8) are
+ * NOT reachable from BL33 on this build and must be read from booted Linux.
+ *
+ * Ordering rule: every register is announced before it is dereferenced, so if
+ * one access hangs the bus and the watchdog resets the SoC, the last printed
+ * line names the register responsible.
  */
+#if defined(__arm__)
+static unsigned int h700_diag_cpsr(void)
+{
+    unsigned int value;
+    __asm__ volatile("mrs %0, cpsr" : "=r"(value));
+    return value;
+}
+
+static unsigned int h700_diag_sp(void)
+{
+    unsigned int value;
+    __asm__ volatile("mov %0, sp" : "=r"(value));
+    return value;
+}
+
+static unsigned int h700_diag_read32(unsigned int address)
+{
+    return *(volatile unsigned int *)address;
+}
+
+/* Emit "<prefix>=0x%08x\n" without any libc dependency. */
+static void h700_diag_emit(const char *prefix, unsigned int value)
+{
+    char line[48];
+    int index = 0;
+    int shift;
+
+    while (index < 24 && prefix[index] != '\0') {
+        line[index] = prefix[index];
+        index++;
+    }
+    line[index++] = '=';
+    line[index++] = '0';
+    line[index++] = 'x';
+    for (shift = 28; shift >= 0; shift -= 4) {
+        unsigned int nibble = (value >> shift) & 0xfu;
+        line[index++] = (char)(nibble < 10u ? (0x30u + nibble) : (0x57u + nibble));
+    }
+    line[index++] = '\n';
+    line[index] = '\0';
+    (void)_dputs(line);
+}
+
+#define H700_DIAG_READ(tag, address)                    \
+    do {                                                \
+        (void)_dputs(tag "?\n");                        \
+        h700_diag_emit(tag, h700_diag_read32(address)); \
+    } while (0)
+#endif /* __arm__ */
+
 void h700_minimal_boot(void)
 {
 #if defined(H700_RG34XX_PI12_EARLY_ACCESS_ENABLE) && H700_RG34XX_PI12_EARLY_ACCESS_ENABLE
@@ -31,7 +100,39 @@ void h700_minimal_boot(void)
      * This path is compile-time disabled by default and is not hardware-approved. */
     (void)h700_rg34xx_power_led_early_init();
 #endif
-    _dputs("H700_MINIMAL_LK_ENTRY\n");
+    /* Must stay the first bytes BL33 emits: earlier captures stay comparable
+     * only while this prefix is unchanged. */
+    (void)_dputs("H700_MINIMAL_LK_ENTRY\n");
+
+#if defined(__arm__)
+    (void)_dputs("H700_DIAG_BEGIN\n");
+    h700_diag_emit("DIAG_CPSR", h700_diag_cpsr());
+    h700_diag_emit("DIAG_SP", h700_diag_sp());
+
+    /* Watchdog: the capsule arms it before handoff and nothing on this path
+     * feeds it, which is what restarts the SoC into stock BOOT0 afterwards.
+     * Reading it from BL33 shows whether that arming is still visible here. */
+    H700_DIAG_READ("DIAG_WDT_CTRL", 0x030090b0u);
+    H700_DIAG_READ("DIAG_WDT_CFG", 0x030090b4u);
+    H700_DIAG_READ("DIAG_WDT_MODE", 0x030090b8u);
+
+    /* DRAM sanity: the base word of the range, then the first word of this very
+     * image, which must equal the first four bytes the loader copied in. */
+    H700_DIAG_READ("DIAG_DRAM0", 0x40000000u);
+    H700_DIAG_READ("DIAG_SELF0", 0x4a000000u);
+
+    /* Last on purpose: this is the only access here whose bus behaviour has
+     * never been exercised from BL33. If a capture ends right after its
+     * announce line, this read is the cause. */
+    H700_DIAG_READ("DIAG_SYSCFG", 0x03000024u);
+
+    (void)_dputs("H700_DIAG_END\n");
+#else
+    /* Host compile and link checks build this file too; there is no MMU
+     * contract to honour off-target, so the diagnostic set is not emitted. */
+    (void)_dputs("H700_DIAG_HOST_BUILD\n");
+#endif
+
     platform_halt();
 }
 

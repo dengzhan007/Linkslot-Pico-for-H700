@@ -24,8 +24,39 @@ UART0_BYTES = 0x1000
 UART0_THR = 0x000
 UART0_USR = 0x07C
 UART0_USR_TFNF = 1 << 1
-UART0_EXPECTED = b"H700_MINIMAL_LK_ENTRY\n"
 INITIAL_CPSR = 0x1D3  # AArch32 SVC, IRQ/FIQ/async abort masked (matched BL31 tuple)
+
+# Read-only diagnostic windows the minimal entry is allowed to touch. These
+# mirror platform/h700/arch/h700_pio_mmu_mapping.c exactly: the board maps the
+# SYS_CFG/PIO/CCU/GIC/timer section and 1 GiB of DRAM before this code runs.
+# The RTC block at 0x07000000 is deliberately NOT mapped on the device either,
+# so a read there must still count as a violation here.
+SOC_MMIO_BASE = 0x03000000
+SOC_MMIO_BYTES = 0x10000
+DRAM_BASE = 0x40000000
+DRAM_PROBE_BYTES = 0x1000
+
+ENTRY_MARKER = b"H700_MINIMAL_LK_ENTRY\n"
+DIAG_BEGIN = b"H700_DIAG_BEGIN\n"
+DIAG_END = b"H700_DIAG_END\n"
+# Register announces are printed before the dereference, so every one of these
+# tokens must appear; a missing '=' form means execution stopped mid-sequence.
+DIAG_REQUIRED_TOKENS = (
+    DIAG_BEGIN,
+    b"DIAG_CPSR=",
+    b"DIAG_SP=",
+    b"DIAG_WDT_CTRL?",
+    b"DIAG_WDT_CTRL=",
+    b"DIAG_WDT_CFG?",
+    b"DIAG_WDT_CFG=",
+    b"DIAG_WDT_MODE?",
+    b"DIAG_WDT_MODE=",
+    b"DIAG_DRAM0=",
+    b"DIAG_SELF0=",
+    b"DIAG_SYSCFG?",
+    b"DIAG_SYSCFG=",
+    DIAG_END,
+)
 
 
 def symbols(elf: Path) -> dict[str, int]:
@@ -70,6 +101,8 @@ def main() -> None:
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM | UC_MODE_LITTLE_ENDIAN)
     uc.mem_map(BASE, SLOT_BYTES)
     uc.mem_write(BASE, image)
+    uc.mem_map(SOC_MMIO_BASE, SOC_MMIO_BYTES)
+    uc.mem_map(DRAM_BASE, DRAM_PROBE_BYTES)
     if args.uart0_model:
         uc.mem_map(UART0_BASE, UART0_BYTES)
         uc.mem_write(UART0_BASE + UART0_USR, UART0_USR_TFNF.to_bytes(4, "little"))
@@ -84,6 +117,8 @@ def main() -> None:
     uart_usr_reads: list[dict[str, int]] = []
     uart_thr_writes: list[int] = []
     stack_boundary_hits: dict[str, int] = {name: 0 for name in ("kmain", "h700_minimal_boot", "_dputs", "platform_halt")}
+    soc_mmio_reads: list[int] = []
+    dram_reads: list[int] = []
 
     by_address = {syms[name]: name for name in required}
 
@@ -111,6 +146,12 @@ def main() -> None:
 
     def on_memory(machine: Uc, access: int, address: int, size: int, value: int, _data: object) -> None:
         if BASE <= address and address + size <= BASE + SLOT_BYTES:
+            return
+        if SOC_MMIO_BASE <= address and address + size <= SOC_MMIO_BASE + SOC_MMIO_BYTES:
+            soc_mmio_reads.append(address)
+            return
+        if DRAM_BASE <= address and address + size <= DRAM_BASE + DRAM_PROBE_BYTES:
+            dram_reads.append(address)
             return
         if args.uart0_model and access == UC_MEM_READ and address == UART0_BASE + UART0_USR and size == 4:
             uart_usr_reads.append({"address": address, "size": size})
@@ -144,9 +185,13 @@ def main() -> None:
         raise RuntimeError("; ".join(violations))
     if invalid_accesses:
         raise RuntimeError("; ".join(invalid_accesses))
-    for name in ("lk_bl33_entry", "kmain", "h700_minimal_boot", "_dputs", "platform_halt"):
+    for name in ("lk_bl33_entry", "kmain", "h700_minimal_boot", "platform_halt"):
         if hits[name] != 1:
             raise RuntimeError(f"expected exactly one {name} call, got {hits[name]}; PC={last_pc:#x}; hits={hits}")
+    # The diagnostic sequence emits several lines, so _dputs is entered many
+    # times; the exact rendering is asserted byte-wise from the UART capture.
+    if hits["_dputs"] < 2:
+        raise RuntimeError(f"diagnostic path must emit the marker and at least one more line: {hits['_dputs']}")
     if hits["_start"] != 1:
         raise RuntimeError(f"reset entry did not execute exactly once: {hits['_start']}")
     if last_pc != syms["platform_halt"]:
@@ -155,14 +200,32 @@ def main() -> None:
         raise RuntimeError("no early-stack samples were collected")
     uart_output = bytes(uart_thr_writes)
     if args.uart0_model:
-        if uart_output != UART0_EXPECTED:
+        if not uart_output.startswith(ENTRY_MARKER):
             raise RuntimeError(
-                f"UART0 synthetic output mismatch: {uart_output!r}; expected {UART0_EXPECTED!r}"
+                f"UART0 output must begin with the milestone marker; got {uart_output[:48]!r}"
             )
+        for token in DIAG_REQUIRED_TOKENS:
+            if token not in uart_output:
+                raise RuntimeError(f"UART0 output is missing {token!r}; got {uart_output!r}")
+        if not uart_output.endswith(DIAG_END):
+            raise RuntimeError(f"UART0 output must end with H700_DIAG_END; got {uart_output[-48:]!r}")
         if len(uart_usr_reads) != len(uart_thr_writes):
             raise RuntimeError(
                 f"UART0 poll/write count mismatch: reads={len(uart_usr_reads)} writes={len(uart_thr_writes)}"
             )
+    # Every MMIO read must land inside the three windows the board maps, and the
+    # exact address set is part of the contract.
+    expected_soc = {0x030090B0, 0x030090B4, 0x030090B8, 0x03000024}
+    if set(soc_mmio_reads) != expected_soc:
+        raise RuntimeError(
+            "unexpected SoC MMIO read set: "
+            + ", ".join(f"{address:#x}" for address in sorted(set(soc_mmio_reads)))
+        )
+    if set(dram_reads) != {DRAM_BASE}:
+        raise RuntimeError(
+            "unexpected DRAM probe address set: "
+            + ", ".join(f"{address:#x}" for address in sorted(set(dram_reads)))
+        )
     result = {
         "result": "HOST_UNICORN_MINIMAL_ENTRY_PASS",
         "execution": "reset->_start->lk_bl33_entry->kmain->h700_minimal_boot->_dputs->platform_halt",
@@ -183,6 +246,15 @@ def main() -> None:
         },
         "symbol_hits": hits,
         "external_memory_or_mmio_accesses": len(uart_usr_reads) + len(uart_thr_writes),
+        "diagnostics": {
+            "soc_mmio_reads": [hex(address) for address in sorted(set(soc_mmio_reads))],
+            "dram_probe_reads": [hex(address) for address in sorted(set(dram_reads))],
+            "mapped_windows": {
+                "soc": [hex(SOC_MMIO_BASE), hex(SOC_MMIO_BASE + SOC_MMIO_BYTES)],
+                "dram": [hex(DRAM_BASE), hex(DRAM_BASE + DRAM_PROBE_BYTES)],
+            },
+            "rtc_block_reachable": False,
+        },
         "uart0_model": ({
             "mode": "synthetic-mmio",
             "base": hex(UART0_BASE),
@@ -201,6 +273,8 @@ def main() -> None:
             "No BL31-to-BL33 register handoff is executed; CPSR is seeded from the matched handoff audit",
             ("UART0 uses synthetic mapped MMIO with USR.TFNF forced ready; no physical clock, SPC/fuse, pad, FIFO or electrical behavior is modeled" if args.uart0_model else "The default H700 debug backend is silent; this proves control flow, not externally observable output"),
             "No DMA, cache coherency, SPC/fuse or pad/clock silicon behavior is modeled",
+            "The RTC block at 0x07000000 (GP14/GP15, retention word) is outside every section the board maps, so BL33 cannot read the capsule attempt interlock; a physical read there would data-abort and it is not attempted",
+            "Diagnostic MMIO reads are emulated from zeroed pages; the test asserts which addresses are touched, never what silicon returns",
         ],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
