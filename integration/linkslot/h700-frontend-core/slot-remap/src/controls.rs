@@ -334,6 +334,9 @@ pub struct Controls {
     fallback: [Option<Binding>; CONTROL_SLOTS],
     platform: [[Option<Binding>; CONTROL_SLOTS]; PLATFORM_MAPS],
     custom: [bool; PLATFORM_MAPS],
+    /// Runtime-only row scope. None preserves the complete legacy metadata map.
+    /// Some(platform) exposes only that platform's actual game buttons.
+    h700_platform: Option<Platform>,
 }
 
 impl Default for Controls {
@@ -346,13 +349,26 @@ impl Default for Controls {
             fallback,
             platform: [[None; CONTROL_SLOTS]; PLATFORM_MAPS],
             custom: [false; PLATFORM_MAPS],
+            h700_platform: None,
         }
     }
 }
 
 impl Controls {
     pub fn game(&self, button: GameButton) -> Option<Binding> {
+        if let Some(platform) = self.h700_platform {
+            if !GameButton::for_platform(platform).contains(&button) {
+                return None;
+            }
+        }
         self.fallback[button.index()]
+    }
+
+    /// True when this is a runtime-only H700-scoped map. Hidden legacy rows are
+    /// retained in the source Controls object and on-disk config, but do not
+    /// participate in the device remapper.
+    pub const fn is_h700_effective(&self) -> bool {
+        self.h700_platform.is_some()
     }
 
     pub fn set_game(&mut self, button: GameButton, binding: Option<Binding>) {
@@ -360,6 +376,9 @@ impl Controls {
     }
 
     pub fn game_for(&self, platform: Platform, button: GameButton) -> Option<Binding> {
+        if let Some(active) = self.h700_platform {
+            return (active == platform).then(|| self.game(button)).flatten();
+        }
         let at = platform.index();
         if self.custom[at] {
             self.platform[at][button.index()]
@@ -414,7 +433,25 @@ impl Controls {
             fallback,
             platform: [[None; CONTROL_SLOTS]; PLATFORM_MAPS],
             custom: [false; PLATFORM_MAPS],
+            h700_platform: None,
         }
+    }
+
+    /// Resolve an H700-visible platform and scope runtime lookups to only its
+    /// supported buttons. This prevents dormant SFC/MD X/Y or shoulder rows
+    /// from overriding active GBA/GB/GBC mappings, while retaining those rows
+    /// in the original Controls object and its serialized file.
+    ///
+    /// Returns None for FC/SFC/MD and any other platform outside the H700 UI
+    /// allowlist. Use this result for the H700 runtime; use `effective()` for
+    /// generic compatibility paths.
+    pub fn effective_h700(&self, platform: Platform) -> Option<Controls> {
+        if !platform.is_h700_visible() {
+            return None;
+        }
+        let mut resolved = self.effective(platform);
+        resolved.h700_platform = Some(platform);
+        Some(resolved)
     }
 
     /// Return the global/menu map. Game-specific overrides cannot leak into
@@ -424,6 +461,7 @@ impl Controls {
             fallback: self.fallback,
             platform: [[None; CONTROL_SLOTS]; PLATFORM_MAPS],
             custom: [false; PLATFORM_MAPS],
+            h700_platform: None,
         }
     }
 
@@ -436,7 +474,11 @@ impl Controls {
         {
             return false;
         }
-        GameButton::CONFIGURED.iter().copied().all(|button| {
+        let rows: &[GameButton] = match self.h700_platform {
+            Some(platform) => GameButton::for_platform(platform),
+            None => &GameButton::CONFIGURED,
+        };
+        rows.iter().copied().all(|button| {
             self.fallback[button.index()] == Some(Binding::plain(button.default_device()))
         })
     }
@@ -652,6 +694,34 @@ mod controls_tests {
         assert_eq!(effective.game(GameButton::A), Some(Binding::plain(Device::X)));
         assert!(!effective.platform_custom(Platform::Gba));
         assert!(!effective.platform_custom(Platform::Gb));
+    }
+
+    #[test]
+    fn h700_effective_map_filters_legacy_rows_without_mutating_source_config() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::X, Some(Binding::plain(Device::A)));
+        controls.set_game(GameButton::L, Some(Binding::plain(Device::B)));
+
+        let gba = controls.effective_h700(Platform::Gba).unwrap();
+        assert!(gba.is_h700_effective());
+        assert!(gba.is_default(), "hidden custom X row must not affect GBA defaults");
+        assert_eq!(gba.game(GameButton::X), None);
+        assert_eq!(gba.game(GameButton::A), Some(Binding::plain(Device::A)));
+        assert_eq!(gba.game(GameButton::L), Some(Binding::plain(Device::B)));
+        assert_eq!(gba.game(GameButton::TurboA), Some(Binding::plain(Device::X)));
+
+        let gbc = controls.effective_h700(Platform::Gbc).unwrap();
+        assert_eq!(gbc.game(GameButton::X), None);
+        assert_eq!(gbc.game(GameButton::Y), None);
+        assert_eq!(gbc.game(GameButton::L), None);
+        assert_eq!(gbc.game(GameButton::R), None);
+        assert_eq!(gbc.game(GameButton::TurboA), Some(Binding::plain(Device::X)));
+
+        assert_eq!(controls.game(GameButton::X), Some(Binding::plain(Device::A)));
+        assert_eq!(controls.game(GameButton::L), Some(Binding::plain(Device::B)));
+        assert!(controls.effective_h700(Platform::Fc).is_none());
+        assert!(controls.effective_h700(Platform::Sfc).is_none());
+        assert!(controls.effective_h700(Platform::Md).is_none());
     }
 
     #[test]

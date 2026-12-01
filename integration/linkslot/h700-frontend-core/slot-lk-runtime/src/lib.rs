@@ -93,7 +93,7 @@ impl<'a> H700EventLoop<'a> {
 
     /// Construct the event loop with one already-resolved game controls map.
     ///
-    /// Call `controls.effective(platform)` before entering the game. This keeps
+    /// Call `controls.effective_h700(platform)` before entering the game and reject `None`. This keeps
     /// platform selection out of the input hot path and copies only fixed-size
     /// state. Replacing controls later preserves the mapping of held keys until
     /// their matching Up events arrive.

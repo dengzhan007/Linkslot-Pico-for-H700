@@ -108,7 +108,8 @@ impl Remap {
             }
         }
 
-        let mapped = if controls_active {
+        let mapping_active = controls_active || controls.is_h700_effective();
+        let mapped = if mapping_active {
             Self::controls_map(controls, physical, &self.held)
         } else {
             None
@@ -117,7 +118,7 @@ impl Remap {
         // An explicit NONE removes that logical row's stock physical key.
         // Another configured row may still own the same key; controls_map
         // wins first in that case. Preserve passthrough for non-device events.
-        if mapped.is_none() && controls_active
+        if mapped.is_none() && mapping_active
             && Self::explicitly_unbound(controls, physical)
         {
             // NONE suppresses the logical button, but a key referenced as a
@@ -293,6 +294,35 @@ mod tests {
         assert_eq!(remap.feed(RawEvent::Up(X), ButtonLayout::XyShoulders), Some(RawEvent::Up(L1)));
         assert_eq!(remap.feed(RawEvent::Down(Y), ButtonLayout::Both), Some(RawEvent::Down(R1)));
         assert_eq!(remap.feed(RawEvent::Up(Y), ButtonLayout::Both), Some(RawEvent::Up(R1)));
+    }
+
+    #[test]
+    fn hidden_legacy_x_row_cannot_override_h700_gba_a() {
+        let mut source = Controls::default();
+        // This is a dormant legacy SFC/MD row, not a GBA control.
+        source.set_game(GameButton::X, Some(Binding::plain(Device::A)));
+        let gba = source.effective_h700(slot_model::Platform::Gba).unwrap();
+        assert!(gba.is_default());
+
+        let mut remap = Remap::new();
+        assert_eq!(
+            remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &gba),
+            Some(RawEvent::Down(A))
+        );
+        assert_eq!(
+            remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &gba),
+            Some(RawEvent::Up(A))
+        );
+    }
+
+    #[test]
+    fn h700_game_boy_scope_suppresses_hidden_l_r_rows() {
+        let controls = Controls::default()
+            .effective_h700(slot_model::Platform::Gb)
+            .unwrap();
+        let mut remap = Remap::new();
+        assert_eq!(remap.feed_with(RawEvent::Down(L1), ButtonLayout::Off, &controls), None);
+        assert_eq!(remap.feed_with(RawEvent::Up(L1), ButtonLayout::Off, &controls), None);
     }
 
     #[test]
