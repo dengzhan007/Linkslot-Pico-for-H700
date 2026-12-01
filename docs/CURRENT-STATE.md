@@ -125,9 +125,10 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 ### CI 文档变更门控
 
 - `h700-arch-check.yml`、`h700-linkslot-runtime.yml` 与 `linkslot-lk-rust-feasibility.yml` 加入轻量 `doc-change-gate` job。它以 push 的 `before` SHA 或 PR base SHA 比较本次变更路径。
-- 仅有 `docs/**`、Markdown / reStructuredText / AsciiDoc 文档改动时，gate 输出 `run_checks=false`，昂贵的 host/cross-build jobs 被跳过；Actions 仍可能保留一条只含 gate job 的 run 记录。
+- 仅有 `docs/**`、Markdown / reStructuredText / AsciiDoc 文档改动时，`run_checks=false`，昂贵的 host/cross-build jobs 不运行。若 `paths` 过滤在事件入队前已挡住提交，则不会创建 workflow run；若 workflow 仍被排队，job-level gate 会保留轻量 gate job 并跳过重型 jobs。
 - 任意代码、脚本、配置或 workflow 改动均运行完整检查；`workflow_dispatch` 始终运行完整检查。缺少有效 base SHA 或 diff 失败时 fail-closed，仍运行完整检查。
 - `scripts/test-ci-docs-only-gate.sh` 用临时 Git 仓库回归 docs-only、代码+文档、手动触发和缺失 base 四种情况。该 gate 的 job-level 条件是防止文档提交启动重型 job 的最终保护，不依赖仅靠 `paths` 过滤。
+- **实测 docs-only push**：commit `1475e580b883c1f1e1bbbd3e4bfea4179441a6a7` 只修改本文件与当日日志；对该 SHA 查询 Actions runs 返回 `total_count=0`，因此本次由 `paths` 过滤直接阻止工作流入队，job-level gate 没有被调用。此前 docs-only commit `548f2a8` 曾实际启动 Runtime #201 与 Feasibility #1287；原因未能从现有事件结果确定，所以仍保留 job-level gate 作为第二道防线。
 - **H700 Linkslot runtime slices #200 / run #46606530836 @ `def509616bc92c3077254793d85f37021e1d3958`：success。** 新增 InputSource `poll_into` / Frontend raw event buffer / H700InputSource direct append / host DeviceInput buffer reuse 的生成器与静态 guard 均通过；完整 Linkslot Frontend host compile、H700 visibility / CPU QuickRow、C Input ABI / queue 两个 jobs 全绿。数据进入原 Session::feed，不使用第二套 Gesture pipeline。
 
 - **Linkslot LK Rust feasibility #1288 / run 46610920269 @ `d55226b395ace9fef979f7021ef6cd5e36d53599`：success，108/108 steps。** 第 54–57 步 C Input ABI、queue、caller-driven poller、17-key mapping/debounce/PIO scan 全部通过；其余 M1/SPL、LK、SD/GPT/FAT/exFAT、mGBA 与静态链接检查全绿。该 run 仍是 host/cross-build 证据，不是硅片启动验收。
