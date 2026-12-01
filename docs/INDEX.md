@@ -142,6 +142,8 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 
 **注意：不要写 RTC/GP 寄存器。** 2026-12-01 20:55 用 `tools/rtc-gp-clear`（静态 aarch64，`mmap` `/dev/mem`，只读）直接读出 `GP14=GP15=0`、`RETENTION=0`、`WDT_MODE=0`、`WDT_CFG=1`。pair 本就是干净的 `(0,0)`，"写 0 恢复 native"的方案作废；按 `capsule.c` 这组状态已满足 native 全部前置。附带确立：`read(2)` 对这批 MMIO 返回 `Bad address`，但 `mmap(2)` 可以到达（`CONFIG_STRICT_DEVMEM` 未开），这是首次从 Linux 侧读出 MMIO 的手段。
 
-**当前唯一有价值的下一步**：先解释"19:30 有 marker、之后三次都没有"这个现象在**介质侧**的可能原因。全盘扫描 1.5 GB 候选镜像只有一个 `H700_MINIMAL_LK_ENTRY`，位于 boot 分区 +40 MiB 的 `firmware.bin` 内（文件偏移 `0xbc3faf8`）；而 native SPL 运行期读的是 **LBA 32800** 的 boot-pkg（`blk_dread(card, 32800, 0xa00)`），那份 `u-boot` 条目 1 MiB、`4d60a22f…`，**不含 marker**。即打包把 LK overlay 写进了 `firmware.bin`，没写进 SPL 实际读取的那份 boot-pkg。下一步是只读比对卡上这两处与镜像是否一致（判定"介质侧回滚/换槽" vs "打包不一致"），**不是**再碰 RTC。详见 [journal/2026-12-01.md](journal/2026-12-01.md) 21:08 条目。
+**卡上已经没有候选了**（2026-12-01 21:25 只读取证）：`capsule @LBA16 = bf886995…`（pinned，非候选 `a7ede232…`）、`firmware @boot+40MiB = dc9dc3ae…`（pinned，非候选 `37af672c…`），boot 分区内 `H700_MINIMAL_LK_ENTRY` 出现 0 次。**候选镜像的两处写入都被还原成 BaseOS 自己提交的 pinned native 版本**，所以 19:51 / 20:35 / 21:08 三次冷启动测的其实是 pinned 配置，不能当作「capsule 拒绝 native」的证据。详见 [journal/2026-12-01.md](journal/2026-12-01.md) 21:25 条目。
+
+**当前唯一有价值的下一步**：重新写入候选镜像，并在**同一次启动内**采集 UART；若 marker 重现，再启动到 login 复读上面两个 sha，确认是否又被还原，并从 `special`(p1) / `boot-resource`(p2) 找出还原源。**不要**再碰 RTC。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
