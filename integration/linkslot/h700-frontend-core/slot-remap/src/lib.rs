@@ -2,6 +2,11 @@
 extern crate alloc;
 
 mod controls;
+mod store;
+pub use store::{
+    load_controls, save_controls, ControlsConfigIo, ControlsLoadResult, ControlsLoadStatus,
+    ControlsReadError, CONTROLS_CONFIG_PATH, DEFAULT_CONTROLS_BUFFER_CAPACITY,
+};
 pub use controls::{
     Binding, Controls, Device, GameButton, Modifier, CONTROL_SLOTS, PLATFORM_MAPS,
 };
