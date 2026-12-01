@@ -23,7 +23,7 @@ pub enum ButtonLayout {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Held {
     physical: Btn,
-    logical: Btn,
+    logical: Option<Btn>,
 }
 
 /// Fixed-capacity, allocation-free Linkslot controls remapper.
@@ -92,9 +92,13 @@ impl Remap {
                 entry.is_some_and(|held| held.physical == physical)
             }) {
                 let held = self.held[index].take().expect("located held button");
+                let Some(logical) = held.logical else {
+                    // A NONE button may be tracked only as a chord modifier.
+                    return None;
+                };
                 let still_held = self.held.iter().flatten()
-                    .any(|other| other.logical == held.logical);
-                return (!still_held).then_some(RawEvent::Up(held.logical));
+                    .any(|other| other.logical == Some(logical));
+                return (!still_held).then_some(RawEvent::Up(logical));
             }
         }
 
@@ -110,6 +114,18 @@ impl Remap {
         if mapped.is_none() && controls_active
             && Self::explicitly_unbound(controls, physical)
         {
+            // NONE suppresses the logical button, but a key referenced as a
+            // Button/Select modifier must remain physically tracked for chords.
+            if Self::is_modifier_key(controls, physical) {
+                if let RawEvent::Down(_) = event {
+                    if !self.held.iter().flatten().any(|held| held.physical == physical) {
+                        let Some(slot) = self.held.iter_mut().find(|entry| entry.is_none()) else {
+                            return None;
+                        };
+                        *slot = Some(Held { physical, logical: None });
+                    }
+                }
+            }
             return None;
         }
 
@@ -126,13 +142,13 @@ impl Remap {
                 }
                 let logical = mapped.unwrap_or_else(|| Self::layout_button(layout, physical));
                 let already_held = self.held.iter().flatten()
-                    .any(|held| held.logical == logical);
+                    .any(|held| held.logical == Some(logical));
                 let Some(slot) = self.held.iter_mut().find(|entry| entry.is_none()) else {
                     // The fourteen slots cover every remappable Device button.
                     // Fail closed rather than emit an unmatched Down.
                     return None;
                 };
-                *slot = Some(Held { physical, logical });
+                *slot = Some(Held { physical, logical: Some(logical) });
                 (!already_held).then_some(RawEvent::Down(logical))
             }
             RawEvent::Up(_) => None,
@@ -143,6 +159,19 @@ impl Remap {
         GameButton::CONFIGURED.iter().copied().any(|game_button| {
             controls.game(game_button).is_none()
                 && game_button.default_device().to_button() == physical
+        })
+    }
+
+    fn is_modifier_key(controls: &Controls, physical: Btn) -> bool {
+        GameButton::CONFIGURED.iter().copied().any(|game_button| {
+            let Some(binding) = controls.game(game_button) else {
+                return false;
+            };
+            match binding.modifier {
+                Some(Modifier::Button(button)) => button.to_button() == physical,
+                Some(Modifier::Select) => physical == Btn::Select,
+                Some(Modifier::Menu) | None => false,
+            }
         })
     }
 
@@ -402,6 +431,24 @@ mod tests {
         let mut remap = Remap::new();
         assert_eq!(remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &controls), Some(RawEvent::Down(B)));
         assert_eq!(remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &controls), Some(RawEvent::Up(B)));
+    }
+
+    #[test]
+    fn a_none_button_can_still_arm_a_modifier_chord_silently() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, None);
+        controls.set_game(
+            GameButton::Start,
+            Some(Binding::with(Modifier::Button(Device::A), Device::B)),
+        );
+        let mut remap = Remap::new();
+
+        assert_eq!(remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &controls), None);
+        assert_eq!(remap.held_count(), 1);
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &controls), Some(RawEvent::Down(Start)));
+        assert_eq!(remap.feed_with(RawEvent::Up(B), ButtonLayout::Off, &controls), Some(RawEvent::Up(Start)));
+        assert_eq!(remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &controls), None);
+        assert_eq!(remap.held_count(), 0);
     }
 
     #[test]
