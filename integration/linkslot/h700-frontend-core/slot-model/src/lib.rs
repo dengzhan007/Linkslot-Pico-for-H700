@@ -15,13 +15,14 @@ pub mod layout;
 pub mod machine;
 pub mod power;
 
-pub use core::{core, core_ids, cores_for, ColourSpec, CoreId, CoreSpec, CORES};
+pub use core::{core, core_ids, cores_for, h700_cores_for, ColourSpec, CoreId, CoreSpec, CORES};
 #[cfg(feature = "host-compat")]
 pub use layout::resolve_root;
 pub use layout::DEVICE_ROOT;
 pub use power::{Battery, Charge};
 pub use machine::{
-    by_dir, by_id, machine, Machine, MachineArt, MachineId, Platform, QuickSwitch, MACHINES,
+    by_dir, by_id, h700_machine_by_dir, h700_machines, machine, Machine, MachineArt, MachineId,
+    Platform, QuickSwitch, MACHINES,
 };
 
 
@@ -83,6 +84,31 @@ mod h700_no_std_contract_tests {
         assert_eq!(Platform::Fc.index(), 3);
         assert_eq!(Platform::Sfc.index(), 4);
         assert_eq!(Platform::Md.index(), 5);
+    }
+
+    #[test]
+    fn h700_catalogue_and_directory_lookup_expose_only_gba_gb_gbc() {
+        let ids: Vec<&str> = crate::h700_machines().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["GBA", "GB", "GBC"]);
+        for dir in ["GBA", "GB", "GBC", "gba", "gb", "gbc"] {
+            assert!(crate::h700_machine_by_dir(dir).is_some(), "missing {dir}");
+        }
+        for dir in ["FC", "SFC", "MD", "Arcade", "NeoGeo", "fc", "md"] {
+            assert!(crate::h700_machine_by_dir(dir).is_none(), "leaked {dir}");
+        }
+    }
+
+    #[test]
+    fn h700_core_picker_cannot_offer_non_product_platform_cores() {
+        let gba: Vec<&str> = crate::h700_cores_for(Platform::Gba).map(|core| core.id.as_str()).collect();
+        assert_eq!(gba, ["mgba", "gpsp", "armgba"]);
+        let gb: Vec<&str> = crate::h700_cores_for(Platform::Gb).map(|core| core.id.as_str()).collect();
+        assert_eq!(gb, ["mgba"]);
+        let gbc: Vec<&str> = crate::h700_cores_for(Platform::Gbc).map(|core| core.id.as_str()).collect();
+        assert_eq!(gbc, ["mgba"]);
+        for platform in [Platform::Fc, Platform::Sfc, Platform::Md] {
+            assert_eq!(crate::h700_cores_for(platform).count(), 0);
+        }
     }
 
     #[test]
