@@ -298,6 +298,23 @@ pub fn by_dir(dir: &str) -> Option<&'static Machine> {
         .find(|m| m.dir.eq_ignore_ascii_case(dir))
 }
 
+/// H700 product-safe lookup: returns metadata only for GBA, GB or GBC.
+pub fn h700_machine_by_dir(dir: &str) -> Option<&'static Machine> {
+    Platform::H700_VISIBLE
+        .iter()
+        .copied()
+        .find(|platform| platform.dir_name().eq_ignore_ascii_case(dir))
+        .map(|platform| platform.machine())
+}
+
+/// H700 product machine catalogue. Use this for device UI and ROM discovery;
+/// do not use the compatibility `MACHINES` table for visible product choices.
+pub fn h700_machines() -> impl Iterator<Item = &'static Machine> {
+    Platform::H700_VISIBLE
+        .into_iter()
+        .map(|platform| platform.machine())
+}
+
 /// 所有机种的 ROM 扩展名（去重后按表顺序）。
 pub fn all_rom_ext() -> impl Iterator<Item = &'static str> {
     let mut seen: Vec<&'static str> = Vec::new();
