@@ -31,5 +31,15 @@ pub enum RawEvent {
 pub type Millis = u64;
 
 pub trait InputSource {
+    /// Legacy poll API. Implementations may return an owned batch.
     fn poll(&mut self, now: Millis) -> Vec<RawEvent>;
+
+    /// Append the next ordered batch into caller-owned storage.
+    ///
+    /// The caller clears/reuses the output vector. This default preserves
+    /// compatibility for existing sources; bounded sources should override
+    /// it to avoid creating an intermediate Vec.
+    fn poll_into(&mut self, now: Millis, output: &mut Vec<RawEvent>) {
+        output.extend(self.poll(now));
+    }
 }

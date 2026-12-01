@@ -17,6 +17,8 @@ on:
       - "scripts/test-linkslot-app-router-integration.py"
       - "scripts/apply-linkslot-platform-remap.py"
       - "scripts/test-linkslot-platform-remap.py"
+      - "scripts/apply-linkslot-input-poll-into.py"
+      - "scripts/test-linkslot-input-poll-into.py"
       - "scripts/audit-slot-i18n-nostd.py"
       - "scripts/test-h700-input-*.py"
       - "scripts/test-h700-input-queue.c"
@@ -37,6 +39,8 @@ on:
       - "scripts/test-linkslot-app-router-integration.py"
       - "scripts/apply-linkslot-platform-remap.py"
       - "scripts/test-linkslot-platform-remap.py"
+      - "scripts/apply-linkslot-input-poll-into.py"
+      - "scripts/test-linkslot-input-poll-into.py"
       - "scripts/audit-slot-i18n-nostd.py"
       - "scripts/test-h700-input-*.py"
       - "scripts/test-h700-input-queue.c"
@@ -105,6 +109,8 @@ jobs:
           python3 scripts/test-linkslot-app-router-integration.py --source .ci/upstream-linkslot
           python3 scripts/apply-linkslot-platform-remap.py --source .ci/upstream-linkslot
           python3 scripts/test-linkslot-platform-remap.py --source .ci/upstream-linkslot
+          python3 scripts/apply-linkslot-input-poll-into.py --source .ci/upstream-linkslot
+          python3 scripts/test-linkslot-input-poll-into.py --source .ci/upstream-linkslot
 
       - name: Run upstream input/model regression tests against H700 no_std sources
         run: |

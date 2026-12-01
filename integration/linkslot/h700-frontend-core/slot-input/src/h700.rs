@@ -132,6 +132,14 @@ impl InputSource for H700InputSource<'_> {
         let count = self.drain_into(&mut events);
         events[..count].to_vec()
     }
+
+    /// Frontend path: append directly from fixed stack storage into its
+    /// reusable event Vec. No intermediate Vec is created on each poll.
+    fn poll_into(&mut self, _now: Millis, output: &mut Vec<RawEvent>) {
+        let mut events = [RawEvent::Up(Btn::Up); H700_INPUT_MAX_EVENTS];
+        let count = self.drain_into(&mut events);
+        output.extend_from_slice(&events[..count]);
+    }
 }
 
 /// Complete C-input to Linkslot-gesture adapter for the LK event loop.
@@ -326,6 +334,42 @@ mod tests {
             ]
         );
         assert!(source.poll(124).is_empty());
+    }
+
+    #[test]
+    fn poll_into_appends_to_reusable_caller_storage_without_growing() {
+        let mut queue = Queue {
+            events: [
+                H700InputEvent { button: H700_BTN_A, state: H700_INPUT_PRESSED, reserved: 0 },
+                H700InputEvent { button: H700_BTN_A, state: H700_INPUT_RELEASED, reserved: 0 },
+                H700InputEvent { button: H700_BTN_MENU, state: H700_INPUT_PRESSED, reserved: 0 },
+                H700InputEvent::default(),
+            ],
+            len: 3,
+            consumed: 0,
+        };
+        let service = service(&mut queue);
+        let mut source = H700InputSource::new(&service).unwrap();
+        let mut output = Vec::with_capacity(8);
+        output.push(RawEvent::Down(Btn::Power));
+        let capacity = output.capacity();
+
+        source.poll_into(123, &mut output);
+
+        assert_eq!(
+            output,
+            alloc::vec![
+                RawEvent::Down(Btn::Power),
+                RawEvent::Down(Btn::A),
+                RawEvent::Up(Btn::A),
+                RawEvent::Down(Btn::Menu),
+            ]
+        );
+        assert_eq!(output.capacity(), capacity);
+        output.clear();
+        source.poll_into(124, &mut output);
+        assert!(output.is_empty());
+        assert_eq!(output.capacity(), capacity);
     }
 
     #[test]
