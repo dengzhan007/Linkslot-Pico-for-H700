@@ -345,3 +345,27 @@ unusable (EFAULT); do not retry it or replace it with `/dev/kmem`,
 `sunxi_dump`, GPIO export, modules or pinctrl writes. Direct LK PIO
 verification remains a separately gated diagnostic task after a bootable
 LK image and reversible test path exist.
+
+## 12. Optional caller-timed debounce model (host-only)
+
+The data-only GPIO mapper now also exposes an optional fixed-memory debounce
+state machine. It receives the same Port A / Port E snapshots plus a caller
+supplied monotonic millisecond timestamp and debounce_ms threshold. Each of
+the 17 inputs has an independent candidate start time. A press/release edge is
+queued only after that raw state has remained different from the last emitted
+stable state for the complete threshold; a bounce back to the stable state
+cancels the candidate. A key already held on the first sample is treated as a
+new press candidate and follows the same rule.
+
+h700_rg34xx_input_scan_debounced_once_v1() uses the identical two read-only
+PA_DAT/PE_DAT accesses as the original scanner and then invokes this filter.
+It does not wait, schedule, configure a timer, perform extra MMIO or choose a
+default debounce threshold. Passing zero explicitly selects immediate edges.
+
+No production debounce value is selected. The available gpiolib capture
+sampled too slowly (~105 ms per complete snapshot) to characterize electrical
+contact bounce or sub-20-ms behavior. The active FDT's 20-ms poll interval is
+a scheduling declaration, not a debounce measurement. A future LK caller
+must choose a threshold from appropriate evidence, provide a monotonic clock,
+and schedule samples; this model is not connected to LK main or the Linkslot
+input producer and has not run on hardware.
