@@ -1,6 +1,12 @@
 # H700 no_std Linkslot frontend business crates
 
-This is the persistent Rust business/runtime extraction for the H700/LK port. The extraction history includes Linkslot 1.0.36 and 1.0.45 work; the **current overlay target and validation baseline is Linkslot main 1.0.49**. The immutable 1.0.49 main/test source snapshot is archived in `upstream/linkslot` at `241e7c1974926fa22552b200852914ceaccbfd42`; its original upstream main source commit is `b84f37f1a6259a625e9095279dd132f5ef2116af`. These identifiers differ: the former is this repository's archive commit, the latter is the original source commit recorded in `UPSTREAM-SNAPSHOT.md`. Extracted business crates retain per-crate source provenance; see [the 1.0.49/1.1.0 refresh audit](../../../docs/linkslot-1.0.49-1.1.0-refresh.md).
+This is the persistent Rust business/runtime extraction for the H700/LK port. The extraction history includes Linkslot 1.0.36 and 1.0.45 work; the **currently validated overlay target remains Linkslot main 1.0.49**. Its source snapshot is pinned at archive commit `6122c8f2357ecae43295fdb1a158ff5ef7488325`, originating from GitCode main commit `b84f37f1a6259a625e9095279dd132f5ef2116af`. The latest read-only source archive is now `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233` (main/test 1.1.15, DEV 1.1.18); it is an audit candidate, not the active overlay pin. Extracted business crates retain per-crate source provenance; see [the 1.0.49/1.1.15 impact audit](../../../docs/linkslot-1.1.15-target-impact-20261201.md).
+
+## H700 product platform allowlist
+
+The H700 product supports **GBA, GB and GBC only**. `Platform::H700_VISIBLE` is the authoritative device-facing allowlist. UI shelves, game scanning, search results, per-platform settings and core pickers must enumerate that allowlist; they must not build visible choices from `Platform::ALL` or `MACHINES`.
+
+The wider six-entry `Platform` enum and `MACHINES` table remain in this extraction to preserve existing `slot.state` indices and configuration compatibility. FC, SFC and MD are retained metadata only and must remain absent from the H700 product UI and game library. Arcade, NeoGeo, FBNeo and dynamic platform-pack support are outside the H700 product scope. A host regression asserts that the visible list is exactly GBA/GB/GBC and that the legacy indices FC=3, SFC=4, MD=5 do not move.
 
 ## Crates
 
