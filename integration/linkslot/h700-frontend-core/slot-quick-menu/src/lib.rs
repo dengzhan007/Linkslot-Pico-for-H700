@@ -1116,6 +1116,12 @@ mod tests {
         for (index, row) in QuickRow::ALL.iter().enumerate() {
             assert_eq!(row.index(), index, "row index drift: {row:?}");
             assert!(!QuickRow::ALL[..index].contains(row), "duplicate row: {row:?}");
+            if row.page().is_empty() {
+                assert!(matches!(row, QuickRow::FcMask | QuickRow::SfcMask));
+                assert_eq!(row.up(), *row);
+                assert_eq!(row.down(), *row);
+                continue;
+            }
             assert!(row.page().contains(row), "row/page mismatch: {row:?}");
             assert_eq!(row.up().down(), *row);
             assert_eq!(row.down().up(), *row);
