@@ -99,7 +99,15 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 - The extracted no_std `slot-input::InputSource` now has a backwards-compatible `poll_into(now, &mut Vec<RawEvent>)` method; existing sources keep `poll()`, while bounded sources can override it.
 - The isolated Linkslot 1.0.49 overlay adds a Frontend-owned 64-capacity raw-event Vec. `advance()` / `advance_at()` clear it, call `input.poll_into()`, then drain it directly into the existing `Session::feed()`; no standalone `H700GestureInput` is inserted, so Session remains the only Remap → Gestures → Action owner.
 - `H700InputSource::poll_into()` drains at most 32 C ABI events into fixed stack storage and appends directly to the Frontend buffer; this avoids the compatibility `poll()` path's `.to_vec()` intermediate. The host `DeviceInput` override appends its pending events while retaining its producer Vec capacity.
-- **Remaining gap**: no current LK `target_init()` / `apps_init()` / main code constructs this `H700InputSource` or schedules the RG34XX PIO sampler. C Input Service descriptor/queue and the Rust source adapter now meet at the ABI, but the 17-key PIO sampler still has no live periodic producer feeding that queue. This Runtime result is a host integration compile/test, not physical input validation or a bootable LK Frontend.
+- **Remaining gap**: no current LK `target_init()` / `apps_init()` / main code constructs this `H700InputSource` or schedules the RG34XX PIO sampler. The C queue can now publish a versioned Input Service descriptor and the caller-driven sampler can feed that queue, but no live target-side caller yet performs the periodic scan. This Runtime result is a host integration compile/test, not physical input validation or a bootable LK Frontend.
+### H700 C Input Service binding and caller-driven PIO poller (host-only)
+
+- `h700_input_queue_bind_service()` initializes a caller-owned `H700InputServiceV1` descriptor with ABI version, structure size, queue context and the bounded queue-drain callback. Queue and descriptor lifetimes remain owned by the caller; this helper does not install the descriptor into LK runtime services.
+- `h700_rg34xx_input_poller_v1` joins the existing read-only PA_DAT/PE_DAT scanner, caller-timed debounce state and bounded event queue. The caller supplies the first deadline, nonzero interval, monotonic `now_ms` and explicit `debounce_ms`; no production cadence or debounce value is selected.
+- Before its deadline, `step_v1()` returns `NOT_DUE` without reading PIO. A due call performs exactly one debounced scan (one PA_DAT and one PE_DAT read). Late calls coalesce missed periods and schedule the next deadline from the actual call time; no catch-up burst is generated.
+- The poller creates no timer, IRQ, thread, wait or scheduler registration, performs no pin configuration or MMIO writes, and is not connected to LK `target_init()` / `apps_init()` / main. It is a caller-driven integration seam, not a live hardware input path.
+- Runtime #202 host regressions cover service binding/drain, deadline behavior, explicit debounce, zero-debounce mode, exact read offsets, no-read-before-deadline, late-call coalescing and fail-closed invalid/time-overflow cases. H700 object compilation covers AArch64, AArch32 ARM-state and AArch32 Thumb-2. These checks do not validate electrical key bounce or physical controls.
+
 ### Pinned Linkslot App Session input path
 
 - The isolated Linkslot 1.0.49 overlay now snapshots `App::platform()` once at `Session::feed()` entry and calls `Remap::feed_with_platform()`, whose candidate rows are exactly `GameButton::of(platform)`. This fixes the real App Session remapper path: GBA rows exclude legacy X/Y; GB/GBC rows exclude X/Y and L/R; SFC/MD generic sessions still retain their own rows. Generic `Remap::feed_with()` remains available with the complete 14-row map.
@@ -113,7 +121,19 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 - **尚未完成的边界**：这只是 host 侧 runtime slice，不代表完整 Linkslot App 的 controls 文件加载或设置 UI 已接入，也没有设备端按键行为验证。仓库已有 RG34XX 17 键 GPIO 数据映射、snapshot→edge 转换器和只读 PA_DAT/PE_DAT 单次采样器，并有 mock/host 测试；但单次采样器未接入 `target_init()` / `apps_init()` / LK main，现已提供 caller-configured 的无分配时间去抖状态机和单次扫描入口，但没有选定生产 debounce 阈值，也没有实际 LK 轮询调度或设备端运行证据。当前活动设备树将 ADC keyboard 标为 disabled，PMIC Power key 与 17 键 GPIO 手柄是独立输入路径。详见 [RG34XX input controller audit](rg34xx-input-controller-audit.md)。显式 none 现在会吞掉其默认物理键；若其他配置行仍占用该物理键，则由其他映射优先接管。若该键仍被用作 Button/Select modifier，会在 held 表中静默跟踪，保持组合键可用而不向游戏发逻辑按键。当前 Modifier::Menu 仍保持上游 remapper 的未激活行为。字符串序列化仍需在 LK heap ready 后调用。
 
 ## 7. 最新相关 CI（2026-12-01）
+
+### CI 文档变更门控
+
+- `h700-arch-check.yml`、`h700-linkslot-runtime.yml` 与 `linkslot-lk-rust-feasibility.yml` 加入轻量 `doc-change-gate` job。它以 push 的 `before` SHA 或 PR base SHA 比较本次变更路径。
+- 仅有 `docs/**`、Markdown / reStructuredText / AsciiDoc 文档改动时，gate 输出 `run_checks=false`，昂贵的 host/cross-build jobs 被跳过；Actions 仍可能保留一条只含 gate job 的 run 记录。
+- 任意代码、脚本、配置或 workflow 改动均运行完整检查；`workflow_dispatch` 始终运行完整检查。缺少有效 base SHA 或 diff 失败时 fail-closed，仍运行完整检查。
+- `scripts/test-ci-docs-only-gate.sh` 用临时 Git 仓库回归 docs-only、代码+文档、手动触发和缺失 base 四种情况。该 gate 的 job-level 条件是防止文档提交启动重型 job 的最终保护，不依赖仅靠 `paths` 过滤。
 - **H700 Linkslot runtime slices #200 / run #46606530836 @ `def509616bc92c3077254793d85f37021e1d3958`：success。** 新增 InputSource `poll_into` / Frontend raw event buffer / H700InputSource direct append / host DeviceInput buffer reuse 的生成器与静态 guard 均通过；完整 Linkslot Frontend host compile、H700 visibility / CPU QuickRow、C Input ABI / queue 两个 jobs 全绿。数据进入原 Session::feed，不使用第二套 Gesture pipeline。
+
+- **Linkslot LK Rust feasibility #1288 / run 46610920269 @ `d55226b395ace9fef979f7021ef6cd5e36d53599`：success，108/108 steps。** 第 54–57 步 C Input ABI、queue、caller-driven poller、17-key mapping/debounce/PIO scan 全部通过；其余 M1/SPL、LK、SD/GPT/FAT/exFAT、mGBA 与静态链接检查全绿。该 run 仍是 host/cross-build 证据，不是硅片启动验收。
+- **H700 Linkslot runtime slices #202 / run 46610920255 @ 同一 commit：success，3/3 jobs（gate + 2 个业务 jobs）全绿。** C Input Service ABI/queue/poller host tests、no_std slices、完整 Linkslot Frontend host compile 与 H700 visibility/CPU QuickRow 回归通过。
+- **H700 AArch32/AArch64 compile check #806 / run 46610920297 @ 同一 commit：success，3/3 jobs（gate + host regression + freestanding objects）全绿。** 新增 `h700_rg34xx_input_poller.o` 在 AArch64、AArch32 ARM-state、AArch32 Thumb-2 均通过 freestanding 编译。
+- **H700 newlib adapter ABI #351 / run 46610920189 @ 同一 commit：success。** Host behavior 与 AArch32 adapter/LK binding compile 通过。
 
 - **H700 Linkslot runtime slices #199 / run #46605018261 @ `d7d6879cb4af3fbd2e54ffb8d090d4b726552d58`：success。** 两个 jobs 全绿。完整 Linkslot 1.0.49 overlay 编译通过；H700 platform visibility / CPU QuickRow、固定 14 槽 Remap（全键按下/释放配对）和 Session action-buffer / `Gestures::feed_into/tick_into` overlay guard 均通过；C Input ABI / queue job success。
 - **H700 Linkslot runtime slices #198 / run #46604945826 @ `e0443c11fa66fb5c99f840e2cc3f3c6a14b1f4e3`：success。** 覆盖 fixed 14-slot Remap 的结构及 Session 重用 action-buffer 生成器与静态 guard。
@@ -121,8 +141,8 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 - **H700 Linkslot runtime slices #196 / run #46604198501 @ `ad13b0c74b1077a6c7acdf3a0df21369b610e0df`：success。** 固定 14 槽 Remap 与全部 14 个 Device keys 的 pairing 测试通过。
 - **Runtime #195 / run #46604095730 @ `c774b478977120f9ea6b639474516d14a3dd5f94`：failure（测试编译导入遗漏）。** 生成的 test module 只导入 `Remap`，漏了 `MAX_TRACKED_BUTTONS`；错误只发生在第 12 步 H700 测试编译。`ad13b0c` 已补 `use super::{Remap, MAX_TRACKED_BUTTONS};`，#196 随后全绿。C ABI job 在 #195 已成功。
 - **Linkslot LK Rust feasibility #1283 / run #46602792435 @ `61847b5651fc07516b1bb5a269c8390b27607634`：success，106/106 步通过。** 第 56 步实际执行 RG34XX 17 键映射、caller-timed debounce 和只读 PIO scanner host tests 并通过；mGBA AArch32 static archive build/link、VFS/storage regressions 和综合交叉编译均通过。
-- **Linkslot LK Rust feasibility #1286 / run #46606530870 @ `def509616bc92c3077254793d85f37021e1d3958`：in progress。** 最近核查 26/106，进入 M1 preflight-only SPL / linked SRAM BSS 检查；无失败步骤。
-- **Linkslot LK Rust feasibility #1285 / run #46605018271 @ `d7d6879cb4af3fbd2e54ffb8d090d4b726552d58`：in progress。** 最近核查 26/106，当前步骤 27 `Build isolated M1 preflight-only H700 SPL and audit linked SRAM BSS`，无失败项。
+- **Linkslot LK Rust feasibility #1286 / run #46606530870 @ `def509616bc92c3077254793d85f37021e1d3958`：cancelled。** 被新提交触发的 #1288 接替；不是测试失败。
+- **Linkslot LK Rust feasibility #1285 / run #46605018271 @ `d7d6879cb4af3fbd2e54ffb8d090d4b726552d58`：success。** 该提交的历史综合流水线已完成。
 - **Feasibility #1284 / run #46604095732：cancelled。** 被较新分支提交触发的 #1285 接替；不记为构建失败。
 - **H700 AArch32/AArch64 compile check #805 / run #46602687898 @ `a61f91fc36ad6342b8a43b74aba96d46368d094e`：success。** `h700_rg34xx_input_map.o` 与 `h700_rg34xx_input_scan.o` 分别通过 AArch64、AArch32 ARM-state、AArch32 Thumb-2 freestanding object 编译；storage host regression 通过。
 - **H700 Linkslot runtime slices #194 / run #46602792350 @ `61847b5651fc07516b1bb5a269c8390b27607634`：success。** 真实 Linkslot 1.0.49 Session 平台映射 overlay、完整 Frontend host compile、C Input ABI / queue 两个 jobs 全绿。
