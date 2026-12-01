@@ -85,6 +85,7 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 当没有新的所有权证据时，不重复宽范围 DRAM/DMA 扫描、UART 焊盘搜索、已闭合的 capsule delta、最小 LK 链接或相同静态审计。只接受能闭合具体门槛、带明确 pass/fail 的有界任务。
 
 
+- **真实 App 输入 overlay 状态**：commit `ef07db5` 新增 `scripts/apply-linkslot-platform-remap.py` 与静态 guard，将 `GameButton::of(platform)` 接到实际 `Session::feed()`；每批事件缓存 platform 一次，原 `Remap::feed_with()` 保留全部 legacy 行供通用 caller 使用。#191 被 guard 格式误报拦截，已修正 guard 并准备重跑，尚未获得 Session 层 Rust 编译与测试结果。
 ### Pinned Linkslot App Session input path
 
 - The isolated Linkslot 1.0.49 overlay now snapshots `App::platform()` once at `Session::feed()` entry and calls `Remap::feed_with_platform()`, whose candidate rows are exactly `GameButton::of(platform)`. This fixes the real App Session remapper path: GBA rows exclude legacy X/Y; GB/GBC rows exclude X/Y and L/R; SFC/MD generic sessions still retain their own rows. Generic `Remap::feed_with()` remains available with the complete 14-row map.
@@ -99,8 +100,10 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 
 ## 7. 最新相关 CI（2026-12-01）
 
+- **H700 Linkslot runtime slices #190 / run #46597897190 @ `4a976dc5665dc86ac9f8d58c75fbca4164995331`：success。** H700 controls 行过滤的独立 no_std tests 和 C Input ABI 已全绿；旧 SFC/MD 行不会影响 scoped GBA/GB/GBC map。
 - **H700 Linkslot runtime slices #183 / run #46594428520 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success。** no_std workspace 默认 / no-default 测试、AArch32/AArch64 freestanding 检查、上游 input/model 回归、完整 Linkslot 1.0.49 App overlay、H700 平台可见性 / CPU QuickRow 与 C input ABI / queue 两个 jobs 全通过。覆盖 remap 前置手势层、普通映射/组合键、`none` 解绑、解绑 modifier 静默跟踪、配置热切换 press/release 配对和缓存默认映射状态。
 - **Linkslot LK Rust feasibility #1273 / run #46594428540 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success，106/106 步通过。** 包含 H700 LK/SPL 静态门禁、存储/VFS host 回归、静态 mGBA AArch32 构建和链接，以及 AArch32/AArch64 构建检查。此为 host/交叉构建证据，不等于 BL33 已在硅片运行或 B/C 里程碑验收。
+- **Runtime #191 / run #46599723792 @ `ef07db520f17b7b196fd4aa009465a0a53ff8553`：failure（仅静态 guard 误报）。** 三个 overlay 应用器成功，platform-aware Remap 与 Session patch 已落入 CI 隔离树；guard 将 `buttons .iter()` 的换行代码误判为不存在。Rust 编译与 H700 平台回归步骤被 guard 阻断，不能记为代码通过。修正 guard 后重跑。
 - **H700 boot audit tools #2614 / run #46566601712 @ `f5f5000c88fad1669b859c55435791c9fd2f1831`：success。** Linux host-tools 与 Windows PowerShell jobs 均通过，包含 CPU reset/status/RVBAR reader 的固定地址、只读和错误路径回归。
 - **RG34XX BL31 static memory audit #584 / run #46566596474 @ `72e05381efbc86bb0b85fcf58bff5e9d402ab1bb`：success。**
 - 之后仅文档改动未触发这两条 workflow；检查 CI 时必须重新读取当前 HEAD 和最新 run，不能把此处快照当成永远最新。

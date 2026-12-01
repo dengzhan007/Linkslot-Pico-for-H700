@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 from pathlib import Path
 
@@ -52,7 +53,10 @@ def main() -> None:
         in remap,
         "legacy all-platform feed_with API changed",
     )
-    require("buttons.iter()" in remap, "platform-aware mapping does not iterate selected rows")
+    require(
+        re.search(r"buttons\\s*\\.iter\\(\\)", remap) is not None,
+        "platform-aware mapping does not iterate selected rows",
+    )
     require("mod h700_platform_remap_tests" in remap, "H700 remap regressions missing")
 
     feed_start = session.find("pub fn feed(")
