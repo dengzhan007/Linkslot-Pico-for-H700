@@ -1,6 +1,6 @@
 # RTC retention power-cycle: clearing the one-shot capsule attempt
 
-Status: **executed once (2026-12-01 20:35). The battery-removal procedure does NOT work for its intended purpose and must not be repeated** — the retention domain really did lose power, yet the capsule still took the stock branch. The cause originally proposed in §9 has since been refuted by direct measurement (§9 CORRECTION): the attempt pair reads back `(0,0)`, so no register write is needed or wanted. The open question is now why the 20:35 boot refused native while the observed state permits it.
+Status: **CLOSED — this document is closed and its premise is withdrawn (2026-12-01 21:42).** There is no one-shot attempt state to clear. The `GP14`/`GP15` pair is a *transient interlock* held by `/usr/sbin/baseos-update` while it rewrites the fast loader during a stock start, and it is cleared (back to `(0,0)`) as soon as the write finishes — which is exactly what was measured at 20:55. What looked like a consumed attempt was in fact the installer having already replaced the candidate with the pinned loader. See §11. **Do not remove the battery and do not write any RTC/GP register.**
 
 ## 1. Why a power cycle is not enough
 
@@ -231,3 +231,65 @@ RTC. It is in which copy of BL33 the loader consumed: the image carries the UART
 exactly one place (boot partition + 40 MiB, inside `firmware.bin`), while the native SPL reads
 its handoff package from LBA 32800, where the `u-boot` entry is the unpatched 1 MiB LK. See the
 21:08 journal entry. Next work is media-side, not register-side.
+
+## 11. CLOSED with a positive explanation (2026-12-01 21:42)
+
+The candidate card was reflashed and cold-booted once more. `H700_MINIMAL_LK_ENTRY` reappeared at `+2.600 s`, and the
+capture (`uart-COM3-115200-20261201-214218`, 3737 B) is **byte-identical** to the 19:30 run apart from that run's single
+leading noise byte. So the marker is deterministic, and nothing about it depends on RTC state.
+
+Three separate things were being mistaken for one:
+
+**(a) The 16.739 s of silence is `platform_halt()`.** `target/rg34xx_h700/init.c`:
+
+```c
+void h700_minimal_boot(void) { _dputs("H700_MINIMAL_LK_ENTRY\n"); platform_halt(); }
+```
+
+The minimal LK prints its marker and stops on purpose. The capsule armed the watchdog before handoff, nothing feeds it,
+and it resets after ~16.78 s into the stock BOOT0 chain. That is the designed fail-closed recovery, not a hang and not a
+crash.
+
+**(b) The candidate disappears because every stock start reinstalls the pinned loader.** `/data/boot-native-v1/install.log`
+on the device, verbatim:
+
+```
+native: found primary earlier, package this, firmware other, image this, pair other, battery 98%, charger yes
+native-health: stock latch held
+native: stock latch held (f7bed1c8 42535031)
+native: writing firmware
+native: writing capsule body
+native: writing capsule header
+native-health: stock latch released
+native: stock latch cleared; the native loader starts at the next boot
+native: installed
+```
+
+The writer is `/usr/sbin/baseos-update` (shell, `DISK=/dev/mmcblk0`), triggered by rcS's `baseos-update boot-check`.
+Byte-level proof, from the pre-write backups it leaves behind:
+
+| backup | sha256 | equals |
+| --- | --- | --- |
+| `firmware-before.bin` | `37af672c5aa2…` | the candidate image's `firmware.bin` (p4 + 40 MiB) |
+| `primary-before.bin` | `a7ede232742e…` | the candidate image's capsule (LBA 16) |
+| `secondary-before.bin` | `b6edbf39af0b…` | stock backup boot0, untouched |
+
+**(c) `42535031` in the latch line is ASCII `"BSP1"`, i.e. `ATTEMPT_PENDING`.** `f7bed1c8` is the pinned generation's
+cookie. So `GP14`/`GP15` carry a short-lived interlock during the installer's card write and are returned to zero when it
+finishes. The `(0,0)` read at 20:55 was the normal post-clear state, not evidence of a discharged domain.
+
+Everything this document proposed is therefore moot:
+
+| proposal | verdict |
+| --- | --- |
+| Battery removal clears the attempt | **withdrawn** — there is no persistent attempt to clear |
+| Discharged RTC reads undefined non-zero (former §9) | **withdrawn** — reads `(0,0)`; the installer clears it |
+| Writing `GP14 = GP15 = 0` (former §9.4) | **withdrawn** — no-op, and unrelated to entering native |
+
+**What "one shot" actually means:** the first start after flashing a candidate always prints the marker (verified twice,
+byte-identical), and every stock start afterwards replaces the candidate with the pinned loader. To get another marker,
+nothing needs reflashing — `/data/boot-native-v1/{firmware,primary}-before.bin` on the device are the candidate blobs; write
+them back and the shot is re-armed. That is a card write and needs its own authorization.
+
+Next real work is on the LK side, not the register side: extend `h700_minimal_boot()` so it uses the 16.7 s window to emit
+diagnostics instead of halting immediately.

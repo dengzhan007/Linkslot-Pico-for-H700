@@ -136,14 +136,14 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - 59-byte / 9-range capsule semantic audit；
 - 已闭合的 UART0 源码寄存器契约、P3 焊盘识别和宽范围 DRAM / DMA 扫描；
 - **"BL33 入口 UART0 到底能不能写"这一类推测**：2026-12-01 实机已证首字节可写，只需查 [journal/2026-12-01.md](journal/2026-12-01.md)，不要再用静态审计去论证它；
-- **"RTC attempt 状态决定 native 能否进入"这一整条线**：2026-12-01 21:08 第三次冷启动已证否。状态实测洁净（`GP14=GP15=0`、`RETENTION=0`、`WDT_MODE=0`），按 `capsule.c` 必然返回 `NATIVE_ATTEMPT`，但日志仍走 stock BL33，且与 19:51/20:35 逐字节一致（782 B）。RTC/attempt/看门狗不是阻断点，不要再据此做任何寄存器写。
+- **"RTC attempt 状态决定 native 能否进入"这一整条线**：已完全关闭。2026-12-01 21:42 在"刷入候选后首次启动"这一条件下重刷实测，marker 重现且与 19:30 **逐字节相同**（3737 B vs 3739 B，差的就是开头一个噪声字节）。状态从来不是阻断点。
 
-**已证否：拔主电池不能清除 attempt 状态**（2026-12-01 20:35 实测）。RTC retention 域确实掉了电（`rtc1` 从 0 重新计数、PCF8563 VL 置位），但候选仍走 stock。
+**里程碑 A 已达成且可复现（2026-12-01 21:42）。** `H700_MINIMAL_LK_ENTRY` 在两次独立刷入、两次冷启动中都在 `+2.600 s` 出现，两次采集逐字节一致。随后 16.739 s 静默**不是故障**：`target/rg34xx_h700/init.c` 的 `h700_minimal_boot()` 就是 `_dputs(marker); platform_halt();`，capsule 布防的看门狗 16.7 s 后复位 → BOOT0 → stock boot-pkg → Linux。这是设计的 fail-closed 恢复路径。
 
-**注意：不要写 RTC/GP 寄存器。** 2026-12-01 20:55 用 `tools/rtc-gp-clear`（静态 aarch64，`mmap` `/dev/mem`，只读）直接读出 `GP14=GP15=0`、`RETENTION=0`、`WDT_MODE=0`、`WDT_CFG=1`。pair 本就是干净的 `(0,0)`，"写 0 恢复 native"的方案作废；按 `capsule.c` 这组状态已满足 native 全部前置。附带确立：`read(2)` 对这批 MMIO 返回 `Bad address`，但 `mmap(2)` 可以到达（`CONFIG_STRICT_DEVMEM` 未开），这是首次从 Linux 侧读出 MMIO 的手段。
+**"一次机会"的机制：每次 stock 启动都会把候选换回 pinned。** 执行者是 `/usr/sbin/baseos-update`（rcS 的 `baseos-update boot-check` 触发），它先备份再写回。设备上 `/data/boot-native-v1/` 留有字节级证据：`firmware-before.bin` = `37af672c…`（= 候选镜像 firmware）、`primary-before.bin` = `a7ede232…`（= 候选镜像 capsule）、`secondary-before.bin` = `b6edbf39…`（stock boot0，未改）；`install.log` 逐行记录了 `writing firmware / capsule body / capsule header` 与 `stock latch held (f7bed1c8 42535031)`。
 
-**卡上已经没有候选了**（2026-12-01 21:25 只读取证）：`capsule @LBA16 = bf886995…`（pinned，非候选 `a7ede232…`）、`firmware @boot+40MiB = dc9dc3ae…`（pinned，非候选 `37af672c…`），boot 分区内 `H700_MINIMAL_LK_ENTRY` 出现 0 次。**候选镜像的两处写入都被还原成 BaseOS 自己提交的 pinned native 版本**，所以 19:51 / 20:35 / 21:08 三次冷启动测的其实是 pinned 配置，不能当作「capsule 拒绝 native」的证据。详见 [journal/2026-12-01.md](journal/2026-12-01.md) 21:25 条目。
+**因此 `GP14/GP15` 是 `baseos-update` 写卡期间的瞬时互锁，不是"已消耗"标记。** 20:55 读到 `(0,0)` 是它写完清除后的正常状态。"一次性 capsule""掉电后成垃圾非零 pair""写 GP14/GP15 恢复 native"三条结论全部作废，**不要再写任何 RTC/GP 寄存器，也不要再拔电池**。
 
-**当前唯一有价值的下一步**：重新写入候选镜像，并在**同一次启动内**采集 UART；若 marker 重现，再启动到 login 复读上面两个 sha，确认是否又被还原，并从 `special`(p1) / `boot-resource`(p2) 找出还原源。**不要**再碰 RTC。
+**下一步（真正有价值的）**：让 `h700_minimal_boot()` 从"打印后停机"变成"在 16.7 s 窗口内输出诊断"，即扩展 minimal LK 的观测能力；若需要更长窗口，再考虑在 LK 内喂狗。要重复一次 marker 不必重刷 1.5 GB 镜像——`/data/boot-native-v1/{firmware,primary}-before.bin` 就是候选原件，`dd` 回原位即可重新武装（写卡，需单独授权）。详见 [journal/2026-12-01.md](journal/2026-12-01.md) 21:42 条目。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
