@@ -93,6 +93,8 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 
 ## 7. 最新相关 CI（2026-12-01）
 
+- **H700 Linkslot runtime slices #183 / run #46594428520 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success。** no_std workspace 默认 / no-default 测试、AArch32/AArch64 freestanding 检查、上游 input/model 回归、完整 Linkslot 1.0.49 App overlay、H700 平台可见性 / CPU QuickRow 与 C input ABI / queue 两个 jobs 全通过。覆盖 remap 前置手势层、普通映射/组合键、`none` 解绑、解绑 modifier 静默跟踪、配置热切换 press/release 配对和缓存默认映射状态。
+- **Linkslot LK Rust feasibility #1273 / run #46594428540 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success，106/106 步通过。** 包含 H700 LK/SPL 静态门禁、存储/VFS host 回归、静态 mGBA AArch32 构建和链接，以及 AArch32/AArch64 构建检查。此为 host/交叉构建证据，不等于 BL33 已在硅片运行或 B/C 里程碑验收。
 - **H700 boot audit tools #2614 / run #46566601712 @ `f5f5000c88fad1669b859c55435791c9fd2f1831`：success。** Linux host-tools 与 Windows PowerShell jobs 均通过，包含 CPU reset/status/RVBAR reader 的固定地址、只读和错误路径回归。
 - **RG34XX BL31 static memory audit #584 / run #46566596474 @ `72e05381efbc86bb0b85fcf58bff5e9d402ab1bb`：success。**
 - 之后仅文档改动未触发这两条 workflow；检查 CI 时必须重新读取当前 HEAD 和最新 run，不能把此处快照当成永远最新。

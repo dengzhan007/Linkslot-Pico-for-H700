@@ -94,6 +94,12 @@ Host regression covers dispatch ordering, menu-hold timer behavior, power edge s
 `slot-lk-runtime` consumes only the versioned monotonic-time and input-service tables. Its test doubles are host-only. No device MMIO, hardware timer setup, GPIO scanning, framebuffer access, storage write or core execution is performed by this crate.
 
 
+### Physical RG34XX input source boundary
+
+The 17-key active-FDT map, PA/PE snapshot-to-edge mapper and read-only PIO sampler are already present in `platform/h700/runtime/h700_rg34xx_input_map.c` and `h700_rg34xx_input_scan.c`. The injectable sampler interface exposes only `read32`; the direct implementation reads PA_DAT and PE_DAT once each. Host mocks verify offsets, edge order, invalid ABI rejection and physical X/Y mapping.
+
+This does **not** connect PIO reads to the Linkslot runtime. The sampler is not called from `target_init()`, `apps_init()` or LK main; no LK polling scheduler/cadence or debounce policy is active, and no target-side LK execution has verified the read mapping. The active FDT marks the ADC keyboard disabled; PMIC Power remains a separate input source. Do not infer that the 17-key map is live in LK from host tests.
+
 ## Quick Menu application routing (new persistent workspace member)
 
 `slot-app-router` extracts the exact input-to-command transition from upstream Linkslot 1.0.49 `App::quick_menu_input()` without copying the monolithic App or taking ownership of its side effects:
@@ -153,4 +159,4 @@ The C-owned H700 read-only VFS provider is host-tested for 16 independent file h
 
 ### H700 runtime service bootstrap
 
-H700RuntimeServicesV1 (ABI v1) groups the C-owned monotonic time, input-drain and VFS-install service tables. H700RuntimeSession::bootstrap() validates descriptor versions/sizes and callback presence, constructs the bounded event loop, installs VFS, and only then calls the supplied static-core opener. The generic session owns a core RAII handle; an open error leaves the process-lifetime VFS backend installed, so the VFS installer must be idempotent. The heap must already be initialized and qualified before bootstrap. Five new lifecycle/error tests plus the workspace tests passed; C _Static_assert probes validate aggregate descriptor offsets/sizes on AArch32 and AArch64. Runtime-slices #45748496564 and full feasibility #45748496582 succeeded. The concrete LK timer, GPIO/ADC scanner, heap provider and live main-loop/core binding are not implemented yet; this is not a device runtime.
+H700RuntimeServicesV1 (ABI v1) groups the C-owned monotonic time, input-drain and VFS-install service tables. H700RuntimeSession::bootstrap() validates descriptor versions/sizes and callback presence, constructs the bounded event loop, installs VFS, and only then calls the supplied static-core opener. The generic session owns a core RAII handle; an open error leaves the process-lifetime VFS backend installed, so the VFS installer must be idempotent. The heap must already be initialized and qualified before bootstrap. Five new lifecycle/error tests plus the workspace tests passed; C _Static_assert probes validate aggregate descriptor offsets/sizes on AArch32 and AArch64. Runtime-slices #45748496564 and full feasibility #45748496582 succeeded. A read-only RG34XX PIO input sampler and 17-key snapshot-to-edge mapper exist under `platform/h700/runtime/` with mock/host tests. The single-shot sampler reads only PA_DAT/PE_DAT and is not called from `target_init()`, `apps_init()` or LK main. LK timer cadence, debounce policy, heap provider and live main-loop/core binding remain unimplemented; this is not a device runtime.
