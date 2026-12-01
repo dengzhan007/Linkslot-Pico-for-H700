@@ -210,3 +210,24 @@ Conclusion: the pair did **not** read back as zero. A discharged retention domai
   3. Change the capsule protocol so an undefined non-zero pair does not mean `STOCK_RECOVERY`, or build an M1 outer with no RTC dependency at all.
 
 **Do not repeat the battery-removal procedure.** It cannot work, and each repeat leaves the same unrecoverable pair.
+
+## 10. Closed (2026-12-01 21:08): RTC state is not the blocker
+
+A third cold boot was captured with the register state already proven clean (`GP14=GP15=0`,
+`RETENTION=0`, `WDT_MODE=0`, measured at 20:55). It produced 782 bytes whose prefix matches the
+19:30 run byte for byte up to offset **449** — exactly the offset at which
+`H700_MINIMAL_LK_ENTRY` appears — and then went straight to the stock kernel, identical to
+19:51 and 20:35.
+
+So `boot_plan()` had every precondition for `NATIVE_ATTEMPT` and the capsule still handed off a
+stock BL33. That closes this document's hypothesis line:
+
+- §9's "discharged domain reads back non-zero" — withdrawn (measured zero).
+- The 19:51 "one-shot capsule dispatch" — withdrawn (state was clean, behaviour unchanged).
+- Battery removal and GP14/GP15 writes: **both pointless. Do not perform either.**
+
+The difference between the one run that printed the marker and the three that did not is not in
+RTC. It is in which copy of BL33 the loader consumed: the image carries the UART-opt-in LK in
+exactly one place (boot partition + 40 MiB, inside `firmware.bin`), while the native SPL reads
+its handoff package from LBA 32800, where the `u-boot` entry is the unpatched 1 MiB LK. See the
+21:08 journal entry. Next work is media-side, not register-side.

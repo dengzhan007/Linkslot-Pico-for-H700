@@ -136,12 +136,12 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - 59-byte / 9-range capsule semantic audit；
 - 已闭合的 UART0 源码寄存器契约、P3 焊盘识别和宽范围 DRAM / DMA 扫描；
 - **"BL33 入口 UART0 到底能不能写"这一类推测**：2026-12-01 实机已证首字节可写，只需查 [journal/2026-12-01.md](journal/2026-12-01.md)，不要再用静态审计去论证它；
-- **"重刷卡就能再跑一次 native"这个假设**：第二次冷启动已证否（同卡未重写，前 450 字节逐字节一致但无 marker）。capsule 的 RTC attempt 状态与卡内容无关。
+- **"RTC attempt 状态决定 native 能否进入"这一整条线**：2026-12-01 21:08 第三次冷启动已证否。状态实测洁净（`GP14=GP15=0`、`RETENTION=0`、`WDT_MODE=0`），按 `capsule.c` 必然返回 `NATIVE_ATTEMPT`，但日志仍走 stock BL33，且与 19:51/20:35 逐字节一致（782 B）。RTC/attempt/看门狗不是阻断点，不要再据此做任何寄存器写。
 
 **已证否：拔主电池不能清除 attempt 状态**（2026-12-01 20:35 实测）。RTC retention 域确实掉了电（`rtc1` 从 0 重新计数、PCF8563 VL 置位），但候选仍走 stock。
 
 **注意：不要写 RTC/GP 寄存器。** 2026-12-01 20:55 用 `tools/rtc-gp-clear`（静态 aarch64，`mmap` `/dev/mem`，只读）直接读出 `GP14=GP15=0`、`RETENTION=0`、`WDT_MODE=0`、`WDT_CFG=1`。pair 本就是干净的 `(0,0)`，"写 0 恢复 native"的方案作废；按 `capsule.c` 这组状态已满足 native 全部前置。附带确立：`read(2)` 对这批 MMIO 返回 `Bad address`，但 `mmap(2)` 可以到达（`CONFIG_STRICT_DEVMEM` 未开），这是首次从 Linux 侧读出 MMIO 的手段。
 
-**当前唯一有价值的下一步**是在"状态已知洁净"的前提下做一次真正冷启动 + UART 采集：若出现 marker，说明 20:35 的阻断来自当时瞬时的 WDT armed 状态；若仍无 marker，则 capsule 可能根本没被执行，需转查 Boot ROM 的分区选择路径。详见 [rtc-retention-power-cycle.md](rtc-retention-power-cycle.md) §9 CORRECTION。
+**当前唯一有价值的下一步**：先解释"19:30 有 marker、之后三次都没有"这个现象在**介质侧**的可能原因。全盘扫描 1.5 GB 候选镜像只有一个 `H700_MINIMAL_LK_ENTRY`，位于 boot 分区 +40 MiB 的 `firmware.bin` 内（文件偏移 `0xbc3faf8`）；而 native SPL 运行期读的是 **LBA 32800** 的 boot-pkg（`blk_dread(card, 32800, 0xa00)`），那份 `u-boot` 条目 1 MiB、`4d60a22f…`，**不含 marker**。即打包把 LK overlay 写进了 `firmware.bin`，没写进 SPL 实际读取的那份 boot-pkg。下一步是只读比对卡上这两处与镜像是否一致（判定"介质侧回滚/换槽" vs "打包不一致"），**不是**再碰 RTC。详见 [journal/2026-12-01.md](journal/2026-12-01.md) 21:08 条目。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
