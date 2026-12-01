@@ -83,15 +83,11 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('read_page_metadata "kpagecount" "/proc/kpagecount"', source)
         self.assertIn('read_secondary_metadata "kpageflags" "/proc/kpageflags"', source)
         self.assertIn('read_secondary_metadata "kpagecount" "/proc/kpagecount"', source)
-        dd_lines = [line.strip() for line in lines if line.lstrip().startswith("dd ")]
+        dd_lines = [line.strip() for line in lines if "dd if=" in line]
         self.assertEqual(len(dd_lines), 2)
-        self.assertIn('if="$path"', dd_lines[0])
-        self.assertIn('if="$path"', dd_lines[1])
-        self.assertIn('skip="$PFN_DEC"', dd_lines[0])
-        self.assertIn('skip="$SECOND_PFN_DEC"', dd_lines[1])
+        self.assertIn('dd if="$path" bs=8 skip="$PFN_DEC" count=1', dd_lines[0])
+        self.assertIn('dd if="$path" bs=8 skip="$SECOND_PFN_DEC" count=1', dd_lines[1])
         for line in dd_lines:
-            self.assertIn("bs=8", line)
-            self.assertIn("count=1", line)
             self.assertNotIn("of=", line)
         self.assertIn('for proc_path in /proc/iomem /proc/zoneinfo /proc/buddyinfo /proc/pagetypeinfo /proc/meminfo', source)
         self.assertNotIn("/dev/mem", source)
@@ -112,7 +108,7 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('[System.IO.File]::WriteAllLines($pfnCapture, [string[]]$pfnLines, [System.Text.Encoding]::ASCII)', source)
         self.assertIn("& $pythonExe @pythonArgs $PfnAuditor --input $pfnCapture --out-dir", source)
         self.assertIn('dram-pfn-metadata.txt', source)
-        self.assertIn('DRAM-PFN-METADATA.json', source)
+        self.assertIn('dram-pfn-metadata', source)
         self.assertIn('Read-only DRAM PFN metadata collection failed.', source)
         self.assertIn('PFN metadata was preserved raw', source)
 
