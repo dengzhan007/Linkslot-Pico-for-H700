@@ -1,6 +1,6 @@
 # RG34XX 首测对照组镜像（control image）
 
-**状态：** 工具链已实现并验证（host-only，`bootable=false`）；结论是 **Control-B 不需要单独构建**——重建链与 pinned 逐字节相同，对照组就是未修改的源镜像（Control-A）。candidate 镜像已组装并冻结（`88d6ec75…`），下一步只剩写卡与 P3 观测，操作顺序见 [test-tf-card-preflight.md](test-tf-card-preflight.md) §4.6。
+**状态：** 工具链已实现并验证（host-only，`bootable=false`）；结论是 **Control-B 不需要单独构建**——重建链与 pinned 逐字节相同，对照组就是未修改的源镜像（Control-A），而该基线已于 2026-11-30 在实机上两次冷启动观测到 `rg34xx login:`（身份对照见 §3.2）。candidate 镜像已组装并冻结，下一步只剩写卡与 P3 观测，操作顺序见 [test-tf-card-preflight.md](test-tf-card-preflight.md) §4.6。
 **作用：** 在把 Linkslot LK raw 放进 BL33 槽之前，先用同一套构建链证明“卡片 + 写入 + 启动链 + UART 观测”全部正常，使首测只剩一个变量。
 
 ## 1. 为什么需要对照组
@@ -16,11 +16,11 @@
 
 | 编号 | 对照内容 | 是否需要构建 | 是否需要写卡 | 排除的变量 |
 |---|---|---|---|---|
-| **Control-A** | 原始整卡镜像（不做任何替换） | 否 | 是 | 卡片/写卡/读数/UART 接线/设备基线 |
+| **Control-A** | 原始整卡镜像（不做任何替换） | 否 | **不需要：已实机观测（2026-11-30，见 §3.2）** | 卡片/写卡/读数/UART 接线/设备基线 |
 | ~~Control-B~~ | 重建链的对照镜像 | **不需要** | — | 见 §3：重建链与 pinned 逐字节相同，Control-B 恒等于 Control-A |
 | **Candidate** | 新 capsule（`a7ede232…`）+ firmware loader extent 换成 LK raw | 是（CI） | 是 | —（被测对象） |
 
-**Control-A 是零成本前置项**：把未经修改的整卡镜像写到专用测试卡，冷启动，在 P3 上看是否能读到 `rg34xx login:`。这一步不需要任何构建、不执行任何 payload，只证明“这套卡 + 这套接线 + 这台机器”是通的。它失败就没有必要讨论 Control-B。
+**Control-A 已在实机上完成，不需要再写一次卡**（更正于 2026-12-01，原写法为"Control-A 是零成本前置项，需要写卡"）：2026-11-30 两次冷启动在 P3 上抓到 17 行 BaseOS 启动文本与 `rg34xx login:`，而那张卡的 `boot` 分区与 LBA16 capsule 与本镜像逐字节相同——身份对照见 §3.2。它证明"这套卡 + 这套写卡 + 这条接线 + 这台设备"是通的。若首测失败需要更强归因，再补写一次基线也不迟；先写一遍只是重复已观测的事实。
 
 **Control-B 是本次实现的主体**：control 与 candidate 两张镜像**只有在 32 KiB BL33 loader extent 上不同**，其余字节完全一致。
 
@@ -50,6 +50,22 @@ CI 连续两轮把整条链跑通后，得到的不是"近似"，而是**完全�
 | 其余全盘 | **0 字节**（组装器逐字节比较 `all_outside_declared_ranges_unchanged=true`） |
 
 59 字节与仓库早已记录并逐项分类过的 capsule delta 一致（外层校验和、capsule 内 native-FNV/cookie、内层 SPL 校验和、SPL cookie/firmware-FNV 立即数、内嵌 generation）。所以首测的真实变量只有一个：BL33 那 32 KiB。
+
+## 3.2 基线是否已经观测过：设备卡与本镜像的身份对照
+
+2026-11-30 在 P3 上抓到的 `rg34xx login:` 到底是不是"这份镜像"跑出来的，可以直接用 hash 回答，不必靠印象。设备侧 2026-11-22 清点时保存了原始分区哈希（`reports` 分支 `rg34xx-inventory-20261122-214708/raw-sha256.txt`），把它们与本镜像对应区域逐一对照：
+
+| 区域 | 设备侧采样 | 本镜像 | 一致 |
+|---|---|---|---|
+| `boot` p4，67,108,864 B | `41cfaa8f9ade4a5e05a89188abb7db154243e38b8e19c53b730f0a45ff325516` | 同 | ✅ |
+| LBA16 128 KiB capsule | `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f` | 同 | ✅ |
+| LBA512 64 KiB secondary Boot0 | `5f143679e0d2c5293d22fee47a47ea6c17120c7a19e6007247c8b13710aa5ef9` | `b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b` | ❌ |
+
+镜像字节里也找得到捕获文本中的构建标识：`U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)`（LBA16 内 offset 122,875）、`Linux version 4.9.170 (flower@flower-B85M-D2V) ... #19 SMP PREEMPT Tue May 26 13:58:08 CST 2026`（p4 内 offset 164,628,648）、`v1.0(debug)` / `f30a720` / `cpuidle init version V2.0` / `Next image address`（p4+40 MiB firmware 内 offset 197,132,336 起）。
+
+**判读：** 引导链上真正会被我们改动的两区（LBA16 capsule）与永远不会碰的一区（boot 分区）都与本镜像逐字节相同，因此 2026-11-30 那次启动就是本镜像在本机上的启动，Control-A 的结论成立，基线轮可以跳过。
+
+**边界：** LBA512 secondary Boot0 对不上，且设备侧当时的 dump 口径没有记录，所以只能说**引导链关键两区同一**，不能说"整卡 hash 同一"。该区组装器从不写入、只校验未变，因此不影响候选镜像；但这个缺口本身值得记着——若哪天需要整卡级同一性，得先在设备上重新按明确偏移采一次 LBA512。
 
 ## 4. 组装器在 control 模式下的门禁（保留，用于回归）
 
@@ -136,7 +152,7 @@ python3 scripts/compare-h700-test-images.py \
 
 | 观察 | 结论 |
 |---|---|
-| 未修改的源镜像冷启动能读到 `rg34xx login:` | 卡片、写卡、接线、设备基线全部成立；这一项就是过去的 Control-A，现在同时承担 Control-B 的角色 |
+| 未修改的源镜像冷启动能读到 `rg34xx login:`（**2026-11-30 已观测，两次冷启动**，见 §3.2） | 卡片、写卡、接线、设备基线全部成立；这一项就是过去的 Control-A，现在同时承担 Control-B 的角色 |
 | 源镜像正常、candidate 静默 | candidates 只改了 capsule 59 字节 + loader extent 19,582 字节，问题必然在这两处之一；先换回 stock capsule 再试，就能区分是 SPL 还是 LK |
 | 源镜像就静默 | 卡、写卡、接线或设备不在可测状态，与软件无关 |
 
