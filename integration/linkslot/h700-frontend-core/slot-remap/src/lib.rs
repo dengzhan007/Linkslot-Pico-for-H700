@@ -8,31 +8,8 @@ pub use controls::{
 
 use slot_input::{Btn, RawEvent};
 
-/// Every physical button representable by Linkslot's controls Device enum.
+/// The complete Linkslot controls Device vocabulary fits in this fixed table.
 pub const MAX_TRACKED_BUTTONS: usize = 14;
-pub const CONFIGURED_RULES: usize = 14;
-
-/// Physical-to-logical mapping row prepared by the platform adapter.
-/// Customised rows win over stock rows. Modifier rows are not flattened into
-/// single-button remaps; a higher-level chord dispatcher must resolve them first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ControlRule {
-    pub logical: Btn,
-    pub physical: Option<Btn>,
-    pub has_modifier: bool,
-    pub customised: bool,
-}
-
-impl ControlRule {
-    pub const fn new(
-        logical: Btn,
-        physical: Option<Btn>,
-        has_modifier: bool,
-        customised: bool,
-    ) -> Self {
-        Self { logical, physical, has_modifier, customised }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonLayout {
@@ -49,7 +26,12 @@ struct Held {
     logical: Btn,
 }
 
-/// Fixed-capacity, allocation-free physical-to-logical input remapper.
+/// Fixed-capacity, allocation-free Linkslot controls remapper.
+///
+/// Pass a standalone map (normally `controls.effective(platform)`) so
+/// per-platform configuration is resolved once when a game starts, not for
+/// every input edge. Mapping priority mirrors Linkslot 1.1.15:
+/// modifier chords, customised plain bindings, then stock plain bindings.
 #[derive(Clone)]
 pub struct Remap {
     held: [Option<Held>; MAX_TRACKED_BUTTONS],
@@ -70,28 +52,32 @@ impl Remap {
         self.held.iter().filter(|entry| entry.is_some()).count()
     }
 
+    /// Clear held-key bookkeeping when the owning input session is torn down.
     pub fn reset(&mut self) {
         self.held = [None; MAX_TRACKED_BUTTONS];
     }
 
-    /// Apply controls and legacy shoulder layout to a physical event.
+    /// Apply the legacy layout with Linkslot's stock controls.
+    pub fn feed(&mut self, event: RawEvent, layout: ButtonLayout) -> Option<RawEvent> {
+        let controls = Controls::default();
+        self.feed_with(event, layout, &controls)
+    }
+
+    /// Apply a resolved Linkslot Controls map and the legacy shoulder layout.
     ///
-    /// controls_active is true when the complete Controls object differs
-    /// from Linkslot defaults. Both customised and stock rows then
-    /// participate in lookup, preserving upstream precedence.
-    pub fn feed(
+    /// The physical-to-logical choice is captured on Down and reused on Up,
+    /// even if the caller replaces the Controls map while the key is held.
+    pub fn feed_with(
         &mut self,
         event: RawEvent,
         layout: ButtonLayout,
-        rules: &[ControlRule],
-        controls_active: bool,
+        controls: &Controls,
     ) -> Option<RawEvent> {
         let physical = match event {
             RawEvent::Down(button) | RawEvent::Up(button) => button,
         };
 
-        // Consume releases for already-tracked buttons before consulting the
-        // current configuration. This retains the logical key chosen at Down.
+        // Release the exact logical button selected by the corresponding Down.
         if let RawEvent::Up(_) = event {
             if let Some(index) = self.held.iter().position(|entry| {
                 entry.is_some_and(|held| held.physical == physical)
@@ -103,14 +89,16 @@ impl Remap {
             }
         }
 
-        let custom = if controls_active {
-            Self::map_control(physical, rules)
+        let controls_active = controls != &Controls::default();
+        let mapped = if controls_active {
+            Self::controls_map(controls, physical, &self.held)
         } else {
             None
         };
 
-        // Fast path for keys outside controls.txt and the legacy layout modes.
-        if custom.is_none() && !Self::layout_key(physical) {
+        // Preserve upstream pass-through for keys outside the legacy layout.
+        // Hardware-only Menu/volume/power/lid events are not remappable.
+        if mapped.is_none() && !Self::layout_key(physical) {
             return Some(event);
         }
 
@@ -119,12 +107,12 @@ impl Remap {
                 if self.held.iter().flatten().any(|held| held.physical == physical) {
                     return None;
                 }
-                let logical = custom.unwrap_or_else(|| Self::layout_button(layout, physical));
+                let logical = mapped.unwrap_or_else(|| Self::layout_button(layout, physical));
                 let already_held = self.held.iter().flatten()
                     .any(|held| held.logical == logical);
                 let Some(slot) = self.held.iter_mut().find(|entry| entry.is_none()) else {
-                    // Fourteen slots cover the complete controls Device enum.
-                    // Fail closed rather than emit an unmatched Down if Btn grows.
+                    // The fourteen slots cover every remappable Device button.
+                    // Fail closed rather than emit an unmatched Down.
                     return None;
                 };
                 *slot = Some(Held { physical, logical });
@@ -134,26 +122,81 @@ impl Remap {
         }
     }
 
-    fn map_control(physical: Btn, rules: &[ControlRule]) -> Option<Btn> {
-        // Explicit user overrides always win over stock defaults.
-        rules.iter()
-            .find(|rule| {
-                rule.customised && !rule.has_modifier && rule.physical == Some(physical)
+    fn controls_map(
+        controls: &Controls,
+        physical: Btn,
+        held: &[Option<Held>; MAX_TRACKED_BUTTONS],
+    ) -> Option<Btn> {
+        let defaults = Controls::default();
+
+        // Chords take precedence over every plain binding that shares a key.
+        GameButton::CONFIGURED.iter().copied().find_map(|game_button| {
+            let binding = controls.game(game_button)?;
+            if binding.button.to_button() != physical {
+                return None;
+            }
+            let modifier_held = match binding.modifier? {
+                Modifier::Button(modifier) => {
+                    let modifier = modifier.to_button();
+                    modifier != physical
+                        && held.iter().flatten().any(|key| key.physical == modifier)
+                }
+                Modifier::Select => {
+                    physical != Btn::Select
+                        && held.iter().flatten().any(|key| key.physical == Btn::Select)
+                }
+                // Linkslot's current remapper does not arm Menu chords.
+                Modifier::Menu => false,
+            };
+            modifier_held.then(|| Self::game_button(game_button))
+        })
+        .or_else(|| {
+            // A user-edited binding wins over a stock binding collision.
+            GameButton::CONFIGURED.iter().copied().find_map(|game_button| {
+                let binding = controls.game(game_button)?;
+                if binding.modifier.is_some()
+                    || binding.button.to_button() != physical
+                    || Some(binding) == defaults.game(game_button)
+                {
+                    return None;
+                }
+                Some(Self::game_button(game_button))
             })
-            .or_else(|| {
-                // Stock rows retain the caller's CONFIGURED order.
-                rules.iter().find(|rule| {
-                    !rule.has_modifier && rule.physical == Some(physical)
-                })
+        })
+        .or_else(|| {
+            // Keep the upstream CONFIGURED order for stock aliases (X/Y/turbo).
+            GameButton::CONFIGURED.iter().copied().find_map(|game_button| {
+                let binding = controls.game(game_button)?;
+                if binding.modifier.is_some() || binding.button.to_button() != physical {
+                    return None;
+                }
+                Some(Self::game_button(game_button))
             })
-            .map(|rule| rule.logical)
+        })
     }
 
-    fn layout_key(button: Btn) -> bool {
+    const fn game_button(button: GameButton) -> Btn {
+        match button {
+            GameButton::Up => Btn::Up,
+            GameButton::Down => Btn::Down,
+            GameButton::Left => Btn::Left,
+            GameButton::Right => Btn::Right,
+            GameButton::A => Btn::A,
+            GameButton::B => Btn::B,
+            GameButton::Select => Btn::Select,
+            GameButton::Start => Btn::Start,
+            GameButton::L => Btn::L1,
+            GameButton::R => Btn::R1,
+            GameButton::X | GameButton::TurboA => Btn::X,
+            GameButton::Y | GameButton::TurboB => Btn::Y,
+        }
+    }
+
+    const fn layout_key(button: Btn) -> bool {
         matches!(button, Btn::X | Btn::Y | Btn::L1 | Btn::R1 | Btn::L2 | Btn::R2)
     }
 
-    fn layout_button(layout: ButtonLayout, physical: Btn) -> Btn {
+    const fn layout_button(layout: ButtonLayout, physical: Btn) -> Btn {
         match (layout, physical) {
             (ButtonLayout::SwapShoulders | ButtonLayout::Both, Btn::L1) => Btn::L2,
             (ButtonLayout::SwapShoulders | ButtonLayout::Both, Btn::R1) => Btn::R2,
@@ -170,127 +213,164 @@ impl Remap {
 mod tests {
     use super::*;
     use slot_input::Btn::*;
+    use Device::*;
 
-    const NO_RULES: [ControlRule; 0] = [];
-
-    fn rules(entries: &[(Btn, Btn, bool)]) -> [ControlRule; 3] {
-        [
-            ControlRule::new(entries[0].1, Some(entries[0].0), false, entries[0].2),
-            ControlRule::new(entries[1].1, Some(entries[1].0), false, entries[1].2),
-            ControlRule::new(entries[2].1, Some(entries[2].0), false, entries[2].2),
-        ]
+    fn controls_with_a_on_b() -> Controls {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, Some(Binding::plain(Device::B)));
+        controls
     }
 
     #[test]
-    fn non_layout_keys_pass_through_without_being_tracked() {
+    fn ordinary_buttons_pass_through_when_controls_are_default() {
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(A), ButtonLayout::Off, &NO_RULES, false), Some(RawEvent::Down(A)));
-        assert_eq!(remap.feed(RawEvent::Up(A), ButtonLayout::Off, &NO_RULES, false), Some(RawEvent::Up(A)));
+        assert_eq!(remap.feed(RawEvent::Down(A), ButtonLayout::Off), Some(RawEvent::Down(A)));
+        assert_eq!(remap.feed(RawEvent::Up(A), ButtonLayout::Off), Some(RawEvent::Up(A)));
         assert_eq!(remap.held_count(), 0);
     }
 
     #[test]
     fn legacy_shoulder_layouts_are_preserved() {
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders, &NO_RULES, false), Some(RawEvent::Down(L2)));
-        assert_eq!(remap.feed(RawEvent::Up(L1), ButtonLayout::SwapShoulders, &NO_RULES, false), Some(RawEvent::Up(L2)));
-        assert_eq!(remap.feed(RawEvent::Down(X), ButtonLayout::XyShoulders, &NO_RULES, false), Some(RawEvent::Down(L1)));
-        assert_eq!(remap.feed(RawEvent::Up(X), ButtonLayout::XyShoulders, &NO_RULES, false), Some(RawEvent::Up(L1)));
-        assert_eq!(remap.feed(RawEvent::Down(Y), ButtonLayout::Both, &NO_RULES, false), Some(RawEvent::Down(R1)));
-        assert_eq!(remap.feed(RawEvent::Up(Y), ButtonLayout::Both, &NO_RULES, false), Some(RawEvent::Up(R1)));
+        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders), Some(RawEvent::Down(L2)));
+        assert_eq!(remap.feed(RawEvent::Up(L1), ButtonLayout::SwapShoulders), Some(RawEvent::Up(L2)));
+        assert_eq!(remap.feed(RawEvent::Down(X), ButtonLayout::XyShoulders), Some(RawEvent::Down(L1)));
+        assert_eq!(remap.feed(RawEvent::Up(X), ButtonLayout::XyShoulders), Some(RawEvent::Up(L1)));
+        assert_eq!(remap.feed(RawEvent::Down(Y), ButtonLayout::Both), Some(RawEvent::Down(R1)));
+        assert_eq!(remap.feed(RawEvent::Up(Y), ButtonLayout::Both), Some(RawEvent::Up(R1)));
     }
 
     #[test]
-    fn a_custom_rule_maps_any_physical_device_button() {
-        let configured = rules(&[(B, A, true), (Y, Y, false), (X, X, false)]);
+    fn a_custom_binding_maps_both_edges_to_the_logical_button() {
+        let controls = controls_with_a_on_b();
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(A)));
-        assert_eq!(remap.feed(RawEvent::Up(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Up(A)));
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &controls), Some(RawEvent::Down(A)));
+        assert_eq!(remap.feed_with(RawEvent::Up(B), ButtonLayout::Off, &controls), Some(RawEvent::Up(A)));
     }
 
     #[test]
-    fn customised_alias_wins_over_a_stock_binding() {
-        let configured = rules(&[(Y, X, true), (Y, Y, false), (X, X, false)]);
+    fn customised_binding_wins_over_a_stock_alias() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::TurboA, Some(Binding::plain(Device::Y)));
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(Y), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(X)));
+        assert_eq!(remap.feed_with(RawEvent::Down(Y), ButtonLayout::Off, &controls), Some(RawEvent::Down(X)));
+        assert_eq!(remap.feed_with(RawEvent::Up(Y), ButtonLayout::Off, &controls), Some(RawEvent::Up(X)));
     }
 
     #[test]
-    fn modifier_bindings_are_not_consumed_as_plain_game_buttons() {
-        let configured = [
-            ControlRule::new(A, Some(B), true, true),
-            ControlRule::new(B, Some(B), false, false),
-            ControlRule::new(X, Some(X), false, false),
-        ];
+    fn held_button_chord_precedes_plain_binding_and_releases_cleanly() {
+        let mut controls = Controls::default();
+        controls.set_game(
+            GameButton::Start,
+            Some(Binding::with(Modifier::Button(Device::A), Device::B)),
+        );
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(B)));
+        assert_eq!(remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &controls), Some(RawEvent::Down(A)));
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &controls), Some(RawEvent::Down(Start)));
+        assert_eq!(remap.feed_with(RawEvent::Up(B), ButtonLayout::Off, &controls), Some(RawEvent::Up(Start)));
+        assert_eq!(remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &controls), Some(RawEvent::Up(A)));
     }
 
     #[test]
-    fn explicit_controls_override_shoulder_layout() {
-        let configured = rules(&[(L1, A, true), (R1, R1, false), (L2, L2, false)]);
+    fn select_modifier_is_resolved_from_the_held_select_key() {
+        let mut controls = Controls::default();
+        controls.set_game(
+            GameButton::Start,
+            Some(Binding::with(Modifier::Select, Device::X)),
+        );
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders, &configured, true), Some(RawEvent::Down(A)));
-        assert_eq!(remap.feed(RawEvent::Up(L1), ButtonLayout::SwapShoulders, &configured, true), Some(RawEvent::Up(A)));
+        assert_eq!(remap.feed_with(RawEvent::Down(Select), ButtonLayout::Off, &controls), Some(RawEvent::Down(Select)));
+        assert_eq!(remap.feed_with(RawEvent::Down(X), ButtonLayout::Off, &controls), Some(RawEvent::Down(Start)));
+        assert_eq!(remap.feed_with(RawEvent::Up(X), ButtonLayout::Off, &controls), Some(RawEvent::Up(Start)));
+        assert_eq!(remap.feed_with(RawEvent::Up(Select), ButtonLayout::Off, &controls), Some(RawEvent::Up(Select)));
     }
 
     #[test]
-    fn held_button_releases_its_original_mapping_after_config_changes() {
-        let first = rules(&[(B, A, true), (Y, Y, false), (X, X, false)]);
-        let second = rules(&[(B, B, false), (Y, Y, false), (X, X, false)]);
+    fn menu_modifier_is_not_armed_by_the_current_linkslot_remapper() {
+        let mut controls = Controls::default();
+        controls.set_game(
+            GameButton::Start,
+            Some(Binding::with(Modifier::Menu, Device::B)),
+        );
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &first, true), Some(RawEvent::Down(A)));
-        assert_eq!(remap.feed(RawEvent::Up(B), ButtonLayout::Off, &second, true), Some(RawEvent::Up(A)));
+        assert_eq!(remap.feed_with(RawEvent::Down(Menu), ButtonLayout::Off, &controls), Some(RawEvent::Down(Menu)));
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &controls), Some(RawEvent::Down(B)));
     }
 
     #[test]
-    fn multiple_physical_buttons_share_one_logical_hold() {
-        let configured = rules(&[(B, A, true), (X, A, true), (Y, Y, false)]);
+    fn platform_effective_maps_are_isolated() {
+        let mut controls = Controls::default();
+        controls.seed_platform(slot_model::Platform::Gba);
+        controls.set_game_for(Some(slot_model::Platform::Gba), GameButton::A, Some(Binding::plain(Device::Y)));
+        let gba = controls.effective(slot_model::Platform::Gba);
+        let gb = controls.effective(slot_model::Platform::Gb);
+        let mut gba_remap = Remap::new();
+        let mut gb_remap = Remap::new();
+        assert_eq!(gba_remap.feed_with(RawEvent::Down(Y), ButtonLayout::Off, &gba), Some(RawEvent::Down(A)));
+        assert_eq!(gb_remap.feed_with(RawEvent::Down(Y), ButtonLayout::Off, &gb), Some(RawEvent::Down(Y)));
+    }
+
+    #[test]
+    fn held_key_releases_using_the_mapping_selected_at_press_time() {
+        let first = controls_with_a_on_b();
+        let second = Controls::default();
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(A)));
-        assert_eq!(remap.feed(RawEvent::Down(X), ButtonLayout::Off, &configured, true), None);
-        assert_eq!(remap.feed(RawEvent::Up(B), ButtonLayout::Off, &configured, true), None);
-        assert_eq!(remap.feed(RawEvent::Up(X), ButtonLayout::Off, &configured, true), Some(RawEvent::Up(A)));
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &first), Some(RawEvent::Down(A)));
+        assert_eq!(remap.feed_with(RawEvent::Up(B), ButtonLayout::Off, &second), Some(RawEvent::Up(A)));
+    }
+
+    #[test]
+    fn multiple_physical_keys_can_share_one_logical_hold() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::TurboA, Some(Binding::plain(Device::A)));
+        controls.set_game(GameButton::X, Some(Binding::plain(Device::B)));
+        let mut remap = Remap::new();
+        assert_eq!(remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &controls), Some(RawEvent::Down(X)));
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &controls), None);
+        assert_eq!(remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &controls), None);
+        assert_eq!(remap.feed_with(RawEvent::Up(B), ButtonLayout::Off, &controls), Some(RawEvent::Up(X)));
+    }
+
+    #[test]
+    fn explicit_controls_take_precedence_over_legacy_shoulder_layout() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, Some(Binding::plain(Device::L1)));
+        let mut remap = Remap::new();
+        assert_eq!(remap.feed_with(RawEvent::Down(L1), ButtonLayout::SwapShoulders, &controls), Some(RawEvent::Down(A)));
+        assert_eq!(remap.feed_with(RawEvent::Up(L1), ButtonLayout::SwapShoulders, &controls), Some(RawEvent::Up(A)));
     }
 
     #[test]
     fn duplicate_physical_down_is_ignored() {
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders, &NO_RULES, false), Some(RawEvent::Down(L2)));
-        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::Off, &NO_RULES, false), None);
+        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders), Some(RawEvent::Down(L2)));
+        assert_eq!(remap.feed(RawEvent::Down(L1), ButtonLayout::Off), None);
         assert_eq!(remap.held_count(), 1);
     }
 
     #[test]
-    fn stock_rows_keep_the_callers_configured_order() {
-        let configured = rules(&[(B, X, false), (B, A, false), (X, X, false)]);
+    fn all_fourteen_device_buttons_fit_in_the_fixed_held_table() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, Some(Binding::plain(Device::B)));
+        controls.set_game(GameButton::B, Some(Binding::plain(Device::A)));
         let mut remap = Remap::new();
-        assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(X)));
-    }
-
-    #[test]
-    fn all_fourteen_controls_buttons_fit_without_allocation() {
         let buttons = [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start];
-        let identity: [ControlRule; 14] = core::array::from_fn(|i| {
-            ControlRule::new(buttons[i], Some(buttons[i]), false, false)
-        });
-        let mut remap = Remap::new();
         for button in buttons {
-            let _ = remap.feed(RawEvent::Down(button), ButtonLayout::Off, &identity, true);
+            let _ = remap.feed_with(RawEvent::Down(button), ButtonLayout::Off, &controls);
         }
         assert_eq!(remap.held_count(), MAX_TRACKED_BUTTONS);
         for button in buttons {
-            let _ = remap.feed(RawEvent::Up(button), ButtonLayout::Off, &identity, true);
+            let _ = remap.feed_with(RawEvent::Up(button), ButtonLayout::Off, &controls);
         }
         assert_eq!(remap.held_count(), 0);
     }
 
     #[test]
-    fn reset_clears_all_held_physical_keys() {
+    fn reset_clears_held_physical_keys() {
         let mut remap = Remap::new();
-        let _ = remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders, &NO_RULES, false);
+        let _ = remap.feed(RawEvent::Down(L1), ButtonLayout::SwapShoulders);
         remap.reset();
         assert_eq!(remap.held_count(), 0);
-        assert_eq!(remap.feed(RawEvent::Up(L1), ButtonLayout::Off, &NO_RULES, false), None);
+        assert_eq!(remap.feed(RawEvent::Up(L1), ButtonLayout::Off), None);
     }
 }
