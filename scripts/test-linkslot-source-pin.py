@@ -58,8 +58,17 @@ def main() -> int:
     if pin in feasibility:
         fail("overlay workflow must not duplicate the snapshot SHA literal")
 
+    resolve_step = (
+        'name: Resolve the exact centralized Linkslot source pin',
+        'git -C .ci/upstream-linkslot fetch --no-tags origin "$snapshot"',
+        'git -C .ci/upstream-linkslot checkout --detach "$snapshot"',
+        'test "$(git -C .ci/upstream-linkslot rev-parse HEAD)" = "$snapshot"',
+    )
     for relative in (WORKFLOW, RUNTIME_WORKFLOW):
         workflow = (ROOT / relative).read_text(encoding="utf-8")
+        for marker in resolve_step:
+            if marker not in workflow:
+                fail(f"{relative} does not resolve the exact centralized snapshot: {marker}")
         if workflow.count("scripts/test-linkslot-source-pin.py") < 3:
             fail(f"{relative} must trigger and run the shared source-pin guard")
         if workflow.count("integration/linkslot/upstream-snapshot.sha") < 2:
