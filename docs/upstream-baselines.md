@@ -59,7 +59,7 @@
 
 1. 新快照分支 `upstream/linkslot` 继续只读；不得在其中写入 H700 补丁。
 2. 先以 main 1.0.49 重新验证 H700 的 no_std 业务切片、renderer overlay、mGBA 静态 ABI、newlib/VFS 及 patcher 锚点。
-3. 同时审查 DEV 1.1.0 的机种/核心模型和 platform-pack 数据契约，但不把 Arcade/NeoGeo 功能并入首期垂直切片。
+3. 同时审查 DEV 1.1.18 的机种/核心模型和平台包数据契约，但不把 Arcade/NeoGeo 功能并入首期垂直切片。
 4. 若取得原始 Git 历史，记录原始分支、tag、commit SHA 与时间；若只有源码快照，继续标记为 archive snapshot，不伪造 subtree 历史。
 5. 在完成版本差异、许可、功能和数据格式审查前，不把整个 workspace 无差别并入 H700 根 workspace。
 
