@@ -40,6 +40,34 @@ def patch_remapper(source: Path) -> None:
         "platform remap import",
     )
 
+
+    remap_struct_old = """/// Remember the binding selected on press, so a menu or setting change cannot
+/// strand a held shoulder. Multiple physical keys may share a logical button.
+#[derive(Default)]
+pub struct Remap {
+    held: Vec<(Btn, Btn)>,
+}"""
+    remap_struct_new = """/// Maximum number of physical controls represented by Linkslot Device.
+pub const MAX_TRACKED_BUTTONS: usize = 14;
+
+/// Remember the binding selected on press until the matching release.
+/// Fixed storage keeps input-edge remapping allocation-free.
+pub struct Remap {
+    held: [Option<(Btn, Btn)>; MAX_TRACKED_BUTTONS],
+}
+
+impl Default for Remap {
+    fn default() -> Self {
+        Self { held: [None; MAX_TRACKED_BUTTONS] }
+    }
+}"""
+    text = replace_once(
+        text,
+        remap_struct_old,
+        remap_struct_new,
+        "fixed-capacity Remap storage",
+    )
+
     controls_start = text.find("fn controls_map(")
     controls_end = text.find("\n\nimpl Remap", controls_start)
     if controls_start < 0 or controls_end < 0:
@@ -78,7 +106,16 @@ def patch_remapper(source: Path) -> None:
     impl_end = text.find("\n}\n\n#[cfg(test)]", method_start)
     if method_start < 0 or impl_end < 0:
         raise RuntimeError("cannot isolate pinned Remap::feed_with implementation")
-    new_methods = r"""    /// Preserve the full cross-platform controls map for legacy callers.
+    new_methods = r"""    pub fn held_count(&self) -> usize {
+        self.held.iter().flatten().count()
+    }
+
+    /// Clear held-key bookkeeping when the owning input session is torn down.
+    pub fn reset(&mut self) {
+        self.held = [None; MAX_TRACKED_BUTTONS];
+    }
+
+    /// Preserve the full cross-platform controls map for legacy callers.
     pub fn feed_with(
         &mut self,
         event: RawEvent,
@@ -122,7 +159,7 @@ def patch_remapper(source: Path) -> None:
         }
         match event {
             RawEvent::Down(physical) => {
-                if self.held.iter().any(|(p, _)| *p == physical) {
+                if self.held.iter().flatten().any(|(p, _)| *p == physical) {
                     return None;
                 }
                 let logical = custom.unwrap_or(match (layout, physical) {
@@ -134,14 +171,21 @@ def patch_remapper(source: Path) -> None:
                     (ButtonLayout::XyShoulders | ButtonLayout::Both, Btn::Y) => Btn::R1,
                     _ => physical,
                 });
-                let already = self.held.iter().any(|(_, l)| *l == logical);
-                self.held.push((physical, logical));
+                let already = self.held.iter().flatten().any(|(_, l)| *l == logical);
+                let Some(slot) = self.held.iter_mut().find(|slot| slot.is_none()) else {
+                    // Fail closed rather than emit an unmatched Down.
+                    return None;
+                };
+                *slot = Some((physical, logical));
                 (!already).then_some(RawEvent::Down(logical))
             }
             RawEvent::Up(physical) => {
-                let i = self.held.iter().position(|(p, _)| *p == physical)?;
-                let (_, logical) = self.held.remove(i);
-                (!self.held.iter().any(|(_, l)| *l == logical)).then_some(RawEvent::Up(logical))
+                let index = self.held.iter().position(
+                    |entry| matches!(entry, Some((key, _)) if *key == physical)
+                )?;
+                let (_, logical) = self.held[index].take()?;
+                (!self.held.iter().flatten().any(|(_, l)| *l == logical))
+                    .then_some(RawEvent::Up(logical))
             }
         }
     }"""
@@ -197,6 +241,79 @@ mod h700_platform_remap_tests {
             legacy.feed_with(RawEvent::Down(Btn::A), ButtonLayout::Off, &controls),
             Some(RawEvent::Down(Btn::X)),
         );
+    }
+
+    #[test]
+    fn fixed_storage_tracks_all_fourteen_device_keys_and_pairs_releases() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, Binding::plain(Device::B));
+        controls.set_game(GameButton::B, Binding::plain(Device::A));
+        let mut remap = Remap::default();
+        let keys = [
+            Btn::Up, Btn::Down, Btn::Left, Btn::Right,
+            Btn::A, Btn::B, Btn::X, Btn::Y,
+            Btn::L1, Btn::R1, Btn::L2, Btn::R2,
+            Btn::Select, Btn::Start,
+        ];
+
+        for key in keys {
+            let logical = match key {
+                Btn::A => Btn::B,
+                Btn::B => Btn::A,
+                other => other,
+            };
+            assert_eq!(
+                remap.feed_with_platform(
+                    RawEvent::Down(key),
+                    ButtonLayout::Off,
+                    &controls,
+                    Platform::Gba,
+                ),
+                Some(RawEvent::Down(logical)),
+            );
+        }
+        assert_eq!(remap.held_count(), MAX_TRACKED_BUTTONS);
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Down(Btn::A),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gba,
+            ),
+            None,
+            "duplicate physical Down must not consume another slot",
+        );
+        assert_eq!(remap.held_count(), MAX_TRACKED_BUTTONS);
+
+        for key in keys {
+            let logical = match key {
+                Btn::A => Btn::B,
+                Btn::B => Btn::A,
+                other => other,
+            };
+            assert_eq!(
+                remap.feed_with_platform(
+                    RawEvent::Up(key),
+                    ButtonLayout::Off,
+                    &controls,
+                    Platform::Gba,
+                ),
+                Some(RawEvent::Up(logical)),
+            );
+        }
+        assert_eq!(remap.held_count(), 0);
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Up(Btn::A),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gba,
+            ),
+            None,
+            "unmatched release must not synthesize an Up",
+        );
+        remap.reset();
+        assert_eq!(remap.held_count(), 0);
     }
 
     #[test]

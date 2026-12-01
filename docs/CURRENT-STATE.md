@@ -86,6 +86,7 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 
 
 - **真实 App 输入 overlay 状态**：commit `ef07db5` 新增 `scripts/apply-linkslot-platform-remap.py`，将 `GameButton::of(platform)` 接到实际 `Session::feed()`；每批事件缓存 platform 一次，原 `Remap::feed_with()` 保留全部 legacy 行供通用 caller 使用。Runtime #193 已全绿，Session 层 overlay、Rust 编译、H700 平台映射回归均通过。H700 PIO sampler 仍未进入 Linkslot InputSource/Session。
+- **Remap 热路径**：真实 Linkslot Session overlay 的 Remap held-key tracking 已改为固定 14 槽数组，Down/Up 配对和同逻辑键去重不再使用 `Vec::push/remove`；仅这一小段 Remap bookkeeping 无堆分配。`Session::feed()` 仍有 action / pressed / custom-held Vec 等其他 std/alloc 边界，不得声称完整输入批处理零分配。
 ### Full Linkslot crate: current std / no_std boundary
 
 - Pinned upstream `crates/slot/Cargo.toml` has only `host` and `device` features; it does not expose a `no_std` feature. The crate root has no `#![no_std]` attribute. The `device` feature only selects `slot-gfx/device`; it does not replace Rust `std`.

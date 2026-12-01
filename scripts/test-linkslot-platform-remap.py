@@ -45,6 +45,15 @@ def main() -> None:
     session = session_path.read_text(encoding="utf-8")
 
     require("use slot_model::Platform;" in remap, "platform type import missing")
+    require("pub const MAX_TRACKED_BUTTONS: usize = 14;" in remap,
+            "fixed Device key capacity is missing")
+    require("held: [Option<(Btn, Btn)>; MAX_TRACKED_BUTTONS]" in remap,
+            "Remap held state must use a fixed 14-slot array")
+    remap_core = remap.split("#[cfg(test)]", 1)[0]
+    require("Vec<" not in remap_core and ".push((" not in remap_core and ".remove(" not in remap_core,
+            "Remap hot path must not grow or remove from a heap Vec")
+    require("pub fn held_count(&self) -> usize" in remap_core,
+            "fixed held-slot inspection helper missing")
     require("pub fn feed_with_platform(" in remap, "platform-aware Remap API missing")
     require("GameButton::of(platform)" in remap, "Remap does not use the platform row allowlist")
     require(
