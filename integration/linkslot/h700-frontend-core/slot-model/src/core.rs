@@ -199,10 +199,13 @@ pub fn cores_for(machine: MachineId) -> impl Iterator<Item = &'static CoreSpec> 
         .filter(move |c| c.machines.contains(&machine))
 }
 
-/// Cores exposed by the H700 product for a visible platform only.
+/// Filter the pinned Linkslot `CoreSpec` table to H700-visible platforms.
 ///
-/// This is the device-facing alternative to `cores_for(MachineId)`: the latter
-/// intentionally retains compatibility metadata for non-product platforms.
+/// This does not define the final H700 static-core catalogue. In particular,
+/// upstream Linkslot 1.0.49 lists only mGBA for GB/GBC, while the H700 product
+/// policy is Gambatte by default with mGBA optional; see emulator-save-compatibility.md.
+/// This helper only prevents non-product platforms from leaking into the
+/// Linkslot metadata view.
 pub fn h700_linkslot_cores_for(platform: Platform) -> impl Iterator<Item = &'static CoreSpec> {
     let machine = platform.is_h700_visible().then_some(platform.machine().id);
     CORES
