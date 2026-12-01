@@ -24,8 +24,21 @@ def main() -> int:
         0x090100C0: 0x11,
         0x090100C4: 0x22,
     }
-    expected_offsets = list(module.REGISTERS.values())
-    for base in module.RVBAR_BANKS.values():
+    expected_registers = {
+        "SYS_CFG_VER_REG": 0x03000024,
+        "C0_RST_CTRL": 0x09010000,
+        "C0_CPU_STATUS": 0x09010080,
+        "DBG_REG0": 0x090100C0,
+        "DBG_REG1": 0x090100C4,
+    }
+    expected_banks = {
+        "primary_09010040": 0x09010040,
+        "alternate_08100040": 0x08100040,
+    }
+    assert module.REGISTERS == expected_registers
+    assert module.RVBAR_BANKS == expected_banks
+    expected_offsets = list(expected_registers.values())
+    for base in expected_banks.values():
         for core in range(4):
             expected_offsets.extend((base + core * 8, base + core * 8 + 4))
 
