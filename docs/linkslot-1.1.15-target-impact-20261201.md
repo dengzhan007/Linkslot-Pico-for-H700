@@ -14,6 +14,8 @@
 
 特别重要：上游 main 的 `Platform::BUILTIN` 仍包含六个平台（GBA、GB、GBC、FC、SFC、MD），而 `Platform::ALL` 还包含 Arcade、NeoGeo。**不能直接用上游 ALL/BUILTIN 作为 H700 UI 列表。** 本次已在 H700 no_std slot-model 增加 `Platform::H700_VISIBLE`，严格列出 GBA、GB、GBC，并用测试防止其他平台进入产品列表。现有更宽的六项 enum/MACHINES 顺序暂时保留，以免改变历史 slot.state / 配置槽位索引。
 
+注意：`H700_VISIBLE` 目前是已实现并通过 host/cross-target CI 的**设备侧准入契约**。完整 Linkslot App、扫描器和最终 UI 尚未接入 LK，因此还不能说实际设备 UI 已经显示/隐藏过这三类平台。C 阶段接入时必须把货架、扫描、搜索、设置和核心选择入口统一接到该白名单，并增加最终 App 级过滤回归。
+
 ## 来源与变化规模
 
 归档说明记录的 GitCode 私有源为 `luguiyi691/linkslot`，同步时间 2026-12-01 12:20（UTC+8）。
