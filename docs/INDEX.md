@@ -1,12 +1,12 @@
 # 仓库索引与 Agent 接手指南
 
 **更新：** 2026-12-01  
-**活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名；实际 Linkslot 源码基线为 main 1.0.49）
+**活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名；已验证 overlay 仍基于 main 1.0.49，最新 1.1.15/1.1.18 快照待定向导入）
 
 ## 30 秒项目概览
 
 - **目标设备：** Anbernic RG34XX 非 SP，Allwinner H700，1 GiB DRAM。
-- **产品目标：** 裸机启动后进入 Linkslot；首期 GB / GBC / GBA。
+- **产品目标：** 裸机启动后进入 Linkslot；仅显示和运行 GB / GBC / GBA，其他平台不进入 UI。
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** A — 最小可诊断 LK BL33 启动；B/C 尚未开始。
 - **首要硬阻断：** BL33 32 KiB 槽的硅片侧内存所有权与生命周期尚未证明。
@@ -110,6 +110,7 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 
 **上游与产品**
 - [Linkslot 上游基线](upstream-baselines.md)
+- [Linkslot 1.1.15 / DEV 1.1.18 对 H700 三平台移植影响审计](linkslot-1.1.15-target-impact-20261201.md)
 - [Linkslot H700 runtime 架构](linkslot-h700-runtime-architecture.md)
 - [模拟器存档兼容性](emulator-save-compatibility.md)
 
