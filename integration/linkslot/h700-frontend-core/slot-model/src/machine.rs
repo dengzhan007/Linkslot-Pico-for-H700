@@ -206,6 +206,17 @@ pub const MD: Machine = Machine {
 pub const MACHINES: &[Machine] = &[GBA, GB, GBC, FC, SFC, MD];
 
 impl Platform {
+    /// The only platforms exposed by the H700 product UI, scanner, search and core picker.
+    ///
+    /// Keep the wider enum and MACHINES table below for persisted slot-index compatibility.
+    /// Device-facing code must enumerate this allowlist instead of Platform::ALL/MACHINES.
+    pub const H700_VISIBLE: [Platform; 3] = [Platform::Gba, Platform::Gb, Platform::Gbc];
+
+    /// Whether this platform belongs to the H700 product's visible/launchable scope.
+    pub const fn is_h700_visible(self) -> bool {
+        matches!(self, Platform::Gba | Platform::Gb | Platform::Gbc)
+    }
+
     /// 顺序必须与 [`MACHINES`] 一致；两者由 `tests/registry.rs` 校验。
     pub const ALL: [Platform; 6] = [
         Platform::Gba,
