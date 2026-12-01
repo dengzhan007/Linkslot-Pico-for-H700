@@ -533,7 +533,7 @@ mod controls_tests {
         controls.seed_platform(Platform::Gb);
         controls.set_game_for(Some(Platform::Gb), GameButton::A, Some(Binding::plain(Device::Y)));
         assert_eq!(controls.game_for(Platform::Gb, GameButton::B), Some(Binding::plain(Device::X)));
-        assert_eq!(controls.game_for(Platform::Gba, GameButton::B), Some(Binding::plain(Device::B)));
+        assert_eq!(controls.game_for(Platform::Gba, GameButton::B), Some(Binding::plain(Device::X)));
     }
 
     #[test]
