@@ -10,6 +10,8 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Collector = Join-Path $PSScriptRoot "collect-rg34xx-readonly-inventory.sh"
+$PfnCollector = Join-Path $PSScriptRoot "collect-rg34xx-dram-pfn-readonly.sh"
+$PfnAuditor = Join-Path $RepoRoot "scripts\audit-rg34xx-dram-pfn-metadata.py"
 $Boot0Inspector = Join-Path $RepoRoot "tools\inspect_h700_boot0.py"
 $Toc1Parser = Join-Path $RepoRoot "tools\parse_h700_toc1.py"
 $FdtInspector = Join-Path $RepoRoot "tools\inspect_h700_fdt.py"
@@ -17,7 +19,7 @@ $EnvInspector = Join-Path $RepoRoot "tools\inspect_h700_env.py"
 $MemoryMapInspector = Join-Path $RepoRoot "tools\inspect_h700_memory_map.py"
 $SidCellInspector = Join-Path $RepoRoot "tools\inspect_h700_sid_cells.py"
 
-foreach ($path in @($Collector, $Boot0Inspector, $Toc1Parser, $FdtInspector, $EnvInspector, $MemoryMapInspector, $SidCellInspector)) {
+foreach ($path in @($Collector, $PfnCollector, $PfnAuditor, $Boot0Inspector, $Toc1Parser, $FdtInspector, $EnvInspector, $MemoryMapInspector, $SidCellInspector)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "Required project file not found: $path"
     }
@@ -109,6 +111,7 @@ if ([string]::IsNullOrWhiteSpace($BlockDevice)) {
 
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $remoteScript = "/tmp/rg34xx-inventory-$stamp.sh"
+$remotePfnScript = "/tmp/rg34xx-dram-pfn-$stamp.sh"
 $remoteOutput = "/tmp/rg34xx-inventory-$stamp"
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $OutputDirectory = Join-Path $RepoRoot "build\rg34xx-inventory-$stamp"
@@ -133,6 +136,18 @@ if ($LASTEXITCODE -ne 0) {
 & adb @adbPrefix shell sh $remoteScript $BlockDevice $remoteOutput
 if ($LASTEXITCODE -ne 0) {
     throw "Device-side inventory collection failed. No firmware write is performed by this collector."
+}
+
+# Capture the two exact BL31 retention-source PFNs separately from the general
+# inventory. This helper reads only /proc/kpageflags, /proc/kpagecount and
+# kernel memory metadata; it never reads the DRAM page contents or /dev/mem.
+& adb @adbPrefix push $PfnCollector $remotePfnScript
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to push the read-only DRAM PFN metadata collector."
+}
+$pfnLines = @(& adb @adbPrefix shell sh $remotePfnScript)
+if ($LASTEXITCODE -ne 0) {
+    throw "Read-only DRAM PFN metadata collection failed."
 }
 
 & adb @adbPrefix pull $remoteOutput $OutputDirectory
@@ -204,6 +219,13 @@ if (Test-Path -LiteralPath $memorySnapshot -PathType Leaf) {
     $memoryMapCommandArgs += $memoryMapArgs
     & $pythonExe @memoryMapCommandArgs
     if ($LASTEXITCODE -ne 0) { throw "CMA/memblock memory map inspection failed." }
+}
+
+$pfnCapture = Join-Path $OutputDirectory "dram-pfn-metadata.txt"
+[System.IO.File]::WriteAllLines($pfnCapture, [string[]]$pfnLines, [System.Text.Encoding]::ASCII)
+& $pythonExe @pythonArgs $PfnAuditor --input $pfnCapture --out-dir (Join-Path $OutputDirectory "dram-pfn-metadata")
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning "PFN metadata was preserved raw, but the v4.9.170 decoder rejected it or required fields were unavailable. This remains fail-closed."
 }
 
 $cpuPowerRuntime = Join-Path $OutputDirectory "cpu-power-runtime.txt"
