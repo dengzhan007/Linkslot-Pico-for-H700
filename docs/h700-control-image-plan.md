@@ -24,17 +24,31 @@
 
 **Control-B 是本次实现的主体**：control 与 candidate 两张镜像**只有在 32 KiB BL33 loader extent 上不同**，其余字节完全一致。
 
-## 3. 为什么 control 也要写 firmware（重要更正）
+## 3. 实测更正：重建的 control generation 与 pinned 逐字节相同
 
-早先的设计假设是“源镜像里已经带着重建链，所以 control 只改 LBA16 capsule”。这个假设是错的，证据在 BaseOS 仓库本身：
+首轮 CI（run `#46550095414`，step 10）给出了确定答案：不打 LK 补丁、直接由 BaseOS 源码重建出的 control generation **与厂商 pinned 产物逐字节相同**——
 
-- `BaseOS-MultiFrontend/build-image.sh` 把 `--native-release` 目录里的 `capsule.bin` / `firmware.bin` / `image.bin` 原样写进镜像（`dd` 后还 `cmp` 校验）；
-- 仓库内 `manifest/native/rg34xx/` 就是 **stock 代际**：firmware `dc9dc3ae…`、capsule `bf886995…`、BOL4 `d71e5bd8…`、stock Boot0 `b6edbf39…`。
+| 项 | control 重建 | pinned | |
+|---|---|---|---|
+| loader 32 KiB | `48b2a837…` | `48b2a837…` | ✅ |
+| firmware 287,232 B | `dc9dc3ae…` | `dc9dc3ae…` | ✅ |
+| image 8,556,544 B | `d71e5bd8…` | `d71e5bd8…` | ✅ |
 
-也就是说，任何由 BaseOS 构建出的整卡镜像，其 p4+40 MiB 都是 **stock firmware**。而重建代际（generation `f401d3d8…`）的 matched capsule 内嵌的 firmware FNV 指向重建 firmware（`37af672c…`），它**无法 adopt stock firmware**。因此：
+这推翻了两版推测。现在的准确图像是：
 
-- control 不可能“只改 capsule 而不动 firmware”，否则写进去的 capsule 一定配不上源镜像里的 firmware；
-- 真正的隔离点不是“control 与源镜像”，而是 **control 与 candidate**：两者 firmware 只差 32 KiB loader extent（vendor u-boot vs LK raw），capsule 完全相同。
+- **control 镜像 = 源镜像 + 换掉的 128 KiB capsule**，firmware 写入是 no-op（与源逐字节相同）。这不是失败，恰恰是"重建忠实"的证明。
+- **candidate 镜像 = control + LK 替换 loader extent**，而 capsule 必然跟着变，因为 matched SPL 把要 adopt 的 firmware FNV 编进了立即数。
+
+所以 control 与 candidate 的差异应当被**界定**为两段，而不是只有一段：
+
+| 允许不同的范围 | 为什么 |
+|---|---|
+| LBA16 起始 128 KiB capsule | SPL 内嵌被 adopt 的 firmware FNV；LK 与 vendor loader 的 firmware 不同，SPL 的立即数随之不同 |
+| firmware 内 32 KiB loader extent | vendor u-boot 被 LK raw 取代 |
+
+除这两段之外，两张卡必须逐字节一致。`scripts/compare-h700-test-images.py` 就是按这个界检查的（见 §6.5）。
+
+早先两版的错误推理留在这里作为警示：第一版假设"源镜像里已带重建链"所以 control 只改 capsule 且要求 firmware 与源相同；第二版据此改成"control 必须改 firmware"。实测表明第一版的**结论**对、**理由**错，第二版则是过度修正。正确表述是：不要求 firmware 与源不同，相同反而更好，但必须把这件事记录下来。
 
 ## 4. Control-B 的正确性条件（全部 fail-closed）
 
@@ -44,7 +58,7 @@
 |---|---|
 | native manifest 不含 `lk_bl33_override` | 这批 firmware 是用打过 LK 补丁的 builder 构建的，不是对照 |
 | firmware 内的 32 KiB loader extent 等于 profile 的 `loader.sha256` | firmware 不是这份 manifest 描述的那一代 |
-| control firmware 与源镜像 p4+40 MiB **不同** | 没有东西被测试（源镜像已是重建链） |
+| control firmware 与源镜像相同时记录 `firmware_matches_source=true`，不同时记录 false | 记录项，不是门禁：相同说明重建忠实，不同说明重建带来了额外变化 |
 | capsule 是有效 128 KiB eGON、内嵌 stock Boot0 与 matched SPL | capsule 结构或代际不符 |
 | capsule 与源镜像原 capsule **不同** | 没有东西被测试 |
 | 写回读：capsule 精确、firmware 精确、LBA512 Boot0 未动、BOL4 未动、声明范围外全部未变 | 写越界 |

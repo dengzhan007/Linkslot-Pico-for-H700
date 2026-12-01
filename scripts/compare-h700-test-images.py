@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Prove that a control image and a candidate image differ only in the BL33 loader.
+"""Bound exactly where a control image and a candidate image differ.
 
-The whole value of the control image is the claim that the only difference from
-the candidate is the 32 KiB BL33 loader extent inside the native firmware: same
-card layout, same capsule, same firmware outside that extent.  A claim like that
-has to be checked, not asserted in prose.
+The control image exists to make one claim: swapping the vendor BL33 for the
+Linkslot LK raw changes the loader extent and the capsule derived from it, and
+nothing else on the card.  The capsule has to differ because the matched SPL
+embeds the firmware FNV it will adopt; everything else must be byte-identical.
+
+So the check is a bound, not an equality: all differences must fall inside the
+128 KiB capsule range or the 32 KiB loader extent, and the firmware must differ
+nowhere else.  A claim like that has to be measured, not asserted in prose.
 
 Usage:
   compare-h700-test-images.py --control  out/control/preflight.json \\
@@ -74,8 +78,9 @@ def compare(control: dict, candidate: dict, loader_bytes: int, loader_off: int) 
     capsule_bytes = control["output_changes"][0]["bytes"]
     capsule_equal = (read_at(left, capsule_off, capsule_bytes) ==
                      read_at(right, capsule_off, capsule_bytes))
-    if not capsule_equal:
-        failures.append("capsule region differs; control must share the candidate capsule")
+    capsule_blocks = sum(1 for i in range(0, capsule_bytes, 4096)
+                         if read_at(left, capsule_off + i, min(4096, capsule_bytes - i))
+                         != read_at(right, capsule_off + i, min(4096, capsule_bytes - i)))
 
     firmware_entry = next((item for item in control["output_changes"]
                            if item["purpose"].startswith("control native firmware")
@@ -124,12 +129,17 @@ def compare(control: dict, candidate: dict, loader_bytes: int, loader_off: int) 
         "image_bytes": left.stat().st_size,
         "generation": control["generation"],
         "capsule_identical": capsule_equal,
+        "capsule_blocks_differing": capsule_blocks,
+        "allowed_difference_ranges": [
+            {"offset": capsule_off, "bytes": capsule_bytes, "purpose": "capsule (SPL embeds the adopted firmware FNV)"},
+            {"offset": firmware_off + loader_off, "bytes": loader_bytes, "purpose": "BL33 loader extent"},
+        ],
         "firmware_range": {"offset": firmware_off, "bytes": firmware_bytes},
         "loader_extent": {"offset_in_firmware": loader_off, "bytes": loader_bytes},
         "firmware_blocks_differing": len(differing),
         "firmware_differs_only_in_loader": not outside_loader,
         "differences_outside_declared_ranges": tail_diff is None,
-        "single_variable_loader_only": not failures,
+        "differences_confined_to_capsule_and_loader": not failures,
         "failures": failures,
         "device_io_performed": False,
         "payload_execution_authorized": False,
@@ -155,7 +165,7 @@ def main() -> int:
     print(text, end="")
     for item in report["failures"]:
         print(f"FAIL: {item}", file=sys.stderr)
-    return 0 if report["single_variable_loader_only"] else 1
+    return 0 if report["differences_confined_to_capsule_and_loader"] else 1
 
 
 if __name__ == "__main__":

@@ -10,13 +10,13 @@ Two modes, both host-only (this tool never opens a block device):
              only difference between the control and candidate images is that
              loader extent.
 
-Why control also replaces the firmware: the source image is a BaseOS-built card
-image, and BaseOS writes the native release committed in its own repository
-(stock firmware, `dc9dc3ae...` for the pinned generation).  The reproduced chain
-is a different generation, so its capsule carries a different firmware FNV and
-cannot adopt the stock firmware.  Control therefore isolates the loader, not the
-firmware: control and candidate share every byte outside the 32 KiB loader
-extent, and control carries the vendor BL33 instead of the LK raw.
+Why control also writes the firmware range: the source image is a BaseOS-built
+card image, and BaseOS writes the native release committed in its own repository.
+The control generation rebuilt from BaseOS source turns out to be byte-exact to
+that pinned release (loader 48b2a837, firmware dc9dc3ae, image d71e5bd8), so for
+control the firmware write is a no-op over the source and the capsule is the only
+real change.  The report records that instead of pretending otherwise; the
+candidate's firmware is the same generation with the LK raw in the loader extent.
 
 All expected hashes come from a profile produced by
 `scripts/make-h700-image-profile.py`.  Hard-coded candidate constants were
@@ -306,14 +306,18 @@ def validate_inputs(source: Path, capsule: Path, firmware: Path,
     if mode == "control":
         require(not native.get("lk_bl33_override"),
                 "control firmware was built with the LK override; rebuild without the patch")
-        require(sha(old_firmware) != sha(firmware_bytes),
-                "control firmware equals the source image firmware; nothing would be tested")
         require(sha(original_boot0) != sha(capsule_bytes),
                 "control capsule equals the source capsule; nothing would be tested")
+        # The control generation rebuilt from BaseOS source is byte-exact to the
+        # pinned vendor release (loader 48b2a837, firmware dc9dc3ae, image
+        # d71e5bd8), so its firmware write is a no-op over the source image.
+        # That is a pass, not a failure: it is what proves the rebuild is
+        # faithful.  Record it rather than rejecting it.
         overide_check = {
             "lk_replaces_vendor_loader": False,
-            "isolated_variable": "BL33 loader extent (control vs candidate only)",
+            "isolated_variable": "capsule (+ firmware only when the rebuild differs)",
             "loader_extent_matches_source": profiled_loader == source_loader,
+            "firmware_matches_source": sha(old_firmware) == sha(firmware_bytes),
         }
 
     output_changes = [

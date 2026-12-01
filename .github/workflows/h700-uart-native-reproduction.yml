@@ -243,6 +243,37 @@ jobs:
               print("::warning::control firmware is not byte-exact to the pinned stock firmware; "
                     "the control image can no longer isolate the rebuilt SPL as the only variable")
           PY
+      - name: Extract stock Boot0 matching the native generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          root = pathlib.Path(".")
+          # The stock Boot0 pin is the same in both generations, and the control
+          # generation may be the only one built at this point in the pipeline.
+          for name in ("build/native-uart/manifest.json", "build/native-control/manifest.json"):
+              if (root / name).is_file():
+                  manifest = json.loads((root / name).read_text())
+                  break
+          else:/n              raise SystemExit("no native manifest available for the Boot0 pin")
+          want = manifest["source_boot0_sha256"]
+          prefix = (root / "work/rg34xx/boot-prefix.img").read_bytes()
+          candidates = {"boot-prefix+8192": prefix[8192:8192 + 65536]}
+          inventory = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "build/reproduction/inventory"
+          for item in sorted(inventory.glob("*")):
+              if item.is_file() and item.stat().st_size == 65536:
+                  candidates["inventory/" + item.name] = item.read_bytes()
+          chosen = None
+          for name, blob in candidates.items():
+              if hashlib.sha256(blob).hexdigest() == want:
+                  chosen = (name, blob)
+                  break
+          assert chosen, f"no 64 KiB blob matches native source_boot0_sha256 {want}"
+          assert chosen[1][4:12] == b"eGON.BT0", "extracted Boot0 lacks eGON.BT0 magic"
+          (root / "work/rg34xx/stock-boot0.bin").write_bytes(chosen[1])
+          print(json.dumps({"source": chosen[0], "bytes": len(chosen[1]), "sha256": want}, indent=2))
+          PY
       - name: Start the SPL build container with a cross toolchain
         run: |
           set -euo pipefail
@@ -318,31 +349,6 @@ jobs:
             'hardware_qualified':False,'durable_install_eligible':False}
           (root/'uart-native-summary.json').write_text(json.dumps(report,indent=2)+'\\n')
           print(json.dumps(report,indent=2))
-          PY
-      - name: Extract stock Boot0 matching the native generation
-        run: |
-          set -euo pipefail
-          cd .ci/baseos
-          python3 - <<'PY'
-          import hashlib, json, os, pathlib
-          root = pathlib.Path(".")
-          manifest = json.loads((root / "build/native-uart/manifest.json").read_text())
-          want = manifest["source_boot0_sha256"]
-          prefix = (root / "work/rg34xx/boot-prefix.img").read_bytes()
-          candidates = {"boot-prefix+8192": prefix[8192:8192 + 65536]}
-          inventory = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "build/reproduction/inventory"
-          for item in sorted(inventory.glob("*")):
-              if item.is_file() and item.stat().st_size == 65536:
-                  candidates["inventory/" + item.name] = item.read_bytes()
-          chosen = None
-          for name, blob in candidates.items():
-              if hashlib.sha256(blob).hexdigest() == want:
-                  chosen = (name, blob)
-                  break
-          assert chosen, f"no 64 KiB blob matches native source_boot0_sha256 {want}"
-          assert chosen[1][4:12] == b"eGON.BT0", "extracted Boot0 lacks eGON.BT0 magic"
-          (root / "work/rg34xx/stock-boot0.bin").write_bytes(chosen[1])
-          print(json.dumps({"source": chosen[0], "bytes": len(chosen[1]), "sha256": want}, indent=2))
           PY
       - name: Build matched SPL from the same generation
         id: spl

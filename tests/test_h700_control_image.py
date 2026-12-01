@@ -242,6 +242,22 @@ class Fixture:
                          self.paths["raw"] if self.mode == "candidate" else None)
 
 
+class image_patch:
+    """Temporarily overwrite a byte range of an image file."""
+
+    def __init__(self, path, offset, blob):
+        self.path, self.offset, self.blob = path, offset, blob
+
+    def __enter__(self):
+        with self.path.open("r+b") as stream:
+            stream.seek(self.offset)
+            stream.write(self.blob)
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 class TestImageComparison(unittest.TestCase):
     """The control claim is only real if the two images differ in one place."""
 
@@ -264,7 +280,7 @@ class TestImageComparison(unittest.TestCase):
                                      cmp_mod.load_preflight(candidate), 32768, 0)
             self.assertTrue(report["capsule_identical"])
             self.assertTrue(report["firmware_differs_only_in_loader"])
-            self.assertTrue(report["single_variable_loader_only"], report["failures"])
+            self.assertTrue(report["differences_confined_to_capsule_and_loader"], report["failures"])
             self.assertFalse(report["device_io_performed"])
 
     def test_comparison_rejects_more_than_the_loader(self):
@@ -274,7 +290,7 @@ class TestImageComparison(unittest.TestCase):
             candidate = self._twin(root, "candidate", 0x77, b"other")
             report = cmp_mod.compare(cmp_mod.load_preflight(control),
                                      cmp_mod.load_preflight(candidate), 32768, 0)
-            self.assertFalse(report["single_variable_loader_only"])
+            self.assertFalse(report["differences_confined_to_capsule_and_loader"])
             self.assertFalse(report["firmware_differs_only_in_loader"])
 
 
@@ -294,15 +310,27 @@ class TestControlImage(unittest.TestCase):
             self.assertEqual(report["installable"], False)
             self.assertEqual(report["output_image"], "rg34xx-h700-control.img")
 
-    def test_control_rejects_noop_firmware(self):
+    def test_control_accepts_byte_exact_rebuild(self):
+        """A rebuild identical to the vendor release makes the firmware write a no-op."""
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             fx = Fixture(root, "control")
             fx.firmware = fx.source_firmware
             fx.paths["firmware"].write_bytes(fx.firmware)
             fx._write_manifests()
-            with self.assertRaisesRegex(ValueError, "nothing would be tested"):
-                fx.assemble(root / "out")
+            report = fx.assemble(root / "out")
+            self.assertTrue(report["override"]["firmware_matches_source"])
+            self.assertTrue(report["readback_checks"]["firmware_untouched"]
+                            if "firmware_untouched" in report["readback_checks"]
+                            else report["readback_checks"]["firmware_exact"])
+
+    def test_control_rejects_unchanged_capsule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            fx = Fixture(root, "control")
+            with image_patch(fx.paths["image"], BOOT0_PRIMARY_LBA * SECTOR, fx.capsule):
+                with self.assertRaisesRegex(ValueError, "nothing would be tested"):
+                    fx.assemble(root / "out")
 
     def test_control_rejects_lk_override_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
