@@ -203,7 +203,7 @@ pub fn cores_for(machine: MachineId) -> impl Iterator<Item = &'static CoreSpec> 
 ///
 /// This is the device-facing alternative to `cores_for(MachineId)`: the latter
 /// intentionally retains compatibility metadata for non-product platforms.
-pub fn h700_cores_for(platform: Platform) -> impl Iterator<Item = &'static CoreSpec> {
+pub fn h700_linkslot_cores_for(platform: Platform) -> impl Iterator<Item = &'static CoreSpec> {
     let machine = platform.is_h700_visible().then_some(platform.machine().id);
     CORES
         .iter()
