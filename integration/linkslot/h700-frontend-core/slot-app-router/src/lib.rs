@@ -569,8 +569,14 @@ mod tests {
         assert_eq!(route_app_input(AppInputOwner::Playing, Action::GbaDown(Btn::A)), AppInputCommand::DelegateToApp);
     }
     #[test]
-    fn all_quick_rows_keep_navigation_inside_their_page() {
+    fn all_quick_rows_keep_navigation_inside_their_page_or_are_h700_hidden() {
         for row in QuickRow::ALL {
+            if row.page().is_empty() {
+                assert!(matches!(row, QuickRow::FcMask | QuickRow::SfcMask));
+                assert_eq!(row.up(), row);
+                assert_eq!(row.down(), row);
+                continue;
+            }
             assert!(row.page().contains(&row));
             assert!(row.page().contains(&row.up()));
             assert!(row.page().contains(&row.down()));
