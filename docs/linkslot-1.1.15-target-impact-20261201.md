@@ -14,11 +14,11 @@
 
 特别重要：上游 main 的 `Platform::BUILTIN` 仍包含六个平台（GBA、GB、GBC、FC、SFC、MD），而 `Platform::ALL` 还包含 Arcade、NeoGeo。**不能直接用上游 ALL/BUILTIN 作为 H700 UI 列表。** 本次已在 H700 no_std slot-model 增加 `Platform::H700_VISIBLE`，以及产品专用的 `h700_machines()`、`h700_machine_by_dir()`、`h700_linkslot_cores_for()`：机种枚举只返回 GBA/GB/GBC；非目标目录查找返回 None；非目标平台的核心列表为空。对应 host 回归覆盖目录和核心过滤。 其中 `h700_linkslot_cores_for()` 仅过滤 Linkslot 1.0.49 的 CoreSpec 元数据（GB/GBC 在该上游表中只有 mGBA），**不能当作 H700 最终核心清单**。项目已经确定的核心策略仍是 GB/GBC 默认 Gambatte、mGBA 可选；GBA 默认 mGBA、gpSP 备选、armGBA 保留候选。实际 H700 Core ABI 核心目录与 UI 必须按 `emulator-save-compatibility.md` 单独组装。现有更宽的六项 enum/MACHINES 顺序暂时保留，以免改变历史 slot.state / 配置槽位索引。
 
-H700 的三平台约束已经不仅停留在模型 helper：H700 1.0.49 overlay patcher 会在隔离 Linkslot App 中将 `shelves_of()` 的货架集合、`find_follow_cart()` / `find_follow_cart_named()` 的对端平台查找、ROM scanner 的枚举来源、合集导入平台解析及合集导出入口统一改为 `Platform::H700_VISIBLE`。Quick Menu 的遮罩页只保留 GB/GBC；FC/SFC 的旧 `QuickRow` 枚举值仍保留但没有 UI page，且导航保持原地，以维持历史 discriminant/index。测试覆盖 shelf rows、peer lookup、scanner directory rejection、collection parser/export guard 和 mask menu。
+H700 的三平台约束已经进入隔离的完整 Linkslot 1.0.49 App overlay，而不只是模型 helper：货架初始化和 ROM scanner 只枚举 `Platform::H700_VISIBLE`；网络跟随查找、合集导入解析和合集导出入口拒绝 FC/SFC/MD；Web ROM sidecar API 与浏览器运行 API 复用同一个 H700 合集平台解析器；Web 存档列表仅扫描 GBA/GB/GBC，存档路径 API 也拒绝其他平台目录。Quick Menu 的遮罩页只保留 GB/GBC；FC/SFC 的旧 `QuickRow` 枚举值仍保留但没有 UI page，且导航保持原地，以维持历史 discriminant/index。普通 Web 文件管理器仍是通用整卡文件浏览器，不作为游戏库或 ROM 启动入口。测试覆盖 shelf rows、peer lookup、scanner directory rejection、collection parser/export guard、Web ROM parser、Web save listing/path validation 和 mask menu。
 
-最新 runtime run [#46584427371](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46584427371) success：no_std workspace tests、renderer/business overlay、upstream input/model regression、完整 Linkslot Frontend 编译、H700 App visibility tests、scanner visibility tests，以及 C input ABI AArch32/AArch64 job 全部通过。失败的前几轮暴露了通用 QuickRow 导航测试对被隐藏兼容枚举的假设，现已修正为允许 FC/SFC 遮罩行保持空页而不改变 88 项枚举索引。
+最新 runtime run [#46586447713](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46586447713) success：no_std workspace tests、renderer/business overlay、upstream input/model regression、完整 Linkslot Frontend 编译、H700 App/Web visibility tests、scanner visibility tests，以及 C input ABI AArch32/AArch64 job 全部通过。App/Web 过滤用例 9/9、scanner 目录过滤 1/1。此前 QuickRow 导航测试暴露了通用测试对被隐藏兼容枚举的假设，现已修正为允许 FC/SFC 遮罩行保持空页而不改变 88 项枚举索引。
 
-**验证边界：** 这是 Linkslot main 1.0.49 的隔离 host/App overlay 与交叉编译验证，不是 1.1.15 已移植，也不是设备上运行的 UI 验证；完整 App 仍未连接到可启动 LK。C 阶段接入后仍需验证最终设备构建与真实输入/显示路径。
+**验证边界：** 这是 Linkslot main 1.0.49 的隔离 host/App/Web overlay 与交叉编译验证，不是 1.1.15 已移植，也不是设备上运行的 UI 验证；完整 App 运行图仍未连接到可启动 LK。C 阶段接入后仍需验证最终设备构建与真实输入/显示路径。
 
 ## 来源与变化规模
 
