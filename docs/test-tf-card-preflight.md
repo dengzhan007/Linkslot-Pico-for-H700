@@ -1,6 +1,6 @@
 # RG34XX 专用测试 TF 镜像：写卡前检查清单
 
-**状态：** 候选镜像已组装并读回校验通过（清单见 §3.5），可以进入写卡与首测；状态仍是 `bootable=false`、`installable=false`。此清单与 §4.5 的流程都不构成设备执行授权。
+**状态：** UART-enabled 候选已由 CI 端到端重建、读回校验并上传压缩 artifact（见 §3.5）；但 `bootable=false`、`installable=false`、`hardware_qualified=false`。BL33 slot memory ownership gate 未闭合、执行授权未取得，**当前不得写卡或上机**。此清单与 §4.5 只记录未来操作条件，不构成设备执行授权。
 
 ## 1. 输入要求
 
@@ -97,6 +97,9 @@ python3 scripts/build-h700-test-tf-image.py \
 | 写入范围 2 | offset 197,132,288 / 287,232 B，firmware `37af672c5aa2e0e06832d67894aa2afeeb1d3cc1b7a39e21eaf5dee06380b52c`（内含 6,420 B raw `3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a`） |
 | 与源镜像差异 | capsule 59 B + firmware 19,582 B（全部在 32 KiB loader extent 内）+ 其余 0 B |
 | 读回 | `readback_checks` 五项全 true，`source_unchanged=true` |
+| CI 复现 | `h700-uart-native-reproduction` run [#46561380945](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561380945)，artifact #15446063411（`h700-uart-minimal-lk-candidate-46561380945`） |
+| 压缩交付 | `rg34xx-h700-test-candidate.img.zst`，93,876,875 B；SHA-256 `6cbcc52dd830ba12c127eb13b4e39fc19911caa721888fc32fbaae8dcd5d4cd2`；下载后 `zstd -t` 通过 |
+| 候选资格 | `bootable=false` / `installable=false` / `hardware_qualified=false` / `device_io_performed=false` / `payload_execution_authorized=false` / `H700_MEMORY_LAYOUT_APPROVED=false` |
 
 **预期观察**（对应验收）：候选镜像把 vendor u-boot 换成了 LK，因此它**不会**走到 Linux、**不会**出现 `rg34xx login:`。唯一成功标记是 P3 上读到 LK 自己打印的 `H700_MINIMAL_LK_ENTRY`。
 
@@ -159,7 +162,7 @@ $h.TransformFinalBlock($buf, 0, 0) | Out-Null
 
 ## 5. 当前禁止事项与剩余门槛
 
-**当前不得据此镜像直接上机启动。** 组装器验证的是文件和布局，不等于实机 BootROM 执行证明。当前 capsule 位于 stock primary LBA16（8 KiB）；独立 H700-family ROM 分析报告支持 128 KiB image load，并在 primary checksum failure 时回退 LBA512。该报告涉及 RG34XX-SP 与 RG40XX V，但原始 ROM dumps 未公开，因此对本机 RG34XX 非 SP 仍属家族级佐证，不是直接硅片资格化。通用 Allwinner 文档中的 LBA256 位置不能覆盖这份 H700-specific LBA512 证据，也不是把候选移位的理由。真正未闭合的门仍包括 BL33 槽硅片侧 ownership、跨 RMR3 的物理 WDT 保持、UART0 板级接入与观测。
+**当前不得据此镜像直接上机启动。** 组装器验证的是文件和布局，不等于实机 BootROM 执行证明。当前 capsule 位于 stock primary LBA16（8 KiB）；独立 H700-family ROM 分析报告支持 128 KiB image load，并在 primary checksum failure 时回退 LBA512。该报告涉及 RG34XX-SP 与 RG40XX V，但原始 ROM dumps 未公开，因此对本机 RG34XX 非 SP 仍属家族级佐证，不是直接硅片资格化。通用 Allwinner 文档中的 LBA256 位置不能覆盖这份 H700-specific LBA512 证据，也不是把候选移位的理由。真正未闭合的门仍包括 BL33 槽硅片侧 ownership、跨 RMR3 的物理 WDT 保持，以及 BL33 入口处 UART0 的 clock/SPC/fuse 可访问性（P3/PH0/TX 板级 net 已实机确认；本机入口 access 仍未证实）。
 
 因此当前状态仍为：
 
