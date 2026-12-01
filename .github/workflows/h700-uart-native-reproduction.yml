@@ -494,7 +494,7 @@ jobs:
           preflight = json.loads((candidate / "preflight.json").read_text())
           image = candidate / "rg34xx-h700-test-candidate.img"
           expected_source = "6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0"
-          expected_candidate = "88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918"
+          expected_candidate = "91e08006d9f1bd84667041b338339b7522c22ba588ad5bacf396daf5e9595e4b"
           assert source["usable_as_source"] is True and source["source_sha256"] == expected_source
           assert preflight["source_sha256"] == expected_source
           assert preflight["output_bytes"] == 1498415104
