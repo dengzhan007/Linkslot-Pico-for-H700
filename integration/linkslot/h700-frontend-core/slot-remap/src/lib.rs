@@ -59,19 +59,28 @@ impl Remap {
 
     /// Apply the legacy layout with Linkslot's stock controls.
     pub fn feed(&mut self, event: RawEvent, layout: ButtonLayout) -> Option<RawEvent> {
-        let controls = Controls::default();
-        self.feed_with(event, layout, &controls)
+        self.feed_with_cached_active(event, layout, &Controls::default(), false)
     }
 
-    /// Apply a resolved Linkslot Controls map and the legacy shoulder layout.
-    ///
-    /// The physical-to-logical choice is captured on Down and reused on Up,
-    /// even if the caller replaces the Controls map while the key is held.
+    /// Resolve whether controls are customized once, then use this method for
+    /// each event. The runtime caches that flag when controls are loaded/replaced.
     pub fn feed_with(
         &mut self,
         event: RawEvent,
         layout: ButtonLayout,
         controls: &Controls,
+    ) -> Option<RawEvent> {
+        self.feed_with_cached_active(event, layout, controls, !controls.is_default())
+    }
+
+    /// Hot-path variant for a caller that cached Controls::is_default().
+    /// The mapping and held-key table remain fixed-capacity and allocation-free.
+    pub fn feed_with_cached_active(
+        &mut self,
+        event: RawEvent,
+        layout: ButtonLayout,
+        controls: &Controls,
+        controls_active: bool,
     ) -> Option<RawEvent> {
         let physical = match event {
             RawEvent::Down(button) | RawEvent::Up(button) => button,
@@ -89,15 +98,23 @@ impl Remap {
             }
         }
 
-        let controls_active = controls != &Controls::default();
         let mapped = if controls_active {
             Self::controls_map(controls, physical, &self.held)
         } else {
             None
         };
 
-        // Preserve upstream pass-through for keys outside the legacy layout.
-        // Hardware-only Menu/volume/power/lid events are not remappable.
+        // An explicit NONE removes that logical row's stock physical key.
+        // Another configured row may still own the same key; controls_map
+        // wins first in that case. Preserve passthrough for non-device events.
+        if mapped.is_none() && controls_active
+            && Self::explicitly_unbound(controls, physical)
+        {
+            return None;
+        }
+
+        // Preserve the identity fast path for ordinary keys, while hardware-only
+        // Menu/volume/power/lid events remain outside the remappable Device set.
         if mapped.is_none() && !Self::layout_key(physical) {
             return Some(event);
         }
@@ -122,13 +139,18 @@ impl Remap {
         }
     }
 
+    fn explicitly_unbound(controls: &Controls, physical: Btn) -> bool {
+        GameButton::CONFIGURED.iter().copied().any(|game_button| {
+            controls.game(game_button).is_none()
+                && game_button.default_device().to_button() == physical
+        })
+    }
+
     fn controls_map(
         controls: &Controls,
         physical: Btn,
         held: &[Option<Held>; MAX_TRACKED_BUTTONS],
     ) -> Option<Btn> {
-        let defaults = Controls::default();
-
         // Chords take precedence over every plain binding that shares a key.
         GameButton::CONFIGURED.iter().copied().find_map(|game_button| {
             let binding = controls.game(game_button)?;
@@ -156,7 +178,7 @@ impl Remap {
                 let binding = controls.game(game_button)?;
                 if binding.modifier.is_some()
                     || binding.button.to_button() != physical
-                    || Some(binding) == defaults.game(game_button)
+                    || binding == Binding::plain(game_button.default_device())
                 {
                     return None;
                 }
@@ -174,7 +196,6 @@ impl Remap {
             })
         })
     }
-
     const fn game_button(button: GameButton) -> Btn {
         match button {
             GameButton::Up => Btn::Up,
@@ -364,6 +385,33 @@ mod tests {
         assert_eq!(remap.held_count(), 0);
     }
 
+    #[test]
+    fn explicit_none_unbinds_its_default_physical_key() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, None);
+        let mut remap = Remap::new();
+        assert_eq!(remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &controls), None);
+        assert_eq!(remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &controls), None);
+    }
+
+    #[test]
+    fn another_binding_may_still_claim_a_key_whose_default_row_is_none() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, None);
+        controls.set_game(GameButton::B, Some(Binding::plain(Device::A)));
+        let mut remap = Remap::new();
+        assert_eq!(remap.feed_with(RawEvent::Down(A), ButtonLayout::Off, &controls), Some(RawEvent::Down(B)));
+        assert_eq!(remap.feed_with(RawEvent::Up(A), ButtonLayout::Off, &controls), Some(RawEvent::Up(B)));
+    }
+
+    #[test]
+    fn an_unrelated_device_button_is_not_swallowed_by_another_rows_none() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::A, None);
+        let mut remap = Remap::new();
+        assert_eq!(remap.feed_with(RawEvent::Down(B), ButtonLayout::Off, &controls), Some(RawEvent::Down(B)));
+        assert_eq!(remap.feed_with(RawEvent::Up(B), ButtonLayout::Off, &controls), Some(RawEvent::Up(B)));
+    }
     #[test]
     fn reset_clears_held_physical_keys() {
         let mut remap = Remap::new();

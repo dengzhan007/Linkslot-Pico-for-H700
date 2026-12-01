@@ -427,6 +427,19 @@ impl Controls {
         }
     }
 
+    /// Whether this standalone map is exactly the stock identity map.
+    /// Call when loading/replacing controls and cache the result in the runtime;
+    /// do not recompute it for every input edge.
+    pub fn is_default(&self) -> bool {
+        if self.custom.iter().any(|custom| *custom)
+            || self.platform.iter().any(|map| map.iter().any(Option::is_some))
+        {
+            return false;
+        }
+        GameButton::CONFIGURED.iter().copied().all(|button| {
+            self.fallback[button.index()] == Some(Binding::plain(button.default_device()))
+        })
+    }
     pub fn parse_config(text: &str) -> Controls {
         enum Section {
             Fallback,

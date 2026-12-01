@@ -74,6 +74,7 @@ pub struct H700EventLoop<'a> {
     input: H700GestureInput<'a>,
     remap: Remap,
     controls: Controls,
+    controls_active: bool,
     layout: ButtonLayout,
 }
 
@@ -104,17 +105,20 @@ impl<'a> H700EventLoop<'a> {
     ) -> Result<Self, RuntimeInitError> {
         let clock = H700MonotonicClock::new(time_service).map_err(RuntimeInitError::Time)?;
         let input = H700GestureInput::new(input_service).map_err(RuntimeInitError::Input)?;
+        let controls_active = !controls.is_default();
         Ok(Self {
             clock,
             input,
             remap: Remap::new(),
             controls,
+            controls_active,
             layout,
         })
     }
 
     /// Replace the active game map without stranding already-held keys.
     pub fn set_controls(&mut self, controls: Controls, layout: ButtonLayout) {
+        self.controls_active = !controls.is_default();
         self.controls = controls;
         self.layout = layout;
     }
@@ -125,9 +129,10 @@ impl<'a> H700EventLoop<'a> {
         let now = self.clock.now_ms();
         let remap = &mut self.remap;
         let controls = &self.controls;
+        let controls_active = self.controls_active;
         let layout = self.layout;
         let actions = self.input.poll_actions_with(now, |event| {
-            remap.feed_with(event, layout, controls)
+            remap.feed_with_cached_active(event, layout, controls, controls_active)
         });
         let actions_dispatched = actions.len();
         for action in actions.iter().copied() {
@@ -806,9 +811,25 @@ mod tests {
         queue.len = 2;
         main_loop.step(&mut app);
 
+        // A later edge must use the newly cached identity-map state.
+        queue.events[2] = H700InputEvent {
+            button: slot_input::H700_BTN_B,
+            state: H700_INPUT_PRESSED,
+            reserved: 0,
+        };
+        queue.events[3] = H700InputEvent {
+            button: slot_input::H700_BTN_B,
+            state: H700_INPUT_RELEASED,
+            reserved: 0,
+        };
+        queue.len = 4;
+        main_loop.step(&mut app);
+
         assert_eq!(app.actions, alloc::vec![
             Action::GbaDown(slot_input::Btn::A),
             Action::GbaUp(slot_input::Btn::A),
+            Action::GbaDown(slot_input::Btn::B),
+            Action::GbaUp(slot_input::Btn::B),
         ]);
     }
 
