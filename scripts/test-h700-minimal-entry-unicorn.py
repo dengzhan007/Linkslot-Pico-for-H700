@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Execute the linked H700 minimal BL33 path in Unicorn, with all MMIO forbidden.
+"""Execute the linked H700 minimal BL33 path in Unicorn.
 
-This is a host-only control-flow proof. It does not model the BL31 handoff,
-cache coherency, peripheral permissions, physical clocks/pads, or silicon.
+MMIO is forbidden by default. An optional synthetic UART0 model permits only
+USR reads and THR writes, allowing the UART-enabled LK entry marker to be
+captured without modeling physical peripheral behavior.
 """
 from __future__ import annotations
 
