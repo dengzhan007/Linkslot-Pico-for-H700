@@ -251,12 +251,8 @@ impl QuickRow {
         QuickRow::ColourCorrection,
     ];
 
-    pub const MASKS: [QuickRow; 4] = [
-        QuickRow::FcMask,
-        QuickRow::GbMask,
-        QuickRow::GbcMask,
-        QuickRow::SfcMask,
-    ];
+    /// H700 product only exposes GB/GBC screen masks; FC/SFC are compatibility metadata.
+    pub const MASKS: [QuickRow; 2] = [QuickRow::GbMask, QuickRow::GbcMask];
 
     pub const THEMES: [QuickRow; 3] = [
         QuickRow::ThemeDefault,
@@ -1092,6 +1088,11 @@ impl QuickRow {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn h700_masks_menu_exposes_only_gb_and_gbc() {
+        assert_eq!(QuickRow::MASKS, [QuickRow::GbMask, QuickRow::GbcMask]);
+    }
+
     use super::*;
 
     #[test]
