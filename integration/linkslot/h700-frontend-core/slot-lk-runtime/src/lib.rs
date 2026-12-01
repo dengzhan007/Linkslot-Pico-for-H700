@@ -5,6 +5,7 @@ extern crate alloc;
 use core::{ffi::c_void, mem::size_of};
 
 use slot_input::{Action, H700GestureInput, H700InputError, H700InputServiceV1, Millis};
+use slot_remap::{ButtonLayout, Controls, Remap};
 
 pub const H700_TIME_ABI_VERSION: u32 = 1;
 pub type H700MonotonicMs = unsafe extern "C" fn(context: *mut c_void) -> u64;
@@ -71,6 +72,9 @@ pub struct StepReport {
 pub struct H700EventLoop<'a> {
     clock: H700MonotonicClock<'a>,
     input: H700GestureInput<'a>,
+    remap: Remap,
+    controls: Controls,
+    layout: ButtonLayout,
 }
 
 impl<'a> H700EventLoop<'a> {
@@ -78,17 +82,53 @@ impl<'a> H700EventLoop<'a> {
         time_service: &'a H700TimeServiceV1,
         input_service: &'a H700InputServiceV1,
     ) -> Result<Self, RuntimeInitError> {
-        let clock = H700MonotonicClock::new(time_service).map_err(RuntimeInitError::Time)?;
-        let input = H700GestureInput::new(input_service).map_err(RuntimeInitError::Input)?;
-        Ok(Self { clock, input })
+        Self::new_with_controls(
+            time_service,
+            input_service,
+            Controls::default(),
+            ButtonLayout::Off,
+        )
     }
 
-    /// Drain input, dispatch ordered Linkslot actions, then tick the app once.
-    /// Actions are borrowed from the gesture adapter's preallocated buffer and
-    /// remain valid only until the next call.
+    /// Construct the event loop with one already-resolved game controls map.
+    ///
+    /// Call `controls.effective(platform)` before entering the game. This keeps
+    /// platform selection out of the input hot path and copies only fixed-size
+    /// state. Replacing controls later preserves the mapping of held keys until
+    /// their matching Up events arrive.
+    pub fn new_with_controls(
+        time_service: &'a H700TimeServiceV1,
+        input_service: &'a H700InputServiceV1,
+        controls: Controls,
+        layout: ButtonLayout,
+    ) -> Result<Self, RuntimeInitError> {
+        let clock = H700MonotonicClock::new(time_service).map_err(RuntimeInitError::Time)?;
+        let input = H700GestureInput::new(input_service).map_err(RuntimeInitError::Input)?;
+        Ok(Self {
+            clock,
+            input,
+            remap: Remap::new(),
+            controls,
+            layout,
+        })
+    }
+
+    /// Replace the active game map without stranding already-held keys.
+    pub fn set_controls(&mut self, controls: Controls, layout: ButtonLayout) {
+        self.controls = controls;
+        self.layout = layout;
+    }
+
+    /// Drain physical input, remap it, dispatch ordered Linkslot actions, then
+    /// tick the app once. All three stages reuse fixed/preallocated storage.
     pub fn step<H: ActionHandler>(&mut self, handler: &mut H) -> StepReport {
         let now = self.clock.now_ms();
-        let actions = self.input.poll_actions(now);
+        let remap = &mut self.remap;
+        let controls = &self.controls;
+        let layout = self.layout;
+        let actions = self.input.poll_actions_with(now, |event| {
+            remap.feed_with(event, layout, controls)
+        });
         let actions_dispatched = actions.len();
         for action in actions.iter().copied() {
             handler.handle_action(action, now);
@@ -190,6 +230,25 @@ impl<'a, C> H700RuntimeSession<'a, C> {
     where
         F: FnOnce() -> Result<C, E>,
     {
+        Self::bootstrap_with_controls(
+            services,
+            Controls::default(),
+            ButtonLayout::Off,
+            open_static_core,
+        )
+    }
+
+    /// Bootstrap with the resolved per-game controls map and legacy layout.
+    /// The same newlib/VFS and core-open ordering applies as in `bootstrap`.
+    pub fn bootstrap_with_controls<E, F>(
+        services: &'a H700RuntimeServicesV2,
+        controls: Controls,
+        layout: ButtonLayout,
+        open_static_core: F,
+    ) -> Result<Self, H700BootstrapError<E>>
+    where
+        F: FnOnce() -> Result<C, E>,
+    {
         if services.abi_version != H700_RUNTIME_SERVICES_ABI_VERSION {
             return Err(H700BootstrapError::ServicesVersionMismatch);
         }
@@ -213,8 +272,13 @@ impl<'a, C> H700RuntimeSession<'a, C> {
 
         // This only validates the time/input service tables and allocates the
         // fixed gesture action buffer; it does not drain input or start a core.
-        let event_loop = H700EventLoop::new(&services.time, &services.input)
-            .map_err(H700BootstrapError::Runtime)?;
+        let event_loop = H700EventLoop::new_with_controls(
+            &services.time,
+            &services.input,
+            controls,
+            layout,
+        )
+        .map_err(H700BootstrapError::Runtime)?;
 
         if !unsafe { install_newlib(services.newlib.context) } {
             return Err(H700BootstrapError::NewlibInstallFailed);
@@ -675,6 +739,114 @@ mod tests {
             events.borrow().as_slice(),
             &[StartupEvent::NewlibInstall, StartupEvent::VfsInstall, StartupEvent::CoreOpen]
         );
+    }
+
+    #[test]
+    fn event_loop_maps_controls_before_linkslot_gestures() {
+        let mut clock = ClockState { now: 10 };
+        let mut queue = QueueState {
+            events: [
+                H700InputEvent { button: slot_input::H700_BTN_B, state: H700_INPUT_PRESSED, reserved: 0 },
+                H700InputEvent { button: slot_input::H700_BTN_B, state: H700_INPUT_RELEASED, reserved: 0 },
+                H700InputEvent::default(),
+                H700InputEvent::default(),
+            ],
+            len: 2,
+            consumed: 0,
+        };
+        let time = time_service(&mut clock);
+        let input = input_service(&mut queue);
+        let mut controls = Controls::default();
+        controls.set_game(
+            slot_remap::GameButton::A,
+            Some(slot_remap::Binding::plain(slot_remap::Device::B)),
+        );
+        let mut main_loop = H700EventLoop::new_with_controls(
+            &time, &input, controls, ButtonLayout::Off,
+        ).unwrap();
+        let mut app = TestApp::default();
+
+        let report = main_loop.step(&mut app);
+        assert_eq!(report.actions_dispatched, 2);
+        assert_eq!(app.actions, alloc::vec![Action::GbaDown(slot_input::Btn::A), Action::GbaUp(slot_input::Btn::A)]);
+    }
+
+    #[test]
+    fn replacing_controls_does_not_change_a_held_buttons_release_mapping() {
+        let mut clock = ClockState { now: 20 };
+        let mut queue = QueueState {
+            events: [
+                H700InputEvent { button: slot_input::H700_BTN_B, state: H700_INPUT_PRESSED, reserved: 0 },
+                H700InputEvent::default(),
+                H700InputEvent::default(),
+                H700InputEvent::default(),
+            ],
+            len: 1,
+            consumed: 0,
+        };
+        let time = time_service(&mut clock);
+        let input = input_service(&mut queue);
+        let mut controls = Controls::default();
+        controls.set_game(
+            slot_remap::GameButton::A,
+            Some(slot_remap::Binding::plain(slot_remap::Device::B)),
+        );
+        let mut main_loop = H700EventLoop::new_with_controls(
+            &time, &input, controls, ButtonLayout::Off,
+        ).unwrap();
+        let mut app = TestApp::default();
+
+        main_loop.step(&mut app);
+        main_loop.set_controls(Controls::default(), ButtonLayout::Off);
+        queue.events[1] = H700InputEvent {
+            button: slot_input::H700_BTN_B,
+            state: H700_INPUT_RELEASED,
+            reserved: 0,
+        };
+        queue.len = 2;
+        main_loop.step(&mut app);
+
+        assert_eq!(app.actions, alloc::vec![
+            Action::GbaDown(slot_input::Btn::A),
+            Action::GbaUp(slot_input::Btn::A),
+        ]);
+    }
+
+    #[test]
+    fn modifier_chord_mapping_flows_through_the_runtime_input_pipeline() {
+        let mut clock = ClockState { now: 30 };
+        let mut queue = QueueState {
+            events: [
+                H700InputEvent { button: slot_input::H700_BTN_A, state: H700_INPUT_PRESSED, reserved: 0 },
+                H700InputEvent { button: slot_input::H700_BTN_B, state: H700_INPUT_PRESSED, reserved: 0 },
+                H700InputEvent { button: slot_input::H700_BTN_B, state: H700_INPUT_RELEASED, reserved: 0 },
+                H700InputEvent { button: slot_input::H700_BTN_A, state: H700_INPUT_RELEASED, reserved: 0 },
+            ],
+            len: 4,
+            consumed: 0,
+        };
+        let time = time_service(&mut clock);
+        let input = input_service(&mut queue);
+        let mut controls = Controls::default();
+        controls.set_game(
+            slot_remap::GameButton::Start,
+            Some(slot_remap::Binding::with(
+                slot_remap::Modifier::Button(slot_remap::Device::A),
+                slot_remap::Device::B,
+            )),
+        );
+        let mut main_loop = H700EventLoop::new_with_controls(
+            &time, &input, controls, ButtonLayout::Off,
+        ).unwrap();
+        let mut app = TestApp::default();
+
+        main_loop.step(&mut app);
+        assert_eq!(app.actions, alloc::vec![
+            Action::GbaDown(slot_input::Btn::A),
+            Action::GbaDown(slot_input::Btn::Start),
+            Action::GbaUp(slot_input::Btn::Start),
+            Action::GbaUp(slot_input::Btn::A),
+        ]);
     }
 
 }
