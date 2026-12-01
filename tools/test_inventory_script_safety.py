@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "collect-rg34xx-readonly-inventory.sh"
+PFN_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "collect-rg34xx-dram-pfn-readonly.sh"
 
 
 class InventoryScriptSafetyTests(unittest.TestCase):
@@ -70,6 +71,45 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         )
         offenders = [line for line in source.splitlines() if forbidden.search(line)]
         self.assertEqual(offenders, [])
+
+    def test_bl31_retention_pfn_collector_reads_both_source_pages_without_writing(self):
+        source = PFN_SCRIPT.read_text(encoding="utf-8")
+        lines = source.splitlines()
+        self.assertIn("PFN_DEC=262144", source)
+        self.assertIn("SECOND_PFN_DEC=393216", source)
+        self.assertIn("physical_source_window=[0x40000000,0x40000140)", source)
+        self.assertIn("secondary_physical_source_window=[0x60000000,0x60000140)", source)
+        self.assertIn('read_page_metadata "kpageflags" "/proc/kpageflags"', source)
+        self.assertIn('read_page_metadata "kpagecount" "/proc/kpagecount"', source)
+        self.assertIn('read_secondary_metadata "kpageflags" "/proc/kpageflags"', source)
+        self.assertIn('read_secondary_metadata "kpagecount" "/proc/kpagecount"', source)
+        dd_lines = [line.strip() for line in lines if re.match(r"^\\s*dd\\s+", line)]
+        self.assertEqual(len(dd_lines), 4)
+        for line in dd_lines:
+            self.assertIn("if=", line)
+            self.assertIn("bs=8", line)
+            self.assertIn("count=1", line)
+            self.assertNotIn("of=", line)
+            self.assertRegex(line, r"if=\\\"?\\$?path")
+        self.assertIn('for proc_path in /proc/iomem /proc/zoneinfo /proc/buddyinfo /proc/pagetypeinfo /proc/meminfo', source)
+        self.assertNotIn("/dev/mem", source)
+        self.assertNotRegex(source, r"(?i)\\b(?:reboot|poweroff|fw_setenv|flashcp|flash_erase|nandwrite|sunxi-fel|i2cdetect|i2cget|i2cset)\\b")
+        self.assertNotRegex(source, r">\\s*/(?:proc|sys)/")
+        self.assertNotIn("mount -t", source)
+
+    def test_adb_inventory_wrapper_runs_and_decodes_dual_pfn_capture(self):
+        runner = SCRIPT.parent / "run-rg34xx-inventory.ps1"
+        source = runner.read_text(encoding="utf-8")
+        self.assertIn('$PfnCollector = Join-Path $PSScriptRoot "collect-rg34xx-dram-pfn-readonly.sh"', source)
+        self.assertIn('$PfnAuditor = Join-Path $RepoRoot "scripts\\\\audit-rg34xx-dram-pfn-metadata.py"', source)
+        self.assertIn("& adb @adbPrefix push $PfnCollector $remotePfnScript", source)
+        self.assertIn("$pfnLines = @(& adb @adbPrefix shell sh $remotePfnScript)", source)
+        self.assertIn('[System.IO.File]::WriteAllLines($pfnCapture, [string[]]$pfnLines, [System.Text.Encoding]::ASCII)', source)
+        self.assertIn("& $pythonExe @pythonArgs $PfnAuditor --input $pfnCapture --out-dir", source)
+        self.assertIn('dram-pfn-metadata.txt', source)
+        self.assertIn('dram-pfn-metadata\\\\DRAM-PFN-METADATA.json', source)
+        self.assertIn('Read-only DRAM PFN metadata collection failed.', source)
+        self.assertIn('PFN metadata was preserved raw', source)
 
     def test_env_partition_is_discovered_by_exact_gpt_label(self):
         self.assertIn('for node in /sys/class/block/"$BASE"p*', self.source)
