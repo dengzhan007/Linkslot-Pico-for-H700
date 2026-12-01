@@ -5,9 +5,6 @@ on:
     paths:
       - ".github/workflows/rg34xx-target-dtb-led-audit.yml"
       - "tools/audit_rg34xx_target_dtb_leds.py"
-      - "docs/rg34xx-led-identity-crosscheck-20261129.md"
-      - "docs/rg34xx-led-source-boundary-20261129.md"
-      - "docs/PROJECT-STATUS.md"
   workflow_dispatch:
 
 permissions:

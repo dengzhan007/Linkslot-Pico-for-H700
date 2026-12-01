@@ -85,11 +85,6 @@ on:
       - "platform/h700/**"
       - "project/rg34xx_h700.mk"
       - "target/rg34xx_h700/rules.mk"
-      - "docs/linkslot-1.0.45-portability-update.md"
-      - "docs/linkslot-1.0.49-1.1.0-refresh.md"
-      - "docs/upstream-baselines.md"
-      - "docs/linkslot-h700-runtime-architecture.md"
-      - "docs/roadmap.md"
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -140,8 +135,6 @@ on:
       - "scripts/test-h700-fat-images.sh"
       - "platform/h700/storage/fat/**"
       - "platform/h700/storage/mmc/**"
-      - "docs/h700-mmc-board-profile.md"
-      - "docs/h700-gpt-readonly.md"
       - "scripts/test-h700-mmc-board-profile.sh"
       - "scripts/test-h700-gpt-readonly.sh"
       - "scripts/test-h700-sunxi-mmc-clock.sh"
@@ -178,7 +171,6 @@ on:
       - "scripts/test-h700-input-service-abi.py"
       - "scripts/test-h700-input-queue.py"
       - "scripts/test-h700-input-queue.c"
-      - "docs/h700-lk-project.md"
       - "integration/linkslot/h700-render-core/**"
       - "integration/linkslot/h700-frontend-core/**"
   workflow_dispatch:

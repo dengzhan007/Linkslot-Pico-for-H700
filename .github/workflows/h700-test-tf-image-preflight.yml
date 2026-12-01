@@ -13,8 +13,6 @@ on:
       - ".github/workflows/h700-uart-native-reproduction.yml"
       - "tests/test_build_h700_test_tf_image.py"
       - "tests/test_h700_control_image.py"
-      - "docs/test-tf-card-preflight.md"
-      - "docs/h700-control-image-plan.md"
   workflow_dispatch:
 
 permissions:

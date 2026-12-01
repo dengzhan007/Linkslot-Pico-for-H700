@@ -12,7 +12,6 @@ on:
       - "tools/audit-monitor-pio-inheritance.py"
       - "tools/audit-monitor-bl33-slot-accesses.py"
       - "tools/test-audit-monitor-bl33-slot-accesses.py"
-      - "docs/rg34xx-bl33-cache-mmu-handoff-audit-20261129.md"
 
 permissions:
   contents: read
