@@ -8,7 +8,7 @@ The H700 product supports **GBA, GB and GBC only**. `Platform::H700_VISIBLE` is 
 
 - `h700_machines()` supplies the only machine rows a shelf or scanner may enumerate.
 - `h700_machine_by_dir(dir)` resolves only `Games/GBA`, `Games/GB` and `Games/GBC`; other platform directories return `None`.
-- `h700_cores_for(platform)` supplies only the cores permitted by this product: GBA → mGBA/gpSP/armGBA; GB/GBC → mGBA; every other platform → empty.
+- `h700_linkslot_cores_for(platform)` filters only the pinned Linkslot `CoreSpec` metadata: GBA → mGBA/gpSP/armGBA; GB/GBC → mGBA; every other platform → empty. This is **not** the final H700 static-core catalogue. The project core policy in [emulator-save-compatibility.md](../../../docs/emulator-save-compatibility.md) remains GB/GBC: Gambatte default, mGBA optional; GBA: mGBA default, gpSP alternative, armGBA candidate. The future H700 Core ABI registry/UI must layer that product policy on top rather than treating Linkslot's `CoreSpec` as the complete device core list.
 
 Device UI, ROM scanning, search, per-platform settings and core pickers must use these H700-specific functions. Do not enumerate `Platform::ALL`/`MACHINES` or call the general `by_dir()` / `cores_for()` APIs to generate product-visible entries.
 
