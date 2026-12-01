@@ -470,6 +470,86 @@ jobs:
           print(json.dumps({k: report[k] for k in ("spl", "capsule", "stock_boot0_sha256")}, indent=2))
           assert report["capsule"]["bytes"] == 131072, "outer capsule is not 128 KiB"
           PY
+      - name: Verify source and assemble the UART candidate disk image (host-only)
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-h700-source-image.py \
+            --source-disk build/source/baseos-rg34xx.img \
+            --report build/reproduction/source-image-report.json
+          python3 scripts/build-h700-test-tf-image.py \
+            --source-disk build/source/baseos-rg34xx.img \
+            --profile build/reproduction/profiles/uart-profile.json \
+            --lk-raw .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw \
+            --capsule .ci/baseos/build/capsule-uart/capsule.egon.bin \
+            --firmware .ci/baseos/build/native-uart/firmware.bin \
+            --native-manifest .ci/baseos/build/native-uart/manifest.json \
+            --spl-manifest .ci/baseos/work/h700-loader/mainline/spl-uart/manifest.json \
+            --capsule-manifest .ci/baseos/build/capsule-uart/manifest.json \
+            --output-dir build/reproduction/candidate
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("build/reproduction")
+          candidate = root / "candidate"
+          source = json.loads((root / "source-image-report.json").read_text())
+          preflight = json.loads((candidate / "preflight.json").read_text())
+          image = candidate / "rg34xx-h700-test-candidate.img"
+          expected_source = "6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0"
+          expected_candidate = "88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918"
+          assert source["usable_as_source"] is True and source["source_sha256"] == expected_source
+          assert preflight["source_sha256"] == expected_source
+          assert preflight["output_bytes"] == 1498415104
+          assert preflight["output_sha256"] == expected_candidate
+          assert preflight["source_unchanged"] is True
+          assert all(preflight["readback_checks"].values()), preflight["readback_checks"]
+          assert preflight["hardware_qualified"] is False
+          assert preflight["bootable"] is False
+          assert preflight["installable"] is False
+          assert preflight["device_io_performed"] is False
+          assert preflight["payload_execution_authorized"] is False
+          summary = {
+              "target": "rg34xx",
+              "purpose": "host-only Milestone A candidate artifact; not authorized for device execution",
+              "source_image": {"bytes": source["source_bytes"], "sha256": source["source_sha256"]},
+              "candidate_image": {"file": image.name, "bytes": image.stat().st_size,
+                                  "sha256": hashlib.sha256(image.read_bytes()).hexdigest()},
+              "generation": preflight["generation"],
+              "raw_lk_sha256": preflight["raw_lk_sha256"],
+              "capsule_sha256": preflight["capsule_sha256"],
+              "firmware_sha256": preflight["firmware_sha256"],
+              "readback_checks": preflight["readback_checks"],
+              "source_unchanged": preflight["source_unchanged"],
+              "bootable": False,
+              "installable": False,
+              "hardware_qualified": False,
+              "device_io_performed": False,
+              "payload_execution_authorized": False,
+              "H700_MEMORY_LAYOUT_APPROVED": False,
+          }
+          (candidate / "candidate-artifact.json").write_text(json.dumps(summary, indent=2) + "\n")
+          print(json.dumps(summary, indent=2))
+          PY
+          zstd -T0 -3 --long=27 -f \
+            build/reproduction/candidate/rg34xx-h700-test-candidate.img \
+            -o build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
+          zstd -t build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
+          sha256sum build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst \
+            >> build/reproduction/candidate/SHA256SUMS.txt
+          sha256sum build/reproduction/candidate/rg34xx-h700-test-candidate.img \
+            build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
+      - name: Upload verified UART candidate image artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: h700-uart-minimal-lk-candidate-${{ github.run_id }}
+          path: |
+            build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
+            build/reproduction/candidate/preflight.json
+            build/reproduction/candidate/SHA256SUMS.txt
+            build/reproduction/candidate/candidate-artifact.json
+            build/reproduction/source-image-report.json
+            build/reproduction/profiles/uart-profile.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Preserve diagnostics even when reproduction is blocked
         if: always()
         uses: actions/upload-artifact@v4
