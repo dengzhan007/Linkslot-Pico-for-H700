@@ -17,7 +17,7 @@
 
 GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为约束见 [decisions.md](decisions.md)，详细分层见 [architecture.md](architecture.md)。
 
-**平台范围硬约束：** H700 产品只呈现并运行 GBA、GB、GBC。FC/SFC/MD 即使保留为兼容性元数据也不得进入扫描、搜索、货架或核心选择 UI；Arcade/NeoGeo/FBNeo 与动态平台包不在产品范围。H700 no_std slot-model 现在提供 `Platform::H700_VISIBLE`、`h700_machines()`、`h700_machine_by_dir()` 与 `h700_linkslot_cores_for()` 作为设备侧准入接口；最后一个仅过滤 Linkslot 上游 CoreSpec 元数据，不代表最终 H700 核心清单。最终核心选择需遵循 [模拟器选择与存档兼容性](emulator-save-compatibility.md)：GB/GBC 默认 Gambatte、mGBA 可选；GBA 默认 mGBA、gpSP 备选，armGBA 为候选。隔离的 Linkslot 1.0.49 H700 App overlay 现已把货架初始化、网络跟随平台查找、ROM scanner、合集平台解析/导出统一限制为这三平台；Quick Menu 仅显示 GB/GBC 遮罩。上述 host/App 级回归已通过 run [#46584427371](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46584427371)。完整 App 尚未接入可启动 LK，也没有设备端 UI 验证；这不代表 1.1.15 已移植。
+**平台范围硬约束：** H700 产品只呈现并运行 GBA、GB、GBC。FC/SFC/MD 即使保留为兼容性元数据也不得进入扫描、搜索、货架或核心选择 UI；Arcade/NeoGeo/FBNeo 与动态平台包不在产品范围。H700 no_std slot-model 现在提供 `Platform::H700_VISIBLE`、`h700_machines()`、`h700_machine_by_dir()` 与 `h700_linkslot_cores_for()` 作为设备侧准入接口；最后一个仅过滤 Linkslot 上游 CoreSpec 元数据，不代表最终 H700 核心清单。最终核心选择需遵循 [模拟器选择与存档兼容性](emulator-save-compatibility.md)：GB/GBC 默认 Gambatte、mGBA 可选；GBA 默认 mGBA、gpSP 备选，armGBA 为候选。隔离的 Linkslot 1.0.49 H700 App overlay 现已把货架初始化、网络跟随平台查找、ROM scanner、合集导入/导出、Web ROM 元数据解析、浏览器运行 ROM、Web 存档列表与存档路径校验统一限制为 GBA/GB/GBC；Quick Menu 仅显示 GB/GBC 遮罩。最新 host/App/Web 回归通过 run [#46586447713](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46586447713)：完整 Frontend 编译成功，App/Web 过滤测试 9/9、scanner 测试 1/1，C input ABI AArch32/AArch64 均通过。普通 Web 文件管理器仍是整卡通用文件浏览器，不等于游戏库入口。完整 Linkslot App 运行图尚未接入可启动 LK，也没有设备端 UI 验证；这不代表 1.1.15 已移植。
 
 ## 2. 里程碑
 
