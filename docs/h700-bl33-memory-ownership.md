@@ -853,24 +853,30 @@ Evidence: [inventory README](https://github.com/dengzhan007/Linkslot-Pico-for-H7
 
 ### A. 两个 BL31 retention source page 的 PFN 元数据
 
-**待做状态：**采集器已接入 scripts/run-rg34xx-inventory.ps1，但这项新集成尚未在设备上执行。等 RG34XX 正常进入 Linux、root ADB 已连接时，在仓库根目录的 PowerShell 运行一次：
+**状态：已执行（2026-12-01 19:04，root ADB）。** 已在 RG34XX / BaseOS（kernel 4.9.170、页 4096 B、`root=/dev/mmcblk0p5`、ADB uid 0）上运行一次：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 ```
 
-默认输出目录为 build\rg34xx-inventory-<timestamp>\。需要保留：
+本地产物目录 `build/rg34xx-inventory-20261201-1904/`（设备端 32 个文件全部拉回，`/dev/mmcblk0` 无任何写入）。
 
-- dram-pfn-metadata.txt：设备端原始文本；
-- dram-pfn-metadata\：解析器生成的报告；
-- PFN 0x40000 对应物理页 [0x40000000,0x40001000)，PFN 0x60000 对应物理页 [0x60000000,0x60001000)；
-- 每页的 /proc/kpageflags 与 /proc/kpagecount 8-byte entry，以及 /proc/iomem、zoneinfo、buddyinfo、pagetypeinfo、meminfo。
+| 目标页 | 物理窗口 | kpageflags | page_mapcount | decoder 分类 |
+|---|---|---|---|---|
+| PFN `0x40000` | `[0x40000000,0x40001000)` | `0x2c` = `REFERENCED\|UPTODATE\|LRU` | `0` | `NO_MAPPING_OBSERVED_AT_SAMPLE` |
+| PFN `0x60000` | `[0x60000000,0x60001000)` | `0x400` = `BUDDY` | `0xffffffffffffff81`（有符号 −127） | `INCONSISTENT_OR_RACY_KPAGE_METADATA` |
 
-**通过条件：**运行内核为 4.9.170、页大小为 4096 B，两个 PFN 的 flags/count 项均返回完整 8 bytes 且 decoder 接受字段格式。字段缺失、权限不足或版本不匹配时保留原始输出，按未通过处理；不补读物理页内容。
+- 两个页都在 `40000000-7fffffff : System RAM` 内，`Kernel code` 自 `0x40080000` 起。
+- PFN `0x40000` 与 2026-11-27 那次手工采样**不同**：当时是 `0x5868`（含 `MMAP|ANON|SWAPBACKED|ACTIVE`）、mapcount 1，本次已不再是 anon 映射页。同一 PFN 跨启动状态变化，直接证明单次快照不能作为所有权依据。
+- PFN `0x60000` 首次得到元数据：`BUDDY` 表示该页当前在 buddy 空闲链表上，但 mapcount 字段同位置被 page_type 复用，读回 −127，decoder 判为 racy，不据此认定空闲或可复用。
+- 通过条件判定：内核版本与页大小符合、两个 PFN 的 flags/count 均返回完整 8 B、decoder 接受格式 → **A 组通过（数据采集层面）**。结论边界不变：`H700_MEMORY_LAYOUT_APPROVED=false`、`hardware_qualified=false`，两页均不得当作 free scratch。
+
 
 ### B. CPU reset/status/RVBAR 的 Linux-time 只读快照
 
-**待做状态：**读取器 scripts/read-h700-cpu-state-readonly.py 和 host 回归已存在；当前回归由 .github/workflows/h700-boot-audit-tools.yml 自动调用，本次只强化现有回归，不新增重复工作流。该读取器没有在设备执行过。
+**待做状态：**读取器 scripts/read-h700-cpu-state-readonly.py 和 host 回归已存在；当前回归由 .github/workflows/h700-boot-audit-tools.yml 自动调用，本次只强化现有回归，不新增重复工作流。
+
+**2026-12-01 19:05 尝试结果：`BLOCKED_NO_PYTHON3_ON_DEVICE`。** 前置检查 `adb devices` 正常（单台 `device`）、`adb shell id -u` 返回 `0`，但 `adb shell command -v python3` 返回空——该 BaseOS 镜像不带 Python。按本节通过条件「缺少 Python 视为未通过」，已停止，未改用 `/dev/mem` 的 dd/od 替代读取、未试 devmem、未换地址、未写入任何寄存器。设备侧 `/dev/mem` 存在（`crw------- root root 1,1`），`dd`/`od`/`hexdump` 可用，但替代读取不在本协议授权范围内，需另行决策。
 
 先确认当前设备处于正常 Linux/BaseOS，ADB shell 为 root，且系统提供 python3：
 

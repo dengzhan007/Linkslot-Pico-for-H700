@@ -49,7 +49,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 - 候选使用 `[0x4a000000,0x4a008000)` 的 32 KiB loader extent；该范围不是通用 RAM 分配区。
 - 匹配 BL31 的静态 / 合成 trace 在 first ERET 前记录 47,799 次 CPU DRAM data accesses，均位于 `[0x48000000,0x49000000)`，候选槽为 0 read / 0 write。
 - 该结果不覆盖 DMA、其他 bus master、secure-world、cache alias、secondary CPU、动态地址或 silicon 差异；**不能批准槽位使用**。
-- 另外，`[0x40000000,0x40000140)` 的 PFN 0x40000 曾被 Linux 采样为 active anonymous mapped page；`0x60000000` PFN 缺少 metadata snapshot；`[0x7ec00000,0x7fc00000)` 的 16 MiB reservation owner 仍未知。均不得释放或复用。
+- 另外，`[0x40000000,0x40000140)` 的 PFN 0x40000 在 2026-11-27 曾采样为 active anonymous mapped page，2026-12-01 同一 PFN 采样为 `REFERENCED|UPTODATE|LRU`、mapcount 0（anon 映射已不在）；`0x60000000` 的 PFN 0x60000 首次取得元数据，flags 为 `BUDDY` 但 mapcount 读回 `0xffffffffffffff81`，decoder 判为 `INCONSISTENT_OR_RACY_KPAGE_METADATA`；两个窗口都落在 `40000000-7fffffff : System RAM` 内（`Kernel code` 自 0x40080000 起）。`[0x7ec00000,0x7fc00000)` 的 16 MiB reservation owner 仍未知。三次采样状态互不一致本身即说明该页状态逐次变化，任何一次快照都不能当作所有权结论；均不得释放或复用。
 - 详细证据和范围见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)。
 
 ### A 观测风险：BL33 入口 UART0 继承状态
