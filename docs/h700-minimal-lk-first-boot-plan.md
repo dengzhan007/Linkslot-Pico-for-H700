@@ -1,6 +1,6 @@
 # RG34XX Milestone A: minimal LK proof-of-life path
 
-**Status:** minimal control-flow implementation, combined minimal-kmain + real CRT0/vector + real generic logger/H700 default-off debug backend + real LK `arch_disable_ints` host-link closure, and matched BL31-to-BL33 EL1 MMU/cache handoff proof complete. Still not a bootable candidate and not hardware authorization.  
+**Status:** UART-enabled minimal LK raw (6,420 B) is ELF/raw/map/package-verified, paired with the pinned native firmware + matched SPL + 128 KiB capsule, and reproduced as a full-disk host candidate. The real UART-enabled LK entry path also passes Unicorn with a synthetic UART0 model and captures `H700_MINIMAL_LK_ENTRY`. This remains host-only: no physical UART0 access, BL33 DRAM ownership, bootability, installability or execution authorization is qualified.
 **Pinned LK:** `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`
 
 ## Decision
@@ -40,16 +40,16 @@ Therefore a Milestone A-specific `kmain` can avoid `arch_early_init()`, `platfor
 | Item | Classification | Reason / stopping condition |
 |---|---|---|
 | Exact BL33 entry address and image header/entry packaging | **Host gate 已闭合（Milestone A minimal candidate）** | ELF32/ARM entry `0x4a000000`、A32 branch/vector、vendor header、32 KiB active loader extent 与 native/SPL/capsule 同代配对均有 host 证据；run #46354681574 的 provenance manifest 还验证 ELF→raw byte-exact 并记录 ELF/map/linker/package hashes。仍非 bootable/installable，不是硅片 handoff 资格化 |
-| Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **Host gate 已闭合（minimal candidate）** | 最终 ELF/map/raw 精确配对；`_end=0x4a003894`，8 KiB stack `[0x4a001870,0x4a003870)`，全部位于 `[0x4a000000,0x4a008000)`；最小候选 linker script 在链接期与 post-link 两次强制 slot 上界，扩展 MMU/PI12 布局不继承该 32 KiB 限制。H700 minimal LK link regression #40 / run [#46359082896](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46359082896) @ `68d04b0cee9ebba7904ada34d04e97ce8fc7d8c3` 成功 |
-| BL33 runtime footprint 与 DRAM ownership | **Host footprint 已闭合；硅片 ownership 仍为 A-risk；低 DRAM app arena 为 B-deferred** | minimal path 不启用 heap/page table/framebuffer/DMA；raw 6,252 B、runtime `_end=0x4a003894`、8 KiB stack 均在 active 32 KiB BL33 slot。匹配 BL31 first-ERET trace 对该 slot 为 0 CPU read/0 write；另发现 primary-entry-reachable 的 DMA security-attribution 写入 `0x03002020=0x00000fff`，但未发现 DMA channel-register decoded candidates，不能据此推断发生 DMA transfer。间接 DMA、其他 bus master、cache alias、secure-world 异步活动及硅片差异仍未排除。不得把 1 GiB DRAM、1 MiB nominal arena 或 `0x4a0e0000` policy bound 当作分配授权 |
+| Linker VMA/LMA, image extent, BSS and 8 KiB CRT0 exception/SVC stack | **Host gate 已闭合（UART opt-in candidate）** | UART-enabled raw 6,420 B，`_end=0x4a00393c`，8 KiB stack `[0x4a001918,0x4a003918)`，runtime span 14,652 B，均位于 `[0x4a000000,0x4a008000)`；linker/map 与 Unicorn bounds 检查通过，run [#46561793567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561793567)。Silicon ownership remains an independent A-risk |
+| BL33 runtime footprint 与 DRAM ownership | **Host footprint 已闭合；硅片 ownership 仍为 A-risk；低 DRAM app arena 为 B-deferred** | 当前 6,420 B UART raw 的 runtime `_end=0x4a00393c`、8 KiB stack `[0x4a001918,0x4a003918)`、无 heap/page table/framebuffer/DMA；synthetic UART0 Unicorn 仅模型 USR/THR，不模拟 DRAM owner。匹配 BL31 first-ERET trace 对 slot 记录 0 CPU read/0 write，但 DMA/secure-world/cache alias/other bus masters 与硅片差异仍未排除；不得把 1 GiB DRAM、1 MiB nominal arena 或 `0x4a0e0000` policy bound 当作分配授权 |
 | CPU mode / entry register and cache/MMU contract | **Partially closed for matched path** | Actual matched BL31 binary in Unicorn explicitly writes `SCR_EL3=0x31`, `SPSR_EL3=0x1d3`, `ELR_EL3=0x4a000000`, and `SCTLR_EL1=0x30c00820` (M/C/I clear); explicit zero writes cover TTBR0/1, TCR, MAIR/AMAIR, ACTLR, CPACR and VBAR. See the 2026-11-29 ERET audit. This is not physical silicon qualification; VBAR is zero until the wrapper installs it.
 | Minimal `kmain` that does not call the normal scheduler path | **A-implementation** | Can be implemented and host-checked without a GIC/timer provider |
-| Diagnostic output path | **A-risk / host integration closed; hardware unqualified** | Default silent LK link remains unchanged. A separate `H700_UART0_DEBUG_ENABLE=1` link-only variant compiles and links the real `_dputc` backend plus bounded UART0 writer with no unresolved symbols; `_end=0x4a00393c` remains below the 32 KiB loader bound. Run [#46371354858](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46371354858), artifact #15354801277. The opt-in ELF was not executed or packaged. Physical pad route, live BL33 access/clock and SPC/fuse state remain unqualified; default candidate remains silent and not installable |
+| Diagnostic output path | **A-risk / host integration + synthetic execution closed; hardware unqualified** | UART opt-in ELF/raw/package provenance 已闭合；真实 UART-enabled LK ELF/raw 在 Unicorn synthetic-MMIO 模型中走完 `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt` 并捕获 `H700_MINIMAL_LK_ENTRY\n`。只允许 UART0 `USR` 读与 `THR` 写：22 次/22 次，无其他 MMIO；run [#46561793567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561793567)，artifact #15446520536。此模型把 `USR.TFNF` 强制置 ready，不模拟物理时钟、SPC/fuse、pad、FIFO 或电气行为；BL33 handoff UART 权限仍未资格化 |
 | GIC + 10 ms scheduler timer | **B-deferred** | Needed by normal LK kernel path; bypassed by minimal `kmain` |
 | Heap, newlib, RTC, SDC0/VFS, Rust runtime | **B-deferred** | Not touched by a no-heap proof-of-life |
 | Display, audio, input, emulator cores, cloud/MOD/Web | **C-deferred** | Product functionality, not first entry proof |
 
-## UART0 opt-in diagnostic host packaging — 2026-11-30
+## UART0 opt-in diagnostic host packaging — 2026-11-30（历史状态；已被 2026-12-01 合成执行与候选配对证据取代）
 
 The existing minimal-link regression already compiles and links a separate
 `H700_UART0_DEBUG_ENABLE=1` ELF while asserting that the default silent ELF
@@ -279,3 +279,20 @@ The latest identity-matched Boot0/BL31 audit completed successfully: [run #46372
 **Pre-execution gate:** before any diagnostic BL33 payload is executed, collect read-only `C0_RST_CTRL (0x09010000)`, `C0_CPU_STATUS (0x09010080)`, `RVBARADDR0–3`, and `DBG_REG0/1` through an already trusted environment. Do not write these registers, do not enable SMP, and do not change shared CPUX PLL settings until CPU1–CPU3 state is established. If the existing trusted environment cannot safely expose these values, keep the gate open; do not substitute a guessed register write or an experimental payload.
 
 This static result does not block continued host-side work or the UART pad-identification preparation. It is a separate execution safety gate. No hardware MMIO, device readback, payload execution, or firmware write occurred in this audit.
+
+
+## 2026-12-01 UART-enabled minimal LK synthetic execution and full candidate artifact
+
+### UART-enabled minimal LK entry: host synthetic-MMIO execution
+
+- Workflow [H700 minimal LK link regression run #46561793567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561793567), commit `321d290219f8020610ade2e098eafb19342b20ea`, artifact #15446520536, completed successfully.
+- The artifact contains the UART opt-in ELF (75,820 B, SHA-256 `9ddec9aa4630e9817d174e394045c09d41e3e8703869d5896a113750e2900c56`), raw (6,420 B, SHA-256 `3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a`), map, vendor-header package and `uart0-minimal-entry-unicorn.json`.
+- Unicorn executed `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt`; the synthetic UART0 model captured exactly `H700_MINIMAL_LK_ENTRY\n`. It performed 22 reads of `UART0.USR` and 22 writes to `UART0.THR`, and rejected every other external access. The runtime span is 14,652 B, `_end=0x4a00393c`, and the 8 KiB stack is `[0x4a001918,0x4a003918)`.
+- This proves the linked software control flow and the intended USR/THR access sequence only. `USR.TFNF` is forced ready in the model; there is no physical clock, SPC/fuse, pad, FIFO, electrical or BL31-to-BL33 silicon handoff model. `bootable=false`, `installable=false`, `hardware_qualified=false`, `device_io_performed=false`, `payload_execution_authorized=false` remain unchanged.
+
+### Full-disk candidate reproduced and uploaded
+
+- Workflow [h700-uart-native-reproduction run #46561380945](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561380945), commit `d7c8d874a32e4e7601221c3560ad06b4e20991b9`, completed successfully; candidate artifact #15446063411.
+- Candidate `rg34xx-h700-test-candidate.img`: 1,498,415,104 B, SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918`. The compressed `.img.zst` is 93,876,875 B, SHA-256 `6cbcc52dd830ba12c127eb13b4e39fc19911caa721888fc32fbaae8dcd5d4cd2`; downloaded artifact passed `zstd -t`.
+- `candidate-artifact.json` and `preflight.json` both report all five readback checks true and `source_unchanged=true`. Candidate changes remain limited to the 59-byte capsule delta and 19,582 firmware bytes inside the 32 KiB loader extent; no other full-disk differences.
+- This is a reproducible host candidate, not a bootable/installable image and not authorization to write a TF card. Memory ownership and single-execution authorization remain separate closed gates. No device I/O, card write, payload execution or hardware readback occurred.
