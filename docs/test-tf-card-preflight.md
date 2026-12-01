@@ -1,10 +1,10 @@
 # RG34XX 专用测试 TF 镜像：写卡前检查清单
 
-**状态：** host-only 镜像组装器已提供；当前输出仍是 `bootable=false`、`installable=false` 的候选镜像。此清单不构成设备执行授权。
+**状态：** 候选镜像已组装并读回校验通过（清单见 §3.5），可以进入写卡与首测；状态仍是 `bootable=false`、`installable=false`。此清单与 §4.5 的流程都不构成设备执行授权。
 
 ## 1. 输入要求
 
-> **2026-12-01 更正：** 本节原先规定的“源镜像取自 BaseOS test-image artifact #14609459432”**已失效**。该 artifact 的 Boot0 / TOC1 / Android boot 三项与 pinned `kernel-gzip.json` RG34XX profile 全部不符，已被 boot-component pin gate fail-closed 拒绝（见 2026-11-30 journal “RG34XX source artifact rejected”）。与 pinned profile 匹配的整卡源镜像目前仍缺失，是镜像组装的前置未闭合项。同时，候选 LK raw 已从 6,252 B 静默版切换到 6,420 B UART opt-in 版，本文件不再手写产物 hash。
+> **2026-12-01 二次更正（取代 11-30 的“源镜像缺失”结论）：** artifact `#14609459432` 作为**组装源**完全合格，已下载、解包、六项 pin 全通过。11-30 的拒绝针对的是 boot 分区**组件** pin（BaseOS 自己的 kernel），而组装器从不校验 boot 分区内容，只校验几何 `LBA 303104/131072` 与引导链四处区域。候选 LK raw 已从 6,252 B 静默版切换到 6,420 B UART opt-in 版。本文件的 profile/组装章节不手写期望值（一律由 profile 派生）；唯一例外是 §3.5 的写卡对象对照值，那是交付时给人核对的数值，不是组装器输入。
 
 期望值不再硬编码在本文件或组装器里，而是由 `scripts/make-h700-image-profile.py` 从 pinned builder 自身产出的三份 manifest 派生为一份 profile JSON：
 
@@ -77,9 +77,28 @@ python3 scripts/build-h700-test-tf-image.py \
   --output-dir       out/candidate
 ```
 
-对照组把 profile 换成 `--mode control` 生成的那份并去掉 `--lk-raw`，输出 `rg34xx-h700-control.img`；详见 [control image plan](h700-control-image-plan.md)。
+对照组在**当前这一代不需要组装**（更正于 2026-12-01，原写法为“control 输出 `rg34xx-h700-control.img`”）：不打 LK 补丁的重建链与 pinned 厂商 release 逐字节相同，control 镜像恒等于源镜像，组装器按设计拒绝它（`control capsule equals the source capsule`）。因此“对照组”就是未修改的源镜像本身，直接写卡即可；`--mode control` 的门禁保留为回归资产。详见 [control image plan](h700-control-image-plan.md)。
+
+> 两种模式在语义上仍然都写两个范围，但 control 的 firmware 写入在当前代际是 no-op（重建的 vendor loader 与厂版一致）。这不是缺陷，而是“重建链忠实”的证据。
 
 成功后生成候选或对照镜像、`preflight.json` 和 `SHA256SUMS.txt`。输出目录必须不存在；禁止覆盖先前的候选、对照或原始备份。
+
+## 3.5 本次写卡对象（已固定，无需再组装）
+
+| 项 | 值 |
+|---|---|
+| 文件 | `rg34xx-h700-test-candidate.img` |
+| 大小 | 1,498,415,104 B（2,926,592 × 512 B） |
+| 候选 SHA-256 | `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918` |
+| 基线（源镜像）SHA-256 | `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0` |
+| 模式 | `candidate`（UART opt-in，非静默版） |
+| 源镜像来源 | BaseOS-MultiFrontend artifact `#14609459432`，六项 pin 通过 |
+| 写入范围 1 | offset 8,192 / 131,072 B，capsule `a7ede232742e76ee754a863d34f66d58c593523b985b612c402fe3f8bb9ff4dc` |
+| 写入范围 2 | offset 197,132,288 / 287,232 B，firmware `37af672c5aa2e0e06832d67894aa2afeeb1d3cc1b7a39e21eaf5dee06380b52c`（内含 6,420 B raw `3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a`） |
+| 与源镜像差异 | capsule 59 B + firmware 19,582 B（全部在 32 KiB loader extent 内）+ 其余 0 B |
+| 读回 | `readback_checks` 五项全 true，`source_unchanged=true` |
+
+**预期观察**（对应验收）：候选镜像把 vendor u-boot 换成了 LK，因此它**不会**走到 Linux、**不会**出现 `rg34xx login:`。唯一成功标记是 P3 上读到 LK 自己打印的 `H700_MINIMAL_LK_ENTRY`。
 
 ## 4. 写卡前人工检查
 
@@ -92,6 +111,51 @@ python3 scripts/build-h700-test-tf-image.py \
 - [ ] 目标卡所有分区已卸载；确认不会误选电脑内置盘、原系统卡或其他外接盘。
 - [ ] 写入前再次核对目标设备型号、容量、可移动属性和设备路径；写入后整盘读回并与候选镜像逐字节/哈希核对。
 - [ ] 保留原卡不动；若测试失败，断电后移除测试卡，恢复原卡。
+
+## 4.5 写卡与整盘读回（操作流程，不是授权）
+
+> 本节只描述动作顺序。是否执行、何时执行由现场操作者在当次决定；仓库内的 `device_io_performed=false` 指**手持设备**未被读写，写测试卡属于可恢复的介质操作，但不因此获得上机执行授权。
+
+1. **先算源与候选的 hash**（在 PC 上，不碰卡）：`Get-FileHash <img> -Algorithm SHA256` 必须等于 §3.5 表里的候选 SHA-256。
+2. **确认整盘设备**：Windows 用 `Get-Disk | Format-Table Number,FriendlyName,Size,BusType` 找到测试卡对应的 `PhysicalDriveN`（`BusType` 应为 `USB` 或 `SD`），核对容量 ≥ 1.4 GB 且不是系统盘。**只用整盘号，不用分区号**。
+3. **写卡**：Win32DiskImager 选择该 `.img` 与上述物理盘写入；不勾选“仅读取”。balenaEtcher 等效。
+4. **整盘读回校验**（只读，等价于 Python 侧 `O_RDONLY` 纪律）：以管理员 PowerShell 执行，逐块读取前 `Length` 字节并计算 SHA-256，必须等于候选镜像 hash。若卡容量大于镜像，读满镜像长度即停。
+
+```powershell
+$img = '<候选镜像路径>'                # 换成候选镜像的绝对路径
+$dev = '\\.\PhysicalDriveN'          # 换成第 2 步核对的整盘号，逐字确认
+$len = (Get-Item $img).Length
+$h   = [Security.Cryptography.SHA256]::Create()
+$fs  = [IO.File]::Open($dev, 'Open', 'Read', 'ReadWrite')
+$buf = New-Object byte[] 4194304
+$done = 0
+try {
+  while ($done -lt $len) {
+    $n = [Math]::Min($buf.Length, $len - $done)
+    $r = $fs.Read($buf, 0, $n)
+    if ($r -le 0) { throw "short read at $done" }
+    $h.TransformBlock($buf, 0, $r, $buf, 0) | Out-Null
+    $done += $r
+  }
+} finally { $fs.Dispose() }
+$h.TransformFinalBlock($buf, 0, 0) | Out-Null
+'card : ' + (($h.Hash | ForEach-Object { $_.ToString('x2') }) -join '')
+'img  : ' + (Get-FileHash $img -Algorithm SHA256).Hash.ToLower()
+```
+
+5. 两行 hash 相同才算写卡成功；不同则**不要上机**，重写或换卡。
+6. 写完后先做一次**断卡自检**（不上机）：在 PC 上让系统重新挂载该卡，确认 GPT 表项仍在（`boot` 分区仍为 LBA 303104/131072）——写卡若错位到这里会立刻暴露。
+
+## 4.6 执行顺序建议（先基线，后候选）
+
+| 轮次 | 写什么 | 观察 | 若失败说明 |
+|---|---|---|---|
+| 1（基线） | 未修改的源镜像（hash 见 §3.5 的“源镜像”行） | 冷启动，P3 上读到 SPL→BL31→Linux 的 17 行文本，最终 `rg34xx login:` | 卡、写卡工具、接线或设备不在可测状态，与 LK 无关 |
+| 2（候选） | §3.5 的候选镜像 | 冷启动，P3 上读到 `H700_MINIMAL_LK_ENTRY` | 只有两处变量：capsule 59 B 或 loader extent 19,582 B |
+
+基线这一轮不是可选项：候选的差异只有 59 B + 19,582 B，没有基线就无法判断静默是“LK 没跑起来”还是“卡/线/机本来就不通”。基线轮的成本是一张卡的写入时间，收益是把首测的变量数从 2 降到 1。
+
+若第 2 轮静默而第 1 轮正常，区分 SPL 与 LK 的办法是：把候选的 capsule 换回 stock capsule、只保留 LK loader，再试一次。若仍静默，问题在 LK；若恢复，问题在 capsule/SPL 侧。
 
 ## 5. 当前禁止事项与剩余门槛
 

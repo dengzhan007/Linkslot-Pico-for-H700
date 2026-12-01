@@ -1,6 +1,6 @@
 # RG34XX 首测对照组镜像（control image）
 
-**状态：** 工具链已实现并验证（host-only，`bootable=false`）；结论是 **Control-B 不需要单独构建**——重建链与 pinned 逐字节相同，对照组就是未修改的源镜像（Control-A）。
+**状态：** 工具链已实现并验证（host-only，`bootable=false`）；结论是 **Control-B 不需要单独构建**——重建链与 pinned 逐字节相同，对照组就是未修改的源镜像（Control-A）。candidate 镜像已组装并冻结（`88d6ec75…`），下一步只剩写卡与 P3 观测，操作顺序见 [test-tf-card-preflight.md](test-tf-card-preflight.md) §4.6。
 **作用：** 在把 Linkslot LK raw 放进 BL33 槽之前，先用同一套构建链证明“卡片 + 写入 + 启动链 + UART 观测”全部正常，使首测只剩一个变量。
 
 ## 1. 为什么需要对照组
@@ -127,6 +127,10 @@ python3 scripts/compare-h700-test-images.py \
 ```
 
 它逐块比较两张镜像，断言：尺寸一致、generation 一致、LBA16 capsule 完全相同、firmware 只在 loader extent 内不同、两处声明写入范围之外逐字节一致。任何一项不成立都返回非零。`--loader-offset` 取自 native manifest 的 `firmware_regions` 里 `destination == 0x4a000000` 那一项的 `offset`（当前代际是 254,464）。
+
+## 6.6 本轮交付物已冻结
+
+基线（未修改源镜像）与 candidate 两份镜像的 hash、写入范围与读回结论，单点记录在 [test-tf-card-preflight.md](test-tf-card-preflight.md) §3.5，本文件不复述以免漂移。本轮**不需要再重新组装**任何镜像；写卡、整盘读回与轮次顺序同样在 preflight 的 §4.5 / §4.6。
 
 ## 7. 判读标准（按当前结论更新）
 
