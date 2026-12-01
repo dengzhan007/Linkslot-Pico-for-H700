@@ -201,9 +201,9 @@ impl Binding {
         };
         let button = Device::parse(button)?;
         if modifier.trim().eq_ignore_ascii_case(Modifier::Menu.key()) {
-            return Some(Binding::with(Modifier::Menu, button));
+            return Some(Some(Binding::with(Modifier::Menu, button)));
         }
-        Some(Binding::pair(Device::parse(modifier)?, button))
+        Some(Some(Binding::pair(Device::parse(modifier)?, button)))
     }
 }
 
