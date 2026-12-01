@@ -876,7 +876,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
 
 **待做状态：**读取器 scripts/read-h700-cpu-state-readonly.py 和 host 回归已存在；当前回归由 .github/workflows/h700-boot-audit-tools.yml 自动调用，本次只强化现有回归，不新增重复工作流。
 
-**2026-12-01 19:05 尝试结果：`BLOCKED_NO_PYTHON3_ON_DEVICE`。** 前置检查 `adb devices` 正常（单台 `device`）、`adb shell id -u` 返回 `0`，但 `adb shell command -v python3` 返回空——该 BaseOS 镜像不带 Python。按本节通过条件「缺少 Python 视为未通过」，已停止，未改用 `/dev/mem` 的 dd/od 替代读取、未试 devmem、未换地址、未写入任何寄存器。设备侧 `/dev/mem` 存在（`crw------- root root 1,1`），`dd`/`od`/`hexdump` 可用，但替代读取不在本协议授权范围内，需另行决策。
+**2026-12-01 尝试结果：`BLOCKED_NO_PYTHON3_ON_DEVICE`，进一步单点探测得 `BLOCKED_DEVMEM_IO_EFAULT`。** 前置检查 `adb devices` 正常（单台 `device`）、`adb shell id -u` 返回 `0`，但 `adb shell command -v python3` 返回空——该 BaseOS 镜像不带 Python。按本节通过条件「缺少 Python 视为未通过」，已停止脚本化读取。
+
+随后经用户明确授权，只做**单点可达性试水**（不做全量替代读取）：对 `0x03000024` 执行一次 `dd if=/dev/mem bs=4 skip=12582921 count=1`，结果 `dd` 退出码 1、读出 0 B、错误 `dd: /dev/mem: Bad address`（EFAULT）；改用 `bs=1 skip=50331684 count=4` 结果完全相同，可排除对齐问题。为区分「单地址失败」与「整类限制」，再对协议内另外两个目标地址各做一次同样的只读探测：`0x09010000`（C0_RST_CTRL）、`0x09010040`（RVBAR bank base），以及 SoC 上已被 `uart` 驱动占用的 `0x05000000`（UART0 基址）——三者**全部**返回 `rc=1 / 0 B / Bad address`。
+
+内核侧 `CONFIG_DEVMEM=y`、`CONFIG_DEVKMEM=y`（`/proc/config.gz` 可读），`/dev/mem` 节点为 `crw------- root root 1,1` 正常存在。据此判断：该 4.9.170 arm64 内核对非 System RAM 物理页的 `/dev/mem` 访问一律返回 EFAULT（具体代码路径为推断，未做内核源码确认）。**这条路上的障碍不是 python3**——即使补上 python3，`pread` 也会得到同样的 EFAULT。
+
+因此 B 组在本镜像上记为**未通过并停止**：未试 devmem、未换映射方式、未改用可写映射或临时内核模块、未写任何寄存器；设备侧只在 `/tmp` 写过临时字节文件，已删除，未触碰任何块设备。可行路径只剩文档已写明的两条：可信早期启动捕获，或已映射且权限经过审查的只读内核驱动。
 
 先确认当前设备处于正常 Linux/BaseOS，ADB shell 为 root，且系统提供 python3：
 

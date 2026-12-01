@@ -58,7 +58,7 @@ P3/PH0/TX 板级路径和最小 LK synthetic UART writer 已验证；尚未证�
 
 ### B 风险：secondary CPU 状态
 
-CPU1–CPU3 在初始 BL31→BL33 handoff 时被保持 reset/park 目前只是静态证据支持的 PROBABLE，不是硅片验证。Linux-time CPU reset/status/RVBAR 读取器和 host tests 已存在，尚未由下一次 root ADB 执行；这类采样不能回推 pre-BL33 状态。它不阻挡单核最小 A，但必须在开放 B 运行时前解决。操作步骤见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)。
+CPU1–CPU3 在初始 BL31→BL33 handoff 时被保持 reset/park 目前只是静态证据支持的 PROBABLE，不是硅片验证。Linux-time CPU reset/status/RVBAR 读取器和 host tests 已存在，**2026-12-01 已在设备上试过并失败**：该 BaseOS 镜像无 python3，且 `dd` 对 `0x03000024`、`0x09010000`、`0x09010040`、`0x05000000` 全部返回 `Bad address`（EFAULT），即该 4.9.170 内核对非 System RAM 物理页的 `/dev/mem` 访问一律被拒——**补装 python3 也不会改变结果**。这类采样即使成功也不能回推 pre-BL33 状态。它不阻挡单核最小 A，但必须在开放 B 运行时前解决，路径只剩可信早期启动捕获或已审查的只读内核驱动。详见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)。
 
 ## 5. 安全门（全部关闭）
 
