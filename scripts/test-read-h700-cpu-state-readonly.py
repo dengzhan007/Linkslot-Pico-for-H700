@@ -66,7 +66,7 @@ def main() -> int:
         def short_pread(fd, size, offset):
             short_calls.append(offset)
             if offset == module.REGISTERS["C0_RST_CTRL"]:
-                return b"\\x01\\x02"
+                return b"\x01\x02"
             return struct.pack("<I", values.get(offset, offset & 0xffffffff))
 
         short = module.read_words("/dev/mock", fake_open, short_pread,
