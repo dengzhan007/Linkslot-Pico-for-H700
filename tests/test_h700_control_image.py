@@ -21,6 +21,7 @@ def load(name, relpath):
 
 asm = load("h700_image", "scripts/build-h700-test-tf-image.py")
 ver = load("h700_verify", "scripts/verify-h700-source-image.py")
+cmp_mod = load("h700_compare", "scripts/compare-h700-test-images.py")
 prof = load("h700_profile", "scripts/make-h700-image-profile.py")
 
 SECTOR = 512
@@ -239,6 +240,42 @@ class Fixture:
                          self.paths["native"], self.paths["spl"], self.paths["capsule_manifest"],
                          profile_path, out,
                          self.paths["raw"] if self.mode == "candidate" else None)
+
+
+class TestImageComparison(unittest.TestCase):
+    """The control claim is only real if the two images differ in one place."""
+
+    def _twin(self, root, mode, loader_fill, tag):
+        (root / mode).mkdir(parents=True, exist_ok=True)
+        fx = Fixture(root / mode, mode)
+        fx.loader = make_egon(32768, loader_fill)
+        fx.firmware = firmware_bytes(fx.loader, tag)
+        fx.paths["firmware"].write_bytes(fx.firmware)
+        fx._write_manifests()
+        fx.assemble(root / f"out-{mode}")
+        return root / f"out-{mode}" / "preflight.json"
+
+    def test_control_and_candidate_differ_only_in_loader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            control = self._twin(root, "control", 0x33, b"twin")
+            candidate = self._twin(root, "candidate", 0x77, b"twin")
+            report = cmp_mod.compare(cmp_mod.load_preflight(control),
+                                     cmp_mod.load_preflight(candidate), 32768, 0)
+            self.assertTrue(report["capsule_identical"])
+            self.assertTrue(report["firmware_differs_only_in_loader"])
+            self.assertTrue(report["single_variable_loader_only"], report["failures"])
+            self.assertFalse(report["device_io_performed"])
+
+    def test_comparison_rejects_more_than_the_loader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            control = self._twin(root, "control", 0x33, b"twin")
+            candidate = self._twin(root, "candidate", 0x77, b"other")
+            report = cmp_mod.compare(cmp_mod.load_preflight(control),
+                                     cmp_mod.load_preflight(candidate), 32768, 0)
+            self.assertFalse(report["single_variable_loader_only"])
+            self.assertFalse(report["firmware_differs_only_in_loader"])
 
 
 class TestControlImage(unittest.TestCase):

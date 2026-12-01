@@ -8,6 +8,7 @@ on:
       - "scripts/build-h700-test-tf-image.py"
       - "scripts/make-h700-image-profile.py"
       - "scripts/verify-h700-source-image.py"
+      - "scripts/compare-h700-test-images.py"
       - "tests/test_build_h700_test_tf_image.py"
       - "tests/test_h700_control_image.py"
       - "docs/test-tf-card-preflight.md"
@@ -31,6 +32,7 @@ jobs:
             scripts/build-h700-test-tf-image.py \
             scripts/make-h700-image-profile.py \
             scripts/verify-h700-source-image.py \
+            scripts/compare-h700-test-images.py \
             tests/test_build_h700_test_tf_image.py \
             tests/test_h700_control_image.py
       - name: GPT and eGON preflight unit tests
@@ -46,6 +48,8 @@ jobs:
           assert "/dev/" not in text, "assembler must not reference device nodes"
           assert "PhysicalDrive" not in text, "assembler must not reference raw Windows devices"
           assert "shutil.copyfile(source, image_out)" in text, "assembler must copy to a new file"
+          compare = pathlib.Path("scripts/compare-h700-test-images.py").read_text()
+          assert "/dev/" not in compare, "image comparison must not reference device nodes"
           verify = pathlib.Path("scripts/verify-h700-source-image.py").read_text()
           assert "/dev/" not in verify, "source verifier must not reference device nodes"
           assert "open(" not in verify, "source verifier must not open arbitrary paths"

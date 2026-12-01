@@ -102,6 +102,20 @@ python3 scripts/build-h700-test-tf-image.py \
 
 候选镜像把 profile 换成 `--mode candidate` 生成的那份并加 `--lk-raw`，其余相同；profile 会绑定 6,420 B 的 UART opt-in raw。
 
+## 6.5 证明「只有一个变量」
+
+两张镜像组出来之后，用下面这条命令把“只在 32 KiB loader 不同”变成可检验的结论，而不是文档里的约定：
+
+```sh
+python3 scripts/compare-h700-test-images.py \
+  --control   out/control/preflight.json \
+  --candidate out/candidate/preflight.json \
+  --loader-offset 254464 --loader-bytes 32768 \
+  --report out/control-vs-candidate.json
+```
+
+它逐块比较两张镜像，断言：尺寸一致、generation 一致、LBA16 capsule 完全相同、firmware 只在 loader extent 内不同、两处声明写入范围之外逐字节一致。任何一项不成立都返回非零。`--loader-offset` 取自 native manifest 的 `firmware_regions` 里 `destination == 0x4a000000` 那一项的 `offset`（当前代际是 254,464）。
+
 ## 7. 判读标准
 
 | 观察 | 结论 |
