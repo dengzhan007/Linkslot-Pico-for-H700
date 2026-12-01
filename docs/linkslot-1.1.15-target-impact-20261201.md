@@ -12,7 +12,7 @@
 
 最新 main/test 为 1.1.15，DEV 为 1.1.18。新增和修改已经超出纯街机扩展：按机种输入映射、组合键、通用货架几何和主 App 结构都发生变化。三平台应吸收共用输入与货架改进；街机、NeoGeo、MD、Windows host 和平台包相关内容不进入 H700 产品。
 
-特别重要：上游 main 的 `Platform::BUILTIN` 仍包含六个平台（GBA、GB、GBC、FC、SFC、MD），而 `Platform::ALL` 还包含 Arcade、NeoGeo。**不能直接用上游 ALL/BUILTIN 作为 H700 UI 列表。** 本次已在 H700 no_std slot-model 增加 `Platform::H700_VISIBLE`，以及产品专用的 `h700_machines()`、`h700_machine_by_dir()`、`h700_cores_for()`：机种枚举只返回 GBA/GB/GBC；非目标目录查找返回 None；非目标平台的核心列表为空。对应 host 回归覆盖目录和核心过滤。现有更宽的六项 enum/MACHINES 顺序暂时保留，以免改变历史 slot.state / 配置槽位索引。
+特别重要：上游 main 的 `Platform::BUILTIN` 仍包含六个平台（GBA、GB、GBC、FC、SFC、MD），而 `Platform::ALL` 还包含 Arcade、NeoGeo。**不能直接用上游 ALL/BUILTIN 作为 H700 UI 列表。** 本次已在 H700 no_std slot-model 增加 `Platform::H700_VISIBLE`，以及产品专用的 `h700_machines()`、`h700_machine_by_dir()`、`h700_linkslot_cores_for()`：机种枚举只返回 GBA/GB/GBC；非目标目录查找返回 None；非目标平台的核心列表为空。对应 host 回归覆盖目录和核心过滤。 其中 `h700_linkslot_cores_for()` 仅过滤 Linkslot 1.0.49 的 CoreSpec 元数据（GB/GBC 在该上游表中只有 mGBA），**不能当作 H700 最终核心清单**。项目已经确定的核心策略仍是 GB/GBC 默认 Gambatte、mGBA 可选；GBA 默认 mGBA、gpSP 备选、armGBA 保留候选。实际 H700 Core ABI 核心目录与 UI 必须按 `emulator-save-compatibility.md` 单独组装。现有更宽的六项 enum/MACHINES 顺序暂时保留，以免改变历史 slot.state / 配置槽位索引。
 
 注意：`H700_VISIBLE` 目前是已实现并通过 host/cross-target CI 的**设备侧准入契约**。完整 Linkslot App、扫描器和最终 UI 尚未接入 LK，因此还不能说实际设备 UI 已经显示/隐藏过这三类平台。C 阶段接入时必须把货架、扫描、搜索、设置和核心选择入口统一接到该白名单，并增加最终 App 级过滤回归。
 
