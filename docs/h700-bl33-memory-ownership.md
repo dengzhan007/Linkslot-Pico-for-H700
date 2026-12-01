@@ -846,3 +846,62 @@ The same report confirms the raw `p4` partition has GPT start sector 303,104 and
 Evidence: [inventory README](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/README.md), [TEE/ION runtime snapshot](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/tee-ion-runtime.txt), [debugfs memory reservations](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/debugfs-memory-reservations.txt), and [boot partition metadata](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261128-2356-bootfmt/boot-partition-metadata.txt).
 
 **Decision:** no memory range is promoted to allocatable; no p4 write is authorized. `H700_MEMORY_LAYOUT_APPROVED=false`, `candidate_eligible=false`, `hardware_qualified=false`, and `hardware_applied=0` remain unchanged.
+
+## 2026-12-01 待下一次 root ADB 连接时采集的两组数据
+
+这两组数据都从**当前正常启动的原厂/BaseOS Linux**采集，不要求刷写最小候选、不要求重启、不执行任何 BL33 payload。它们是补充观测，不构成内存地址或 CPU 启动状态的许可。
+
+### A. 两个 BL31 retention source page 的 PFN 元数据
+
+**待做状态：**采集器已接入 scripts/run-rg34xx-inventory.ps1，但这项新集成尚未在设备上执行。等 RG34XX 正常进入 Linux、root ADB 已连接时，在仓库根目录的 PowerShell 运行一次：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-rg34xx-inventory.ps1
+```
+
+默认输出目录为 build\rg34xx-inventory-<timestamp>\。需要保留：
+
+- dram-pfn-metadata.txt：设备端原始文本；
+- dram-pfn-metadata\：解析器生成的报告；
+- PFN 0x40000 对应物理页 [0x40000000,0x40001000)，PFN 0x60000 对应物理页 [0x60000000,0x60001000)；
+- 每页的 /proc/kpageflags 与 /proc/kpagecount 8-byte entry，以及 /proc/iomem、zoneinfo、buddyinfo、pagetypeinfo、meminfo。
+
+**通过条件：**运行内核为 4.9.170、页大小为 4096 B，两个 PFN 的 flags/count 项均返回完整 8 bytes 且 decoder 接受字段格式。字段缺失、权限不足或版本不匹配时保留原始输出，按未通过处理；不补读物理页内容。
+
+### B. CPU reset/status/RVBAR 的 Linux-time 只读快照
+
+**待做状态：**读取器 scripts/read-h700-cpu-state-readonly.py 和 host 回归已存在；当前回归由 .github/workflows/h700-boot-audit-tools.yml 自动调用，本次只强化现有回归，不新增重复工作流。该读取器没有在设备执行过。
+
+先确认当前设备处于正常 Linux/BaseOS，ADB shell 为 root，且系统提供 python3：
+
+```powershell
+adb devices
+adb shell id -u
+adb shell command -v python3
+```
+
+id -u 必须输出 0；command -v python3 必须返回可执行路径。然后运行：
+
+```powershell
+New-Item -ItemType Directory -Force .\build | Out-Null
+adb push .\scripts\read-h700-cpu-state-readonly.py /tmp/h700-cpu-state-readonly.py
+adb exec-out python3 /tmp/h700-cpu-state-readonly.py --json > .\build\h700-cpu-state-readonly.json
+$LASTEXITCODE
+```
+
+若连接了多台 ADB 设备，每条 adb 命令前都加 -s <serial>。需要保留 build\h700-cpu-state-readonly.json 与命令错误输出。
+
+读取器以 /dev/mem 的 O_RDONLY 打开方式对固定候选寄存器执行 32-bit pread，总计 21 个读取：
+- 固定寄存器：SYS_CFG_VER_REG 0x03000024、C0_RST_CTRL 0x09010000、C0_CPU_STATUS 0x09010080、DBG_REG0 0x090100c0、DBG_REG1 0x090100c4；
+- 两组候选 RVBAR bank：0x09010040 与 0x08100040，分别对 CPU0–CPU3 读取每核 low/high 两个 word（bank base + core * 8 和 +4）。
+
+**通过条件：**命令退出码为 0，JSON 内恰有 21 个寄存器项且全部 status=READ_OK。退出码 2 / EFAULT、退出码 3 / short read、缺少 Python 或非 root 均视为未通过；保留错误后停止，不试 devmem、可写映射、临时内核模块、替代地址或任何寄存器写入。读取器不得被改成读写模式。
+
+### 结果解释与停止条件
+
+1. PFN 输出只能说明 Linux 运行时这一时刻的页标志、映射计数和内核内存元数据；即便 PFN 0x60000 显示无映射，也不能证明 BL31 在此前或此后没有使用它，更不能批准 retention source 或 BL33 slot。
+2. CPU 输出是 Linux-time 快照，不是 BL33 ERET 前的 reset snapshot；H700 对两组候选寄存器地址的 alias 语义仍需独立确认。它不能证明 CPU1–CPU3 在 BL33 入口时的实际状态，不能作为启用 SMP 或修改 CPUX PLL 的依据。
+3. 两组数据各采一次即可；字段不完整/读取失败时保留原始文件和错误，不用猜测性 fallback 补齐。
+4. 两组数据都不能改变 H700_MEMORY_LAYOUT_APPROVED=false、hardware_qualified=false、bootable=false、installable=false 或 payload 执行授权状态。
+
+以上待办是 root ADB 下的 Linux 只读采集，不是写卡、候选镜像测试或硬件执行授权。
