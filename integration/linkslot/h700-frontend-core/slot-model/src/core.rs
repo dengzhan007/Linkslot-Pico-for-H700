@@ -4,7 +4,7 @@
 //! 颜色校正键名、是否支持连机。依赖运行时上下文的部分（调色板、BIOS、序列号、
 //! 连机玩家号）仍由 `slot/src/core.rs` 按上下文补齐。
 
-use crate::machine::MachineId;
+use crate::machine::{MachineId, Platform};
 
 /// 核心 id：与 `System/<id>_libretro.so`、`States/<platform>/<id>/` 一致。
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -197,6 +197,17 @@ pub fn cores_for(machine: MachineId) -> impl Iterator<Item = &'static CoreSpec> 
     CORES
         .iter()
         .filter(move |c| c.machines.contains(&machine))
+}
+
+/// Cores exposed by the H700 product for a visible platform only.
+///
+/// This is the device-facing alternative to `cores_for(MachineId)`: the latter
+/// intentionally retains compatibility metadata for non-product platforms.
+pub fn h700_cores_for(platform: Platform) -> impl Iterator<Item = &'static CoreSpec> {
+    let machine = platform.is_h700_visible().then_some(platform.machine().id);
+    CORES
+        .iter()
+        .filter(move |core| machine.is_some_and(|id| core.machines.contains(&id)))
 }
 
 /// 所有核心 id（表顺序）。
