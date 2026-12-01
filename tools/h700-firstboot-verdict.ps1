@@ -20,6 +20,9 @@
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
         -LogPath "F:\uart\uart-COM3-115200-20261201-200000.log"
 
+  The capture helper uart-capture.ps1 ships in this same tools\ directory. If you
+  keep it elsewhere, point at it explicitly with -CaptureScript "D:\path\uart-capture.ps1".
+
   Exit codes
     0 PASS   1 FAIL_BL33_NOT_REPLACED   2 FAIL_BL33_ENTERED_NO_OUTPUT
     3 SILENT_NO_BYTES   4 UNKNOWN_TEXT_NO_KNOWN_MARKER   5 capture/tool failure
@@ -30,7 +33,8 @@ param(
     [string]$Dir = "F:\uart",
     [switch]$Capture,
     [string]$Port,
-    [int]$Seconds = 90
+    [int]$Seconds = 90,
+    [string]$CaptureScript
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,11 +50,34 @@ if ($Capture) {
         Write-Host "ERROR: -Capture requires -Port (example: -Port COM3)."
         exit 5
     }
-    $captureScript = Join-Path $PSScriptRoot "uart-capture.ps1"
-    if (-not (Test-Path -LiteralPath $captureScript -PathType Leaf)) {
-        Write-Host "ERROR: uart-capture.ps1 not found next to this script."
+    # Resolve the capture helper. It normally sits next to this script, but it is
+    # also frequently invoked from a workspace-level tools\ directory, so probe a
+    # few sibling locations before giving up. -CaptureScript overrides everything.
+    $captureCandidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($CaptureScript)) {
+        $captureCandidates += $CaptureScript
+    } else {
+        $captureCandidates += (Join-Path $PSScriptRoot "uart-capture.ps1")
+        $captureCandidates += (Join-Path (Split-Path -Parent $PSScriptRoot) "tools\uart-capture.ps1")
+        $captureCandidates += (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "tools\uart-capture.ps1")
+        if ($PWD) { $captureCandidates += (Join-Path $PWD.Path "uart-capture.ps1") }
+        if ($PWD) { $captureCandidates += (Join-Path $PWD.Path "tools\uart-capture.ps1") }
+    }
+    $captureScript = $null
+    foreach ($candidate in $captureCandidates) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            $captureScript = (Resolve-Path -LiteralPath $candidate).Path
+            break
+        }
+    }
+    if (-not $captureScript) {
+        Write-Host "ERROR: uart-capture.ps1 could not be located."
+        Write-Host "Searched:"
+        $captureCandidates | Where-Object { $_ } | ForEach-Object { Write-Host ("  " + $_) }
+        Write-Host "Fix: copy uart-capture.ps1 next to this script, or pass -CaptureScript <path>."
         exit 5
     }
+    Write-Host "capture helper: $captureScript"
     if (-not (Test-Path -LiteralPath $Dir)) {
         [void](New-Item -ItemType Directory -Path $Dir -Force)
     }
