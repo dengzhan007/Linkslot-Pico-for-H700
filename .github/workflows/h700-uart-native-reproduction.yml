@@ -289,12 +289,35 @@ jobs:
             -v "$PWD/.ci/baseos/work/h700-loader/mainline:/work" \
             ubuntu:24.04 sleep infinity
           docker exec baseos-h700-mainline bash -c '
-            apt-get update -qq &&
+            set -e
+            # Plain HTTP to archive.ubuntu.com is intermittently dropped from
+            # these runners (connection timed out on :80, while :443 works), and
+            # a single flake here aborts the whole reproduction before any build
+            # step runs. Switch the deb822 sources to HTTPS and retry the index.
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+              [ -f "$f" ] || continue
+              sed -i -e "s|http://archive.ubuntu.com|https://archive.ubuntu.com|g" \
+                     -e "s|http://security.ubuntu.com|https://security.ubuntu.com|g" "$f"
+            done
+            attempt=1
+            while :; do
+              if apt-get update -qq -o Acquire::Retries=5 \
+                   -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30; then
+                break
+              fi
+              if [ "$attempt" -ge 4 ]; then
+                echo "apt-get update failed $attempt times; giving up" >&2
+                exit 1
+              fi
+              attempt=$((attempt + 1))
+              echo "apt-get update attempt $((attempt - 1)) failed; retrying" >&2
+              sleep 15
+            done
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
               build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
               bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
               python3-dev python3-setuptools python3-pip swig \
-              device-tree-compiler ca-certificates' >/dev/null
+              device-tree-compiler ca-certificates >/dev/null'
           docker exec baseos-h700-mainline bash -c 'command -v aarch64-linux-gnu-gcc'
           docker exec baseos-h700-mainline bash -c 'command -v bison'
           docker exec baseos-h700-mainline bash -c 'aarch64-linux-gnu-gcc --version | head -1'
