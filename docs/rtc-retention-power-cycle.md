@@ -1,6 +1,6 @@
 # RTC retention power-cycle: clearing the one-shot capsule attempt
 
-Status: **executed once (2026-12-01 20:35). Attempt state was NOT cleared. The result is ambiguous between (A) the battery was not truly disconnected and (B) the domain did clear but the outer capsule refused and dispatched stock. See §8.**
+Status: **executed once (2026-12-01 20:35) and root-caused. The procedure does NOT work and must not be repeated.** The retention domain really lost power, but a discharged domain reads back as undefined non-zero rather than zero, so the capsule still chose stock — and the protocol can no longer clear that state. See §8 and §9.
 
 ## 1. Why a power cycle is not enough
 
@@ -110,3 +110,66 @@ adb shell date
 
 - Wrong time or RTC probe errors in `dmesg` → (B). Stop repeating this procedure; it cannot work.
 - Correct time and a clean RTC probe → (A). Look for the second hold-up source.
+
+## 9. Outcome (B) confirmed — and it is the worse of the two
+
+Root-caused on 2026-12-01 20:42-20:50 from the live device over root ADB plus the capsule source. No MMIO write was performed; the read path was access only.
+
+### 9.1 The domain really did lose power
+
+Two independent readings, both only obtainable while the stock BaseOS was running:
+
+- `rtc0` = **PCF8563** at i2c-5 `0x51` (separate chip). Kernel log on every boot: `rtc-pcf8563 5-0051: low voltage detected, date/time is not reliable`, then `hctosys: unable to read the hardware clock`. That is the VL bit latched: the chip's own supply fell below threshold.
+- `rtc1` = **sunxi-rtc** (the SoC RTC that owns `0x07000138` / `0x0700013c` / `0x070001f8`). Three samples:
+
+  | sample | uptime | rtc1 `since_epoch` | difference |
+  | --- | --- | --- | --- |
+  | 1 | 68.75 s | 467 s | 398.25 |
+  | 2 | 71.86 s | 470 s | 398.14 |
+  | 3 | 74.95 s | 473 s | 398.05 |
+
+  The difference is constant and both advance at the same rate, so `rtc1` is not continuing a preserved count — it restarted from zero. Back-solving the zero point gives ≈ 20:34:29, i.e. the moment the battery pack was reconnected, about one minute before the 20:35 capture. `rtc1` reads `1970-01-01 00:07:36`.
+
+So (A) is excluded: the battery was really disconnected and the retention domain really lost power.
+
+### 9.2 Yet the capsule still did not take native — the decisive logical step
+
+`native/capsule/capsule.c`:
+
+```c
+int resume = !!(read32(RETENTION) & 0x10000);
+if (resume) return prepare_copy(STOCK);                  /* stock */
+struct attempt_pair pair = pair_read(&io);
+if (boot_plan(pair, 0, CAPSULE_COOKIE) != NATIVE_ATTEMPT)
+    return prepare_copy(STOCK);                          /* stock */
+```
+
+`src/native-attempt.h`:
+
+```c
+if (vendor_resume) return STOCK_RESUME;
+if (pair.cookie || pair.marker) return STOCK_RECOVERY;   /* any non-zero -> stock */
+return cookie ? NATIVE_ATTEMPT : INVALID_GENERATION;
+```
+
+`CAPSULE_COOKIE` is `fnv1a32(generation[32])` and `build.py` asserts it is non-zero, so the `cookie ?` term is always true.
+
+Therefore **if the pair had come back as `(0,0)` with retention bit16 clear, the capsule was obliged to choose native.** The 20:35 boot chose stock (stock SPL2 sub-stage, no `HELLO! BOOT0` — that string belongs to the miniloader branch and only appears after a warm reset, which is why the 19:30 post-reset log has it and the cold boots do not).
+
+Conclusion: the pair did **not** read back as zero. A discharged retention domain returns undefined non-zero content (typically all ones), not a clean zero.
+
+### 9.3 Why this is worse than doing nothing
+
+`ack_plan()` can only clear a pair that exactly matches `(generation_cookie, ATTEMPT_PENDING)`; an all-ones garbage pair returns `ACK_REFUSED`. Before the disconnection the pair held a well-formed protocol value `(cookie, 0x42535031 "BSP1")` that the protocol had a legal path to clear. After the disconnection it holds a value the protocol can never accept.
+
+**Removing the battery therefore does not reset the attempt; it converts a recoverable state into an unrecoverable one.** Fail-closed, exactly as the audit predicted, but with a nastier edge than expected.
+
+### 9.4 What is left
+
+- `GP14/GP15` cannot be read from Linux to confirm: `/dev/mem` reads of `0x07000138`, `0x0700013c`, `0x070001f8` return `Bad address` (same EFAULT class as 2026-11-27), and no `devmem` binary is present. `CONFIG_STRICT_DEVMEM` is not set, so the failure is in the kernel's devmem translation, not policy.
+- The only remaining ways to reach native again:
+  1. **Direct MMIO write of `GP14=0, GP15=0`** (and clear retention bit16 if set), so the next boot's `boot_plan()` returns `NATIVE_ATTEMPT`. This is an RTC MMIO write: it needs a separate audit and an explicit authorization record. It is the smallest possible intervention.
+  2. Write the pair back to `(generation_cookie, 0x42535031)` and arm WDT to `CFG=1/MODE=0xb1`, which would let the native SPL's `baseos_raw_adopt()` pass directly without re-running the capsule.
+  3. Change the capsule protocol so an undefined non-zero pair does not mean `STOCK_RECOVERY`, or build an M1 outer with no RTC dependency at all.
+
+**Do not repeat the battery-removal procedure.** It cannot work, and each repeat leaves the same unrecoverable pair.

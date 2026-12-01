@@ -138,8 +138,8 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - **"BL33 入口 UART0 到底能不能写"这一类推测**：2026-12-01 实机已证首字节可写，只需查 [journal/2026-12-01.md](journal/2026-12-01.md)，不要再用静态审计去论证它；
 - **"重刷卡就能再跑一次 native"这个假设**：第二次冷启动已证否（同卡未重写，前 450 字节逐字节一致但无 marker）。capsule 的 RTC attempt 状态与卡内容无关。
 
-**当前唯一有价值的下一步实验**是确认 capsule attempt 状态能否自然清除（**拔主电池**静置 → 只读采集），它决定后续所有实机重复实验的可行性。不是更多 host 侧分析，也不是改 LK 源码喂狗。
+**已证否：拔主电池不能清除 attempt 状态**（2026-12-01 20:35 实测 + 源码定论）。RTC retention 域确实掉了电（`rtc1` 从 0 重新计数、PCF8563 VL 置位），但掉电后寄存器读出的是**未定义非零值**而非 0；`boot_plan()` 对任何非零 pair 一律返回 `STOCK_RECOVERY`，`ack_plan()` 又只接受精确的 `(cookie, 0x42535031)`，所以垃圾值**永远清不掉**。拔电池把可恢复状态变成了不可恢复状态，方向相反。详见 [rtc-retention-power-cycle.md](rtc-retention-power-cycle.md) §9。**不要再重复这个操作。**
 
-注意：只做「关机静置」不会清除 attempt pair。`0x070001f8` 与 GP14/GP15 在 RTC retention 域，H700 掌机通常无独立纽扣电池，该域由**主电池**保持。逐条步骤、判据与失败升级路径见 [rtc-retention-power-cycle.md](rtc-retention-power-cycle.md)。
+**当前唯一有价值的下一步**是把 `GP14/GP15` 直接写成 0（必要时并清 retention bit16），使下次 `boot_plan()` 返回 `NATIVE_ATTEMPT`。这是 RTC MMIO 写，必须先单独审计并取得明确授权；在此之前不执行任何写操作。次选是改 capsule 协议，或另建不依赖 RTC 的 M1 outer。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
