@@ -13,8 +13,8 @@ pub const MAX_TRACKED_BUTTONS: usize = 14;
 pub const CONFIGURED_RULES: usize = 14;
 
 /// Physical-to-logical mapping row prepared by the platform adapter.
-/// Customised rows win over stock rows. Modifier rows are ignored here;
-/// their chord semantics remain in the gesture/input layer.
+/// Customised rows win over stock rows. Modifier rows are not flattened into
+/// single-button remaps; a higher-level chord dispatcher must resolve them first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ControlRule {
     pub logical: Btn,
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn multiple_physical_buttons_share_one_logical_hold() {
-        let configured = rules(&[(B, A, true), (X, A, true), (Y, Y, true)]);
+        let configured = rules(&[(B, A, true), (X, A, true), (Y, Y, false)]);
         let mut remap = Remap::new();
         assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(A)));
         assert_eq!(remap.feed(RawEvent::Down(X), ButtonLayout::Off, &configured, true), None);
