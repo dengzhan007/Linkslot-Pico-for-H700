@@ -106,7 +106,7 @@ pub fn save_controls<I: ControlsConfigIo>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::{string::String, vec::Vec};
+    use alloc::{string::String, vec, vec::Vec};
     use crate::{Binding, Device, GameButton, Modifier};
     use slot_model::Platform;
 
