@@ -702,9 +702,12 @@ mod controls_tests {
         controls.set_game(GameButton::X, Some(Binding::plain(Device::A)));
         controls.set_game(GameButton::L, Some(Binding::plain(Device::B)));
 
+        let default_gba = Controls::default().effective_h700(Platform::Gba).unwrap();
+        assert!(default_gba.is_default());
+
         let gba = controls.effective_h700(Platform::Gba).unwrap();
         assert!(gba.is_h700_effective());
-        assert!(gba.is_default(), "hidden custom X row must not affect GBA defaults");
+        assert!(!gba.is_default(), "visible GBA L row was intentionally customized");
         assert_eq!(gba.game(GameButton::X), None);
         assert_eq!(gba.game(GameButton::A), Some(Binding::plain(Device::A)));
         assert_eq!(gba.game(GameButton::L), Some(Binding::plain(Device::B)));
