@@ -86,6 +86,13 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 
 
 - **真实 App 输入 overlay 状态**：commit `ef07db5` 新增 `scripts/apply-linkslot-platform-remap.py`，将 `GameButton::of(platform)` 接到实际 `Session::feed()`；每批事件缓存 platform 一次，原 `Remap::feed_with()` 保留全部 legacy 行供通用 caller 使用。Runtime #193 已全绿，Session 层 overlay、Rust 编译、H700 平台映射回归均通过。H700 PIO sampler 仍未进入 Linkslot InputSource/Session。
+### Full Linkslot crate: current std / no_std boundary
+
+- Pinned upstream `crates/slot/Cargo.toml` has only `host` and `device` features; it does not expose a `no_std` feature. The crate root has no `#![no_std]` attribute. The `device` feature only selects `slot-gfx/device`; it does not replace Rust `std`.
+- `session.rs` directly uses `std::path::PathBuf`, `std::time::{Duration, Instant}`, `std::time::SystemTime`, `std::env`, and `std::sync::OnceLock`. `frontend.rs` uses `std::collections`, `std::sync::mpsc`, `std::thread`, `Path/PathBuf`, and `Instant`; `app.rs` uses `OnceLock/Mutex/Arc`, threads, filesystem operations and system time. Session boot also calls slot-store filesystem readers.
+- Runtime #193/#194's full Frontend command is a host Ubuntu check with `--no-default-features --features device,h700-software` and no freestanding `--target`. `--no-default-features` disables the default host feature; it does not disable `std`. The AArch32/AArch64 `cargo check` matrix applies only to the extracted `integration/linkslot/h700-frontend-core` workspace, not the complete upstream `slot` crate.
+- **Interpretation**: extracted no_std model/input/remap/router/runtime packages are genuine freestanding slices; the full Linkslot App/Session/Frontend is still a std-based host/device application. The current platform-scoped Session overlay proves its behavior compiles and tests on host, not that the App can link or run inside LK. The standalone `H700EventLoop` is not a replacement for the complete Session.
+- **Next product-porting boundary**: inventory and replace the App's `std` ownership points with narrow platform services (time, storage/VFS, worker scheduling/cooperative jobs, input source, audio, network/link transport, asset access) while preserving the host adapter. Keep this as staged no_std extraction; do not introduce a POSIX/Linux compatibility layer or label the full App target-ready until the complete selected product slice compiles/links for the freestanding H700 target.
 ### Pinned Linkslot App Session input path
 
 - The isolated Linkslot 1.0.49 overlay now snapshots `App::platform()` once at `Session::feed()` entry and calls `Remap::feed_with_platform()`, whose candidate rows are exactly `GameButton::of(platform)`. This fixes the real App Session remapper path: GBA rows exclude legacy X/Y; GB/GBC rows exclude X/Y and L/R; SFC/MD generic sessions still retain their own rows. Generic `Remap::feed_with()` remains available with the complete 14-row map.
@@ -99,6 +106,9 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 - **尚未完成的边界**：这只是 host 侧 runtime slice，不代表完整 Linkslot App 的 controls 文件加载或设置 UI 已接入，也没有设备端按键行为验证。仓库已有 RG34XX 17 键 GPIO 数据映射、snapshot→edge 转换器和只读 PA_DAT/PE_DAT 单次采样器，并有 mock/host 测试；但单次采样器未接入 `target_init()` / `apps_init()` / LK main，现已提供 caller-configured 的无分配时间去抖状态机和单次扫描入口，但没有选定生产 debounce 阈值，也没有实际 LK 轮询调度或设备端运行证据。当前活动设备树将 ADC keyboard 标为 disabled，PMIC Power key 与 17 键 GPIO 手柄是独立输入路径。详见 [RG34XX input controller audit](rg34xx-input-controller-audit.md)。显式 none 现在会吞掉其默认物理键；若其他配置行仍占用该物理键，则由其他映射优先接管。若该键仍被用作 Button/Select modifier，会在 held 表中静默跟踪，保持组合键可用而不向游戏发逻辑按键。当前 Modifier::Menu 仍保持上游 remapper 的未激活行为。字符串序列化仍需在 LK heap ready 后调用。
 
 ## 7. 最新相关 CI（2026-12-01）
+- **H700 Linkslot runtime slices #194 / run #46602792350 @ `61847b5651fc07516b1bb5a269c8390b27607634`：success。** 两个 jobs 全绿；这轮是 runtime/文档 overlay 回归，不表示 full App 已 no_std。
+- **H700 AArch32/AArch64 compile check #805 / run #46602687898 @ `a61f91fc36ad6342b8a43b74aba96d46368d094e`：success。** freestanding object job 明确编译了 `h700_rg34xx_input_map.o` 与 `h700_rg34xx_input_scan.o`，覆盖 AArch64、AArch32 ARM-state、AArch32 Thumb-2；storage host regression 也通过。
+- **Linkslot LK Rust feasibility #1283 / run #46602792435 @ `61847b5651fc07516b1bb5a269c8390b27607634`：in progress**（最近核查 29/106，无失败项）。这条综合 workflow 包含新加的 RG34XX map/scan host test step，待其实际执行后再判定。
 - **H700 Linkslot runtime slices #193 / run #46601789067 @ `48958aab61f84fe575c296c26d5310130b2c1f0e`：success。** 两个 jobs 全绿，真实 Linkslot 1.0.49 Session 通过 `GameButton::of(platform)` 选择映射行，完整 Frontend overlay、H700 平台回归和 C input ABI 通过。
 - **Linkslot LK Rust feasibility #1281 / run #46599723811 @ `ef07db520f17b7b196fd4aa009465a0a53ff8553`：success，106/106 步通过。** 综合静态门禁和 AArch32/AArch64 host cross-build 通过。
 
