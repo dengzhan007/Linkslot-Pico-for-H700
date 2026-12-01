@@ -94,6 +94,12 @@ Host regression covers dispatch ordering, menu-hold timer behavior, power edge s
 `slot-lk-runtime` consumes only the versioned monotonic-time and input-service tables. Its test doubles are host-only. No device MMIO, hardware timer setup, GPIO scanning, framebuffer access, storage write or core execution is performed by this crate.
 
 
+### Pinned Linkslot Session remapping boundary
+
+The pinned 1.0.49 source overlay also patches the real `crates/slot/src/session.rs` input path: `Session::feed()` snapshots `App::platform()` once per raw-event batch and calls `Remap::feed_with_platform()`. That method scans `GameButton::of(platform)` rather than the 14-row cross-platform `CONFIGURED` table, so GB/GBC/GBA sessions cannot be captured by dormant SFC/MD X/Y rows. The generic `Remap::feed_with()` remains unchanged for legacy callers. Host regressions cover GBA and GBC and verify the generic legacy API still sees all rows.
+
+This is the existing App-owned `Remap → Gestures → Action` pipeline. It is distinct from `slot-lk-runtime::H700EventLoop`, which is still a standalone no_std preintegration and is not wired to the full App Session. When adding a real H700 input source, route physical edges through exactly one pipeline; do not place the H700 remapper/gesture stage in front of Session and then run Session's own stages again. The PIO sampler still has no LK polling/InputSource bridge, so this overlay does not establish device input operation.
+
 ### Physical RG34XX input source boundary
 
 The 17-key active-FDT map, PA/PE snapshot-to-edge mapper and read-only PIO sampler are already present in `platform/h700/runtime/h700_rg34xx_input_map.c` and `h700_rg34xx_input_scan.c`. The injectable sampler interface exposes only `read32`; the direct implementation reads PA_DAT and PE_DAT once each. Host mocks verify offsets, edge order, invalid ABI rejection and physical X/Y mapping.

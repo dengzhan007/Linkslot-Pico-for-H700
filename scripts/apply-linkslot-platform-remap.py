@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Scope the pinned Linkslot 1.0.49 input remapper to the active console."""
+from __future__ import annotations
+
+import argparse
+import subprocess
+from pathlib import Path
+
+SNAPSHOT_PIN_FILE = Path(__file__).resolve().parents[1] / "integration/linkslot/upstream-snapshot.sha"
+PINNED_SNAPSHOT = SNAPSHOT_PIN_FILE.read_text(encoding="ascii").strip()
+
+
+def run_git(source: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(source), *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    count = text.count(old)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected one patch anchor, found {count}")
+    return text.replace(old, new, 1)
+
+
+def patch_remapper(source: Path) -> None:
+    path = source / "crates/slot/src/input/remap.rs"
+    text = path.read_text(encoding="utf-8")
+
+    import_anchor = "use slot_store::{ButtonLayout, Controls, Device, GameButton};\n"
+    text = replace_once(
+        text,
+        import_anchor,
+        import_anchor + "use slot_model::Platform;\n",
+        "platform remap import",
+    )
+
+    controls_start = text.find("fn controls_map(")
+    controls_end = text.find("\n\nimpl Remap", controls_start)
+    if controls_start < 0 or controls_end < 0:
+        raise RuntimeError("cannot isolate pinned controls_map implementation")
+    old_controls = text[controls_start:controls_end]
+    new_controls = r"""fn controls_map(
+    controls: &Controls,
+    physical: Btn,
+    buttons: &[GameButton],
+) -> Option<Btn> {
+    let default = Controls::default();
+    let matches = |button: GameButton, custom_only: bool| {
+        let binding = controls.game(button)?;
+        if binding.modifier.is_some() || device_btn(binding.button) != physical {
+            return None;
+        }
+        if custom_only && Some(binding) == default.game(button) {
+            return None;
+        }
+        Some(game_btn(button))
+    };
+    buttons
+        .iter()
+        .copied()
+        .find_map(|button| matches(button, true))
+        .or_else(|| {
+            buttons
+                .iter()
+                .copied()
+                .find_map(|button| matches(button, false))
+        })
+}"""
+    text = text[:controls_start] + new_controls + text[controls_end:]
+
+    method_start = text.find("    pub fn feed_with(")
+    impl_end = text.find("\n}\n\n#[cfg(test)]", method_start)
+    if method_start < 0 or impl_end < 0:
+        raise RuntimeError("cannot isolate pinned Remap::feed_with implementation")
+    new_methods = r"""    /// Preserve the full cross-platform controls map for legacy callers.
+    pub fn feed_with(
+        &mut self,
+        event: RawEvent,
+        layout: ButtonLayout,
+        controls: &Controls,
+    ) -> Option<RawEvent> {
+        self.feed_with_buttons(event, layout, controls, &GameButton::CONFIGURED)
+    }
+
+    /// Use only the game-button rows supported by the active console.
+    ///
+    /// Session caches the platform once per input batch, then uses this method
+    /// so dormant SFC/MD X/Y rows cannot capture GBA/GB/GBC physical buttons.
+    pub fn feed_with_platform(
+        &mut self,
+        event: RawEvent,
+        layout: ButtonLayout,
+        controls: &Controls,
+        platform: Platform,
+    ) -> Option<RawEvent> {
+        self.feed_with_buttons(event, layout, controls, GameButton::of(platform))
+    }
+
+    fn feed_with_buttons(
+        &mut self,
+        event: RawEvent,
+        layout: ButtonLayout,
+        controls: &Controls,
+        buttons: &[GameButton],
+    ) -> Option<RawEvent> {
+        let (RawEvent::Down(key) | RawEvent::Up(key)) = event;
+        let custom = if controls == &Controls::default() {
+            None
+        } else {
+            controls_map(controls, key, buttons)
+        };
+        if custom.is_none()
+            && !matches!(key, Btn::X | Btn::Y | Btn::L1 | Btn::R1 | Btn::L2 | Btn::R2)
+        {
+            return Some(event);
+        }
+        match event {
+            RawEvent::Down(physical) => {
+                if self.held.iter().any(|(p, _)| *p == physical) {
+                    return None;
+                }
+                let logical = custom.unwrap_or(match (layout, physical) {
+                    (ButtonLayout::SwapShoulders | ButtonLayout::Both, Btn::L1) => Btn::L2,
+                    (ButtonLayout::SwapShoulders | ButtonLayout::Both, Btn::R1) => Btn::R2,
+                    (ButtonLayout::SwapShoulders | ButtonLayout::Both, Btn::L2) => Btn::L1,
+                    (ButtonLayout::SwapShoulders | ButtonLayout::Both, Btn::R2) => Btn::R1,
+                    (ButtonLayout::XyShoulders | ButtonLayout::Both, Btn::X) => Btn::L1,
+                    (ButtonLayout::XyShoulders | ButtonLayout::Both, Btn::Y) => Btn::R1,
+                    _ => physical,
+                });
+                let already = self.held.iter().any(|(_, l)| *l == logical);
+                self.held.push((physical, logical));
+                (!already).then_some(RawEvent::Down(logical))
+            }
+            RawEvent::Up(physical) => {
+                let i = self.held.iter().position(|(p, _)| *p == physical)?;
+                let (_, logical) = self.held.remove(i);
+                (!self.held.iter().any(|(_, l)| *l == logical)).then_some(RawEvent::Up(logical))
+            }
+        }
+    }"""
+    text = text[:method_start] + new_methods + text[impl_end:]
+
+    tests = r"""
+
+#[cfg(test)]
+mod h700_platform_remap_tests {
+    use super::Remap;
+    use slot_input::{Btn, RawEvent};
+    use slot_model::Platform;
+    use slot_store::{Binding, ButtonLayout, Controls, Device, GameButton};
+
+    #[test]
+    fn h700_gba_ignores_legacy_sfc_xy_rows() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::X, Binding::plain(Device::A));
+        controls.set_game(GameButton::Y, Binding::plain(Device::B));
+
+        let mut h700 = Remap::default();
+        assert_eq!(
+            h700.feed_with_platform(
+                RawEvent::Down(Btn::A),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gba,
+            ),
+            Some(RawEvent::Down(Btn::A)),
+        );
+        assert_eq!(
+            h700.feed_with_platform(
+                RawEvent::Up(Btn::A),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gba,
+            ),
+            Some(RawEvent::Up(Btn::A)),
+        );
+        assert_eq!(
+            h700.feed_with_platform(
+                RawEvent::Down(Btn::B),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gba,
+            ),
+            Some(RawEvent::Down(Btn::B)),
+        );
+
+        // Keep the legacy all-row API stable for non-session callers.
+        let mut legacy = Remap::default();
+        assert_eq!(
+            legacy.feed_with(RawEvent::Down(Btn::A), ButtonLayout::Off, &controls),
+            Some(RawEvent::Down(Btn::X)),
+        );
+    }
+
+    #[test]
+    fn h700_game_boy_ignores_legacy_x_and_shoulder_rows() {
+        let mut controls = Controls::default();
+        controls.set_game(GameButton::X, Binding::plain(Device::A));
+        controls.set_game(GameButton::L, Binding::plain(Device::B));
+
+        let mut remap = Remap::default();
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Down(Btn::A),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gbc,
+            ),
+            Some(RawEvent::Down(Btn::A)),
+        );
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Up(Btn::A),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gbc,
+            ),
+            Some(RawEvent::Up(Btn::A)),
+        );
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Down(Btn::B),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gbc,
+            ),
+            Some(RawEvent::Down(Btn::B)),
+        );
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Up(Btn::B),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gbc,
+            ),
+            Some(RawEvent::Up(Btn::B)),
+        );
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Down(Btn::L1),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gbc,
+            ),
+            Some(RawEvent::Down(Btn::L1)),
+        );
+        assert_eq!(
+            remap.feed_with_platform(
+                RawEvent::Up(Btn::L1),
+                ButtonLayout::Off,
+                &controls,
+                Platform::Gbc,
+            ),
+            Some(RawEvent::Up(Btn::L1)),
+        );
+    }
+}
+"""
+    if "mod h700_platform_remap_tests" in text:
+        raise RuntimeError("H700 platform remap tests already injected")
+    text += tests
+    path.write_text(text, encoding="utf-8")
+
+
+def patch_session(source: Path) -> None:
+    path = source / "crates/slot/src/session.rs"
+    text = path.read_text(encoding="utf-8")
+    feed_start = text.find("    pub fn feed(")
+    feed_end = text.find("    fn sync_pad", feed_start)
+    if feed_start < 0 or feed_end < 0:
+        raise RuntimeError("cannot isolate pinned Session::feed")
+    feed = text[feed_start:feed_end]
+
+    feed = replace_once(
+        feed,
+        "        let mut actions = Vec::new();\n",
+        "        let mut actions = Vec::new();\n"
+        "        // The app phase cannot change until queued actions are applied below.\n"
+        "        let platform = self.app.platform();\n",
+        "Session platform snapshot",
+    )
+    feed = replace_once(
+        feed,
+        "matches!(self.app.platform(), Platform::Md | Platform::Sfc)",
+        "matches!(platform, Platform::Md | Platform::Sfc)",
+        "Session display chord platform",
+    )
+    feed = replace_once(
+        feed,
+        "self.remap.feed_with(ev, layout, &self.controls)",
+        "self.remap.feed_with_platform(ev, layout, &self.controls, platform)",
+        "Session platform-aware remapper call",
+    )
+    text = text[:feed_start] + feed + text[feed_end:]
+    path.write_text(text, encoding="utf-8")
+
+
+def apply(source: Path) -> None:
+    if not source.is_dir():
+        raise RuntimeError("source must be a directory")
+    snapshot = run_git(source, "rev-parse", "HEAD")
+    if snapshot != PINNED_SNAPSHOT:
+        raise RuntimeError(
+            f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
+        )
+
+    patch_remapper(source)
+    patch_session(source)
+    changed = run_git(
+        source,
+        "status",
+        "--short",
+        "--",
+        "crates/slot/src/input/remap.rs",
+        "crates/slot/src/session.rs",
+    )
+    if not changed:
+        raise RuntimeError("platform remap overlay produced no changes")
+    run_git(
+        source,
+        "diff",
+        "--check",
+        "--",
+        "crates/slot/src/input/remap.rs",
+        "crates/slot/src/session.rs",
+    )
+    print("Applied platform-scoped remapping to the isolated Linkslot 1.0.49 Session:")
+    print(changed)
+    print("Session retains its single Remap -> Gestures -> Action pipeline.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", required=True, type=Path)
+    args = parser.parse_args()
+    apply(args.source)
+
+
+if __name__ == "__main__":
+    main()

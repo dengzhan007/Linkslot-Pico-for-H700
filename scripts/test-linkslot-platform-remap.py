@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Guard the pinned Linkslot Session's platform-scoped remap integration."""
+from __future__ import annotations
+
+import argparse
+import subprocess
+from pathlib import Path
+
+SNAPSHOT_PIN_FILE = Path(__file__).resolve().parents[1] / "integration/linkslot/upstream-snapshot.sha"
+PINNED_SNAPSHOT = SNAPSHOT_PIN_FILE.read_text(encoding="ascii").strip()
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"FAIL: {message}")
+
+
+def git(source: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(source), *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", required=True, type=Path)
+    args = parser.parse_args()
+    source = args.source
+    require(source.is_dir(), "pinned source directory missing")
+    require(
+        git(source, "rev-parse", "HEAD") == PINNED_SNAPSHOT,
+        "source is not the centralized immutable Linkslot 1.0.49 snapshot",
+    )
+
+    remap_path = source / "crates/slot/src/input/remap.rs"
+    session_path = source / "crates/slot/src/session.rs"
+    require(remap_path.is_file(), "Linkslot remap.rs missing")
+    require(session_path.is_file(), "Linkslot session.rs missing")
+    remap = remap_path.read_text(encoding="utf-8")
+    session = session_path.read_text(encoding="utf-8")
+
+    require("use slot_model::Platform;" in remap, "platform type import missing")
+    require("pub fn feed_with_platform(" in remap, "platform-aware Remap API missing")
+    require("GameButton::of(platform)" in remap, "Remap does not use the platform row allowlist")
+    require(
+        "self.feed_with_buttons(event, layout, controls, &GameButton::CONFIGURED)"
+        in remap,
+        "legacy all-platform feed_with API changed",
+    )
+    require("buttons.iter()" in remap, "platform-aware mapping does not iterate selected rows")
+    require("mod h700_platform_remap_tests" in remap, "H700 remap regressions missing")
+
+    feed_start = session.find("pub fn feed(")
+    feed_end = session.find("fn sync_pad", feed_start)
+    require(feed_start >= 0 and feed_end > feed_start, "cannot isolate Session::feed")
+    feed = session[feed_start:feed_end]
+    platform_at = feed.find("let platform = self.app.platform();")
+    loop_at = feed.find("for ev in events")
+    remap_at = feed.find("self.remap.feed_with_platform(ev, layout, &self.controls, platform)")
+    require(platform_at >= 0 and loop_at > platform_at,
+            "Session must snapshot platform once before processing this batch")
+    require(remap_at > loop_at, "Session does not route raw events through platform-aware Remap")
+    require("self.remap.feed_with(ev, layout, &self.controls)" not in feed,
+            "old unscoped remapper call remains in Session")
+    require("matches!(platform, Platform::Md | Platform::Sfc)" in feed,
+            "existing display chord platform handling no longer shares the cached platform")
+
+    print("PASS: pinned Linkslot Session snapshots its active platform once per input batch")
+    print("PASS: Session uses GameButton::of(platform) before the existing Gestures pipeline")
+    print("PASS: generic Remap::feed_with keeps full CONFIGURED-row compatibility")
+
+
+if __name__ == "__main__":
+    main()

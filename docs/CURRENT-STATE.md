@@ -84,6 +84,12 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 
 当没有新的所有权证据时，不重复宽范围 DRAM/DMA 扫描、UART 焊盘搜索、已闭合的 capsule delta、最小 LK 链接或相同静态审计。只接受能闭合具体门槛、带明确 pass/fail 的有界任务。
 
+
+### Pinned Linkslot App Session input path
+
+- The isolated Linkslot 1.0.49 overlay now snapshots `App::platform()` once at `Session::feed()` entry and calls `Remap::feed_with_platform()`, whose candidate rows are exactly `GameButton::of(platform)`. This fixes the real App Session remapper path: GBA rows exclude legacy X/Y; GB/GBC rows exclude X/Y and L/R; SFC/MD generic sessions still retain their own rows. Generic `Remap::feed_with()` remains available with the complete 14-row map.
+- This does not change the immutable upstream snapshot; the patch is applied only in CI's isolated checkout. The standalone no_std `H700EventLoop` remains a separate preintegration and is not yet a replacement for the full Linkslot `Session`. Future H700 input integration must feed raw physical edges into one selected pipeline only; do not chain two Remap/Gesture owners.
+- DeviceInput in pinned Linkslot remains an evdev/threaded input adapter. The RG34XX PIO sampler is not yet bridged into `Session::feed()` / `InputSource::poll()`, has no LK polling cadence/debounce, and has no target-side verification.
 ### Host-only Linkslot controls → gesture preintegration
 
 - slot-remap 不再通过丢失 modifier 身份的 ControlRule 中间层工作，而是直接消费解析后的 Linkslot Controls。匹配优先级与 Linkslot 1.1.15 一致：组合键、用户自定义普通映射、默认普通映射；按下时选择的逻辑键会保存在固定 14 槽表中，释放时复用原映射。
