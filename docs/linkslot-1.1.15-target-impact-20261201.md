@@ -14,7 +14,11 @@
 
 特别重要：上游 main 的 `Platform::BUILTIN` 仍包含六个平台（GBA、GB、GBC、FC、SFC、MD），而 `Platform::ALL` 还包含 Arcade、NeoGeo。**不能直接用上游 ALL/BUILTIN 作为 H700 UI 列表。** 本次已在 H700 no_std slot-model 增加 `Platform::H700_VISIBLE`，以及产品专用的 `h700_machines()`、`h700_machine_by_dir()`、`h700_linkslot_cores_for()`：机种枚举只返回 GBA/GB/GBC；非目标目录查找返回 None；非目标平台的核心列表为空。对应 host 回归覆盖目录和核心过滤。 其中 `h700_linkslot_cores_for()` 仅过滤 Linkslot 1.0.49 的 CoreSpec 元数据（GB/GBC 在该上游表中只有 mGBA），**不能当作 H700 最终核心清单**。项目已经确定的核心策略仍是 GB/GBC 默认 Gambatte、mGBA 可选；GBA 默认 mGBA、gpSP 备选、armGBA 保留候选。实际 H700 Core ABI 核心目录与 UI 必须按 `emulator-save-compatibility.md` 单独组装。现有更宽的六项 enum/MACHINES 顺序暂时保留，以免改变历史 slot.state / 配置槽位索引。
 
-注意：`H700_VISIBLE` 目前是已实现并通过 host/cross-target CI 的**设备侧准入契约**。完整 Linkslot App、扫描器和最终 UI 尚未接入 LK，因此还不能说实际设备 UI 已经显示/隐藏过这三类平台。C 阶段接入时必须把货架、扫描、搜索、设置和核心选择入口统一接到该白名单，并增加最终 App 级过滤回归。
+H700 的三平台约束已经不仅停留在模型 helper：H700 1.0.49 overlay patcher 会在隔离 Linkslot App 中将 `shelves_of()` 的货架集合、`find_follow_cart()` / `find_follow_cart_named()` 的对端平台查找、ROM scanner 的枚举来源、合集导入平台解析及合集导出入口统一改为 `Platform::H700_VISIBLE`。Quick Menu 的遮罩页只保留 GB/GBC；FC/SFC 的旧 `QuickRow` 枚举值仍保留但没有 UI page，且导航保持原地，以维持历史 discriminant/index。测试覆盖 shelf rows、peer lookup、scanner directory rejection、collection parser/export guard 和 mask menu。
+
+最新 runtime run [#46584427371](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46584427371) success：no_std workspace tests、renderer/business overlay、upstream input/model regression、完整 Linkslot Frontend 编译、H700 App visibility tests、scanner visibility tests，以及 C input ABI AArch32/AArch64 job 全部通过。失败的前几轮暴露了通用 QuickRow 导航测试对被隐藏兼容枚举的假设，现已修正为允许 FC/SFC 遮罩行保持空页而不改变 88 项枚举索引。
+
+**验证边界：** 这是 Linkslot main 1.0.49 的隔离 host/App overlay 与交叉编译验证，不是 1.1.15 已移植，也不是设备上运行的 UI 验证；完整 App 仍未连接到可启动 LK。C 阶段接入后仍需验证最终设备构建与真实输入/显示路径。
 
 ## 来源与变化规模
 
@@ -79,11 +83,13 @@ main 与 test 当前逐 blob 相同；DEV 是独立开发线。本次 H700 适�
 
 ## 本次具体改动
 
-- H700 no_std slot-model 新增 `Platform::H700_VISIBLE = [Gba, Gb, Gbc]` 与 `is_h700_visible()`。
-- 增加 host regression：白名单必须严格等于 GBA/GB/GBC；FC/SFC/MD 保持既有索引 3/4/5。
-- runtime CI 现在按集中 pin checkout 精确上游提交，而不再隐式跟随移动的归档分支。
+- H700 no_std slot-model 新增 `Platform::H700_VISIBLE = [Gba, Gb, Gbc]`、`is_h700_visible()`、`h700_machines()`、`h700_machine_by_dir()` 和仅过滤 Linkslot CoreSpec 的 `h700_linkslot_cores_for()`。
+- H700 Quick Menu 遮罩页只显示 GB/GBC；FC/SFC 枚举保留原 discriminant，但对应页面为空，不参与导航，QuickRow::ALL 仍保持 88 项。
+- H700 overlay patcher 修改隔离源码里的 shelf/peer lookup/scanner/collection gates：货架、网络跟随、ROM 扫描、合集导入解析和导出均只接纳 GBA/GB/GBC。
+- 加入 App、scanner、collection、mask-menu host 回归；CI 改为执行所有 `h700_` App 测试和独立 scanner 过滤测试。
+- runtime workflow 按集中 pin checkout 精确上游提交；本次未移动 1.0.49 pin。
 - 更新上游来源表、Agent 索引、集成层接手说明与当日日志。
 
 ## 验证边界
 
-本次审查是 Git tree/blob 对比、定向源码差异和文档/策略更新。平台白名单与 CI checkout 修正将在本提交触发的 H700 runtime workflow 中做 host/AArch32/AArch64 验证。它不代表 Linkslot 1.1.15 已完成 H700 编译、LK 集成、刷机或实机运行。
+H700 Linkslot runtime run [#46584427371](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46584427371) @ `dcc190f6892bf99639f93b9dcf94a19824c28b54` **success**。no_std workspace、H700 visibility overlay、input/model regression、完整 Frontend 编译、App/shelf/peer/collection 过滤测试、scanner 目录过滤测试和 C input ABI AArch32/AArch64 job 均通过。它验证的是 pinned Linkslot main 1.0.49 上的 H700 隔离 App overlay，不代表 Linkslot 1.1.15 已移植，也不代表已刷写、已在设备上启动 LK 或实机 UI 验证。
