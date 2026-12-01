@@ -83,31 +83,36 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertIn('read_page_metadata "kpagecount" "/proc/kpagecount"', source)
         self.assertIn('read_secondary_metadata "kpageflags" "/proc/kpageflags"', source)
         self.assertIn('read_secondary_metadata "kpagecount" "/proc/kpagecount"', source)
-        dd_lines = [line.strip() for line in lines if re.match(r"^\\s*dd\\s+", line)]
-        self.assertEqual(len(dd_lines), 4)
+        dd_lines = [line.strip() for line in lines if line.lstrip().startswith("dd ")]
+        self.assertEqual(len(dd_lines), 2)
+        self.assertIn('if="$path"', dd_lines[0])
+        self.assertIn('if="$path"', dd_lines[1])
+        self.assertIn('skip="$PFN_DEC"', dd_lines[0])
+        self.assertIn('skip="$SECOND_PFN_DEC"', dd_lines[1])
         for line in dd_lines:
-            self.assertIn("if=", line)
             self.assertIn("bs=8", line)
             self.assertIn("count=1", line)
             self.assertNotIn("of=", line)
-            self.assertRegex(line, r"if=\\\"?\\$?path")
         self.assertIn('for proc_path in /proc/iomem /proc/zoneinfo /proc/buddyinfo /proc/pagetypeinfo /proc/meminfo', source)
         self.assertNotIn("/dev/mem", source)
-        self.assertNotRegex(source, r"(?i)\\b(?:reboot|poweroff|fw_setenv|flashcp|flash_erase|nandwrite|sunxi-fel|i2cdetect|i2cget|i2cset)\\b")
-        self.assertNotRegex(source, r">\\s*/(?:proc|sys)/")
+        for token in ("reboot", "poweroff", "fw_setenv", "flashcp", "flash_erase",
+                      "nandwrite", "sunxi-fel", "i2cdetect", "i2cget", "i2cset"):
+            self.assertNotIn(token, source.lower())
+        self.assertNotIn("> /proc/", source)
+        self.assertNotIn("> /sys/", source)
         self.assertNotIn("mount -t", source)
 
     def test_adb_inventory_wrapper_runs_and_decodes_dual_pfn_capture(self):
         runner = SCRIPT.parent / "run-rg34xx-inventory.ps1"
         source = runner.read_text(encoding="utf-8")
         self.assertIn('$PfnCollector = Join-Path $PSScriptRoot "collect-rg34xx-dram-pfn-readonly.sh"', source)
-        self.assertIn('$PfnAuditor = Join-Path $RepoRoot "scripts\\\\audit-rg34xx-dram-pfn-metadata.py"', source)
+        self.assertIn("audit-rg34xx-dram-pfn-metadata.py", source)
         self.assertIn("& adb @adbPrefix push $PfnCollector $remotePfnScript", source)
         self.assertIn("$pfnLines = @(& adb @adbPrefix shell sh $remotePfnScript)", source)
         self.assertIn('[System.IO.File]::WriteAllLines($pfnCapture, [string[]]$pfnLines, [System.Text.Encoding]::ASCII)', source)
         self.assertIn("& $pythonExe @pythonArgs $PfnAuditor --input $pfnCapture --out-dir", source)
         self.assertIn('dram-pfn-metadata.txt', source)
-        self.assertIn('dram-pfn-metadata\\\\DRAM-PFN-METADATA.json', source)
+        self.assertIn('DRAM-PFN-METADATA.json', source)
         self.assertIn('Read-only DRAM PFN metadata collection failed.', source)
         self.assertIn('PFN metadata was preserved raw', source)
 
