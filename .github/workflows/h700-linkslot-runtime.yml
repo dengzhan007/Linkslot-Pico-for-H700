@@ -23,6 +23,11 @@ on:
       - "scripts/test-h700-input-*.py"
       - "scripts/test-h700-input-queue.c"
       - ".github/workflows/h700-linkslot-runtime.yml"
+      - "scripts/ci-docs-only-gate.sh"
+      - "scripts/test-ci-docs-only-gate.sh"
+      - "platform/h700/runtime/h700_rg34xx_input_poller.c"
+      - "platform/h700/runtime/h700_rg34xx_input_poller.h"
+      - "scripts/test-h700-input-poller.py"
   pull_request:
     branches: [main]
     paths:
@@ -45,13 +50,39 @@ on:
       - "scripts/test-h700-input-*.py"
       - "scripts/test-h700-input-queue.c"
       - ".github/workflows/h700-linkslot-runtime.yml"
+      - "scripts/ci-docs-only-gate.sh"
+      - "scripts/test-ci-docs-only-gate.sh"
+      - "platform/h700/runtime/h700_rg34xx_input_poller.c"
+      - "platform/h700/runtime/h700_rg34xx_input_poller.h"
+      - "scripts/test-h700-input-poller.py"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  doc-change-gate:
+    name: Skip heavy jobs for documentation-only changes
+    runs-on: ubuntu-24.04
+    outputs:
+      run_checks: ${{ steps.detect.outputs.run_checks }}
+    steps:
+      - name: Checkout history for changed-path comparison
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test documentation-only gate
+        run: bash scripts/test-ci-docs-only-gate.sh
+      - id: detect
+        name: Decide whether heavy checks are needed
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before || '' }}
+          GITHUB_PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: bash scripts/ci-docs-only-gate.sh
   rust-business:
+    needs: doc-change-gate
+    if: needs.doc-change-gate.outputs.run_checks == 'true'
     name: no_std business + Linkslot integration
     runs-on: ubuntu-24.04
     steps:
@@ -131,6 +162,8 @@ jobs:
             -p slot-store --lib h700_scan_visibility_tests -- --nocapture
 
   c-input-service:
+    needs: doc-change-gate
+    if: needs.doc-change-gate.outputs.run_checks == 'true'
     name: H700 C input service ABI + queue
     runs-on: ubuntu-24.04
     steps:
@@ -149,3 +182,6 @@ jobs:
 
       - name: Cross-compile input ABI and queue for AArch32/AArch64
         run: python3 scripts/test-h700-input-service-abi.py --clang clang --out build/h700-input-abi
+
+      - name: Test caller-driven RG34XX input poller
+        run: python3 scripts/test-h700-input-poller.py --cc cc --out build/h700-input-poller

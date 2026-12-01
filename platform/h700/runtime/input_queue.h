@@ -25,6 +25,8 @@ typedef struct h700_input_queue {
 void h700_input_queue_init(h700_input_queue_t *queue);
 bool h700_input_queue_push(h700_input_queue_t *queue, uint16_t button, uint8_t state);
 size_t h700_input_queue_drain(void *context, h700_input_event_t *output, size_t capacity);
+/* Bind versioned Linkslot drain service; queue and descriptor lifetimes remain caller-owned. */
+bool h700_input_queue_bind_service(h700_input_queue_t *queue, h700_input_service_v1_t *service);
 size_t h700_input_queue_count(const h700_input_queue_t *queue);
 uint32_t h700_input_queue_dropped(const h700_input_queue_t *queue);
 

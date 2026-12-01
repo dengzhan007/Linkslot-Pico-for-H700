@@ -60,6 +60,18 @@ size_t h700_input_queue_drain(void *context, h700_input_event_t *output, size_t 
     return count;
 }
 
+bool h700_input_queue_bind_service(
+    h700_input_queue_t *queue,
+    h700_input_service_v1_t *service
+) {
+    if (queue == NULL || service == NULL) return false;
+    service->abi_version = H700_INPUT_ABI_VERSION;
+    service->struct_size = (uint32_t)sizeof(*service);
+    service->context = queue;
+    service->drain = h700_input_queue_drain;
+    return true;
+}
+
 size_t h700_input_queue_count(const h700_input_queue_t *queue) {
     if (queue == NULL) {
         return 0u;

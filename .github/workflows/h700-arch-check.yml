@@ -19,6 +19,7 @@ on:
       - "scripts/audit-lk-bl33-layout.py"
       - "scripts/test-h700-rg34xx-input-map.sh"
       - "scripts/test-h700-rg34xx-input-scan.sh"
+      - "scripts/test-h700-input-poller.py"
       - "scripts/test-h700-pio-mmu-mapping.sh"
       - "scripts/test-h700-data-abort-recovery.sh"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
@@ -45,6 +46,8 @@ on:
       - "scripts/test-h700-fat-vfs-backend.sh"
       - "scripts/test-h700-sdc0-fat-vfs-bootstrap.sh"
       - ".github/workflows/h700-arch-check.yml"
+      - "scripts/ci-docs-only-gate.sh"
+      - "scripts/test-ci-docs-only-gate.sh"
   pull_request:
     paths:
       - "platform/h700/**"
@@ -62,6 +65,7 @@ on:
       - "scripts/audit-lk-bl33-layout.py"
       - "scripts/test-h700-rg34xx-input-map.sh"
       - "scripts/test-h700-rg34xx-input-scan.sh"
+      - "scripts/test-h700-input-poller.py"
       - "scripts/test-h700-pio-mmu-mapping.sh"
       - "scripts/test-h700-data-abort-recovery.sh"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
@@ -81,13 +85,36 @@ on:
       - "scripts/test-h700-sunxi-mmc-gpt-adapter.sh"
       - "scripts/test-h700-sunxi-mmc-gpt-integration.sh"
       - ".github/workflows/h700-arch-check.yml"
+      - "scripts/ci-docs-only-gate.sh"
+      - "scripts/test-ci-docs-only-gate.sh"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  doc-change-gate:
+    name: Skip heavy jobs for documentation-only changes
+    runs-on: ubuntu-24.04
+    outputs:
+      run_checks: ${{ steps.detect.outputs.run_checks }}
+    steps:
+      - name: Checkout history for changed-path comparison
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test documentation-only gate
+        run: bash scripts/test-ci-docs-only-gate.sh
+      - id: detect
+        name: Decide whether heavy checks are needed
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before || '' }}
+          GITHUB_PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: bash scripts/ci-docs-only-gate.sh
   storage-host-regression:
+    needs: doc-change-gate
+    if: needs.doc-change-gate.outputs.run_checks == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -115,6 +142,7 @@ jobs:
           sh scripts/test-h700-bl33-entry-snapshot.sh
           sh scripts/test-h700-rg34xx-input-map.sh
           sh scripts/test-h700-rg34xx-input-scan.sh
+          python3 scripts/test-h700-input-poller.py --cc cc --out /tmp/h700-input-poller
           sh scripts/test-h700-pio-mmu-mapping.sh
           sh scripts/test-h700-data-abort-recovery.sh
           python3 tools/test_inventory_script_safety.py
@@ -137,6 +165,8 @@ jobs:
           sh scripts/test-h700-sdc0-fat-vfs-bootstrap.sh
 
   compile-freestanding-objects:
+    needs: doc-change-gate
+    if: needs.doc-change-gate.outputs.run_checks == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

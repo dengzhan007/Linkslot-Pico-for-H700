@@ -5,6 +5,9 @@ on:
     branches: [porting/linkslot-1.0.45-feasibility]
     paths:
       - ".github/workflows/linkslot-lk-rust-feasibility.yml"
+      - "scripts/ci-docs-only-gate.sh"
+      - "scripts/test-ci-docs-only-gate.sh"
+      - "scripts/test-h700-input-poller.py"
       - "tools/inspect_h700_boot0.py"
       - "tools/test_inspect_h700_boot0.py"
       - "tools/test_rg34xx_stock_boot0_reports.py"
@@ -90,6 +93,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/linkslot-lk-rust-feasibility.yml"
+      - "scripts/ci-docs-only-gate.sh"
+      - "scripts/test-ci-docs-only-gate.sh"
+      - "scripts/test-h700-input-poller.py"
       - "tools/inspect_h700_boot0.py"
       - "tools/test_inspect_h700_boot0.py"
       - "tools/test_rg34xx_stock_boot0_reports.py"
@@ -187,7 +193,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  doc-change-gate:
+    name: Skip heavy jobs for documentation-only changes
+    runs-on: ubuntu-24.04
+    outputs:
+      run_checks: ${{ steps.detect.outputs.run_checks }}
+    steps:
+      - name: Checkout history for changed-path comparison
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test documentation-only gate
+        run: bash scripts/test-ci-docs-only-gate.sh
+      - id: detect
+        name: Decide whether heavy checks are needed
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before || '' }}
+          GITHUB_PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: bash scripts/ci-docs-only-gate.sh
   workflow-preflight:
+    needs: doc-change-gate
+    if: needs.doc-change-gate.outputs.run_checks == 'true'
     name: Verify Actions runner and workflow context
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -209,7 +236,8 @@ jobs:
           test -f .github/workflows/linkslot-lk-rust-feasibility.yml
 
   cross-compile:
-    needs: workflow-preflight
+    needs: [doc-change-gate, workflow-preflight]
+    if: needs.doc-change-gate.outputs.run_checks == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -559,10 +587,14 @@ jobs:
 
       - name: Test H700 input queue host regressions
         run: python3 scripts/test-h700-input-queue.py --cc cc --out build/audit-work/linkslot-1.0.49/input-queue
+
+      - name: Test caller-driven RG34XX input poller
+        run: python3 scripts/test-h700-input-poller.py --cc cc --out build/audit-work/linkslot-1.0.49/input-poller
       - name: Test RG34XX 17-key input mapping, debounce model and read-only PIO scanner
         run: |
           sh scripts/test-h700-rg34xx-input-map.sh
           sh scripts/test-h700-rg34xx-input-scan.sh
+          python3 scripts/test-h700-input-poller.py --cc cc --out build/audit-work/linkslot-1.0.49/input-poller
 
       - name: Test static Libretro core ABI registry
         run: |

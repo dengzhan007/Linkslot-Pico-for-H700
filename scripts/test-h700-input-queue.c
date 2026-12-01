@@ -63,6 +63,19 @@ int main(void) {
     CHECK(h700_input_queue_count(&queue) == 0u);
     CHECK(h700_input_queue_dropped(&queue) == 0u);
 
+    h700_input_service_v1_t service = {0};
+    CHECK(h700_input_queue_bind_service(&queue, &service));
+    CHECK(service.abi_version == H700_INPUT_ABI_VERSION);
+    CHECK(service.struct_size == sizeof(service));
+    CHECK(service.context == &queue);
+    CHECK(service.drain == h700_input_queue_drain);
+    CHECK(h700_input_queue_push(&queue, H700_BTN_A, H700_INPUT_PRESSED));
+    CHECK(service.drain(service.context, output, 1u) == 1u);
+    CHECK(output[0].button == H700_BTN_A);
+    CHECK(output[0].state == H700_INPUT_PRESSED);
+    CHECK(!h700_input_queue_bind_service(NULL, &service));
+    CHECK(!h700_input_queue_bind_service(&queue, NULL));
+
     puts("H700 input queue host regression: PASS");
     return 0;
 }
