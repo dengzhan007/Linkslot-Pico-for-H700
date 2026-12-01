@@ -84,6 +84,13 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 
 当没有新的所有权证据时，不重复宽范围 DRAM/DMA 扫描、UART 焊盘搜索、已闭合的 capsule delta、最小 LK 链接或相同静态审计。只接受能闭合具体门槛、带明确 pass/fail 的有界任务。
 
+### Host-only Linkslot controls → gesture preintegration
+
+- slot-remap 不再通过丢失 modifier 身份的 ControlRule 中间层工作，而是直接消费解析后的 Linkslot Controls。匹配优先级与 Linkslot 1.1.15 一致：组合键、用户自定义普通映射、默认普通映射；按下时选择的逻辑键会保存在固定 14 槽表中，释放时复用原映射。
+- slot-input::H700GestureInput::poll_actions_with() 提供无分配 remap hook；slot-lk-runtime::H700EventLoop::new_with_controls() 与 H700RuntimeSession::bootstrap_with_controls() 将映射置于 Gestures 之前。调用方应在进入游戏时先执行 Controls::effective(platform)，避免逐个输入事件做平台查找；set_controls() 更换配置时，已按下键的 Up 仍沿用旧映射。
+- Runtime #181 / [run #46592955416](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46592955416) @ 97c92f7a70f46df0e96f621e65eaad276d2e7e1a **success**：workspace 默认 / no-default 测试、AArch32 / AArch64 no_std 检查、上游 input/model 回归、完整 Linkslot Frontend overlay 编译、H700 平台可见性 / CPU QuickRow 与 C Input ABI jobs 全通过。
+- **尚未完成的边界**：这只是 host 侧 runtime slice，不代表完整 Linkslot App 的 controls 文件加载或设置 UI 已接入；C GPIO/ADC 物理输入扫描器和 producer 仍未实现，也没有设备端按键行为验证。解析器能保存 none，但未命中映射的非布局键仍沿用上游 passthrough 路径；在为用户暴露“解绑”功能前，必须单独明确并测试最终禁用语义。当前 Modifier::Menu 也保持上游 remapper 的未激活行为。字符串序列化仍需在 LK heap ready 后调用。
+
 ## 7. 最新相关 CI（2026-12-01）
 
 - **H700 boot audit tools #2614 / run #46566601712 @ `f5f5000c88fad1669b859c55435791c9fd2f1831`：success。** Linux host-tools 与 Windows PowerShell jobs 均通过，包含 CPU reset/status/RVBAR reader 的固定地址、只读和错误路径回归。
