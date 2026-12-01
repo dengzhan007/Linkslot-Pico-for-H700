@@ -389,6 +389,35 @@ mod h700_platform_remap_tests {
 def patch_session(source: Path) -> None:
     path = source / "crates/slot/src/session.rs"
     text = path.read_text(encoding="utf-8")
+
+    # Reuse bounded-at-startup buffers for the normal 17-key device workload.
+    field_anchor = "    gestures: Gestures,\n"
+    text = replace_once(
+        text,
+        field_anchor,
+        field_anchor + "    feed_actions: Vec<Action>,\n",
+        "reusable Session action buffer field",
+    )
+    init_anchor = "            gestures: Gestures::new(),\n"
+    text = replace_once(
+        text,
+        init_anchor,
+        init_anchor + "            feed_actions: Vec::with_capacity(64),\n",
+        "reusable Session action buffer initializer",
+    )
+    text = replace_once(
+        text,
+        "            pressed: Vec::new(),\n",
+        "            pressed: Vec::with_capacity(20),\n",
+        "Session pressed-key reserve",
+    )
+    text = replace_once(
+        text,
+        "            custom_held: Vec::new(),\n",
+        "            custom_held: Vec::with_capacity(20),\n",
+        "Session custom-shortcut reserve",
+    )
+
     feed_start = text.find("    pub fn feed(")
     feed_end = text.find("    fn sync_pad", feed_start)
     if feed_start < 0 or feed_end < 0:
@@ -398,10 +427,11 @@ def patch_session(source: Path) -> None:
     feed = replace_once(
         feed,
         "        let mut actions = Vec::new();\n",
-        "        let mut actions = Vec::new();\n"
+        "        let mut actions = core::mem::take(&mut self.feed_actions);\n"
+        "        actions.clear();\n"
         "        // The app phase cannot change until queued actions are applied below.\n"
         "        let platform = self.app.platform();\n",
-        "Session platform snapshot",
+        "Session reusable action buffer and platform snapshot",
     )
     feed = replace_once(
         feed,
@@ -415,9 +445,27 @@ def patch_session(source: Path) -> None:
         "self.remap.feed_with_platform(ev, layout, &self.controls, platform)",
         "Session platform-aware remapper call",
     )
+    feed = replace_once(
+        feed,
+        "actions.extend(self.gestures.feed(ev, now));",
+        "self.gestures.feed_into(ev, now, &mut actions);",
+        "Session allocation-reusing gesture feed",
+    )
+    feed = replace_once(
+        feed,
+        "actions.extend(self.gestures.tick(now));",
+        "self.gestures.tick_into(now, &mut actions);",
+        "Session allocation-reusing gesture tick",
+    )
+    feed = replace_once(
+        feed,
+        "        for action in actions {\n            self.act(action);\n        }",
+        "        for action in actions.drain(..) {\n            self.act(action);\n        }\n"
+        "        self.feed_actions = actions;",
+        "Session action buffer reuse",
+    )
     text = text[:feed_start] + feed + text[feed_end:]
     path.write_text(text, encoding="utf-8")
-
 
 def apply(source: Path) -> None:
     if not source.is_dir():
