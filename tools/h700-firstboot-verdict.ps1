@@ -311,6 +311,36 @@ if ($fallbackAfterMarker) {
     Write-Host "  no stock marker after the LK marker"
 }
 
+# In-LK diagnostics. The minimal BL33 entry announces every register before it
+# dereferences it, so a truncated sequence still names the access that stopped it.
+$diagLines = @()
+foreach ($line in ($rawText -split "`n")) {
+    $trimmed = $line.Trim()
+    if ($trimmed -match '^(H700_DIAG_(BEGIN|END)|DIAG_[A-Z0-9_]+\??(=0x[0-9a-fA-F]{8})?)$') { $diagLines += $trimmed }
+}
+if ($diagLines.Count -gt 0) {
+    Write-Section "diagnostics"
+    foreach ($line in $diagLines) { Write-Host ("  " + $line) }
+
+    $diag = @{}
+    foreach ($line in $diagLines) {
+        if ($line -match '^(DIAG_[A-Z0-9_]+)=0x([0-9a-fA-F]{8})$') {
+            $diag[$matches[1]] = [Convert]::ToUInt32($matches[2], 16)
+        }
+    }
+    if ($diag.ContainsKey('DIAG_WDT_MODE')) {
+        $armed = ($diag['DIAG_WDT_MODE'] -band 1) -ne 0
+        Write-Host ("  watchdog armed at BL33 entry: {0}  (CTRL=0x{1:x8} CFG=0x{2:x8} MODE=0x{3:x8})" -f `
+            $armed, $diag['DIAG_WDT_CTRL'], $diag['DIAG_WDT_CFG'], $diag['DIAG_WDT_MODE'])
+        if ($armed) {
+            Write-Host "  armed means the capsule's handoff state is still live here: the 16.7 s reset is the watchdog, not a fault."
+        }
+    }
+    if ($diagLines -notcontains 'H700_DIAG_END') {
+        Write-Host "  sequence truncated before H700_DIAG_END: the last '?' line above names the read that stalled."
+    }
+}
+
 Write-Section "verdict"
 Write-Host "  $verdict"
 switch ($verdict) {
