@@ -4,9 +4,15 @@ This is the persistent Rust business/runtime extraction for the H700/LK port. Th
 
 ## H700 product platform allowlist
 
-The H700 product supports **GBA, GB and GBC only**. `Platform::H700_VISIBLE` is the authoritative device-facing allowlist. UI shelves, game scanning, search results, per-platform settings and core pickers must enumerate that allowlist; they must not build visible choices from `Platform::ALL` or `MACHINES`.
+The H700 product supports **GBA, GB and GBC only**. `Platform::H700_VISIBLE` is the authoritative device-facing allowlist. Use the product-safe helpers rather than the general compatibility lookups:
 
-The wider six-entry `Platform` enum and `MACHINES` table remain in this extraction to preserve existing `slot.state` indices and configuration compatibility. FC, SFC and MD are retained metadata only and must remain absent from the H700 product UI and game library. Arcade, NeoGeo, FBNeo and dynamic platform-pack support are outside the H700 product scope. A host regression asserts that the visible list is exactly GBA/GB/GBC and that the legacy indices FC=3, SFC=4, MD=5 do not move.
+- `h700_machines()` supplies the only machine rows a shelf or scanner may enumerate.
+- `h700_machine_by_dir(dir)` resolves only `Games/GBA`, `Games/GB` and `Games/GBC`; other platform directories return `None`.
+- `h700_cores_for(platform)` supplies only the cores permitted by this product: GBA → mGBA/gpSP/armGBA; GB/GBC → mGBA; every other platform → empty.
+
+Device UI, ROM scanning, search, per-platform settings and core pickers must use these H700-specific functions. Do not enumerate `Platform::ALL`/`MACHINES` or call the general `by_dir()` / `cores_for()` APIs to generate product-visible entries.
+
+The wider six-entry `Platform` enum and `MACHINES` table remain in this extraction to preserve existing `slot.state` indices and configuration compatibility. FC, SFC and MD are retained metadata only and must remain absent from the H700 product UI and game library. Arcade, NeoGeo, FBNeo and dynamic platform-pack support are outside the H700 product scope. Host regressions assert the exact three-machine catalogue, reject non-product directories, restrict per-platform core choices and keep legacy indices FC=3, SFC=4, MD=5 stable.
 
 ## Crates
 
