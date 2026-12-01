@@ -25,7 +25,7 @@
 | [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md) | 执行原则、停止规则、审计方法论 | 具体结论 | 方法论变化时 |
 | `docs/journal/YYYY-MM-DD.md` | **当天**的新结论、命令、CI run、证据边界、踩坑 | 与当天无关的旧内容 | 每天追加 |
 | `docs/*-<日期>.md`（专题审计） | 一次审计的完整结论 + 证据 | 后续日期的进展（应写进对应 journal） | 该审计被推翻时**就地标注** |
-| [PROJECT-STATUS.md](PROJECT-STATUS.md) | 项目目标、分支基线、续接规则、日志索引 | 逐条流水（已迁入 journal） | 基线与规则变化时 |
+| [PROJECT-STATUS.md](PROJECT-STATUS.md) | 兼容旧链接，指向 CURRENT-STATE / roadmap / journal | 独立状态、进度流水 | 只维护跳转链接 |
 | [roadmap.md](roadmap.md) | 阶段路线与验收口径 | 逐条流水 | 路线变化时 |
 | `README.md` | 对外介绍、语言架构、硬约束、文档入口 | 具体进度 | 项目定位变化时 |
 
