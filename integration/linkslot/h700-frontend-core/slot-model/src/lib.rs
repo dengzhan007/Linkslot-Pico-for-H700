@@ -67,6 +67,25 @@ mod h700_no_std_contract_tests {
     }
 
     #[test]
+    fn h700_visible_platforms_are_exactly_gba_gb_gbc() {
+        assert_eq!(
+            Platform::H700_VISIBLE,
+            [Platform::Gba, Platform::Gb, Platform::Gbc]
+        );
+        for platform in Platform::ALL.iter() {
+            assert_eq!(
+                platform.is_h700_visible(),
+                Platform::H700_VISIBLE.contains(platform),
+                "unexpected H700 visibility for {platform:?}"
+            );
+        }
+        // The broader table is retained so persisted indices do not move.
+        assert_eq!(Platform::Fc.index(), 3);
+        assert_eq!(Platform::Sfc.index(), 4);
+        assert_eq!(Platform::Md.index(), 5);
+    }
+
+    #[test]
     fn rom_extensions_remain_unique_and_ordered() {
         let extensions: Vec<&str> = crate::machine::all_rom_ext().collect();
         assert_eq!(extensions.first(), Some(&"gba"));
