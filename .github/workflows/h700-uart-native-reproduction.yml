@@ -21,7 +21,7 @@ env:
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
   SOURCE_IMAGE_SHA256: 6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0
-  UART_RAW_SHA256: 3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a
+  UART_RAW_SHA256: 105b8cdc063e0c96b6446b2719ccddb8ad7643019ca5c2da7aefc8058bb2ff47
 
 jobs:
   reproduce:
@@ -124,12 +124,12 @@ jobs:
           curl --fail --location --silent --show-error \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15381031129/zip" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15495691108/zip" \
             -o build/uart/host-link-artifact.zip
           unzip -p build/uart/host-link-artifact.zip result/lk-bl33-overlay-uart0-optin-link-only.bin \
             > .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw
-          test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw)" = 6420
-          echo '3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a  .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw' | sha256sum --check
+          test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw)" = 7436
+          echo '105b8cdc063e0c96b6446b2719ccddb8ad7643019ca5c2da7aefc8058bb2ff47  .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw' | sha256sum --check
           cp .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw build/uart/
       - name: Record exact source and pinned builder provenance
         run: |
@@ -340,8 +340,8 @@ jobs:
           root=pathlib.Path('build/native-uart')
           m=json.loads((root/'manifest.json').read_text())
           override=m.get('lk_bl33_override')
-          assert override and override['raw_bytes']==6420
-          assert override['raw_sha256']=='3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a'
+          assert override and override['raw_bytes']==7436
+          assert override['raw_sha256']=='105b8cdc063e0c96b6446b2719ccddb8ad7643019ca5c2da7aefc8058bb2ff47'
           assert override['loader_extent_bytes']==32768 and override['loader_extent_preserved'] is True
           assert override['device_execution_verified'] is False
           assert m['loader_bytes']==32768
