@@ -407,9 +407,9 @@ impl QuickRow {
             | QuickRow::GbShader
             | QuickRow::ColourCorrection
             | QuickRow::GbPalettes => &QuickRow::DISPLAY_EFFECTS,
-            QuickRow::FcMask | QuickRow::GbMask | QuickRow::GbcMask | QuickRow::SfcMask => {
-                &QuickRow::MASKS
-            }
+            QuickRow::GbMask | QuickRow::GbcMask => &QuickRow::MASKS,
+            // Retain old enum discriminants for state compatibility, but no H700 UI page.
+            QuickRow::FcMask | QuickRow::SfcMask => &[],
             QuickRow::ShelfLook | QuickRow::ShelfKeys => &QuickRow::SHELF,
             QuickRow::ThemeDefault | QuickRow::ThemeWeb | QuickRow::ThemeWarm => &QuickRow::THEMES,
             QuickRow::RomTitle | QuickRow::FallbackCover | QuickRow::Recents => {
@@ -486,6 +486,9 @@ impl QuickRow {
         Self::page_title_at(self.page_index(), lang)
     }
     pub fn page_index(self) -> usize {
+        if self.page().is_empty() {
+            return 0;
+        }
         match self.page()[0] {
             QuickRow::DisplayPanel => 1,
             QuickRow::Brightness => 2,
@@ -1056,11 +1059,17 @@ impl QuickRow {
 
     pub fn up(self) -> QuickRow {
         let page = self.page();
+        if page.is_empty() {
+            return self;
+        }
         page[(self.position() + page.len() - 1) % page.len()]
     }
 
     pub fn down(self) -> QuickRow {
         let page = self.page();
+        if page.is_empty() {
+            return self;
+        }
         page[(self.position() + 1) % page.len()]
     }
 
@@ -1091,6 +1100,12 @@ mod tests {
     #[test]
     fn h700_masks_menu_exposes_only_gb_and_gbc() {
         assert_eq!(QuickRow::MASKS, [QuickRow::GbMask, QuickRow::GbcMask]);
+        assert!(QuickRow::GbMask.page().contains(&QuickRow::GbMask));
+        assert!(QuickRow::GbcMask.page().contains(&QuickRow::GbcMask));
+        assert!(QuickRow::FcMask.page().is_empty());
+        assert!(QuickRow::SfcMask.page().is_empty());
+        assert_eq!(QuickRow::FcMask.up(), QuickRow::FcMask);
+        assert_eq!(QuickRow::SfcMask.down(), QuickRow::SfcMask);
     }
 
     use super::*;
