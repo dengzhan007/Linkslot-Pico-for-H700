@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""Assemble a NON-BOOTABLE RG34XX test-media candidate from a full-card backup.
+"""Assemble a NON-BOOTABLE RG34XX test-media image from a full-card backup.
 
-This tool only creates a regular output file. It never opens a block device.
-The output replaces the observed primary Boot0 extent at LBA 16 with the
-128 KiB raw capsule and replaces p4+40 MiB with the paired native firmware.
-Boot-ROM lookup behavior is not silicon-qualified; output remains bootable=false.
+Two modes, both host-only (this tool never opens a block device):
+
+  candidate  writes the 128 KiB capsule at LBA 16 and the paired native
+             firmware at p4+40 MiB; the firmware carries the Linkslot LK raw.
+  control    writes ONLY the reconstructed 128 KiB capsule; the firmware must
+             stay byte-identical to the source image so the rebuilt
+             SPL/capsule/packaging chain is the single changed variable.
+
+All expected hashes come from a profile produced by
+`scripts/make-h700-image-profile.py`.  Hard-coded candidate constants were
+removed because they silently went stale every time the generation changed.
+
+Output is always bootable=false / installable=false: Boot-ROM lookup, BL33
+memory ownership and external observation remain unqualified.
 """
 from __future__ import annotations
 
@@ -26,14 +36,8 @@ BOOT_PARTITION_LBA = 303104
 BOOT_PARTITION_SECTORS = 131072
 FIRMWARE_OFFSET = 40 * 1024 * 1024
 IMAGE_OFFSET = 48 * 1024 * 1024
-STOCK_FIRMWARE_SHA256 = "dc9dc3ae66b30244911e7054ca66136991626cabb0d59c796c4b253a126f28e9"
-STOCK_IMAGE_SHA256 = "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3"
-RAW_SHA256 = "40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491"
-CAPSULE_SHA256 = "55c62e4f469b578dcfb73937809dee51c620ba359e66d4028810940f26deb569"
-FIRMWARE_SHA256 = "845b601993717c4e2c4b9602d4be1492f0f2d02280adda8ad73d3cbfbc257ded"
-SPL_SHA256 = "b9ffa2396b6b5153e3e37a38311dc3eb1cec953c98ef3c506b12296e42cf0c69"
-STOCK_BOOT0_SHA256 = "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b"
-GENERATION = "7f27078b518cd6ec7853b6c3715fe9d8bf7e9d1ca8d5e3d4d59722b52b51c3d7"
+LOADER_EXTENT_BYTES = 32768
+MODES = ("candidate", "control")
 
 
 def sha(data: bytes) -> str:
@@ -52,14 +56,14 @@ def spl_generation(manifest: dict) -> str | None:
     return manifest.get("generation") or manifest.get("native_loader", {}).get("generation")
 
 
-def valid_source_primary_boot0(data: bytes) -> bool:
+def valid_source_primary_boot0(data: bytes, stock_boot0_sha256: str | None = None) -> bool:
     """Accept the observed 64 KiB stock or 128 KiB BaseOS primary eGON layout."""
     if len(data) != CAPSULE_BYTES:
         return False
     stock_64k = data[:BOOT0_BYTES]
-    return (
-        sha(stock_64k) == STOCK_BOOT0_SHA256 and egon_valid(stock_64k, BOOT0_BYTES)
-    ) or egon_valid(data, CAPSULE_BYTES)
+    if stock_boot0_sha256 and sha(stock_64k) == stock_boot0_sha256 and egon_valid(stock_64k, BOOT0_BYTES):
+        return True
+    return egon_valid(data, CAPSULE_BYTES)
 
 
 def fnv1a(data: bytes) -> int:
@@ -154,59 +158,84 @@ def gpt_partitions(image: Path) -> tuple[int, dict[str, tuple[int, int]]]:
     return total, parts
 
 
-def validate_inputs(source: Path, raw: Path, capsule: Path, firmware: Path,
+def load_profile(path: Path) -> dict:
+    profile = json.loads(path.read_text())
+    require(profile.get("target") == "rg34xx", "profile target is not rg34xx")
+    require(profile.get("mode") in MODES, f"profile mode must be one of {MODES}")
+    for key in ("generation", "stock_boot0_sha256", "loader", "firmware", "spl", "capsule", "bol4"):
+        require(key in profile, f"profile is missing {key!r}")
+    require(profile["loader"].get("bytes") == LOADER_EXTENT_BYTES, "profile loader extent is not 32 KiB")
+    if profile["mode"] == "candidate":
+        require(profile.get("lk_override"), "candidate profile must carry lk_override")
+    else:
+        require(profile.get("lk_override") is None, "control profile must not carry lk_override")
+    return profile
+
+
+def validate_inputs(source: Path, capsule: Path, firmware: Path,
                     native_manifest_path: Path, spl_manifest_path: Path,
-                    capsule_manifest_path: Path) -> dict:
-    require(all(path.is_file() for path in
-                (source, raw, capsule, firmware, native_manifest_path, spl_manifest_path, capsule_manifest_path)),
-            "all input files must exist")
+                    capsule_manifest_path: Path, profile: dict,
+                    raw: Path | None = None) -> dict:
+    mode = profile["mode"]
+    required = [source, capsule, firmware, native_manifest_path, spl_manifest_path, capsule_manifest_path]
+    if mode == "candidate":
+        require(raw is not None, "candidate mode requires --lk-raw")
+        required.append(raw)
+    require(all(path.is_file() for path in required), "all input files must exist")
+
     total_sectors, parts = gpt_partitions(source)
     native = json.loads(native_manifest_path.read_text())
     spl = json.loads(spl_manifest_path.read_text())
     cap = json.loads(capsule_manifest_path.read_text())
-    raw_bytes = raw.read_bytes()
     capsule_bytes = capsule.read_bytes()
     firmware_bytes = firmware.read_bytes()
-    require(len(raw_bytes) == 6252 and sha(raw_bytes) == RAW_SHA256,
-            "LK raw is not the pinned 6,252-byte candidate")
-    require(native.get("target") == "rg34xx" and native.get("generation") == GENERATION and
-            native.get("source_boot0_sha256") == STOCK_BOOT0_SHA256,
+    generation = profile["generation"]
+    require(profile["capsule"].get("bytes") == CAPSULE_BYTES, "profile capsule extent is not 128 KiB")
+
+    # Manifest bindings
+    require(native.get("target") == "rg34xx" and native.get("generation") == generation and
+            native.get("source_boot0_sha256") == profile["stock_boot0_sha256"],
             "native manifest target/generation/stock Boot0 mismatch")
-    require(native.get("lk_bl33_override", {}).get("raw_sha256") == sha(raw_bytes),
-            "native manifest does not bind the supplied LK raw")
-    require(native.get("firmware_bytes") == FIRMWARE_BYTES and
-            native.get("firmware_sha256") == FIRMWARE_SHA256 and
-            len(firmware_bytes) == FIRMWARE_BYTES and sha(firmware_bytes) == FIRMWARE_SHA256 and
-            native.get("firmware_fnv") == fnv1a(firmware_bytes),
-            "candidate firmware differs from the paired native manifest")
-    require(native.get("loader_bytes") == 32768 and
-            native.get("loader_sha256") == "695189f54c1acb41febbcd9b076ff3075def437f7ad15933661f4b75ceed9e88",
-            "native loader extent/hash differs from the paired candidate")
-    require(spl.get("spl_bytes") == 49152 and spl.get("spl_sha256") == SPL_SHA256 and
-            spl_generation(spl) == GENERATION and spl.get("native_dram") is True and
+    require(native.get("loader_bytes") == profile["loader"]["bytes"] and
+            native.get("loader_sha256") == profile["loader"]["sha256"],
+            "native loader extent/hash differs from the profile")
+    require(native.get("firmware_bytes") == profile["firmware"]["bytes"] and
+            native.get("firmware_sha256") == profile["firmware"]["sha256"] and
+            len(firmware_bytes) == profile["firmware"]["bytes"] and
+            sha(firmware_bytes) == profile["firmware"]["sha256"] and
+            native.get("firmware_fnv") == fnv1a(firmware_bytes) == profile["firmware"]["fnv"],
+            "firmware differs from the profiled native manifest")
+    require(spl.get("spl_bytes") == profile["spl"]["bytes"] and
+            spl.get("spl_sha256") == profile["spl"]["sha256"] and
+            spl_generation(spl) == generation and spl.get("native_dram") is True and
             spl.get("inner_mode") == "adopt-only" and spl.get("protocol_version") == 2 and
             spl.get("raw_capsule") == native.get("raw_capsule"),
-            "SPL is not the paired RG34XX raw-capsule v2 adopt-only build")
-    require(cap.get("raw_image_bytes") == CAPSULE_BYTES and cap.get("raw_image_sha256") == CAPSULE_SHA256 and
-            cap.get("generation") == GENERATION and cap.get("native_sha256") == SPL_SHA256 and
-            cap.get("stock_sha256") == STOCK_BOOT0_SHA256 and cap.get("diagnostic") is False and
+            "SPL is not the profiled RG34XX raw-capsule v2 adopt-only build")
+    require(cap.get("raw_image_bytes") == CAPSULE_BYTES and
+            cap.get("raw_image_sha256") == profile["capsule"]["sha256"] and
+            cap.get("generation") == generation and cap.get("native_sha256") == profile["spl"]["sha256"] and
+            cap.get("stock_sha256") == profile["stock_boot0_sha256"] and cap.get("diagnostic") is False and
             cap.get("durable_install_eligible") is False and cap.get("hardware_qualified") is False,
-            "capsule manifest is not the paired non-installable capsule")
+            "capsule manifest is not the profiled non-installable capsule")
     require(cap.get("native_manifest_sha256") == sha(native_manifest_path.read_bytes()),
             "capsule/native manifest hash mismatch")
     require(cap.get("inner_manifest_sha256") == sha(spl_manifest_path.read_bytes()),
             "capsule/SPL manifest hash mismatch")
-    require(len(capsule_bytes) == CAPSULE_BYTES and sha(capsule_bytes) == CAPSULE_SHA256 and
+    require(len(capsule_bytes) == CAPSULE_BYTES and
+            sha(capsule_bytes) == profile["capsule"]["sha256"] and
             egon_valid(capsule_bytes, CAPSULE_BYTES),
             "capsule bytes/hash/eGON checksum mismatch")
+
     embedded_stock = capsule_bytes[0x1000:0x11000]
     embedded_spl = capsule_bytes[0x11000:0x1D000]
-    require(sha(embedded_stock) == STOCK_BOOT0_SHA256 and egon_valid(embedded_stock, BOOT0_BYTES),
-            "capsule embedded stock Boot0 invalid")
-    require(sha(embedded_spl) == SPL_SHA256 and egon_valid(embedded_spl, 49152) and
-            cap.get("native_fnv") == fnv1a(embedded_spl) and
-            cap.get("stock_fnv") == fnv1a(embedded_stock),
-            "capsule embedded SPL/stock payload integrity mismatch")
+    require(sha(embedded_stock) == profile["stock_boot0_sha256"] and
+            egon_valid(embedded_stock, BOOT0_BYTES), "capsule embedded stock Boot0 invalid")
+    require(sha(embedded_spl) == profile["spl"]["sha256"] and egon_valid(embedded_spl, 49152),
+            "capsule embedded SPL integrity mismatch")
+    require(fnv1a(embedded_spl) == cap.get("native_fnv") and fnv1a(embedded_stock) == cap.get("stock_fnv"),
+            "capsule embedded FNV mismatch")
+
+    # Firmware layout
     regions = native.get("firmware_regions")
     require(isinstance(regions, list) and len(regions) == 4, "native firmware extent table missing")
     extents = []
@@ -219,29 +248,63 @@ def validate_inputs(source: Path, raw: Path, capsule: Path, firmware: Path,
     for left, right in zip(sorted(extents), sorted(extents)[1:]):
         require(left[1] <= right[0], "native firmware extents overlap")
     loader = next((item for item in regions if item.get("name") == "loader"), None)
-    require(loader and loader.get("destination") == 0x4A000000 and loader.get("bytes") == 32768,
+    require(loader and loader.get("destination") == 0x4A000000 and loader.get("bytes") == LOADER_EXTENT_BYTES,
             "firmware does not carry the exact 32 KiB BL33 loader at 0x4a000000")
+
     boot_lba, boot_sectors = parts["boot"]
     boot_start = boot_lba * SECTOR
     require(FIRMWARE_OFFSET + FIRMWARE_BYTES <= boot_sectors * SECTOR and
-            IMAGE_OFFSET + native["image_bytes"] <= boot_sectors * SECTOR,
+            IMAGE_OFFSET + profile["bol4"]["bytes"] <= boot_sectors * SECTOR,
             "native payload exceeds p4")
-    require(native.get("image_sha256") == STOCK_IMAGE_SHA256 and
-            native.get("boot_partition_lba") == BOOT_PARTITION_LBA,
-            "native candidate is not based on the pinned RG34XX BOL4/p4 layout")
+    require(native.get("image_sha256") == profile["bol4"]["sha256"] and
+            native.get("boot_partition_lba") == boot_lba,
+            "native candidate is not based on the profiled RG34XX BOL4/p4 layout")
+
     original_boot0 = read_at(source, BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES)
     backup_boot0 = read_at(source, BOOT0_BACKUP_LBA * SECTOR, BOOT0_BYTES)
-    require(valid_source_primary_boot0(original_boot0),
-            "source disk primary Boot0 is neither the pinned 64 KiB stock image nor a valid 128 KiB eGON image")
+    require(valid_source_primary_boot0(original_boot0, profile["stock_boot0_sha256"]),
+            "source disk primary Boot0 is neither the pinned stock image nor a valid 128 KiB eGON image")
     require(egon_valid(backup_boot0, BOOT0_BYTES),
             "source disk secondary Boot0 is not a valid 64 KiB eGON image")
     old_firmware = read_at(source, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES)
-    old_image = read_at(source, boot_start + IMAGE_OFFSET, native["image_bytes"])
-    require(sha(old_firmware) == STOCK_FIRMWARE_SHA256,
-            "source p4+40 MiB firmware is not the pinned stock generation")
-    require(sha(old_image) == STOCK_IMAGE_SHA256,
-            "source p4+48 MiB BOL4 image is not the pinned RG34XX source")
+    old_image = read_at(source, boot_start + IMAGE_OFFSET, profile["bol4"]["bytes"])
+    require(sha(old_image) == profile["bol4"]["sha256"],
+            "source p4+48 MiB BOL4 image is not the profiled RG34XX source")
+
+    overide_check = None
+    if mode == "candidate":
+        raw_bytes = raw.read_bytes()
+        override = native.get("lk_bl33_override") or {}
+        require(len(raw_bytes) == profile["lk_override"]["bytes"] == override.get("raw_bytes") and
+                sha(raw_bytes) == profile["lk_override"]["sha256"] == override.get("raw_sha256"),
+                "LK raw differs from the profiled override")
+        require(override.get("loader_extent_bytes") == LOADER_EXTENT_BYTES and
+                override.get("loader_extent_preserved") is True and
+                override.get("device_execution_verified") is False,
+                "native override does not preserve the 32 KiB loader extent")
+        require(sha(old_firmware) != profile["firmware"]["sha256"],
+                "candidate firmware is identical to the source firmware; nothing would be tested")
+        overide_check = {"lk_replaces_vendor_loader": True, "raw_sha256": sha(raw_bytes)}
+    else:
+        require(not native.get("lk_bl33_override"),
+                "control firmware was built with the LK override; rebuild without the patch")
+        require(sha(old_firmware) == sha(firmware_bytes) == profile["firmware"]["sha256"],
+                "control firmware is not byte-identical to the source image firmware; "
+                "the control image would change more than one variable")
+        require(sha(original_boot0) != sha(capsule_bytes),
+                "control capsule equals the source capsule; nothing would be tested")
+        overide_check = {"lk_replaces_vendor_loader": False, "isolated_variable": "capsule/spl"}
+
+    output_changes = [
+        {"offset": BOOT0_PRIMARY_LBA * SECTOR, "bytes": CAPSULE_BYTES,
+         "purpose": "control capsule" if mode == "control" else "primary capsule candidate"},
+    ]
+    if mode == "candidate":
+        output_changes.append({"offset": boot_start + FIRMWARE_OFFSET, "bytes": FIRMWARE_BYTES,
+                               "purpose": "paired native firmware"})
+
     return {
+        "mode": mode,
         "source_bytes": source.stat().st_size,
         "source_sha256": sha_file(source),
         "source_disk_sectors": total_sectors,
@@ -249,21 +312,20 @@ def validate_inputs(source: Path, raw: Path, capsule: Path, firmware: Path,
         "boot_partition_sectors": boot_sectors,
         "primary_boot0_lba": BOOT0_PRIMARY_LBA,
         "secondary_boot0_lba_preserved": BOOT0_BACKUP_LBA,
-        "raw_lk_sha256": sha(raw_bytes),
+        "raw_lk_sha256": profile["lk_override"]["sha256"] if profile["lk_override"] else None,
         "capsule_sha256": sha(capsule_bytes),
         "firmware_sha256": sha(firmware_bytes),
-        "generation": GENERATION,
-        "output_changes": [
-            {"offset": BOOT0_PRIMARY_LBA * SECTOR, "bytes": CAPSULE_BYTES, "purpose": "primary capsule candidate"},
-            {"offset": boot_start + FIRMWARE_OFFSET, "bytes": FIRMWARE_BYTES, "purpose": "paired native firmware"}
-        ],
+        "generation": generation,
+        "override": overide_check,
+        "output_changes": output_changes,
         "active_bol4_preserved_sha256": sha(old_image),
         "hardware_qualified": False,
         "bootable": False,
         "installable": False,
         "device_io_performed": False,
         "payload_execution_authorized": False,
-        "warning": "Host-assembled candidate only. Boot-ROM lookup, physical WDT retention, BL33 memory ownership and UART observation remain unqualified."
+        "warning": "Host-assembled image only. Boot-ROM lookup, physical WDT retention, "
+                   "BL33 memory ownership and UART observation remain unqualified.",
     }
 
 
@@ -271,6 +333,10 @@ def compare_outside_ranges(left: Path, right: Path, ranges: list[tuple[int, int]
     size = left.stat().st_size
     if right.stat().st_size != size:
         return False
+    return _compare(left, right, ranges, size)
+
+
+def _compare(left: Path, right: Path, ranges: list[tuple[int, int]], size: int) -> bool:
     cursor = 0
     with left.open("rb") as a, right.open("rb") as b:
         for start, length in sorted(ranges) + [(size, 0)]:
@@ -285,55 +351,71 @@ def compare_outside_ranges(left: Path, right: Path, ranges: list[tuple[int, int]
     return True
 
 
-def build(source: Path, raw: Path, capsule: Path, firmware: Path,
+def build(source: Path, capsule: Path, firmware: Path,
           native_manifest: Path, spl_manifest: Path, capsule_manifest: Path,
-          output_dir: Path) -> dict:
+          profile_path: Path, output_dir: Path, raw: Path | None = None) -> dict:
     require(not output_dir.exists(), "output directory must be new; never overwrite prior evidence")
-    report = validate_inputs(source, raw, capsule, firmware, native_manifest, spl_manifest, capsule_manifest)
+    profile = load_profile(profile_path)
+    report = validate_inputs(source, capsule, firmware, native_manifest, spl_manifest,
+                             capsule_manifest, profile, raw)
     output_dir.mkdir(parents=True)
-    image_out = output_dir / "rg34xx-h700-test-candidate.img"
+    name = "rg34xx-h700-test-candidate.img" if profile["mode"] == "candidate" \
+        else "rg34xx-h700-control.img"
+    image_out = output_dir / name
     shutil.copyfile(source, image_out)
     boot_start = report["boot_partition_lba"] * SECTOR
     with image_out.open("r+b", buffering=0) as stream:
         stream.seek(BOOT0_PRIMARY_LBA * SECTOR)
         require(stream.write(capsule.read_bytes()) == CAPSULE_BYTES, "short capsule write to output image")
-        stream.seek(boot_start + FIRMWARE_OFFSET)
-        require(stream.write(firmware.read_bytes()) == FIRMWARE_BYTES, "short firmware write to output image")
+        if profile["mode"] == "candidate":
+            stream.seek(boot_start + FIRMWARE_OFFSET)
+            require(stream.write(firmware.read_bytes()) == FIRMWARE_BYTES,
+                    "short firmware write to output image")
         stream.flush()
     report["output_image"] = image_out.name
     report["output_bytes"] = image_out.stat().st_size
     report["output_sha256"] = sha_file(image_out)
     report["source_unchanged"] = sha_file(source) == report["source_sha256"]
     require(report["source_unchanged"], "source image changed during assembly")
-    report["readback_checks"] = {
-        "capsule_exact": sha(read_at(image_out, BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES)) == CAPSULE_SHA256,
-        "firmware_exact": sha(read_at(image_out, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES)) == FIRMWARE_SHA256,
+    checks = {
+        "capsule_exact": sha(read_at(image_out, BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES)) ==
+                         profile["capsule"]["sha256"],
         "secondary_boot0_unchanged": read_at(image_out, BOOT0_BACKUP_LBA * SECTOR, BOOT0_BYTES) ==
                                      read_at(source, BOOT0_BACKUP_LBA * SECTOR, BOOT0_BYTES),
-        "bol4_image_unchanged": read_at(image_out, boot_start + IMAGE_OFFSET, 8556544) ==
-                                read_at(source, boot_start + IMAGE_OFFSET, 8556544),
-        "all_outside_declared_ranges_unchanged": compare_outside_ranges(
-            source, image_out, [(BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES),
-                                (boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES)])
+        "bol4_image_unchanged": read_at(image_out, boot_start + IMAGE_OFFSET, profile["bol4"]["bytes"]) ==
+                                read_at(source, boot_start + IMAGE_OFFSET, profile["bol4"]["bytes"]),
     }
-    require(all(report["readback_checks"].values()), "candidate image readback verification failed")
+    changed = [(BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES)]
+    if profile["mode"] == "candidate":
+        checks["firmware_exact"] = (sha(read_at(image_out, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
+                                    == profile["firmware"]["sha256"])
+        changed.append((boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
+    else:
+        checks["firmware_untouched"] = (read_at(image_out, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES)
+                                        == read_at(source, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
+    checks["all_outside_declared_ranges_unchanged"] = compare_outside_ranges(source, image_out, changed)
+    report["readback_checks"] = checks
+    require(all(report["readback_checks"].values()), "image readback verification failed")
     (output_dir / "preflight.json").write_text(json.dumps(report, indent=2) + "\n")
-    (output_dir / "SHA256SUMS.txt").write_text(
-        f"{report['output_sha256']}  {image_out.name}\n"
-        f"{report['raw_lk_sha256']}  source-lk.raw.sha256\n"
-        f"{report['capsule_sha256']}  source-capsule.bin\n"
-        f"{report['firmware_sha256']}  source-firmware.bin\n")
+    sums = [f"{report['output_sha256']}  {image_out.name}",
+            f"{report['capsule_sha256']}  source-capsule.bin",
+            f"{report['firmware_sha256']}  source-firmware.bin"]
+    if report["raw_lk_sha256"]:
+        sums.append(f"{report['raw_lk_sha256']}  source-lk.raw.sha256")
+    (output_dir / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n")
     return report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("source-disk", "lk-raw", "capsule", "firmware", "native-manifest",
-                 "spl-manifest", "capsule-manifest", "output-dir"):
+    for name in ("source-disk", "capsule", "firmware", "native-manifest", "spl-manifest",
+                 "capsule-manifest", "profile", "output-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--lk-raw", type=Path)
     args = parser.parse_args()
-    report = build(args.source_disk, args.lk_raw, args.capsule, args.firmware,
-                   args.native_manifest, args.spl_manifest, args.capsule_manifest, args.output_dir)
+    report = build(args.source_disk, args.capsule, args.firmware, args.native_manifest,
+                   args.spl_manifest, args.capsule_manifest, args.profile, args.output_dir,
+                   args.lk_raw)
     print(json.dumps(report, indent=2))
 
 

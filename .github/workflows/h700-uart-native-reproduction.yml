@@ -115,7 +115,7 @@ jobs:
           assert digest == manifest["boot_prefix"]["sha256"]
           print(json.dumps({"target":"rg34xx","source":manifest["source"],"prefix_bytes":prefix.stat().st_size,"prefix_sha256":digest},indent=2))
           PY
-      - name: Restore and validate UART opt-in LK raw; patch pinned native builder
+      - name: Restore and validate UART opt-in LK raw
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -130,8 +130,6 @@ jobs:
             > .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw
           test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw)" = 6420
           echo '3ce4ce1e5a9c147e47b8a3a38a188e65dab933a31b26e93181a9ec587fdae41a  .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw' | sha256sum --check
-          python3 scripts/patch-baseos-native-lk-override.py --baseos-root .ci/baseos --apply
-          python3 scripts/patch-baseos-native-lk-override.py --baseos-root .ci/baseos --check
           cp .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw build/uart/
       - name: Record exact source and pinned builder provenance
         run: |
@@ -199,6 +197,57 @@ jobs:
           directory="$HOME/.rustup/toolchains/recovered/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
           mkdir -p "$directory"
           ln -sf "$lld" "$directory/ld.lld"
+      - name: Build stock-loader control generation before any LK patch
+        run: |
+          set -euo pipefail
+          # The control image isolates one variable: the reconstructed
+          # SPL/capsule/packaging chain. It must be produced from the pristine
+          # pinned builder, i.e. before scripts/patch-baseos-native-lk-override.py
+          # is applied, so the vendor BL33 loader stays in the firmware.
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/native/build.py \
+            rg34xx "$GITHUB_WORKSPACE/build/reproduction/inventory" \
+            "$GITHUB_WORKSPACE/.ci/baseos/build/native-control" --raw-capsule
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          PINNED_LOADER = "48b2a837ac5d8daad8f524c976f2b3911d26a838f8b68fa695e3283412dd8590"
+          PINNED_FIRMWARE = "dc9dc3ae66b30244911e7054ca66136991626cabb0d59c796c4b253a126f28e9"
+          PINNED_IMAGE = "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3"
+          root = pathlib.Path("build/native-control")
+          m = json.loads((root / "manifest.json").read_text())
+          assert not m.get("lk_bl33_override"), "control generation carries an LK override"
+          assert m["loader_bytes"] == 32768, "control loader extent is not 32 KiB"
+          report = {
+              "target": "rg34xx",
+              "purpose": "control generation: vendor BL33 loader retained",
+              "generation": m["generation"],
+              "loader": {"bytes": m["loader_bytes"], "sha256": m["loader_sha256"],
+                         "pinned_sha256": PINNED_LOADER,
+                         "byte_exact_to_pinned": m["loader_sha256"] == PINNED_LOADER},
+              "firmware": {"bytes": m["firmware_bytes"], "sha256": m["firmware_sha256"],
+                           "fnv": m["firmware_fnv"], "pinned_sha256": PINNED_FIRMWARE,
+                           "byte_exact_to_pinned": m["firmware_sha256"] == PINNED_FIRMWARE},
+              "image": {"bytes": m["image_bytes"], "sha256": m["image_sha256"],
+                        "pinned_sha256": PINNED_IMAGE,
+                        "byte_exact_to_pinned": m["image_sha256"] == PINNED_IMAGE},
+              "lk_bl33_override": None,
+              "hardware_qualified": False,
+              "durable_install_eligible": False,
+          }
+          (root / "control-native-summary.json").write_text(json.dumps(report, indent=2) + "\n")
+          pathlib.Path("build/reproduction").mkdir(parents=True, exist_ok=True)
+          pathlib.Path("build/reproduction/control-native-summary.json").write_text(
+              json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          if not report["firmware"]["byte_exact_to_pinned"]:
+              print("::warning::control firmware is not byte-exact to the pinned stock firmware; "
+                    "the control image can no longer isolate the rebuilt SPL as the only variable")
+          PY
+      - name: Patch pinned native builder for the LK override
+        run: |
+          set -euo pipefail
+          python3 scripts/patch-baseos-native-lk-override.py --baseos-root .ci/baseos --apply
+          python3 scripts/patch-baseos-native-lk-override.py --baseos-root .ci/baseos --check
       - name: Build UART LK native loader, firmware and image from one generation
         env:
           BASEOS_LK_BL33_RAW: work/rg34xx/lk-bl33-uart0-optin.raw
@@ -298,6 +347,17 @@ jobs:
           docker exec baseos-h700-mainline /bin/sh -c 'grep -inE "error|not found|Traceback|undefined" /work/spl-uart/build.log 2>&1 | head -25'
           docker exec baseos-h700-mainline /bin/sh -c 'tail -n 40 /work/spl-uart/build.log 2>&1'
           exit 1
+      - name: Build matched SPL for the control generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/spl/build-early-mmc.py \
+            work/h700-loader/mainline/spl-control \
+            --boot0 work/rg34xx/stock-boot0.bin \
+            --dram \
+            --handoff-package work/rg34xx/boot-gzip/boot-package.bin \
+            --native-loader build/native-control \
+            --raw-capsule
       - name: Build and verify the outer 128 KiB capsule
         run: |
           set -euo pipefail
@@ -308,6 +368,69 @@ jobs:
             build/native-uart/manifest.json \
             build/capsule-uart
           python3 experiments/h700-boot-speed/native/capsule/verify.py build/capsule-uart
+      - name: Build and verify the outer 128 KiB capsule for the control generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/native/capsule/build.py \
+            work/h700-loader/mainline/spl-control \
+            work/rg34xx/stock-boot0.bin \
+            build/native-control/manifest.json \
+            build/capsule-control
+          python3 experiments/h700-boot-speed/native/capsule/verify.py build/capsule-control
+      - name: Emit candidate and control image profiles
+        run: |
+          set -euo pipefail
+          mkdir -p build/reproduction/profiles
+          python3 scripts/make-h700-image-profile.py \
+            --mode control \
+            --native-manifest .ci/baseos/build/native-control/manifest.json \
+            --spl-manifest .ci/baseos/work/h700-loader/mainline/spl-control/manifest.json \
+            --capsule-manifest .ci/baseos/build/capsule-control/manifest.json \
+            --capsule .ci/baseos/build/capsule-control/capsule.egon.bin \
+            --firmware .ci/baseos/build/native-control/firmware.bin \
+            --output build/reproduction/profiles/control-profile.json
+          python3 scripts/make-h700-image-profile.py \
+            --mode candidate \
+            --native-manifest .ci/baseos/build/native-uart/manifest.json \
+            --spl-manifest .ci/baseos/work/h700-loader/mainline/spl-uart/manifest.json \
+            --capsule-manifest .ci/baseos/build/capsule-uart/manifest.json \
+            --capsule .ci/baseos/build/capsule-uart/capsule.egon.bin \
+            --firmware .ci/baseos/build/native-uart/firmware.bin \
+            --lk-raw .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw \
+            --output build/reproduction/profiles/uart-profile.json
+      - name: Report control-versus-pinned capsule delta
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          PINNED_CAPSULE = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
+          control = pathlib.Path(".ci/baseos/build/capsule-control/capsule.egon.bin").read_bytes()
+          profile = json.loads(pathlib.Path("build/reproduction/profiles/control-profile.json").read_text())
+          summary = json.loads(pathlib.Path("build/reproduction/control-native-summary.json").read_text())
+          differs = hashlib.sha256(control).hexdigest() != PINNED_CAPSULE
+          report = {
+              "control_capsule_sha256": hashlib.sha256(control).hexdigest(),
+              "pinned_capsule_sha256": PINNED_CAPSULE,
+              "control_capsule_differs_from_pinned": differs,
+              "explanation": (
+                  "The control capsule embeds a SPL rebuilt outside the pinned container, so a "
+                  "capsule hash difference is expected and must be attributable to the matched-SPL "
+                  "generation, not to the vendor BL33 loader."
+                  if differs else
+                  "The control capsule is byte-identical to the pinned capsule."
+              ),
+              "control_firmware_byte_exact_to_pinned": summary["firmware"]["byte_exact_to_pinned"],
+              "control_loader_byte_exact_to_pinned": summary["loader"]["byte_exact_to_pinned"],
+              "control_generation": profile["generation"],
+              "isolated_variable": "capsule/spl",
+              "hardware_qualified": False,
+              "bootable": False,
+              "installable": False,
+          }
+          pathlib.Path("build/reproduction/control-vs-pinned.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
       - name: Summarize SPL and capsule artifacts
         run: |
           set -euo pipefail
@@ -340,6 +463,9 @@ jobs:
             build/reproduction/
             build/uart/
             .ci/baseos/build/native-uart/
+            .ci/baseos/build/native-control/
+            .ci/baseos/build/capsule-control/
+            .ci/baseos/work/h700-loader/mainline/spl-control/
             .ci/baseos/work/rg34xx/lk-bl33-uart0-optin.raw
             build/prepared-cache/
             build-artifact-metadata.json

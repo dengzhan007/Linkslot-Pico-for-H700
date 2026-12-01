@@ -1,59 +1,82 @@
 # RG34XX 专用测试 TF 镜像：写卡前检查清单
 
-**状态：** host-only 镜像组装器已提供；当前输出仍是 \`bootable=false\`、\`installable=false\` 的候选镜像。此清单不构成设备执行授权。
+**状态：** host-only 镜像组装器已提供；当前输出仍是 `bootable=false`、`installable=false` 的候选镜像。此清单不构成设备执行授权。
 
 ## 1. 输入要求
 
-完整源镜像**无需用户提供**：已从 BaseOS-MultiFrontend 最新成功 RG34XX test-image run [#44694656416](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/44694656416) / artifact #14609459432 获取。build commit `d2003a0543ab9d5508bb2be890d7e4d1d8b9a745`；解包后的 1,498,415,104 B image SHA-256 `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0`。此构建的 `boot` 分区、p4+40 MiB firmware 与 p4+48 MiB BOL4 均与当前 pinned native generation 精确匹配。不要使用 RG34XX SP 或不同 generation 的镜像。
+> **2026-12-01 更正：** 本节原先规定的“源镜像取自 BaseOS test-image artifact #14609459432”**已失效**。该 artifact 的 Boot0 / TOC1 / Android boot 三项与 pinned `kernel-gzip.json` RG34XX profile 全部不符，已被 boot-component pin gate fail-closed 拒绝（见 2026-11-30 journal “RG34XX source artifact rejected”）。与 pinned profile 匹配的整卡源镜像目前仍缺失，是镜像组装的前置未闭合项。同时，候选 LK raw 已从 6,252 B 静默版切换到 6,420 B UART opt-in 版，本文件不再手写产物 hash。
 
-另需同一代配套产物（来自 LK pairing artifact #15344845895）：
+期望值不再硬编码在本文件或组装器里，而是由 `scripts/make-h700-image-profile.py` 从 pinned builder 自身产出的三份 manifest 派生为一份 profile JSON：
 
-| 输入 | 预期 |
+| profile 字段 | 来源 |
 |---|---|
-| LK raw | 6,252 B，SHA-256 `40c6ad62d8058a17ce975dd7f1a25754efd2a350b5dd1a0a20e2d6553b08a491` |
-| native firmware | 287,232 B，SHA-256 `845b601993717c4e2c4b9602d4be1492f0f2d02280adda8ad73d3cbfbc257ded` |
-| SPL | 49,152 B，SHA-256 `b9ffa2396b6b5153e3e37a38311dc3eb1cec953c98ef3c506b12296e42cf0c69` |
-| capsule | 131,072 B，SHA-256 `55c62e4f469b578dcfb73937809dee51c620ba359e66d4028810940f26deb569` |
-| generation | `7f27078b518cd6ec7853b6c3715fe9d8bf7e9d1ca8d5e3d4d59722b52b51c3d7` |
+| `generation` / `stock_boot0_sha256` / `loader` / `bol4` / `boot_partition` | native manifest |
+| `firmware.{bytes,sha256,fnv}` | native firmware 实体文件（与 manifest 交叉校验） |
+| `spl.{bytes,sha256}` | SPL manifest |
+| `capsule.{bytes,sha256}` | capsule 实体文件（与 capsule manifest 交叉校验） |
+| `lk_override` | native manifest 的 `lk_bl33_override`；**control 模式必须为 null** |
 
-另需对应的 native、SPL、capsule 三份 manifest。所有输入必须绑定同一 generation。
+组装器在缺少 `--profile` 时直接拒绝运行，因此不会再出现“脚本里写着上一代 hash”的漂移。
+
+三种镜像共用同一组装器与同一源镜像要求：
+
+| 模式 | 写入范围 |
+|---|---|
+| `candidate` | LBA16 128 KiB capsule + p4+40 MiB firmware |
+| `control` | **仅** LBA16 128 KiB capsule（firmware 必须与源镜像逐字节相同） |
+
+模式由 profile 的 `mode` 字段决定；命令行没有 `--mode` 覆盖入口。
+
 ## 2. 镜像组装器做什么
 
-\`scripts/build-h700-test-tf-image.py\` 只创建一个新的普通文件，不接收 \`/dev/sdX\`、\`PhysicalDriveN\` 或其他块设备路径：
+`scripts/build-h700-test-tf-image.py` 只创建一个新的普通文件，不接收 `/dev/sdX`、`PhysicalDriveN` 或其他块设备路径：
 
 1. 校验整盘镜像的主/备 GPT header 和 partition-array CRC。
-2. 校验 \`boot\` 分区几何：起始 LBA 303104，长度 131072 sectors（64 MiB）。
+2. 校验 `boot` 分区几何：起始 LBA 303104，长度 131072 sectors（64 MiB）。
 3. 校验源镜像 LBA16 的 primary Boot0：允许精确 pinned 64 KiB stock eGON，或 checksum-valid 的 128 KiB BaseOS eGON；并校验 LBA512 的 64 KiB secondary Boot0 exact stock hash，以及 capsule 内嵌原厂 Boot0/SPL。BaseOS CI image 当前使用 128 KiB primary eGON。
 4. 校验源 p4+40 MiB 原生 firmware 与 p4+48 MiB BOL4 的 pinned SHA-256。
 5. 校验 LK raw、native manifest、SPL manifest、capsule manifest、generation、firmware extent、eGON checksum 与配套关系。
-6. 在**输出副本**中仅替换两个范围：LBA16 起的 128 KiB capsule，以及 p4+40 MiB 的 287,232 B firmware。
-7. 读回验证两处新内容、LBA512 备份 Boot0 和 p4+48 MiB BOL4 未改变，并逐字节比较声明修改范围之外的全部数据。
+6. 在**输出副本**中按 profile 模式替换：`candidate` 写 LBA16 128 KiB capsule + p4+40 MiB firmware；`control` **只**写 LBA16 capsule。
+7. 读回验证新内容、LBA512 备份 Boot0 与 p4+48 MiB BOL4 未改变，并逐字节比较声明修改范围之外的全部数据；`control` 模式额外要求 firmware 区间与源镜像完全一致。
 
-## 3. 生成候选镜像
+## 3. 生成镜像
 
-从 GitHub Actions 的 NON-INSTALLABLE RG34XX LK pairing artifact 解压配套文件，按参数传入原始整盘镜像和对应 manifest：
+先用 profile 工具把三份 manifest 与实体文件绑定成一份 profile，再交给组装器。**profile 是唯一的 hash 来源**，命令行不再传 raw/期望值：
 
-\`\`\`sh
-python3 scripts/build-h700-test-tf-image.py \\
-  --source-disk /path/to/baseos-rg34xx-1.5.3-multi-frontend-test.img \\
-  --lk-raw /path/to/lk-bl33-overlay-layout.bin \\
-  --capsule /path/to/capsule.egon.bin \\
-  --firmware /path/to/firmware.bin \\
-  --native-manifest /path/to/native/manifest.json \\
-  --spl-manifest /path/to/spl/manifest.json \\
-  --capsule-manifest /path/to/capsule/manifest.json \\
-  --output-dir /path/to/new-output-directory
-\`\`\`
+```sh
+python3 scripts/make-h700-image-profile.py \
+  --mode candidate \
+  --native-manifest  native/manifest.json \
+  --spl-manifest     spl/manifest.json \
+  --capsule-manifest capsule/manifest.json \
+  --capsule          capsule/capsule.egon.bin \
+  --firmware         native/firmware.bin \
+  --lk-raw           lk-bl33-uart0-optin.raw \
+  --output           profiles/uart-profile.json
 
-成功后生成 \`rg34xx-h700-test-candidate.img\`、\`preflight.json\` 和 \`SHA256SUMS.txt\`。输出目录必须不存在；禁止覆盖先前的候选或原始备份。
+python3 scripts/build-h700-test-tf-image.py \
+  --source-disk      /path/to/matching-source.img \
+  --profile          profiles/uart-profile.json \
+  --lk-raw           lk-bl33-uart0-optin.raw \
+  --capsule          capsule/capsule.egon.bin \
+  --firmware         native/firmware.bin \
+  --native-manifest  native/manifest.json \
+  --spl-manifest     spl/manifest.json \
+  --capsule-manifest capsule/manifest.json \
+  --output-dir       out/candidate
+```
+
+对照组把 `--mode control` 并去掉 `--lk-raw`，输出 `rg34xx-h700-control.img`，只改 capsule；详见 [control image plan](h700-control-image-plan.md)。
+
+成功后生成候选或对照镜像、`preflight.json` 和 `SHA256SUMS.txt`。输出目录必须不存在；禁止覆盖先前的候选、对照或原始备份。
 
 ## 4. 写卡前人工检查
 
 - [ ] 确认设备是 RG34XX **非 SP**，不是 RG34XX SP / RG353PS。
 - [ ] 源镜像来自已核验的 BaseOS-MultiFrontend CI artifact；build commit 与 SHA-256 记录在 `preflight.json`，不把用户原卡当构建输入。
 - [ ] 原卡已物理拔出并妥善保存；后续只使用可牺牲、可替换的专用测试卡。
-- [ ] 候选镜像 \`preflight.json\` 中所有 \`readback_checks\` 均为 \`true\`，且 \`source_unchanged=true\`。
-- [ ] 候选镜像 SHA-256 与 \`SHA256SUMS.txt\` 一致。
+- [ ] 候选镜像 `preflight.json` 中所有 `readback_checks` 均为 `true`，且 `source_unchanged=true`。
+- [ ] 候选镜像 SHA-256 与 `SHA256SUMS.txt` 一致。
 - [ ] 目标测试卡容量不小于镜像文件大小，逻辑扇区大小为 512 B；确认系统识别出的整盘设备路径，不使用分区路径。
 - [ ] 目标卡所有分区已卸载；确认不会误选电脑内置盘、原系统卡或其他外接盘。
 - [ ] 写入前再次核对目标设备型号、容量、可移动属性和设备路径；写入后整盘读回并与候选镜像逐字节/哈希核对。
@@ -65,13 +88,13 @@ python3 scripts/build-h700-test-tf-image.py \\
 
 因此当前状态仍为：
 
-\`\`\`text
+```text
 bootable=false
 installable=false
 hardware_qualified=false
 device_io_performed=false
 payload_execution_authorized=false
 H700_MEMORY_LAYOUT_APPROVED=false
-\`\`\`
+```
 
 “原卡不碰、测试卡可换”接受的是测试介质可恢复性，不等于 DRAM ownership 批准，也不等于允许上机执行。真正首测前仍须完成独立 memory/observation/execution gates，并由现场操作者取得明确的该次启动授权。首测输出验收采用 **UART0 可读字符**，不再使用“亮灯/黑屏”作为替代验收。

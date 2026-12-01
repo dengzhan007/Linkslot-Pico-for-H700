@@ -166,13 +166,13 @@ H700_UART0_DEBUG_ENABLE             = 未编译
 
 | 目录 | 文件数 | 职责 | 能不能改 |
 |---|---:|---|---|
-| `docs/` | 91 | 目标、方案、审计报告、按日日志 | 可改（遵守第 5 节规则） |
+| `docs/` | 94 | 目标、方案、审计报告、按日日志 | 可改（遵守第 5 节规则） |
 | `platform/h700/` | 131 | **真正的固件代码**：HAL、display、power、storage、runtime、UART | 改了必须过 `h700-arch-check` |
-| `scripts/` | 118 | 只读采集、审计、打包、构建编排 | 可加；**采集脚本改动必须逐行复审确保只读** |
+| `scripts/` | 128 | 只读采集、审计、打包、构建编排 | 可加；**采集脚本改动必须逐行复审确保只读** |
 | `tools/` | 36 | host 侧解析器（FDT/GPT/TOC1/PFN）与单测 | 可改 |
 | `integration/` | 45 | Linkslot 前端与 mGBA 的 host/CI 集成 | 可改 |
 | `ci/` | 1 | Boot0 反汇编流水 | 慎改（证据链） |
-| `tests/` | 1 | host-only 测试 TF 镜像预检工具单测 | 可加；不得接触块设备 |
+| `tests/` | 11 | host-only 测试：镜像预检、candidate/control 组装、各类 CI 断言 | 可加；不得接触块设备 |
 | `.github/workflows/` | 14 | CI 定义 | 加检查必须同时加 `paths:`，否则不会触发 |
 | `build/` | — | 采集输出、临时产物 | **不入库** |
 
@@ -266,9 +266,10 @@ Linkslot 主仓拥有 LK overlay、native override patcher、集成验收和项�
 
 1. **UART0 + Boot-ROM lookup**：UART0 可读字符仍是首测验收口径。PH0/TX 到 RG34XX 非 SP 主板焊盘的映射已于 2026-11-30 实机闭合（**P3**）。剩余两项：确认 128 KiB capsule 的 ROM 查找/加载路径；确认 BL33 入口 UART0 的 live 访问条件（APB2 时钟/SPC/fuse）。实测已证明 BL33 阶段不继承可用 console，候选 LK 必须自行初始化 UART0 才可能产生首测可见字符。2026-11-30 起**启动组件已构建**：matched SPL 49,152 B SHA-256 `52c0b9399b58ac8f7a2c7c9efd1a87d092471d261bcbf8cfb277eed1df33fc9d`、outer capsule 128 KiB SHA-256 `a7ede232742e76ee754a863d34f66d58c593523b985b612c402fe3f8bb9ff4dc`，capsule verifier 通过，run [#46447020942](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46447020942)。剩余：整卡 TF 镜像组装（缺匹配 pinned profile 的 rootfs 源）、memory gate、单次 execution 授权。
 2. **BL33 硅片侧 memory ownership**：仅在出现新的具体 runtime consumer、DMA descriptor/start、secure-world 或其他 bus-master 证据时做针对性审查；不重复已完成的宽范围 DRAM/DMA 扫描。
-3. **测试介质候选已生成**：BaseOS-MultiFrontend test image run [#44694656416](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/44694656416) / artifact #14609459432 与 LK pairing artifact #15344845895 已配对；候选镜像 SHA-256 `9f8d607878d6488e6b44e80fae93f94d83950f863890b7bfba23cfa33c30b18b`，全量变更范围比较和 readback 通过；7/7 host tests run [#46368256947](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46368256947)。镜像保持 non-bootable/non-installable，不等于已获写卡或执行授权。
-4. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权后，才写专用测试卡并执行；原卡、Boot0/TOC1 备份保持不动。
-5. **B-deferred**：scheduler/GIC/timer、heap/newlib、完整存储/VFS 与 Linkslot runtime 不得阻塞最小 A。
+3. **对照组镜像（2026-12-01）**：先用 control 模式证明“重建 SPL/capsule + 写卡 + UART 观测”可行，使 Candidate 首测只剩 LK 一个变量。profile 由 `scripts/make-h700-image-profile.py` 从三份 manifest 派生（不再硬编码 hash），组装器支持 `--mode control|candidate`；control 只写 LBA16 capsule，且要求 firmware 与源镜像逐字节相同。CI 在打 LK 补丁之前先构建 control generation，输出 `control-vs-pinned.json`。详见 [control image plan](h700-control-image-plan.md)。**仍缺与 pinned profile 匹配的整卡源镜像**。
+4. ~~**测试介质候选已生成**~~：上述候选镜像基于 artifact #14609459432，该 artifact 的 Boot0/TOC1/boot 三项已被 boot-component pin gate 拒绝（2026-11-30），且 6,252 B 静默 raw 已被 6,420 B UART opt-in raw 取代；旧候选 SHA `9f8d6078…` 及其 hash 清单**不再有效**，不得用于首测。BaseOS-MultiFrontend test image run [#44694656416](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/44694656416) / artifact #14609459432 与 LK pairing artifact #15344845895 已配对；候选镜像 SHA-256 `9f8d607878d6488e6b44e80fae93f94d83950f863890b7bfba23cfa33c30b18b`，全量变更范围比较和 readback 通过；7/7 host tests run [#46368256947](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46368256947)。镜像保持 non-bootable/non-installable，不等于已获写卡或执行授权。
+5. **执行门**：artifact、memory、observation、execution 四道门分别闭合，并由用户对该次实机启动单独授权后，才写专用测试卡并执行；原卡、Boot0/TOC1 备份保持不动。
+6. **B-deferred**：scheduler/GIC/timer、heap/newlib、完整存储/VFS 与 Linkslot runtime 不得阻塞最小 A。
 ---
 
 ## 9. 文档导航

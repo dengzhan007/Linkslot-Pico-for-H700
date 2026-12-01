@@ -6,8 +6,11 @@ on:
     paths:
       - ".github/workflows/h700-test-tf-image-preflight.yml"
       - "scripts/build-h700-test-tf-image.py"
+      - "scripts/make-h700-image-profile.py"
       - "tests/test_build_h700_test_tf_image.py"
+      - "tests/test_h700_control_image.py"
       - "docs/test-tf-card-preflight.md"
+      - "docs/h700-control-image-plan.md"
   workflow_dispatch:
 
 permissions:
@@ -16,12 +19,30 @@ permissions:
 jobs:
   preflight-tools:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Python syntax
-        run: python3 -m py_compile scripts/build-h700-test-tf-image.py tests/test_build_h700_test_tf_image.py
+        run: |
+          python3 -m py_compile \
+            scripts/build-h700-test-tf-image.py \
+            scripts/make-h700-image-profile.py \
+            tests/test_build_h700_test_tf_image.py \
+            tests/test_h700_control_image.py
       - name: GPT and eGON preflight unit tests
         run: python3 tests/test_build_h700_test_tf_image.py
+      - name: Candidate and control image assembly tests
+        run: python3 tests/test_h700_control_image.py
+      - name: Assembler never accepts a block device
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          text = pathlib.Path("scripts/build-h700-test-tf-image.py").read_text()
+          assert "os.open(" not in text, "assembler must not open arbitrary paths"
+          assert "/dev/" not in text, "assembler must not reference device nodes"
+          assert "PhysicalDrive" not in text, "assembler must not reference raw Windows devices"
+          assert "shutil.copyfile(source, image_out)" in text, "assembler must copy to a new file"
+          print("PASS: assembler is host-only and refuses device paths by construction")
+          PY
