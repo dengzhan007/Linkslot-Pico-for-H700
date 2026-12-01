@@ -100,6 +100,12 @@ The pinned 1.0.49 source overlay also patches the real `crates/slot/src/session.
 
 This is the existing App-owned `Remap → Gestures → Action` pipeline. It is distinct from `slot-lk-runtime::H700EventLoop`, which is still a standalone no_std preintegration and is not wired to the full App Session. When adding a real H700 input source, route physical edges through exactly one pipeline; do not place the H700 remapper/gesture stage in front of Session and then run Session's own stages again. The PIO sampler still has no LK polling/InputSource bridge, so this overlay does not establish device input operation.
 
+### Raw H700 InputSource → Linkslot Session bridge
+
+The persistent `slot-input::InputSource` trait provides `poll_into()` while preserving the legacy `poll()` API. The isolated 1.0.49 overlay gives `Frontend` a 64-entry reusable raw-event Vec; `advance()` and `advance_at()` call `poll_into()` and drain raw edges straight into `Session::feed()`. `H700InputSource` overrides this path using its fixed 32-event stack batch and `extend_from_slice`, avoiding its compatibility `poll().to_vec()` allocation. The Linux `DeviceInput` host adapter also appends into caller storage and keeps its producer queue's Vec allocation.
+
+This deliberately uses the existing single `Session::feed → Remap → Gestures → Action` path; the separate `H700GestureInput` / `H700EventLoop` pipeline is not inserted in front of the App. The source and Frontend overlay compile and are host-tested, but no LK startup code constructs the H700 source, and the PIO sampler is not scheduled to feed the C queue. Thus physical RG34XX input remains unverified and inactive until a real LK producer/lifecycle bridge is implemented.
+
 ### Physical RG34XX input source boundary
 
 The 17-key active-FDT map, PA/PE snapshot-to-edge mapper and read-only PIO sampler are already present in `platform/h700/runtime/h700_rg34xx_input_map.c` and `h700_rg34xx_input_scan.c`. The injectable sampler interface exposes only `read32`; the direct implementation reads PA_DAT and PE_DAT once each. Host mocks verify offsets, edge order, invalid ABI rejection and physical X/Y mapping.
