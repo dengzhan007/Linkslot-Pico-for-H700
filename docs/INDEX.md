@@ -27,7 +27,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中** |
+| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；2026-12-01 首次实机执行已打出 `H700_MINIMAL_LK_ENTRY`（入口 PASS），但后续复位回退到 stock 链，**启动权未建立**，等第二次冷启动 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -41,11 +41,11 @@ candidate_eligible          = false
 hardware_qualified          = false
 bootable                    = false
 installable                 = false
-payload_execution_authorized = false
-hardware_applied            = 0
+payload_execution_authorized = false   (全局门)
+hardware_applied            = 1         (2026-12-01 candidate 88d6ec75…，一次性授权已消费)
 ```
 
-任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权。
+任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权。2026-12-01 那次一次性执行授权**不延续**到第二次冷启动，也不延续到任何其他镜像。
 
 ## 分支地图与清理状态
 
@@ -134,6 +134,9 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - 最小 LK CRT0 / vector / kmain 链接与 Unicorn reset-to-halt 测试；
 - 32 KiB 候选 raw、native / SPL / capsule 配对和整卡 artifact readback；
 - 59-byte / 9-range capsule semantic audit；
-- 已闭合的 UART0 源码寄存器契约、P3 焊盘识别和宽范围 DRAM / DMA 扫描。
+- 已闭合的 UART0 源码寄存器契约、P3 焊盘识别和宽范围 DRAM / DMA 扫描；
+- **"BL33 入口 UART0 到底能不能写"这一类推测**：2026-12-01 实机已证首字节可写，只需查 [journal/2026-12-01.md](journal/2026-12-01.md)，不要再用静态审计去论证它。
+
+**当前唯一有价值的下一步实验**是候选卡的第二次冷启动（区分复位/回退机制是否跨断电持续），不是更多 host 侧分析。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。

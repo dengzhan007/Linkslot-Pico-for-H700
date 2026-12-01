@@ -93,6 +93,8 @@ Until separately reviewed and explicitly authorized:
 - `hardware_qualified=false`
 - `hardware_applied=0`
 
+**Current exception (2026-12-01):** the user authorized exactly one cold boot of the candidate image `88d6ec75…` on a sacrificial test card. `hardware_applied` is therefore `1` for that artifact only. The authorization is consumed and does not extend to a second cold boot or to any other image; every remaining gate above is still `false`, and the next run needs its own approval.
+
 The absence of eMMC and TF-card bootability do not eliminate the possibility of hardware damage or unrecoverable test states. Any future first-boot test requires a separate preflight covering exact image layout, media identity, recovery procedure, observability, and explicit user approval.
 
 ## 7. Decision rule for continuing work

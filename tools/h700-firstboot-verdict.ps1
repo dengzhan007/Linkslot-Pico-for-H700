@@ -26,6 +26,7 @@
   Exit codes
     0 PASS   1 FAIL_BL33_NOT_REPLACED   2 FAIL_BL33_ENTERED_NO_OUTPUT
     3 SILENT_NO_BYTES   4 UNKNOWN_TEXT_NO_KNOWN_MARKER   5 capture/tool failure
+    6 PASS_WITH_FALLBACK_BOOT (marker printed, then the stock chain booted again)
 #>
 [CmdletBinding()]
 param(
@@ -161,6 +162,44 @@ foreach ($key in $markers.Keys) {
     $hits[$key] = [bool]([regex]::IsMatch($rawText, $markers[$key]))
 }
 
+# ------------------------------------------------- fallback after the marker
+# A capture can contain BOTH the LK marker and a later stock boot: the candidate
+# prints, then something resets the SoC and the ROM re-enters the stock chain.
+# That is not a clean PASS, so it gets its own verdict instead of being folded
+# into one. Only markers occurring AFTER the LK marker count as fallback.
+$markerToken = 'H700_MINIMAL_LK_ENTRY'
+$markerIndex = $rawText.IndexOf($markerToken)
+$fallbackTokens = [ordered]@{
+    "boot0-restart"       = 'HELLO! BOOT0 is starting!'
+    "stock-u-boot-proper" = 'U-Boot (?!SPL)20(1[0-9]|2[0-9])\.'
+    "linux-banner"        = 'Linux version 4\.9\.170'
+    "login-prompt"        = 'rg34xx login:'
+}
+$fallbackFound = [ordered]@{}
+if ($markerIndex -ge 0) {
+    foreach ($key in $fallbackTokens.Keys) {
+        $m = [regex]::Match($rawText, $fallbackTokens[$key])
+        if ($m.Success -and $m.Index -gt $markerIndex) { $fallbackFound[$key] = $m.Index }
+    }
+}
+$fallbackAfterMarker = ($fallbackFound.Count -gt 0)
+
+# Chunk timestamp of the first line carrying a given token, for the timeline.
+function Get-ChunkTime([string]$Token) {
+    foreach ($line in $logLines) {
+        if ($line -match '^\+(?<t>[0-9]+\.[0-9]+)s \[[0-9]+B\]') {
+            if ($line.Contains($Token)) { return [double]$matches['t'] }
+        }
+    }
+    return $null
+}
+$markerTime = if ($markerIndex -ge 0) { Get-ChunkTime $markerToken } else { $null }
+$fallbackTime = $null
+foreach ($tok in @('HELLO! BOOT0 is starting!', 'Linux version 4.9.170', 'rg34xx login:')) {
+    $t = Get-ChunkTime $tok
+    if ($null -ne $t -and ($null -eq $fallbackTime -or $t -lt $fallbackTime)) { $fallbackTime = $t }
+}
+
 # ------------------------------------------------------------------- verdict
 $verdict = ""
 $verdictExit = 0
@@ -168,8 +207,13 @@ if ($byteCount -eq 0 -and $chunks -eq 0) {
     $verdict = "SILENT_NO_BYTES"
     $verdictExit = 3
 } elseif ($hits["lk-success-marker"]) {
-    $verdict = "PASS_MINIMAL_LK_ENTRY"
-    $verdictExit = 0
+    if ($fallbackAfterMarker) {
+        $verdict = "PASS_WITH_FALLBACK_BOOT"
+        $verdictExit = 6
+    } else {
+        $verdict = "PASS_MINIMAL_LK_ENTRY"
+        $verdictExit = 0
+    }
 } elseif ($hits["stock-u-boot-proper"] -or $hits["login-prompt"] -or $hits["linux-banner"]) {
     $verdict = "FAIL_BL33_NOT_REPLACED"
     $verdictExit = 1
@@ -196,13 +240,35 @@ foreach ($key in $hits.Keys) {
     if ($hits[$key]) { Write-Host ("  [x] {0}" -f $key) } else { Write-Host ("  [ ] {0}" -f $key) }
 }
 
+Write-Section "timeline"
+if ($null -ne $markerTime) {
+    Write-Host ("  LK marker printed at +{0:F3} s" -f $markerTime)
+} else {
+    Write-Host "  LK marker not present"
+}
+if ($fallbackAfterMarker) {
+    Write-Host ("  fallback boot observed after the marker at +{0:F3} s" -f $fallbackTime)
+    Write-Host ("  silent gap marker -> fallback: {0:N3} s" -f ($fallbackTime - $markerTime))
+    foreach ($key in $fallbackFound.Keys) { Write-Host ("    [x] after marker: {0}" -f $key) }
+} elseif ($markerIndex -ge 0) {
+    Write-Host "  no stock marker after the LK marker"
+}
+
 Write-Section "verdict"
 Write-Host "  $verdict"
 switch ($verdict) {
     "PASS_MINIMAL_LK_ENTRY" {
-        Write-Host "  LK reached kmain and its own UART0 writer produced the marker."
+        Write-Host "  LK reached kmain and its own UART0 writer produced the marker, with no stock marker after it."
         Write-Host "  Next: repeat one cold boot. Two identical leading lines close first-execution repeatability."
         Write-Host "  Still NOT proven: BL33 UART0 clock/fuse continuity beyond the first bytes, DRAM ownership, B runtime."
+    }
+    "PASS_WITH_FALLBACK_BOOT" {
+        Write-Host "  The candidate LK printed its marker: BL33 UART0 WAS writable at entry. That part is real."
+        Write-Host "  The marker ends in LF while every BL31 line ends in CRLF, so it is LK's own writer, not a replay."
+        Write-Host "  But the same capture then shows the stock chain running again and reaching login."
+        Write-Host "  So the candidate does NOT own the boot: something reset or re-entered the ROM after the marker."
+        Write-Host "  Record as entry PASS, boot ownership NOT established. Do not report a clean PASS."
+        Write-Host "  Next: repeat one cold boot; the pre-fallback prefix must match byte for byte."
     }
     "FAIL_BL33_NOT_REPLACED" {
         Write-Host "  The stock BL33 (U-Boot proper / Linux / login) answered, so the flashed card is NOT the candidate,"

@@ -101,15 +101,21 @@ python3 scripts/build-h700-test-tf-image.py \
 | 压缩交付 | `rg34xx-h700-test-candidate.img.zst`，93,876,875 B；SHA-256 `6cbcc52dd830ba12c127eb13b4e39fc19911caa721888fc32fbaae8dcd5d4cd2`；下载后 `zstd -t` 通过 |
 | 候选资格 | `bootable=false` / `installable=false` / `hardware_qualified=false` / `device_io_performed=false` / `payload_execution_authorized=false` / `H700_MEMORY_LAYOUT_APPROVED=false` |
 
-**预期观察**（对应验收）：候选镜像把 vendor u-boot 换成了 LK，因此它**不会**走到 Linux、**不会**出现 `rg34xx login:`。唯一成功标记是 P3 上读到 LK 自己打印的 `H700_MINIMAL_LK_ENTRY`。
+**预期观察**（对应验收）：唯一成功标记是 P3 上读到 LK 自己打印的 `H700_MINIMAL_LK_ENTRY`。
 
-**采集与判定脚本：** `tools/h700-firstboot-verdict.ps1` 把一次冷启动采集与判据合成一步（复用 `tools/uart-capture.ps1`，只接收、TXD 悬空、不接触任何块设备）：
+**2026-12-01 实测修正（重要）：**原先写"不会走到 Linux、不会出现 `rg34xx login:`"**已被实机证否一半**。实际观测是：marker 正常打印（`+5.844 s`），之后静默 16.781 s，然后 stock `BOOT0` 重新启动并完整走到 `rg34xx login:`。也就是说**同一份采集可以同时包含 marker 和 login**。因此：
+
+- 出现 `login:` **不能**单独作为"刷错卡"的证据，必须同时看 marker 是否存在、以及两者的先后顺序；
+- 出现 marker **也不能**单独作为干净通过，必须确认 marker 之后没有 stock 链重新启动；
+- 判定脚本已按此新增 `PASS_WITH_FALLBACK_BOOT`（exit 6）。
+
+**采集与判定脚本：** `tools/h700-firstboot-verdict.ps1` 把一次冷启动采集与判据合成一步（复用同目录的 `tools/uart-capture.ps1`，只接收、TXD 悬空、不接触任何块设备）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COM3 -Seconds 90 -Dir "F:\uart"
 ```
 
-判定分四类，且区分「工具没通」与「板子静默」：`PASS_MINIMAL_LK_ENTRY`（exit 0，命中 `H700_MINIMAL_LK_ENTRY`）、`FAIL_BL33_NOT_REPLACED`（exit 1，出现 U-Boot proper banner / `Linux version 4.9.170` / `rg34xx login:`，说明刷进去的不是候选）、`FAIL_BL33_ENTERED_NO_OUTPUT`（exit 2，SPL 与 BL31 打印后彻底静默，即 BL33 入口 UART0 不可写这一已知缺口）、`SILENT_NO_BYTES`（exit 3）、`UNKNOWN_TEXT_NO_KNOWN_MARKER`（exit 4）、端口打不开（exit 5）。四个判据分支均已用历史 BaseOS 采集与合成样本验证过。
+判定分类，且区分「工具没通」与「板子静默」：`PASS_MINIMAL_LK_ENTRY`（exit 0，命中 marker 且其后无 stock 标记）、`PASS_WITH_FALLBACK_BOOT`（exit 6，命中 marker 但之后 stock 链重新启动到 Linux/login，**记为入口 PASS + 启动权未建立**）、`FAIL_BL33_NOT_REPLACED`（exit 1，无 marker 却出现 U-Boot proper banner / `Linux version 4.9.170` / `rg34xx login:`）、`FAIL_BL33_ENTERED_NO_OUTPUT`（exit 2，SPL 与 BL31 打印后彻底静默）、`SILENT_NO_BYTES`（exit 3）、`UNKNOWN_TEXT_NO_KNOWN_MARKER`（exit 4）、端口打不开（exit 5）。各分支均已用历史 BaseOS 采集、本次实机采集与合成样本验证过。
 
 ## 4. 写卡前人工检查
 
@@ -162,7 +168,8 @@ $h.TransformFinalBlock($buf, 0, 0) | Out-Null
 | 轮次 | 写什么 | 观察 | 若失败说明 |
 |---|---|---|---|
 | 1（基线）**已完成，不必重写** | 未修改的源镜像（hash 见 §3.5 的“源镜像”行） | 2026-11-30 两次冷启动已在 P3 读到 17 行 SPL→BL31→Linux 文本与 `rg34xx login:`，且该卡的 boot 分区与 LBA16 capsule 与本镜像逐字节相同（[control plan](h700-control-image-plan.md) §3.2） | —— 已验证 |
-| 2（候选）**下一步** | §3.5 的候选镜像 | 冷启动，P3 上读到 `H700_MINIMAL_LK_ENTRY` | 只有两处变量：capsule 59 B 或 loader extent 19,582 B |
+| 2（候选）**已执行 2026-12-01** | §3.5 的候选镜像 | 冷启动，P3 上读到 `H700_MINIMAL_LK_ENTRY` → **达成**（`+5.844 s`）；但 `+16.781 s` 后复位回退，stock 链跑到 `login:`，判定 `PASS_WITH_FALLBACK_BOOT` | 入口 PASS，启动权未建立；见 §6 |
+| 3（重复冷启动）**下一步，需另行授权** | 同一张候选卡，不再写入 | 前段 prefix（SPL→BL31→marker）逐字节一致；并观察是否仍出现回退 | 若第二次直接进 stock 链而不再出现 marker，说明 capsule 尝试状态跨断电保持 |
 
 基线这一轮**不需要再写**：2026-11-30 的两次冷启动已经把"这套卡 + 这套写卡 + 这条接线 + 这台设备"验证过，而且验的是同一份 boot 链（hash 级）。直接从候选开始，省一次写卡；如果候选静默需要更强归因，再回写基线做对照即可——那时它才真正派上用场。
 
@@ -184,3 +191,48 @@ H700_MEMORY_LAYOUT_APPROVED=false
 ```
 
 “原卡不碰、测试卡可换”接受的是测试介质可恢复性，不等于 DRAM ownership 批准，也不等于允许上机执行。真正首测前仍须完成独立 memory/observation/execution gates，并由现场操作者取得明确的该次启动授权。首测输出验收采用 **UART0 可读字符**，不再使用“亮灯/黑屏”作为替代验收。
+
+## 6. 2026-12-01 19:30 首次执行实测结果
+
+| 项 | 值 |
+|---|---|
+| 采集文件 | `uart-COM3-115200-20261201-193022.log` / `.bin` |
+| 字节数 / 块数 | 3,739 B / 32 块，首块 `+0.019 s`，末块 `+30.220 s` |
+| 判定 | `PASS_WITH_FALLBACK_BOOT`（exit 6） |
+| 前置 | 适配器自环自检通过；`GND→P1`、`RXD→P3`、`TXD` 悬空；采集先起、后上电 |
+
+**时间线**
+
+| 时刻 | 内容 |
+|---|---|
+| `+5.210 s` | `U-Boot SPL 2026.10 (Oct 02 2026 …)` |
+| `+5.274 / +5.337 s` | `DRAM:` / `1024 MiB` |
+| `+5.844 s` | BL3-1 banner → `Next image address = 0x4a000000` → `Next image spsr = 0x1d3` → **`H700_MINIMAL_LK_ENTRY`**（同一 402 B 块内） |
+| `+5.844 → +22.625 s` | UART 全静默，16.781 s |
+| `+22.625 s` | `[277]HELLO! BOOT0 is starting!` …… `DRAM BOOT DRIVE INFO: V0.651`、`chip id 0x6c00`、DRAM training、`Loading boot-pkg Succeed(index=0)`、`Jump to second Boot` |
+| `+25.179 s` | 第二轮的 BL3-1 banner，`Next image spsr = 0x1d3` |
+| `+26.817 s` | `Booting Linux on physical CPU 0x0` / `Linux version 4.9.170 #19` |
+| `+30.220 s` | `rg34xx login:` |
+
+**字节级证据（marker 处，bin 偏移 400–476）**
+
+```
+… Next image spsr = 0x1d3 \r\n  48 37 30 30 5f 4d 49 4e 49 4d 41 4c 5f 4c 4b 5f 45 4e 54 52 59 \n  5b 32 37 37 5d …
+                               H 7 0 0 _ M I N I M A L _ L K _ E N T R Y   LF   [ 2 7 7 ]
+```
+
+- marker 只有 **LF**，而之前每一行 BL3-1 输出都是 **CRLF**：两者不可能出自同一个 writer，排除"stock 输出重放"。
+- marker 与 BL3-1 末行在同一字节流内连续，中间无空档 → LK 在 BL33 入口**立即**具备了写能力。
+- `HELLO! BOOT0` 紧接 marker 之后，中间无其他字节 → 静默期没有第三方输出，回退是从复位开始的干净重入。
+
+**由此确证（可写入结论）**
+
+1. 候选 LK 在 BL33 入口执行到了 `kmain`，并用自身 UART0 writer 输出了完整一行 —— A 的核心验收点达成。
+2. BL33 入口处 UART0 至少对首字节序列可写，无需 LK 自行改 pinmux/clock。
+
+**由此不能确证（不得写入结论）**
+
+1. 候选是否保有启动权：**否**，复位后被 stock 链接回。
+2. marker 之后 16.781 s 静默期内发生了什么、复位由谁触发：**未确定**。可检验假设包括 capsule/SPL 布防的 watchdog 无人喂狗、capsule 的 RTC GP14/GP15 尝试状态被判为已尝试后 fail-closed、以及其他复位源。
+3. 为什么第二次启动走的是 BOOT0 miniloader 路径、而第一次走 SPL 路径：**未解释**。
+4. 长时运行的 UART0 clock 连续性、SPC/fuse 权限、DRAM ownership、B 运行时：均未涉及。

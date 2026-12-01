@@ -38,9 +38,10 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 - H700 minimal LK link regression run [#46561793567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561793567) @ `321d290219f8020610ade2e098eafb19342b20ea` 通过。Unicorn 合成 UART0 模型执行 `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt`，捕获 `H700_MINIMAL_LK_ENTRY\n`；这只证明软件路径。
 - native / SPL / capsule / 整卡候选配对：`h700-uart-native-reproduction` run [#46561380945](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561380945) @ `d7c8d874a32e4e7601221c3560ad06b4e20991b9` success，artifact #15446063411。候选镜像 1,498,415,104 B，SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918`；压缩镜像 SHA-256 `6cbcc52dd830ba12c127eb13b4e39fc19911caa721888fc32fbaae8dcd5d4cd2`。readback 五项全 true，源镜像未变化。
 - 候选只变更 LBA16 capsule 与 p4 + 40 MiB firmware 对应区域；这不是可启动性或安全资格证明。
-- **板级观测路径：** RG34XX MB V0.2 的 P3 = PH0 / UART0 TX，已由两次 stock 冷启动、receive-only 适配器被动采集确认。它只证明 TX 观测线路；BL33 入口 UART0 clock、SPC/fuse 访问权限仍未知。
+- **板级观测路径：** RG34XX MB V0.2 的 P3 = PH0 / UART0 TX，已由多次冷启动、receive-only 适配器被动采集确认。
+- **实机首次执行（2026-12-01 19:30，已完成）：** 候选卡冷启动后，P3 在 `+5.844 s` 读到 `H700_MINIMAL_LK_ENTRY`，与 BL31 末行 `Next image spsr = 0x1d3` 同块到达；marker 以 LF 结尾而 BL31 每行以 CRLF 结尾，字节级证明是 LK 自己的 writer，不是 stock 输出重放。**BL33 入口 UART0 至少可写首字节，已由硅片证实。** 但同一采集在 `+22.625 s`（marker 后静默 16.781 s）出现 stock `BOOT0` 重新启动，并完整走到 `rg34xx login:`；即候选未保有启动权，SoC 在 marker 之后发生了复位/重入。该次判定为 `PASS_WITH_FALLBACK_BOOT`，**不是干净 PASS**。证据与字节边界见 [journal/2026-12-01.md](journal/2026-12-01.md)。
 
-以上均不得被表述为实机执行 LK 已通过。
+因此可以表述为：**候选 LK 已在实机执行并成功出字（A 的核心验收点达成）**；但不得表述为「候选已接管启动」或「A 已闭合」，因为同一采集后半段是 stock 链重新启动到 login。
 
 ## 4. 未闭合阻断项
 
@@ -52,15 +53,24 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 - 另外，`[0x40000000,0x40000140)` 的 PFN 0x40000 在 2026-11-27 曾采样为 active anonymous mapped page，2026-12-01 同一 PFN 采样为 `REFERENCED|UPTODATE|LRU`、mapcount 0（anon 映射已不在）；`0x60000000` 的 PFN 0x60000 首次取得元数据，flags 为 `BUDDY` 但 mapcount 读回 `0xffffffffffffff81`，decoder 判为 `INCONSISTENT_OR_RACY_KPAGE_METADATA`；两个窗口都落在 `40000000-7fffffff : System RAM` 内（`Kernel code` 自 0x40080000 起）。`[0x7ec00000,0x7fc00000)` 的 16 MiB reservation owner 仍未知。三次采样状态互不一致本身即说明该页状态逐次变化，任何一次快照都不能当作所有权结论；均不得释放或复用。
 - 详细证据和范围见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)。
 
-### A 观测风险：BL33 入口 UART0 继承状态
+### A 已闭合（首字节范围）：BL33 入口 UART0 可写
 
-P3/PH0/TX 板级路径和最小 LK synthetic UART writer 已验证；尚未证明 BL33 entry 时 APB2/UART clock 连续性、SPC/fuse 权限或实际 UART0 MMIO 可访问。writer 不得自行重置 UART、改 pinmux 或改 clock/security 配置。详见 [first-boot plan](h700-minimal-lk-first-boot-plan.md) 与 [UART handoff audit](rg34xx-uart-bl31-handoff-audit.md)。
+P3/PH0/TX 板级路径、最小 LK synthetic UART writer、以及 **2026-12-01 实机首次执行** 均已验证：LK 在 BL33 入口立即输出了 `H700_MINIMAL_LK_ENTRY`。**范围边界：**只证明入口处 UART0 可写且能出完整一行；不证明 APB2/UART clock 在更长运行时内的连续性、SPC/fuse 权限、或 writer 之外任何重置/改 pinmux/改 clock 的合法性。writer 仍不得自行重置 UART、改 pinmux 或改 clock/security 配置。详见 [first-boot plan](h700-minimal-lk-first-boot-plan.md)。
+
+### A 未闭合：marker 之后复位并回退到 stock 启动链
+
+实机首次执行在 marker 打印后静默 16.781 s，随后 stock `BOOT0`（miniloader 路径，带 `[NNN]` 毫秒时间戳、`DRAM BOOT DRIVE INFO: V0.651`、`Loading boot-pkg Succeed(index=0)`）重新启动，经 `Jump to second Boot`、又一轮 BL3-1 打印，最终走到 Linux `rg34xx login:`。也就是说：候选打印了标记，但机器随后被复位并交回 stock 链，**候选不保有启动权**。
+
+- 机制**未确定**，不得写入任何结论性表述。可检验的假设：①capsule/SPL 布防的硬件 watchdog 在 BL33 halt 后无人喂狗导致复位（专题审计已记录 outer capsule 布防 WDT、native handoff 期间 reload）；②capsule 的 RTC GP14/GP15 尝试状态在复位后被判为「已尝试」，SPL 侧 fail-closed 拒绝继续，BootROM 落到 miniloader 路径；③其他复位源。
+- 第一次冷启动走 SPL 路径、复位后走 BOOT0 miniloader 路径，两条路径不同，这本身是未解释的事实。
+- 需要一次重复冷启动来区分：若第二次仍先出现 marker 再回退，说明该状态不跨断电持续；若第二次直接进入 stock 链，说明尝试状态跨断电保持，必须重新审查 capsule 的状态协议。
+- 这**不**推翻 A 的「LK 能自己出字」判定，但它是 A 走向可用诊断通道的新的前置缺口。
 
 ### B 风险：secondary CPU 状态
 
 CPU1–CPU3 在初始 BL31→BL33 handoff 时被保持 reset/park 目前只是静态证据支持的 PROBABLE，不是硅片验证。Linux-time CPU reset/status/RVBAR 读取器和 host tests 已存在，**2026-12-01 已在设备上试过并失败**：该 BaseOS 镜像无 python3，且 `dd` 对 `0x03000024`、`0x09010000`、`0x09010040`、`0x05000000` 全部返回 `Bad address`（EFAULT），即该 4.9.170 内核对非 System RAM 物理页的 `/dev/mem` 访问一律被拒——**补装 python3 也不会改变结果**。这类采样即使成功也不能回推 pre-BL33 状态。它不阻挡单核最小 A，但必须在开放 B 运行时前解决，路径只剩可信早期启动捕获或已审查的只读内核驱动。详见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)。
 
-## 5. 安全门（全部关闭）
+## 5. 安全门
 
 ```
 H700_MEMORY_LAYOUT_APPROVED = false
@@ -68,17 +78,19 @@ candidate_eligible          = false
 hardware_qualified          = false
 bootable                    = false
 installable                 = false
-payload_execution_authorized = false
-hardware_applied            = 0
+payload_execution_authorized = false   (全局门；见下方一次性授权记录)
+hardware_applied            = 1         (2026-12-01 candidate 88d6ec75…)
 ```
 
-Host Artifact Gate 已闭合；memory ownership gate 未闭合；UART handoff access 仍有风险；当前没有针对候选镜像的 payload execution authorization。策略决策不等于执行授权。
+**一次性执行授权（已消费，`2026-12-01 19:30`）：** 用户授权对 SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918` 的候选镜像执行**一次**冷启动，范围仅限该镜像、该次上电、`GND→P1 + RXD→P3 + TXD 悬空` 的 receive-only 观测。该授权已随这次运行消费完毕，**不延续到第二次冷启动、不延续到任何其他镜像**。全局 `payload_execution_authorized` 仍为 false。
 
-**禁止推断：** host build / link / Unicorn / synthetic MMIO / Linux-time PFN 快照均不能证明硅片内存 ownership、真实 BL33 handoff 或可刷写状态。任何首次候选启动测试都必须针对精确 artifact、介质、观测线路、恢复方案进行单独 preflight，并另行取得用户明确授权。
+Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UART0 可写已由该次执行证实（首字节范围）；marker 之后的复位/回退机制未闭合。
+
+**禁止推断：** host build / link / Unicorn / synthetic MMIO / Linux-time PFN 快照均不能证明硅片内存 ownership。任何后续候选启动测试都必须针对精确 artifact、介质、观测线路、恢复方案重新 preflight，并另行取得对应的明确授权。
 
 ## 6. 当前工作边界与下一步
 
-Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行及重复冷启动现阶段等待用户安排实机测试窗口，并且仍须单独完成精确候选、介质、观测和恢复 preflight 与明确执行授权。不得用继续增加静态审计替代这一步，也不得自行开始刷写或 payload 执行。
+Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**且已完成第一次实机执行（2026-12-01 19:30，`PASS_WITH_FALLBACK_BOOT`）**。当前下一步是按协议做**第二次冷启动**并逐字节比对 marker 之前的 prefix，用以关闭首次执行的可重复性，同时区分「复位/回退机制」是否跨断电持续。在拿到第二次结果前，不得开始改 LK 源码去喂狗、不得改 capsule 状态协议、不得重写卡。
 
 并行继续不依赖该实机测试的 host-only B/C 预集成：纯业务模型、配置格式、状态机、ABI 和 mock 回归可继续实现并做 AArch32/AArch64 检查，但不得计作 B/C 已开始或验收，不得接入假定未经验证 H700 行为的硬件路径。root ADB 的 PFN / CPU 状态采集不属于当前自动工作；不得反复要求用户执行。
 

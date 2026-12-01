@@ -1,6 +1,6 @@
 # RG34XX Milestone A: minimal LK proof-of-life path
 
-**Status:** UART-enabled minimal LK raw (6,420 B) is ELF/raw/map/package-verified, paired with the pinned native firmware + matched SPL + 128 KiB capsule, and reproduced as a full-disk host candidate. The real UART-enabled LK entry path also passes Unicorn with a synthetic UART0 model and captures `H700_MINIMAL_LK_ENTRY`. This remains host-only: no physical UART0 access, BL33 DRAM ownership, bootability, installability or execution authorization is qualified.
+**Status (2026-12-01 update):** the host-only phase ended. A single authorized cold boot of the candidate card produced `H700_MINIMAL_LK_ENTRY` on P3 at `+5.844 s`, byte-adjacent to `Next image spsr = 0x1d3` and terminated by LF while every BL31 line ends in CRLF — so the marker is LK's own UART0 writer, not a replay. **BL33-entry UART0 writability is now proven at the first-bytes scope.** The candidate does not, however, retain control: after 16.781 s of silence the stock `BOOT0` chain restarted and reached `rg34xx login:`. Verdict is `PASS_WITH_FALLBACK_BOOT`; boot ownership and the reset mechanism remain open. Full evidence in [test-tf-card-preflight.md](test-tf-card-preflight.md) §6. DRAM ownership, bootability, installability and further execution authorization are still not qualified.
 **Pinned LK:** `TheGammaSqueeze/lk-mt6785@9bf1419a49e0af6dba8b05916df382c9c9c6d0a8`
 
 ## Decision
