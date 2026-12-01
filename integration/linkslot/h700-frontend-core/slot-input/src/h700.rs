@@ -167,10 +167,24 @@ impl<'a> H700GestureInput<'a> {
     /// wall-clock time. Raw and action buffers are reused; no per-poll Vec is
     /// created and the action buffer is sized for the maximum bounded batch.
     pub fn poll_actions(&mut self, now: Millis) -> &[crate::Action] {
+        self.poll_actions_with(now, Some)
+    }
+
+    /// Process input through a caller-owned allocation-free remapper before
+    /// Linkslot's gesture state machine. Returning None consumes the edge.
+    ///
+    /// This keeps slot-input independent of slot-remap while allowing the LK
+    /// runtime to insert the same controls path used by the upstream frontend.
+    pub fn poll_actions_with<F>(&mut self, now: Millis, mut remap: F) -> &[crate::Action]
+    where
+        F: FnMut(RawEvent) -> Option<RawEvent>,
+    {
         self.actions.clear();
         let count = self.input.drain_into(&mut self.raw);
         for event in &self.raw[..count] {
-            self.gestures.feed_into(*event, now, &mut self.actions);
+            if let Some(mapped) = remap(*event) {
+                self.gestures.feed_into(mapped, now, &mut self.actions);
+            }
         }
         self.gestures.tick_into(now, &mut self.actions);
         &self.actions
