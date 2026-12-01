@@ -12,6 +12,9 @@ The H700 product supports **GBA, GB and GBC only**. `Platform::H700_VISIBLE` is 
 
 Device UI, ROM scanning, search, per-platform settings and core pickers must use these H700-specific functions. Do not enumerate `Platform::ALL`/`MACHINES` or call the general `by_dir()` / `cores_for()` APIs to generate product-visible entries.
 
+The pinned 1.0.49 CI overlay also patches the actual isolated Linkslot App paths: shelf construction, ROM scanning, peer-follow platform lookup, collection import/export, Web ROM metadata/browser-play platform parsing, Web save listing and save-file path validation. Its runtime workflow tests these App/Web boundaries and compiles the complete Frontend. The generic Web file manager deliberately remains a raw card-level browser; it does not add ROMs to the library or make unsupported platforms launchable.
+
+
 The wider six-entry `Platform` enum and `MACHINES` table remain in this extraction to preserve existing `slot.state` indices and configuration compatibility. FC, SFC and MD are retained metadata only and must remain absent from the H700 product UI and game library. Arcade, NeoGeo, FBNeo and dynamic platform-pack support are outside the H700 product scope. Host regressions assert the exact three-machine catalogue, reject non-product directories, restrict per-platform core choices and keep legacy indices FC=3, SFC=4, MD=5 stable.
 
 ## Crates
