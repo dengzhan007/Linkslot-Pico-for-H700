@@ -195,7 +195,7 @@ impl Default for Remap {
 
 #[cfg(test)]
 mod h700_platform_remap_tests {
-    use super::Remap;
+    use super::{Remap, MAX_TRACKED_BUTTONS};
     use slot_input::{Btn, RawEvent};
     use slot_model::Platform;
     use slot_store::{Binding, ButtonLayout, Controls, Device, GameButton};
