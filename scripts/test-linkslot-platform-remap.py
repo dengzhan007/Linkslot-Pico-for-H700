@@ -54,6 +54,27 @@ def main() -> None:
             "Remap hot path must not grow or remove from a heap Vec")
     require("pub fn held_count(&self) -> usize" in remap_core,
             "fixed held-slot inspection helper missing")
+
+    require("feed_actions: Vec<Action>" in session,
+            "Session reusable action buffer field missing")
+    require("feed_actions: Vec::with_capacity(64)" in session,
+            "Session action buffer must be preallocated")
+    require(session.count("Vec::with_capacity(20)") >= 2,
+            "pressed/custom-held tracking buffers must be preallocated")
+    feed_start = session.find("pub fn feed(")
+    feed_end = session.find("fn sync_pad", feed_start)
+    require(feed_start >= 0 and feed_end > feed_start, "cannot isolate Session::feed")
+    feed_body = session[feed_start:feed_end]
+    require("core::mem::take(&mut self.feed_actions)" in feed_body,
+            "Session feed does not reuse its action buffer")
+    require("self.gestures.feed_into(ev, now, &mut actions)" in feed_body,
+            "Session still materializes a temporary Vec per gesture feed")
+    require("self.gestures.tick_into(now, &mut actions)" in feed_body,
+            "Session still materializes a temporary Vec for gesture tick")
+    require("for action in actions.drain(..)" in feed_body and "self.feed_actions = actions;" in feed_body,
+            "Session does not return the reusable action buffer after dispatch")
+    require("self.gestures.feed(ev, now)" not in feed_body and "self.gestures.tick(now)" not in feed_body,
+            "allocating Gesture wrappers remain in Session::feed")
     require("pub fn feed_with_platform(" in remap, "platform-aware Remap API missing")
     require("GameButton::of(platform)" in remap, "Remap does not use the platform row allowlist")
     require(
