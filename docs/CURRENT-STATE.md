@@ -107,21 +107,22 @@ Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行�
 - **尚未完成的边界**：这只是 host 侧 runtime slice，不代表完整 Linkslot App 的 controls 文件加载或设置 UI 已接入，也没有设备端按键行为验证。仓库已有 RG34XX 17 键 GPIO 数据映射、snapshot→edge 转换器和只读 PA_DAT/PE_DAT 单次采样器，并有 mock/host 测试；但单次采样器未接入 `target_init()` / `apps_init()` / LK main，现已提供 caller-configured 的无分配时间去抖状态机和单次扫描入口，但没有选定生产 debounce 阈值，也没有实际 LK 轮询调度或设备端运行证据。当前活动设备树将 ADC keyboard 标为 disabled，PMIC Power key 与 17 键 GPIO 手柄是独立输入路径。详见 [RG34XX input controller audit](rg34xx-input-controller-audit.md)。显式 none 现在会吞掉其默认物理键；若其他配置行仍占用该物理键，则由其他映射优先接管。若该键仍被用作 Button/Select modifier，会在 held 表中静默跟踪，保持组合键可用而不向游戏发逻辑按键。当前 Modifier::Menu 仍保持上游 remapper 的未激活行为。字符串序列化仍需在 LK heap ready 后调用。
 
 ## 7. 最新相关 CI（2026-12-01）
-- **H700 Linkslot runtime slices #194 / run #46602792350 @ `61847b5651fc07516b1bb5a269c8390b27607634`：success。** 两个 jobs 全绿；这轮是 runtime/文档 overlay 回归，不表示 full App 已 no_std。
-- **H700 AArch32/AArch64 compile check #805 / run #46602687898 @ `a61f91fc36ad6342b8a43b74aba96d46368d094e`：success。** freestanding object job 明确编译了 `h700_rg34xx_input_map.o` 与 `h700_rg34xx_input_scan.o`，覆盖 AArch64、AArch32 ARM-state、AArch32 Thumb-2；storage host regression 也通过。
-- **Linkslot LK Rust feasibility #1283 / run #46602792435 @ `61847b5651fc07516b1bb5a269c8390b27607634`：in progress**（最近核查 29/106，无失败项）。这条综合 workflow 包含新加的 RG34XX map/scan host test step，待其实际执行后再判定。
-- **H700 Linkslot runtime slices #193 / run #46601789067 @ `48958aab61f84fe575c296c26d5310130b2c1f0e`：success。** 两个 jobs 全绿，真实 Linkslot 1.0.49 Session 通过 `GameButton::of(platform)` 选择映射行，完整 Frontend overlay、H700 平台回归和 C input ABI 通过。
-- **Linkslot LK Rust feasibility #1281 / run #46599723811 @ `ef07db520f17b7b196fd4aa009465a0a53ff8553`：success，106/106 步通过。** 综合静态门禁和 AArch32/AArch64 host cross-build 通过。
 
-- **H700 Linkslot runtime slices #190 / run #46597897190 @ `4a976dc5665dc86ac9f8d58c75fbca4164995331`：success。** H700 controls 行过滤的独立 no_std tests 和 C Input ABI 已全绿；旧 SFC/MD 行不会影响 scoped GBA/GB/GBC map。
-- **H700 Linkslot runtime slices #183 / run #46594428520 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success。** no_std workspace 默认 / no-default 测试、AArch32/AArch64 freestanding 检查、上游 input/model 回归、完整 Linkslot 1.0.49 App overlay、H700 平台可见性 / CPU QuickRow 与 C input ABI / queue 两个 jobs 全通过。覆盖 remap 前置手势层、普通映射/组合键、`none` 解绑、解绑 modifier 静默跟踪、配置热切换 press/release 配对和缓存默认映射状态。
-- **Linkslot LK Rust feasibility #1273 / run #46594428540 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success，106/106 步通过。** 包含 H700 LK/SPL 静态门禁、存储/VFS host 回归、静态 mGBA AArch32 构建和链接，以及 AArch32/AArch64 构建检查。此为 host/交叉构建证据，不等于 BL33 已在硅片运行或 B/C 里程碑验收。
-- **Runtime #191 / #192**：#191 因静态 guard 对 `buttons .iter()` 的换行误报失败；#192 因修正正则多转义一层仍误报失败。两轮均在 Frontend overlay 完整编译前停止，不代表代码编译失败。#193 改为去除源码空白后检查 `buttons.iter()`，已通过完整 overlay 和 Rust/H700 回归。
-- **RG34XX 输入去抖模型（host-only）**：commit `a61f91f` 新增 caller-timed per-key debounce API 和单次只读扫描入口；Feasibility workflow 本轮将执行新增 map/scan host regressions。没有选定生产阈值或接入 LK 调度。
-- **H700 boot audit tools #2614 / run #46566601712 @ `f5f5000c88fad1669b859c55435791c9fd2f1831`：success。** Linux host-tools 与 Windows PowerShell jobs 均通过，包含 CPU reset/status/RVBAR reader 的固定地址、只读和错误路径回归。
-- **RG34XX BL31 static memory audit #584 / run #46566596474 @ `72e05381efbc86bb0b85fcf58bff5e9d402ab1bb`：success。**
-- 之后仅文档改动未触发这两条 workflow；检查 CI 时必须重新读取当前 HEAD 和最新 run，不能把此处快照当成永远最新。
-
+- **H700 Linkslot runtime slices #199 / run #46605018261 @ `d7d6879cb4af3fbd2e54ffb8d090d4b726552d58`：success。** 两个 jobs 全绿。完整 Linkslot 1.0.49 overlay 编译通过；H700 platform visibility / CPU QuickRow、固定 14 槽 Remap（全键按下/释放配对）和 Session action-buffer / `Gestures::feed_into/tick_into` overlay guard 均通过；C Input ABI / queue job success。
+- **H700 Linkslot runtime slices #198 / run #46604945826 @ `e0443c11fa66fb5c99f840e2cc3f3c6a14b1f4e3`：success。** 覆盖 fixed 14-slot Remap 的结构及 Session 重用 action-buffer 生成器与静态 guard。
+- **H700 Linkslot runtime slices #197 / run #46604925177 @ `03c421896f08195f45647f874bde0cadc27d894d`：success。** Session action-buffer / Gesture `feed_into/tick_into` 的生成器 patch、workspace tests 与完整 Frontend overlay 均通过。
+- **H700 Linkslot runtime slices #196 / run #46604198501 @ `ad13b0c74b1077a6c7acdf3a0df21369b610e0df`：success。** 固定 14 槽 Remap 与全部 14 个 Device keys 的 pairing 测试通过。
+- **Runtime #195 / run #46604095730 @ `c774b478977120f9ea6b639474516d14a3dd5f94`：failure（测试编译导入遗漏）。** 生成的 test module 只导入 `Remap`，漏了 `MAX_TRACKED_BUTTONS`；错误只发生在第 12 步 H700 测试编译。`ad13b0c` 已补 `use super::{Remap, MAX_TRACKED_BUTTONS};`，#196 随后全绿。C ABI job 在 #195 已成功。
+- **Linkslot LK Rust feasibility #1283 / run #46602792435 @ `61847b5651fc07516b1bb5a269c8390b27607634`：success，106/106 步通过。** 第 56 步实际执行 RG34XX 17 键映射、caller-timed debounce 和只读 PIO scanner host tests 并通过；mGBA AArch32 static archive build/link、VFS/storage regressions 和综合交叉编译均通过。
+- **Linkslot LK Rust feasibility #1285 / run #46605018271 @ `d7d6879cb4af3fbd2e54ffb8d090d4b726552d58`：in progress。** 最近核查 26/106，当前步骤 27 `Build isolated M1 preflight-only H700 SPL and audit linked SRAM BSS`，无失败项。
+- **Feasibility #1284 / run #46604095732：cancelled。** 被较新分支提交触发的 #1285 接替；不记为构建失败。
+- **H700 AArch32/AArch64 compile check #805 / run #46602687898 @ `a61f91fc36ad6342b8a43b74aba96d46368d094e`：success。** `h700_rg34xx_input_map.o` 与 `h700_rg34xx_input_scan.o` 分别通过 AArch64、AArch32 ARM-state、AArch32 Thumb-2 freestanding object 编译；storage host regression 通过。
+- **H700 Linkslot runtime slices #194 / run #46602792350 @ `61847b5651fc07516b1bb5a269c8390b27607634`：success。** 真实 Linkslot 1.0.49 Session 平台映射 overlay、完整 Frontend host compile、C Input ABI / queue 两个 jobs 全绿。
+- **H700 Linkslot runtime slices #193 / run #46601789067 @ `48958aab61f84fe575c296c26d5310130b2c1f0e`：success。** 首次验证真实 `Session::feed()` 使用 `GameButton::of(platform)`，防止 legacy SFC/MD X/Y 行影响 GBA/GB/GBC。
+- **Feasibility #1281 / run #46599723811 @ `ef07db520f17b7b196fd4aa009465a0a53ff8553`：success，106/106 步通过。**
+- **Feasibility #1273 / run #46594428540 @ `a2b28874cf4c7ece51eb91456f6677eb9d6c47d1`：success，106/106 步通过。**
+- Runtime #191/#192 是 platform-remap 静态 guard 对源码空白/正则转义的误报，#193 已修复并通过；#195 是生成 test module 漏导入 capacity 常量，#196 已修复并通过。历史失败保留，不以最新绿灯覆盖。
+- 以上均为 host/mock/cross-compile 证据；不能证明 BL33 已在 RG34XX 硅片启动、完整 Linkslot App 已 no_std、或 B/C 里程碑已验收。
 ## 8. 快速导航
 
 - 首测步骤：[h700-minimal-lk-first-boot-plan.md](h700-minimal-lk-first-boot-plan.md)
