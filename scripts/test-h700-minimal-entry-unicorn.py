@@ -12,12 +12,18 @@ import re
 import subprocess
 from pathlib import Path
 
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_MODE_LITTLE_ENDIAN
+from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_MODE_LITTLE_ENDIAN, UC_MEM_READ, UC_MEM_WRITE
 from unicorn.arm_const import (UC_ARM_REG_CPSR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_SP)
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_INVALID
 
 BASE = 0x4A000000
 SLOT_BYTES = 0x8000
+UART0_BASE = 0x05000000
+UART0_BYTES = 0x1000
+UART0_THR = 0x000
+UART0_USR = 0x07C
+UART0_USR_TFNF = 1 << 1
+UART0_EXPECTED = b"H700_MINIMAL_LK_ENTRY\\n"
 INITIAL_CPSR = 0x1D3  # AArch32 SVC, IRQ/FIQ/async abort masked (matched BL31 tuple)
 
 
@@ -36,6 +42,8 @@ def main() -> None:
     parser.add_argument("--elf", type=Path, required=True)
     parser.add_argument("--raw", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--uart0-model", action="store_true",
+                        help="map synthetic UART0 MMIO; allow only USR reads and THR writes")
     args = parser.parse_args()
 
     image = args.raw.read_bytes()
@@ -61,6 +69,9 @@ def main() -> None:
     uc = Uc(UC_ARCH_ARM, UC_MODE_ARM | UC_MODE_LITTLE_ENDIAN)
     uc.mem_map(BASE, SLOT_BYTES)
     uc.mem_write(BASE, image)
+    if args.uart0_model:
+        uc.mem_map(UART0_BASE, UART0_BYTES)
+        uc.mem_write(UART0_BASE + UART0_USR, UART0_USR_TFNF.to_bytes(4, "little"))
     uc.reg_write(UC_ARM_REG_CPSR, INITIAL_CPSR)
     uc.reg_write(UC_ARM_REG_SP, BASE + SLOT_BYTES - 0x100)
     uc.reg_write(UC_ARM_REG_R4, 0)  # no boot-argument dereference is expected on this path
@@ -69,6 +80,8 @@ def main() -> None:
     invalid_accesses: list[str] = []
     last_pc = BASE
     stack_samples: list[int] = []
+    uart_usr_reads: list[dict[str, int]] = []
+    uart_thr_writes: list[int] = []
     stack_boundary_hits: dict[str, int] = {name: 0 for name in ("kmain", "h700_minimal_boot", "_dputs", "platform_halt")}
 
     by_address = {syms[name]: name for name in required}
@@ -96,11 +109,18 @@ def main() -> None:
                 machine.emu_stop()
 
     def on_memory(machine: Uc, access: int, address: int, size: int, value: int, _data: object) -> None:
-        if address < BASE or address + size > BASE + SLOT_BYTES:
-            violations.append(
-                f"external memory access access={access} address={address:#x} size={size} value={value:#x}"
-            )
-            machine.emu_stop()
+        if BASE <= address and address + size <= BASE + SLOT_BYTES:
+            return
+        if args.uart0_model and access == UC_MEM_READ and address == UART0_BASE + UART0_USR and size == 4:
+            uart_usr_reads.append({"address": address, "size": size})
+            return
+        if args.uart0_model and access == UC_MEM_WRITE and address == UART0_BASE + UART0_THR and size == 4:
+            uart_thr_writes.append(value & 0xFF)
+            return
+        violations.append(
+            f"external memory/MMIO access access={access} address={address:#x} size={size} value={value:#x}"
+        )
+        machine.emu_stop()
 
     def on_invalid(machine: Uc, access: int, address: int, size: int, value: int, _data: object) -> bool:
         regs = {name: machine.reg_read(reg) for name, reg in (("cpsr", UC_ARM_REG_CPSR), ("sp", UC_ARM_REG_SP), ("r0", UC_ARM_REG_R0), ("r1", UC_ARM_REG_R1), ("r2", UC_ARM_REG_R2), ("r3", UC_ARM_REG_R3), ("r4", UC_ARM_REG_R4), ("pc", UC_ARM_REG_PC))}
@@ -132,6 +152,16 @@ def main() -> None:
         raise RuntimeError(f"execution did not terminate at platform_halt: PC={last_pc:#x}")
     if not stack_samples:
         raise RuntimeError("no early-stack samples were collected")
+    uart_output = bytes(uart_thr_writes)
+    if args.uart0_model:
+        if uart_output != UART0_EXPECTED:
+            raise RuntimeError(
+                f"UART0 synthetic output mismatch: {uart_output!r}; expected {UART0_EXPECTED!r}"
+            )
+        if len(uart_usr_reads) != len(uart_thr_writes):
+            raise RuntimeError(
+                f"UART0 poll/write count mismatch: reads={len(uart_usr_reads)} writes={len(uart_thr_writes)}"
+            )
     result = {
         "result": "HOST_UNICORN_MINIMAL_ENTRY_PASS",
         "execution": "reset->_start->lk_bl33_entry->kmain->h700_minimal_boot->_dputs->platform_halt",
@@ -151,7 +181,16 @@ def main() -> None:
             "sampled_function_entries": stack_boundary_hits,
         },
         "symbol_hits": hits,
-        "external_memory_or_mmio_accesses": 0,
+        "external_memory_or_mmio_accesses": len(uart_usr_reads) + len(uart_thr_writes),
+        "uart0_model": ({
+            "mode": "synthetic-mmio",
+            "base": hex(UART0_BASE),
+            "seeded_usr": hex(UART0_USR_TFNF),
+            "usr_reads": len(uart_usr_reads),
+            "thr_writes": len(uart_thr_writes),
+            "captured_output": uart_output.decode("ascii", errors="replace"),
+            "only_allowed_accesses": args.uart0_model,
+        } if args.uart0_model else None),
         "hardware_qualified": False,
         "installable": False,
         "bootable": False,
@@ -159,8 +198,8 @@ def main() -> None:
         "limitations": [
             "Unicorn execution is not physical silicon qualification",
             "No BL31-to-BL33 register handoff is executed; CPSR is seeded from the matched handoff audit",
-            "The default H700 debug backend is silent; this proves control flow, not externally observable output",
-            "No MMIO, DMA, cache coherency, SPC/fuse or pad/clock behavior is modeled",
+            ("UART0 uses synthetic mapped MMIO with USR.TFNF forced ready; no physical clock, SPC/fuse, pad, FIFO or electrical behavior is modeled" if args.uart0_model else "The default H700 debug backend is silent; this proves control flow, not externally observable output"),
+            "No DMA, cache coherency, SPC/fuse or pad/clock silicon behavior is modeled",
         ],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
