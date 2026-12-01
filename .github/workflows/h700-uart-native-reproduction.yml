@@ -252,11 +252,12 @@ jobs:
           root = pathlib.Path(".")
           # The stock Boot0 pin is the same in both generations, and the control
           # generation may be the only one built at this point in the pipeline.
-          for name in ("build/native-uart/manifest.json", "build/native-control/manifest.json"):
-              if (root / name).is_file():
-                  manifest = json.loads((root / name).read_text())
-                  break
-          else:/n              raise SystemExit("no native manifest available for the Boot0 pin")
+          manifest_paths = [root / name for name in ("build/native-uart/manifest.json",
+                                                     "build/native-control/manifest.json")]
+          manifest_path = next((path for path in manifest_paths if path.is_file()), None)
+          if manifest_path is None:
+              raise SystemExit("no native manifest available for the Boot0 pin")
+          manifest = json.loads(manifest_path.read_text())
           want = manifest["source_boot0_sha256"]
           prefix = (root / "work/rg34xx/boot-prefix.img").read_bytes()
           candidates = {"boot-prefix+8192": prefix[8192:8192 + 65536]}

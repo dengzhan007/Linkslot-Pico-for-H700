@@ -9,6 +9,8 @@ on:
       - "scripts/make-h700-image-profile.py"
       - "scripts/verify-h700-source-image.py"
       - "scripts/compare-h700-test-images.py"
+      - "scripts/check-workflow-embedded-python.py"
+      - ".github/workflows/h700-uart-native-reproduction.yml"
       - "tests/test_build_h700_test_tf_image.py"
       - "tests/test_h700_control_image.py"
       - "docs/test-tf-card-preflight.md"
@@ -33,12 +35,15 @@ jobs:
             scripts/make-h700-image-profile.py \
             scripts/verify-h700-source-image.py \
             scripts/compare-h700-test-images.py \
+            scripts/check-workflow-embedded-python.py \
             tests/test_build_h700_test_tf_image.py \
             tests/test_h700_control_image.py
       - name: GPT and eGON preflight unit tests
         run: python3 tests/test_build_h700_test_tf_image.py
       - name: Candidate and control image assembly tests
         run: python3 tests/test_h700_control_image.py
+      - name: Embedded workflow Python compiles
+        run: python3 scripts/check-workflow-embedded-python.py
       - name: Assembler never accepts a block device
         run: |
           python3 - <<'PY'
