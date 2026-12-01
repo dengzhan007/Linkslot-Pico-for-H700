@@ -1,4 +1,10 @@
 #![no_std]
+extern crate alloc;
+
+mod controls;
+pub use controls::{
+    Binding, Controls, Device, GameButton, Modifier, CONTROL_SLOTS, PLATFORM_MAPS,
+};
 
 use slot_input::{Btn, RawEvent};
 
@@ -239,7 +245,7 @@ mod tests {
 
     #[test]
     fn multiple_physical_buttons_share_one_logical_hold() {
-        let configured = rules(&[(B, A, true), (X, A, true), (Y, Y, false)]);
+        let configured = rules(&[(B, A, true), (X, A, true), (Y, Y, true)]);
         let mut remap = Remap::new();
         assert_eq!(remap.feed(RawEvent::Down(B), ButtonLayout::Off, &configured, true), Some(RawEvent::Down(A)));
         assert_eq!(remap.feed(RawEvent::Down(X), ButtonLayout::Off, &configured, true), None);
