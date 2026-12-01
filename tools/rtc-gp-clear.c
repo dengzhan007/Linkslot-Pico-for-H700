@@ -41,6 +41,10 @@
 #define GP15 0x0700013cUL
 #define RETENTION 0x070001f8UL
 #define RESUME_BIT 0x00010000u
+#define WDT_CTRL 0x030090b0UL
+#define WDT_CFG 0x030090b4UL
+#define WDT_MODE 0x030090b8UL
+#define WDT_PAGE 0x03009000UL
 
 int main(int argc, char **argv)
 {
@@ -84,6 +88,26 @@ int main(int argc, char **argv)
     printf("RETENTION   : 0x%08lx = 0x%08x\n", RETENTION, *ret);
     printf("resume bit16: %s\n", (*ret & RESUME_BIT) ? "SET (capsule would take stock)" : "clear");
 
+    /* The watchdog lives on a different page. capsun refuses to take ownership
+     * of an already active watchdog, so its state decides the dispatch just as
+     * much as the pair does. */
+    void *wmap = mmap(NULL, PAGE_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                      (off_t)WDT_PAGE);
+    int wdt_active = -1;
+    if (wmap == MAP_FAILED) {
+        printf("WDT page    : mmap failed: %s\n", strerror(errno));
+    } else {
+        volatile unsigned int *ctrl = (volatile unsigned int *)((char *)wmap + (WDT_CTRL - WDT_PAGE));
+        volatile unsigned int *cfg = (volatile unsigned int *)((char *)wmap + (WDT_CFG - WDT_PAGE));
+        volatile unsigned int *mode = (volatile unsigned int *)((char *)wmap + (WDT_MODE - WDT_PAGE));
+        wdt_active = (*mode & 1u) != 0u;
+        printf("WDT_CTRL    : 0x%08lx = 0x%08x\n", WDT_CTRL, *ctrl);
+        printf("WDT_CFG     : 0x%08lx = 0x%08x\n", WDT_CFG, *cfg);
+        printf("WDT_MODE    : 0x%08lx = 0x%08x\n", WDT_MODE, *mode);
+        printf("wdt armed   : %s\n", wdt_active ? "YES (bit0 set -> capsule refuses native)" : "no");
+        munmap(wmap, PAGE_BYTES);
+    }
+
     int pair_zero = (*gp14 == 0u && *gp15 == 0u);
     int blocked = (*ret & RESUME_BIT) != 0u;
 
@@ -95,6 +119,10 @@ int main(int argc, char **argv)
     } else {
         printf("assessment  : pair is non-zero and resume bit is clear; clearing the pair "
                "should let boot_plan() return NATIVE_ATTEMPT\n");
+    }
+    if (wdt_active == 1 && pair_zero && !blocked) {
+        printf("blocker     : the empty-pair route is clean, so the refusal is the armed "
+               "watchdog, not the attempt state. Clearing GP14/GP15 would change nothing.\n");
     }
 
     if (!commit) {
