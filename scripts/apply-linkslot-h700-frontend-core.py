@@ -764,6 +764,153 @@ mod h700_collection_platform_visibility_tests {
     collection_path.write_text(collection, encoding="utf-8")
 
 
+def patch_h700_web_platform_scope(source: Path) -> None:
+    """Route Linkslot Web ROM and save management through the H700 platform allowlist."""
+    roms_path = source / "crates/slot/src/web/roms.rs"
+    roms = roms_path.read_text(encoding="utf-8")
+    roms_old = """    let Some(platform) = slot_store::Platform::ALL
+        .into_iter()
+        .find(|platform| platform.dir_name().eq_ignore_ascii_case(parts[1]))
+    else {
+        return Err(Response::error(400, "未知机种"));
+    };
+"""
+    roms_new = """    let Some(platform) = crate::collection::platform(parts[1]) else {
+        return Err(Response::error(400, "未知机种"));
+    };
+"""
+    if roms.count(roms_old) != 1:
+        raise RuntimeError("Web ROM metadata platform parser no longer matches pinned Linkslot")
+    roms = roms.replace(roms_old, roms_new)
+    roms_tests = r"""
+
+#[cfg(test)]
+mod h700_web_rom_platform_scope_tests {
+    use super::*;
+
+    #[test]
+    fn web_rom_sidecar_api_rejects_non_product_platform_paths() {
+        assert!(parse_rom_value("Games/GBA/Game.gba").is_ok());
+        assert!(parse_rom_value("Games/GB/Game.gb").is_ok());
+        assert!(parse_rom_value("Games/GBC/Game.gbc").is_ok());
+        for platform in ["FC", "SFC", "MD", "Arcade", "NeoGeo"] {
+            let path = format!("Games/{platform}/Game.rom");
+            assert!(parse_rom_value(&path).is_err(), "accepted {path}");
+        }
+    }
+}
+"""
+    if "mod h700_web_rom_platform_scope_tests" in roms:
+        raise RuntimeError("Web ROM H700 platform tests already exist")
+    roms += chr(10) + roms_tests
+    roms_path.write_text(roms, encoding="utf-8")
+
+    play_path = source / "crates/slot/src/web/play.rs"
+    play = play_path.read_text(encoding="utf-8")
+    play_old = """    let platform = slot_store::Platform::ALL
+        .into_iter()
+        .find(|platform| platform.dir_name().eq_ignore_ascii_case(parts[1]))
+        .ok_or_else(|| localized_error(shared, 400, "web_api.error.rom_platform"))?;
+"""
+    play_new = """    let platform = crate::collection::platform(parts[1])
+        .ok_or_else(|| localized_error(shared, 400, "web_api.error.rom_platform"))?;
+"""
+    if play.count(play_old) != 1:
+        raise RuntimeError("browser-play platform parser no longer matches pinned Linkslot")
+    play = play.replace(play_old, play_new)
+    play_path.write_text(play, encoding="utf-8")
+
+    saves_path = source / "crates/slot/src/web/saves.rs"
+    saves = saves_path.read_text(encoding="utf-8")
+    states_old = '    for (platform, platform_dir) in read_dirs(&root.join("States")) {'
+    states_new = (
+        '    for (platform, platform_dir) in read_dirs(&root.join("States"))\n'
+        '        .into_iter()\n'
+        '        .filter(|(platform, _)| crate::collection::platform(platform).is_some())\n'
+        '    {'
+    )
+    battery_old = '    for (platform, platform_dir) in read_dirs(&root.join("Saves")) {'
+    battery_new = (
+        '    for (platform, platform_dir) in read_dirs(&root.join("Saves"))\n'
+        '        .into_iter()\n'
+        '        .filter(|(platform, _)| crate::collection::platform(platform).is_some())\n'
+        '    {'
+    )
+    if saves.count(states_old) != 1 or saves.count(battery_old) != 1:
+        raise RuntimeError("Web save scanner loops no longer match pinned Linkslot")
+    saves = saves.replace(states_old, states_new).replace(battery_old, battery_new)
+    saves_tests = r"""
+
+#[cfg(test)]
+mod h700_web_save_listing_scope_tests {
+    use super::*;
+
+    #[test]
+    fn save_manager_lists_only_h700_platforms() {
+        let root = tempfile::tempdir().unwrap();
+        for platform in ["GBA", "GB", "GBC", "FC", "SFC", "MD"] {
+            let state_dir = root.path().join("States").join(platform).join("mgba").join("Game");
+            std::fs::create_dir_all(&state_dir).unwrap();
+            std::fs::write(state_dir.join("resume.state"), b"state").unwrap();
+            let save_dir = root.path().join("Saves").join(platform);
+            std::fs::create_dir_all(&save_dir).unwrap();
+            std::fs::write(save_dir.join("Game.sav"), b"save").unwrap();
+        }
+        let result = scan(root.path());
+        assert_eq!(result.units.len(), 3);
+        assert!(result.units.iter().all(|unit| {
+            ["GBA", "GB", "GBC"].contains(&unit.platform.as_str())
+        }));
+        assert_eq!(result.battery, 3);
+    }
+}
+"""
+    if "mod h700_web_save_listing_scope_tests" in saves:
+        raise RuntimeError("Web save H700 scope tests already exist")
+    saves += chr(10) + saves_tests
+    saves_path.write_text(saves, encoding="utf-8")
+
+    paths_path = source / "crates/slot/src/web/paths.rs"
+    paths = paths_path.read_text(encoding="utf-8")
+    path_anchor = """    if segments.len() < 2 {
+        return Err(PathReject::new(400, "路径缺少文件名"));
+    }
+"""
+    path_guard = path_anchor + """    let platform = segments.get(1).map(String::as_str).unwrap_or("");
+    if crate::collection::platform(platform).is_none() {
+        return Err(PathReject::new(403, "H700 存档管理仅支持 GBA、GB、GBC"));
+    }
+"""
+    if paths.count(path_anchor) != 1:
+        raise RuntimeError("Web save path validation anchor no longer matches pinned Linkslot")
+    paths = paths.replace(path_anchor, path_guard)
+    path_tests = r"""
+
+#[cfg(test)]
+mod h700_save_path_scope_tests {
+    use super::*;
+
+    #[test]
+    fn save_file_api_rejects_non_product_platforms() {
+        assert!(validate("States/GBA/mgba/Game/resume.state").is_ok());
+        assert!(validate("States/gb/mgba/Game/resume.state").is_ok());
+        assert!(validate("Saves/GBC/Game.sav").is_ok());
+        for path in [
+            "States/FC/mgba/Game/resume.state",
+            "States/SFC/mgba/Game/resume.state",
+            "Saves/MD/Game.sav",
+        ] {
+            assert!(validate(path).is_err(), "accepted {path}");
+        }
+    }
+}
+"""
+    if "mod h700_save_path_scope_tests" in paths:
+        raise RuntimeError("Web save path H700 scope tests already exist")
+    paths += chr(10) + path_tests
+    paths_path.write_text(paths, encoding="utf-8")
+
+
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -943,6 +1090,7 @@ pub fn sha256_reader<R: Read>(reader: R) -> std::io::Result<String> {
 
     patch_frontend(source)
     patch_h700_platform_visibility(source)
+    patch_h700_web_platform_scope(source)
     patch_session_power_led(source)
 
     paths = [
@@ -970,6 +1118,10 @@ pub fn sha256_reader<R: Read>(reader: R) -> std::io::Result<String> {
         "crates/slot/src/frontend.rs",
         "crates/slot/src/app.rs",
         "crates/slot/src/collection.rs",
+        "crates/slot/src/web/roms.rs",
+        "crates/slot/src/web/play.rs",
+        "crates/slot/src/web/saves.rs",
+        "crates/slot/src/web/paths.rs",
         "crates/slot-store/src/scan.rs",
         "crates/slot/src/core_picker.rs",
         "crates/slot/src/session.rs",
