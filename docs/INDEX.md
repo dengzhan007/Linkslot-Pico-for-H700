@@ -57,7 +57,7 @@ hardware_applied            = 0
 | `main` | 独立的 geometry-only SPL 历史/验证线，含当前分支没有的提交，保留 |
 | `audit/rg34xx-ion-drm-followup-20261122` | 有 23 个当前分支未包含的提交，PR #14 仍开，暂保留 |
 | `porting/rg34xx-stock-bootimg-path-20261122` | 有 84 个当前分支未包含的提交，PR #15 仍开，暂保留 |
-| `audit/inspect-rg34xx-report-20261122` | 文件树与当前分支完全相同，无 PR；**冗余删除候选** |
+| `audit/inspect-rg34xx-report-20261122` | 临时报告检查线；清理前文件树与当前分支相同、无 PR；当前差异仅为本次文档整理，另有 9 个独有历史提交；**冗余删除候选，删除前确认无需保留提交链** |
 | `porting/linkslot-1.0.36-feasibility` | 当前分支的祖先，独有提交 0；PR #16 已因 1.0.36 基线过时而关闭，**冗余删除候选** |
 
 最后两条远端 ref 在本次整理时仍存在；当前 GitHub 连接仅提供读取/提交文件及更新 ref 的能力，没有删除分支的操作，因此尚未实际删除。确认后可在仓库本地执行：
