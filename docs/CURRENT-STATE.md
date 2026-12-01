@@ -17,7 +17,7 @@
 
 GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为约束见 [decisions.md](decisions.md)，详细分层见 [architecture.md](architecture.md)。
 
-**平台范围硬约束：** H700 产品只呈现并运行 GBA、GB、GBC。FC/SFC/MD 即使保留为兼容性元数据也不得进入扫描、搜索、货架或核心选择 UI；Arcade/NeoGeo/FBNeo 与动态平台包不在产品范围。H700 no_std slot-model 现在提供 `Platform::H700_VISIBLE`、`h700_machines()`、`h700_machine_by_dir()` 与 `h700_cores_for()` 作为设备侧产品白名单接口。它们限制未来货架/扫描/目录查找/核心选择；完整 App 尚未连接，因此这不是最终 UI 已实测过滤的声明。
+**平台范围硬约束：** H700 产品只呈现并运行 GBA、GB、GBC。FC/SFC/MD 即使保留为兼容性元数据也不得进入扫描、搜索、货架或核心选择 UI；Arcade/NeoGeo/FBNeo 与动态平台包不在产品范围。H700 no_std slot-model 现在提供 `Platform::H700_VISIBLE`、`h700_machines()`、`h700_machine_by_dir()` 与 `h700_linkslot_cores_for()` 作为设备侧准入接口；最后一个仅过滤 Linkslot 上游 CoreSpec 元数据，不代表最终 H700 核心清单。最终核心选择需遵循 [模拟器选择与存档兼容性](emulator-save-compatibility.md)：GB/GBC 默认 Gambatte、mGBA 可选；GBA 默认 mGBA、gpSP 备选，armGBA 为候选。它们限制未来货架/扫描/目录查找/核心选择；完整 App 尚未连接，因此这不是最终 UI 已实测过滤的声明。
 
 ## 2. 里程碑
 
