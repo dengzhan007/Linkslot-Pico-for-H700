@@ -213,7 +213,6 @@ impl Remap {
 mod tests {
     use super::*;
     use slot_input::Btn::*;
-    use Device::*;
 
     fn controls_with_a_on_b() -> Controls {
         let mut controls = Controls::default();
