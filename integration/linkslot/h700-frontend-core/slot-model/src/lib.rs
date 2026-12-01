@@ -15,7 +15,7 @@ pub mod layout;
 pub mod machine;
 pub mod power;
 
-pub use core::{core, core_ids, cores_for, h700_cores_for, ColourSpec, CoreId, CoreSpec, CORES};
+pub use core::{core, core_ids, cores_for, h700_linkslot_cores_for, ColourSpec, CoreId, CoreSpec, CORES};
 #[cfg(feature = "host-compat")]
 pub use layout::resolve_root;
 pub use layout::DEVICE_ROOT;
@@ -100,14 +100,14 @@ mod h700_no_std_contract_tests {
 
     #[test]
     fn h700_core_picker_cannot_offer_non_product_platform_cores() {
-        let gba: Vec<&str> = crate::h700_cores_for(Platform::Gba).map(|core| core.id.as_str()).collect();
+        let gba: Vec<&str> = crate::h700_linkslot_cores_for(Platform::Gba).map(|core| core.id.as_str()).collect();
         assert_eq!(gba, ["mgba", "gpsp", "armgba"]);
-        let gb: Vec<&str> = crate::h700_cores_for(Platform::Gb).map(|core| core.id.as_str()).collect();
+        let gb: Vec<&str> = crate::h700_linkslot_cores_for(Platform::Gb).map(|core| core.id.as_str()).collect();
         assert_eq!(gb, ["mgba"]);
-        let gbc: Vec<&str> = crate::h700_cores_for(Platform::Gbc).map(|core| core.id.as_str()).collect();
+        let gbc: Vec<&str> = crate::h700_linkslot_cores_for(Platform::Gbc).map(|core| core.id.as_str()).collect();
         assert_eq!(gbc, ["mgba"]);
         for platform in [Platform::Fc, Platform::Sfc, Platform::Md] {
-            assert_eq!(crate::h700_cores_for(platform).count(), 0);
+            assert_eq!(crate::h700_linkslot_cores_for(platform).count(), 0);
         }
     }
 
