@@ -17,19 +17,20 @@ on:
       - "scripts/test-audit-rg34xx-dram-pfn-metadata.py"
       - "scripts/run-rg34xx-inventory.ps1"
       - "scripts/read-h700-rvbar-selector-readonly.py"
+      - "scripts/test-read-h700-rvbar-selector-readonly.py"
+      - "tools/**"
+      - "ci/rg34xx_boot0_disassemble.py"
+      - ".github/workflows/h700-boot-audit-tools.yml"
+  pull_request:
+    paths:
       - "scripts/read-h700-cpu-state-readonly.py"
       - "scripts/test-read-h700-cpu-state-readonly.py"
+      - "scripts/read-h700-rvbar-selector-readonly.py"
+      - "scripts/test-read-h700-rvbar-selector-readonly.py"
       - "platform/h700/uart0_inherited.c"
       - "platform/h700/uart0_inherited.h"
       - "tests/test_h700_uart0_inherited.c"
       - "scripts/test-h700-uart0-inherited.py"
-      - "scripts/test-read-h700-rvbar-selector-readonly.py"
-      - "tools/**"
-      - "ci/rg34xx_boot0_disassemble.py"
-      - "docs/**"
-      - ".github/workflows/h700-boot-audit-tools.yml"
-  pull_request:
-    paths:
       - "ci/rg34xx_boot0_disassemble.py"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
       - "scripts/collect-rg34xx-pio-input-readonly.sh"
@@ -39,7 +40,6 @@ on:
       - "scripts/audit-rg34xx-dram-pfn-metadata.py"
       - "scripts/test-audit-rg34xx-dram-pfn-metadata.py"
       - "tools/**"
-      - "docs/**"
       - ".github/workflows/h700-boot-audit-tools.yml"
   workflow_dispatch:
 
