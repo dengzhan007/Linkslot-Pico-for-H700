@@ -1,6 +1,6 @@
 # RTC retention power-cycle: clearing the one-shot capsule attempt
 
-Status: **executed once (2026-12-01 20:35) and root-caused. The procedure does NOT work and must not be repeated.** The retention domain really lost power, but a discharged domain reads back as undefined non-zero rather than zero, so the capsule still chose stock — and the protocol can no longer clear that state. See §8 and §9.
+Status: **executed once (2026-12-01 20:35). The battery-removal procedure does NOT work for its intended purpose and must not be repeated** — the retention domain really did lose power, yet the capsule still took the stock branch. The cause originally proposed in §9 has since been refuted by direct measurement (§9 CORRECTION): the attempt pair reads back `(0,0)`, so no register write is needed or wanted. The open question is now why the 20:35 boot refused native while the observed state permits it.
 
 ## 1. Why a power cycle is not enough
 
@@ -111,7 +111,44 @@ adb shell date
 - Wrong time or RTC probe errors in `dmesg` → (B). Stop repeating this procedure; it cannot work.
 - Correct time and a clean RTC probe → (A). Look for the second hold-up source.
 
-## 9. Outcome (B) confirmed — and it is the worse of the two
+## 9. CORRECTION (2026-12-01 20:55): §9 as written below is superseded
+
+The reasoning in §9 rested on one inference: that a boot which "must" have taken native
+and did not implies the attempt pair read back non-zero. That inference was tested
+directly afterwards with `tools/rtc-gp-clear` (static aarch64, mmap on /dev/mem, read
+only) and it is **wrong**:
+
+```
+GP14 0x07000138 = 0x00000000    WDT_CTRL 0x030090b0 = 0x00000000
+GP15 0x0700013c = 0x00000000    WDT_CFG  0x030090b4 = 0x00000001
+RET 0x070001f8  = 0x00000000    WDT_MODE 0x030090b8 = 0x00000000
+```
+
+The pair is a clean `(0,0)` and the retention word is zero. So:
+
+- **Writing GP14/GP15 to zero is pointless. Do not run `--commit`.** The values are
+  already zero.
+- §9.2's "undefined non-zero pair" and §9.3's "converted a recoverable state into an
+  unrecoverable one" are both **withdrawn**. The hidden premise was that the register
+  state observed *after* a full stock boot equals the state that was present *at* the
+  20:35 boot. It does not: `WDT_CFG = 1` is residue from `arm_watchdog()`, which the
+  capsule only writes on the native branch, proving the watchdog domain was touched and
+  then partially reset (`WDT_MODE` back to 0).
+- Per `capsule.c`, this observed state satisfies **every** precondition for native:
+  `resume = 0`, `boot_plan((0,0), 0, CAPSULE_COOKIE) = NATIVE_ATTEMPT`,
+  `WDT_MODE & 1 = 0`.
+
+What remains unexplained is therefore not the attempt pair but why the 20:35 boot did not
+take native while holding (or after having held) a state that permits it. The next
+evidence must come from a cold boot taken **while the state is known clean**, not from
+further register writes.
+
+`mmap` on `/dev/mem` reaching device memory here is itself a new capability: `read(2)`
+returns `Bad address` for the same addresses, `mmap(2)` succeeds because
+`CONFIG_STRICT_DEVMEM` is off.
+
+---
+## 9b. Original analysis (SUPERSEDED — kept for traceability, see the correction above)
 
 Root-caused on 2026-12-01 20:42-20:50 from the live device over root ADB plus the capsule source. No MMIO write was performed; the read path was access only.
 

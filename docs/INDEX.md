@@ -138,8 +138,10 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - **"BL33 入口 UART0 到底能不能写"这一类推测**：2026-12-01 实机已证首字节可写，只需查 [journal/2026-12-01.md](journal/2026-12-01.md)，不要再用静态审计去论证它；
 - **"重刷卡就能再跑一次 native"这个假设**：第二次冷启动已证否（同卡未重写，前 450 字节逐字节一致但无 marker）。capsule 的 RTC attempt 状态与卡内容无关。
 
-**已证否：拔主电池不能清除 attempt 状态**（2026-12-01 20:35 实测 + 源码定论）。RTC retention 域确实掉了电（`rtc1` 从 0 重新计数、PCF8563 VL 置位），但掉电后寄存器读出的是**未定义非零值**而非 0；`boot_plan()` 对任何非零 pair 一律返回 `STOCK_RECOVERY`，`ack_plan()` 又只接受精确的 `(cookie, 0x42535031)`，所以垃圾值**永远清不掉**。拔电池把可恢复状态变成了不可恢复状态，方向相反。详见 [rtc-retention-power-cycle.md](rtc-retention-power-cycle.md) §9。**不要再重复这个操作。**
+**已证否：拔主电池不能清除 attempt 状态**（2026-12-01 20:35 实测）。RTC retention 域确实掉了电（`rtc1` 从 0 重新计数、PCF8563 VL 置位），但候选仍走 stock。
 
-**当前唯一有价值的下一步**是把 `GP14/GP15` 直接写成 0（必要时并清 retention bit16），使下次 `boot_plan()` 返回 `NATIVE_ATTEMPT`。这是 RTC MMIO 写，必须先单独审计并取得明确授权；在此之前不执行任何写操作。次选是改 capsule 协议，或另建不依赖 RTC 的 M1 outer。
+**注意：不要写 RTC/GP 寄存器。** 2026-12-01 20:55 用 `tools/rtc-gp-clear`（静态 aarch64，`mmap` `/dev/mem`，只读）直接读出 `GP14=GP15=0`、`RETENTION=0`、`WDT_MODE=0`、`WDT_CFG=1`。pair 本就是干净的 `(0,0)`，"写 0 恢复 native"的方案作废；按 `capsule.c` 这组状态已满足 native 全部前置。附带确立：`read(2)` 对这批 MMIO 返回 `Bad address`，但 `mmap(2)` 可以到达（`CONFIG_STRICT_DEVMEM` 未开），这是首次从 Linux 侧读出 MMIO 的手段。
+
+**当前唯一有价值的下一步**是在"状态已知洁净"的前提下做一次真正冷启动 + UART 采集：若出现 marker，说明 20:35 的阻断来自当时瞬时的 WDT armed 状态；若仍无 marker，则 capsule 可能根本没被执行，需转查 Boot ROM 的分区选择路径。详见 [rtc-retention-power-cycle.md](rtc-retention-power-cycle.md) §9 CORRECTION。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
