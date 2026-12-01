@@ -9,9 +9,16 @@ pinned builder itself emitted.
 
 Modes
   candidate  BL33 loader slot carries the Linkslot LK raw override.
-  control    BL33 loader slot keeps the vendor loader; only the reconstructed
-             capsule (matched SPL) may change.  A control image isolates the
-             rebuilt SPL/capsule/packaging chain from the LK payload.
+  control    BL33 loader slot keeps the vendor u-boot rebuilt from BaseOS
+             source; capsule and firmware come from the same reproduced
+             generation.  Control and candidate images therefore differ only in
+             the 32 KiB BL33 loader extent.
+
+A BaseOS-built card image is not a valid carrier for the reproduced chain on
+its own: BaseOS writes the native release committed in its repository, so the
+stock firmware (`dc9dc3ae...`) stays pair-bound to the stock capsule
+(`bf886995...`).  Both modes replace capsule and firmware; the mode only decides
+whether the loader inside that firmware is the vendor rebuild or the LK raw.
 
 This tool is host-only: it never opens a block device and never writes media.
 """

@@ -23,9 +23,20 @@
 | 模式 | 写入范围 |
 |---|---|
 | `candidate` | LBA16 128 KiB capsule + p4+40 MiB firmware |
-| `control` | **仅** LBA16 128 KiB capsule（firmware 必须与源镜像逐字节相同） |
+| `control` | LBA16 128 KiB capsule + p4+40 MiB 同代 firmware（loader extent = 重建的 vendor u-boot） |
 
-模式由 profile 的 `mode` 字段决定；命令行没有 `--mode` 覆盖入口。
+模式由 profile 的 `mode` 字段决定；命令行没有 `--mode` 覆盖入口。两种模式都写两个范围，差别只在 firmware 的 32 KiB BL33 loader extent——这是 control 与 candidate 之间**唯一**的变量。
+
+## 1.5 先校验源镜像（不写任何东西）
+
+1.5 GB 的 BaseOS 整卡镜像在下载后、组装前先跑一次独立校验；它不需要 profile，也不需要三份 manifest：
+
+```sh
+python3 scripts/verify-h700-source-image.py --source-disk /path/to/baseos-rg34xx.img \
+  --report out/source-report.json
+```
+
+校验 GPT 主/备 CRC 与表项一致、`boot` 分区几何 `LBA 303104/131072`、LBA16 primary Boot0（pinned stock 64 KiB 或有效 128 KiB eGON）、LBA512 secondary Boot0、p4+40 MiB pinned stock firmware、p4+48 MiB pinned BOL4。通过才返回 0，并在 `source-report.json` 里记录 `source_sha256` 供写卡清单引用。
 
 ## 2. 镜像组装器做什么
 
@@ -36,8 +47,8 @@
 3. 校验源镜像 LBA16 的 primary Boot0：允许精确 pinned 64 KiB stock eGON，或 checksum-valid 的 128 KiB BaseOS eGON；并校验 LBA512 的 64 KiB secondary Boot0 exact stock hash，以及 capsule 内嵌原厂 Boot0/SPL。BaseOS CI image 当前使用 128 KiB primary eGON。
 4. 校验源 p4+40 MiB 原生 firmware 与 p4+48 MiB BOL4 的 pinned SHA-256。
 5. 校验 LK raw、native manifest、SPL manifest、capsule manifest、generation、firmware extent、eGON checksum 与配套关系。
-6. 在**输出副本**中按 profile 模式替换：`candidate` 写 LBA16 128 KiB capsule + p4+40 MiB firmware；`control` **只**写 LBA16 capsule。
-7. 读回验证新内容、LBA512 备份 Boot0 与 p4+48 MiB BOL4 未改变，并逐字节比较声明修改范围之外的全部数据；`control` 模式额外要求 firmware 区间与源镜像完全一致。
+6. 在**输出副本**中替换两个范围：LBA16 128 KiB capsule 与 p4+40 MiB firmware（`candidate` 的 firmware 内是 LK raw，`control` 的 firmware 内是重建的 vendor u-boot）。
+7. 读回验证新内容、LBA512 备份 Boot0 与 p4+48 MiB BOL4 未改变，并逐字节比较声明修改范围之外的全部数据。
 
 ## 3. 生成镜像
 
@@ -66,7 +77,7 @@ python3 scripts/build-h700-test-tf-image.py \
   --output-dir       out/candidate
 ```
 
-对照组把 `--mode control` 并去掉 `--lk-raw`，输出 `rg34xx-h700-control.img`，只改 capsule；详见 [control image plan](h700-control-image-plan.md)。
+对照组把 profile 换成 `--mode control` 生成的那份并去掉 `--lk-raw`，输出 `rg34xx-h700-control.img`；详见 [control image plan](h700-control-image-plan.md)。
 
 成功后生成候选或对照镜像、`preflight.json` 和 `SHA256SUMS.txt`。输出目录必须不存在；禁止覆盖先前的候选、对照或原始备份。
 

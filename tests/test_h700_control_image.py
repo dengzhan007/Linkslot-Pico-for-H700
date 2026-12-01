@@ -20,6 +20,7 @@ def load(name, relpath):
 
 
 asm = load("h700_image", "scripts/build-h700-test-tf-image.py")
+ver = load("h700_verify", "scripts/verify-h700-source-image.py")
 prof = load("h700_profile", "scripts/make-h700-image-profile.py")
 
 SECTOR = 512
@@ -125,7 +126,9 @@ class Fixture:
 
         self.capsule = self._capsule()
         self.firmware = firmware_bytes(self.loader, b"control-tag" if mode == "control" else b"candidate")
-        self.source_firmware = self.firmware if mode == "control" else firmware_bytes(self.loader, b"stock")
+        # A BaseOS-built source image carries the stock native release, so the
+        # reproduced firmware always replaces it, in both modes.
+        self.source_firmware = firmware_bytes(self.loader, b"stock")
 
         self.paths = {}
         self._write_blobs()
@@ -239,27 +242,29 @@ class Fixture:
 
 
 class TestControlImage(unittest.TestCase):
-    def test_control_writes_only_capsule(self):
+    def test_control_writes_capsule_and_firmware(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             fx = Fixture(root, "control")
             report = fx.assemble(root / "out")
             self.assertEqual(report["mode"], "control")
-            self.assertEqual(len(report["output_changes"]), 1)
+            self.assertEqual(len(report["output_changes"]), 2)
             self.assertTrue(all(report["readback_checks"].values()))
-            self.assertTrue(report["readback_checks"]["firmware_untouched"])
+            self.assertTrue(report["readback_checks"]["firmware_exact"])
+            self.assertEqual(report["override"]["lk_replaces_vendor_loader"], False)
+            self.assertTrue(report["override"]["loader_extent_matches_source"])
             self.assertEqual(report["bootable"], False)
             self.assertEqual(report["installable"], False)
             self.assertEqual(report["output_image"], "rg34xx-h700-control.img")
 
-    def test_control_rejects_firmware_change(self):
+    def test_control_rejects_noop_firmware(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             fx = Fixture(root, "control")
-            fx.firmware = firmware_bytes(fx.loader, b"other")
+            fx.firmware = fx.source_firmware
             fx.paths["firmware"].write_bytes(fx.firmware)
             fx._write_manifests()
-            with self.assertRaisesRegex(ValueError, "byte-identical"):
+            with self.assertRaisesRegex(ValueError, "nothing would be tested"):
                 fx.assemble(root / "out")
 
     def test_control_rejects_lk_override_manifest(self):
@@ -298,6 +303,55 @@ class TestControlImage(unittest.TestCase):
             fx = Fixture(root, "control")
             with self.assertRaisesRegex(ValueError, "capsule"):
                 fx.assemble(root / "out", lambda p: p["capsule"].update({"sha256": "0" * 64}))
+
+    def test_loader_extent_must_match_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            fx = Fixture(root, "control")
+            with self.assertRaisesRegex(ValueError, "loader extent"):
+                fx.assemble(root / "out",
+                            lambda p: p["loader"].update({"sha256": "1" * 64}))
+
+    def test_source_verifier_accepts_pinned_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            fx = Fixture(root, "control")
+            saved = dict(ver.PINNED)
+            try:
+                ver.PINNED.update({
+                    "stock_boot0_sha256": sha(fx.stock),
+                    "firmware_sha256": sha(fx.source_firmware),
+                    "firmware_bytes": FIRMWARE_BYTES,
+                    "bol4_sha256": sha(fx.bol4),
+                    "bol4_bytes": len(fx.bol4),
+                })
+                report = ver.verify(fx.paths["image"])
+            finally:
+                ver.PINNED.clear()
+                ver.PINNED.update(saved)
+            self.assertTrue(report["usable_as_source"], report["failures"])
+            self.assertEqual(report["failures"], [])
+            self.assertFalse(report["device_io_performed"])
+
+    def test_source_verifier_rejects_firmware_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            fx = Fixture(root, "control")
+            saved = dict(ver.PINNED)
+            try:
+                ver.PINNED.update({
+                    "stock_boot0_sha256": sha(fx.stock),
+                    "firmware_sha256": sha(firmware_bytes(fx.loader, b"drifted")),
+                    "firmware_bytes": FIRMWARE_BYTES,
+                    "bol4_sha256": sha(fx.bol4),
+                    "bol4_bytes": len(fx.bol4),
+                })
+                report = ver.verify(fx.paths["image"])
+            finally:
+                ver.PINNED.clear()
+                ver.PINNED.update(saved)
+            self.assertFalse(report["usable_as_source"])
+            self.assertIn("firmware", " ".join(report["failures"]))
 
     def test_profile_loader_extent_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:

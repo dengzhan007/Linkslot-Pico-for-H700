@@ -5,9 +5,18 @@ Two modes, both host-only (this tool never opens a block device):
 
   candidate  writes the 128 KiB capsule at LBA 16 and the paired native
              firmware at p4+40 MiB; the firmware carries the Linkslot LK raw.
-  control    writes ONLY the reconstructed 128 KiB capsule; the firmware must
-             stay byte-identical to the source image so the rebuilt
-             SPL/capsule/packaging chain is the single changed variable.
+  control    writes the same capsule and a native firmware whose 32 KiB BL33
+             loader is the vendor u-boot rebuilt from BaseOS source, so the
+             only difference between the control and candidate images is that
+             loader extent.
+
+Why control also replaces the firmware: the source image is a BaseOS-built card
+image, and BaseOS writes the native release committed in its own repository
+(stock firmware, `dc9dc3ae...` for the pinned generation).  The reproduced chain
+is a different generation, so its capsule carries a different firmware FNV and
+cannot adopt the stock firmware.  Control therefore isolates the loader, not the
+firmware: control and candidate share every byte outside the 32 KiB loader
+extent, and control carries the vendor BL33 instead of the LK raw.
 
 All expected hashes come from a profile produced by
 `scripts/make-h700-image-profile.py`.  Hard-coded candidate constants were
@@ -285,23 +294,32 @@ def validate_inputs(source: Path, capsule: Path, firmware: Path,
         require(sha(old_firmware) != profile["firmware"]["sha256"],
                 "candidate firmware is identical to the source firmware; nothing would be tested")
         overide_check = {"lk_replaces_vendor_loader": True, "raw_sha256": sha(raw_bytes)}
-    else:
+    loader_offset = loader["offset"]
+    profiled_loader = firmware_bytes[loader_offset:loader_offset + LOADER_EXTENT_BYTES]
+    source_loader = old_firmware[loader_offset:loader_offset + LOADER_EXTENT_BYTES]
+    require(sha(profiled_loader) == profile["loader"]["sha256"],
+            "firmware loader extent is not the profiled 32 KiB loader")
+
+    if mode == "control":
         require(not native.get("lk_bl33_override"),
                 "control firmware was built with the LK override; rebuild without the patch")
-        require(sha(old_firmware) == sha(firmware_bytes) == profile["firmware"]["sha256"],
-                "control firmware is not byte-identical to the source image firmware; "
-                "the control image would change more than one variable")
+        require(sha(old_firmware) != sha(firmware_bytes),
+                "control firmware equals the source image firmware; nothing would be tested")
         require(sha(original_boot0) != sha(capsule_bytes),
                 "control capsule equals the source capsule; nothing would be tested")
-        overide_check = {"lk_replaces_vendor_loader": False, "isolated_variable": "capsule/spl"}
+        overide_check = {
+            "lk_replaces_vendor_loader": False,
+            "isolated_variable": "BL33 loader extent (control vs candidate only)",
+            "loader_extent_matches_source": profiled_loader == source_loader,
+        }
 
     output_changes = [
         {"offset": BOOT0_PRIMARY_LBA * SECTOR, "bytes": CAPSULE_BYTES,
          "purpose": "control capsule" if mode == "control" else "primary capsule candidate"},
+        {"offset": boot_start + FIRMWARE_OFFSET, "bytes": FIRMWARE_BYTES,
+         "purpose": "control native firmware (vendor loader)" if mode == "control"
+                    else "paired native firmware"},
     ]
-    if mode == "candidate":
-        output_changes.append({"offset": boot_start + FIRMWARE_OFFSET, "bytes": FIRMWARE_BYTES,
-                               "purpose": "paired native firmware"})
 
     return {
         "mode": mode,
@@ -367,10 +385,9 @@ def build(source: Path, capsule: Path, firmware: Path,
     with image_out.open("r+b", buffering=0) as stream:
         stream.seek(BOOT0_PRIMARY_LBA * SECTOR)
         require(stream.write(capsule.read_bytes()) == CAPSULE_BYTES, "short capsule write to output image")
-        if profile["mode"] == "candidate":
-            stream.seek(boot_start + FIRMWARE_OFFSET)
-            require(stream.write(firmware.read_bytes()) == FIRMWARE_BYTES,
-                    "short firmware write to output image")
+        stream.seek(boot_start + FIRMWARE_OFFSET)
+        require(stream.write(firmware.read_bytes()) == FIRMWARE_BYTES,
+                "short firmware write to output image")
         stream.flush()
     report["output_image"] = image_out.name
     report["output_bytes"] = image_out.stat().st_size
@@ -386,13 +403,9 @@ def build(source: Path, capsule: Path, firmware: Path,
                                 read_at(source, boot_start + IMAGE_OFFSET, profile["bol4"]["bytes"]),
     }
     changed = [(BOOT0_PRIMARY_LBA * SECTOR, CAPSULE_BYTES)]
-    if profile["mode"] == "candidate":
-        checks["firmware_exact"] = (sha(read_at(image_out, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
-                                    == profile["firmware"]["sha256"])
-        changed.append((boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
-    else:
-        checks["firmware_untouched"] = (read_at(image_out, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES)
-                                        == read_at(source, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
+    checks["firmware_exact"] = (sha(read_at(image_out, boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
+                                == profile["firmware"]["sha256"])
+    changed.append((boot_start + FIRMWARE_OFFSET, FIRMWARE_BYTES))
     checks["all_outside_declared_ranges_unchanged"] = compare_outside_ranges(source, image_out, changed)
     report["readback_checks"] = checks
     require(all(report["readback_checks"].values()), "image readback verification failed")
