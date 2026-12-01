@@ -243,6 +243,48 @@ jobs:
               print("::warning::control firmware is not byte-exact to the pinned stock firmware; "
                     "the control image can no longer isolate the rebuilt SPL as the only variable")
           PY
+      - name: Start the SPL build container with a cross toolchain
+        run: |
+          set -euo pipefail
+          # The pinned ghcr.io/loveretro/h700-toolchain image does not carry
+          # aarch64-linux-gnu-gcc or bison, so the SPL build runs in a plain
+          # Ubuntu 24.04 container with the distro cross toolchain instead.
+          docker rm -f baseos-h700-mainline >/dev/null 2>&1 || true
+          mkdir -p "$PWD/.ci/baseos/work/h700-loader/mainline"
+          docker run -d --name baseos-h700-mainline \
+            -v "$PWD/.ci/baseos/work/h700-loader/mainline:/work" \
+            ubuntu:24.04 sleep infinity
+          docker exec baseos-h700-mainline bash -c '
+            apt-get update -qq &&
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+              bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
+              python3-dev python3-setuptools python3-pip swig \
+              device-tree-compiler ca-certificates' >/dev/null
+          docker exec baseos-h700-mainline bash -c 'command -v aarch64-linux-gnu-gcc'
+          docker exec baseos-h700-mainline bash -c 'command -v bison'
+          docker exec baseos-h700-mainline bash -c 'aarch64-linux-gnu-gcc --version | head -1'
+      - name: Build matched SPL for the control generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/spl/build-early-mmc.py \
+            work/h700-loader/mainline/spl-control \
+            --boot0 work/rg34xx/stock-boot0.bin \
+            --dram \
+            --handoff-package work/rg34xx/boot-gzip/boot-package.bin \
+            --native-loader build/native-control \
+            --raw-capsule
+      - name: Build and verify the outer 128 KiB capsule for the control generation
+        run: |
+          set -euo pipefail
+          cd .ci/baseos
+          python3 experiments/h700-boot-speed/native/capsule/build.py \
+            work/h700-loader/mainline/spl-control \
+            work/rg34xx/stock-boot0.bin \
+            build/native-control/manifest.json \
+            build/capsule-control
+          python3 experiments/h700-boot-speed/native/capsule/verify.py build/capsule-control
       - name: Patch pinned native builder for the LK override
         run: |
           set -euo pipefail
@@ -302,27 +344,6 @@ jobs:
           (root / "work/rg34xx/stock-boot0.bin").write_bytes(chosen[1])
           print(json.dumps({"source": chosen[0], "bytes": len(chosen[1]), "sha256": want}, indent=2))
           PY
-      - name: Start the SPL build container with a cross toolchain
-        run: |
-          set -euo pipefail
-          # The pinned ghcr.io/loveretro/h700-toolchain image does not carry
-          # aarch64-linux-gnu-gcc or bison, so the SPL build runs in a plain
-          # Ubuntu 24.04 container with the distro cross toolchain instead.
-          docker rm -f baseos-h700-mainline >/dev/null 2>&1 || true
-          mkdir -p "$PWD/.ci/baseos/work/h700-loader/mainline"
-          docker run -d --name baseos-h700-mainline \
-            -v "$PWD/.ci/baseos/work/h700-loader/mainline:/work" \
-            ubuntu:24.04 sleep infinity
-          docker exec baseos-h700-mainline bash -c '
-            apt-get update -qq &&
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-              build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
-              bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
-              python3-dev python3-setuptools python3-pip swig \
-              device-tree-compiler ca-certificates' >/dev/null
-          docker exec baseos-h700-mainline bash -c 'command -v aarch64-linux-gnu-gcc'
-          docker exec baseos-h700-mainline bash -c 'command -v bison'
-          docker exec baseos-h700-mainline bash -c 'aarch64-linux-gnu-gcc --version | head -1'
       - name: Build matched SPL from the same generation
         id: spl
         continue-on-error: true
@@ -347,17 +368,6 @@ jobs:
           docker exec baseos-h700-mainline /bin/sh -c 'grep -inE "error|not found|Traceback|undefined" /work/spl-uart/build.log 2>&1 | head -25'
           docker exec baseos-h700-mainline /bin/sh -c 'tail -n 40 /work/spl-uart/build.log 2>&1'
           exit 1
-      - name: Build matched SPL for the control generation
-        run: |
-          set -euo pipefail
-          cd .ci/baseos
-          python3 experiments/h700-boot-speed/spl/build-early-mmc.py \
-            work/h700-loader/mainline/spl-control \
-            --boot0 work/rg34xx/stock-boot0.bin \
-            --dram \
-            --handoff-package work/rg34xx/boot-gzip/boot-package.bin \
-            --native-loader build/native-control \
-            --raw-capsule
       - name: Build and verify the outer 128 KiB capsule
         run: |
           set -euo pipefail
@@ -368,16 +378,6 @@ jobs:
             build/native-uart/manifest.json \
             build/capsule-uart
           python3 experiments/h700-boot-speed/native/capsule/verify.py build/capsule-uart
-      - name: Build and verify the outer 128 KiB capsule for the control generation
-        run: |
-          set -euo pipefail
-          cd .ci/baseos
-          python3 experiments/h700-boot-speed/native/capsule/build.py \
-            work/h700-loader/mainline/spl-control \
-            work/rg34xx/stock-boot0.bin \
-            build/native-control/manifest.json \
-            build/capsule-control
-          python3 experiments/h700-boot-speed/native/capsule/verify.py build/capsule-control
       - name: Emit candidate and control image profiles
         run: |
           set -euo pipefail

@@ -248,11 +248,14 @@ def validate_inputs(source: Path, capsule: Path, firmware: Path,
     regions = native.get("firmware_regions")
     require(isinstance(regions, list) and len(regions) == 4, "native firmware extent table missing")
     extents = []
+    # The firmware is written as one file at a fixed byte offset, so its internal
+    # regions are byte-granular (real RG34XX extents are e.g. 107,216 and 2,336
+    # bytes).  Only the extents themselves have to be sane and non-overlapping.
     for item in regions:
         off, count, destination = item.get("offset"), item.get("bytes"), item.get("destination")
         require(isinstance(off, int) and isinstance(count, int) and isinstance(destination, int) and
-                off >= 0 and count > 0 and off % SECTOR == 0 and count % SECTOR == 0 and
-                off + count <= len(firmware_bytes), "invalid firmware extent")
+                off >= 0 and count > 0 and off + count <= len(firmware_bytes),
+                "invalid firmware extent")
         extents.append((off, off + count))
     for left, right in zip(sorted(extents), sorted(extents)[1:]):
         require(left[1] <= right[0], "native firmware extents overlap")
