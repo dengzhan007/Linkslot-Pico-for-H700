@@ -1,6 +1,6 @@
 # RTC retention power-cycle: clearing the one-shot capsule attempt
 
-Status: **prepared, not executed.** No hardware step in this document has been performed.
+Status: **executed once (2026-12-01 20:35). Attempt state was NOT cleared. The result is ambiguous between (A) the battery was not truly disconnected and (B) the domain did clear but the outer capsule refused and dispatched stock. See §8.**
 
 ## 1. Why a power cycle is not enough
 
@@ -72,3 +72,41 @@ Escalation order, weakest to strongest:
 1. Longer disconnect, and confirm the pack lead is the only supply to the board.
 2. Inspect for a backup supercapacitor or coin cell near the PMIC (`axp2202`, i2c-5 `0x34`) and disconnect that too.
 3. Explicit GP14/GP15 write. This is an RTC MMIO write and requires a separate audit and an explicit authorization record before it is attempted.
+
+## 8. First execution result (2026-12-01 20:35)
+
+Battery removed, 30 minutes, reinstalled, capture started first.
+
+- Capture: `uart-COM3-115200-20261201-203541.log` / `.bin`, 783 B, 7 chunks, `+0.020 s` to `+9.210 s`.
+- Path: SPL banner `+5.135 s`, `DRAM: 1024 MiB` `+5.197 s`, BL3-1 380 B `+5.695 s`, `[    0.000000] Booting Linux` `+6.257 s`, `rg34xx login:` `+9.210 s`.
+- **This is outcome B: no marker, no `HELLO! BOOT0`, no reset re-entry.** The SPL/BL31 prefix is byte-identical to the 19:30 run that did print the marker (`identical=True`), so the card and the flash are not in question. Verdict `STOCK_DISPATCH_ATTEMPT_CONSUMED`, exit 7.
+
+Two mutually exclusive explanations remain, and the log cannot separate them:
+
+**(A) The battery was not truly disconnected.** A different lead was unplugged, or the board carries a second hold-up source (supercapacitor, coin cell, charge-path branch).
+
+**(B) The domain did lose power, and the capsule refused on purpose.** Per `m1-oneshot-capsule-audit.md` §2.2, `baseos_raw_adopt()` falls into WFI unless the *exact* outer-owned attempt pair and watchdog state are present; per §2.3 the outer dispatches on `retention + exact attempt pair`, and `entry.S` ends refusals in an infinite WFI loop. If a cleared retention word is read as "state missing" rather than "state fresh", the outer unconditionally takes the stock branch. That produces a log indistinguishable from (A).
+
+(B) matters because it would mean this procedure is not a reset at all: removing the battery would move the state to a shape the outer is *less* willing to honour. In that case the path is closed and the only ways forward are a different capsule protocol or a purpose-built M1 outer with no RTC dependency.
+
+**One weak signal, recorded as a hypothesis only.** Comparing the two stock-direct boots (19:51 vs 20:35; the 19:30 run is not comparable because its login came after a BOOT0 re-entry):
+
+| Segment | 19:51 | 20:35 | Δ |
+| --- | --- | --- | --- |
+| SPL→DRAM | 0.063 s | 0.062 s | −0.001 |
+| DRAM→BL31 | 0.507 s | 0.498 s | −0.009 |
+| BL31→Linux | 0.504 s | 0.562 s | +0.058 |
+| Linux→login | 1.766 s | 2.953 s | **+1.187** |
+
+The first three segments match within 9 ms; the entire difference sits in the kernel-start segment, which is the shape expected from an RTC probe timing out after the domain lost power. Unconfirmed: card read variance or another cold-start effect could produce the same thing.
+
+**Decisive test.** Read the clock. If the domain lost power, device time must be wrong. Prefer `dmesg` over `date`, because network time sync can silently repair `date`:
+
+```sh
+adb shell dmesg | grep -iE "rtc|axp"
+adb shell cat /sys/class/rtc/rtc0/since_epoch
+adb shell date
+```
+
+- Wrong time or RTC probe errors in `dmesg` → (B). Stop repeating this procedure; it cannot work.
+- Correct time and a clean RTC probe → (A). Look for the second hold-up source.
