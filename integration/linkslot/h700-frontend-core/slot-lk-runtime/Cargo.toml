@@ -8,3 +8,4 @@ description = "Single-core no_std Linkslot event-step runtime for GammaOS LK"
 
 [dependencies]
 slot-input = { path = "../slot-input" }
+slot-remap = { path = "../slot-remap" }
