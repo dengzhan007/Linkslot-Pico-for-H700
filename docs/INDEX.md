@@ -52,7 +52,7 @@ hardware_applied            = 0
 | 分支 | 处理 |
 |---|---|
 | `porting/linkslot-1.0.45-feasibility` | **当前工作分支，保留** |
-| `upstream/linkslot` | Linkslot main 1.0.49 不可变源码快照，保留 |
+| `upstream/linkslot` | 最新三分支只读源码归档（main/test 1.1.15、DEV 1.1.18）；H700 已验证 overlay pin 独立固定为 1.0.49，保留 |
 | `reports` | 专项审计报告与证据归档，保留 |
 | `main` | 独立的 geometry-only SPL 历史/验证线，含当前分支没有的提交，保留 |
 | `audit/rg34xx-ion-drm-followup-20261122` | 有 23 个当前分支未包含的提交，PR #14 仍开，暂保留 |
