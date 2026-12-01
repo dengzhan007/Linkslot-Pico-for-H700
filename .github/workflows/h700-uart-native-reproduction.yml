@@ -290,37 +290,43 @@ jobs:
             ubuntu:24.04 sleep infinity
           docker exec baseos-h700-mainline bash -c '
             set -e
-            # Network reality on these runners: :80 to archive.ubuntu.com is
-            # intermittently black-holed while :443 still connects, and the
-            # plain ubuntu:24.04 image carries no CA bundle, so a blind switch
-            # to HTTPS fails certificate verification. Try the documented HTTP
-            # index first, then fall back to HTTPS with peer verification off.
-            # Package authenticity is still enforced by apt signature checks;
-            # only the transport certificate is skipped, in a throwaway
-            # container that only builds the SPL.
-            update_http() {
-              apt-get update -qq -o Acquire::Retries=3 \
-                -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
-            }
-            update_https() {
-              apt-get update -qq -o Acquire::Retries=3 \
-                -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
-                -o Acquire::https::Verify-Peer=false \
-                -o Acquire::https::Verify-Host=false
-            }
-            if ! update_http; then
-              echo "http index unreachable; retrying over https" >&2
+            # Network reality on these runners: :80 to the Ubuntu archive is
+            # intermittently black-holed while :443 still connects, the plain
+            # ubuntu:24.04 image carries no CA bundle, and individual .deb
+            # fetches have been seen returning 503. One flake here aborts the
+            # whole reproduction before any build step, so retry the full
+            # update+install, switching to HTTPS-without-peer-verification on
+            # the second round. Package authenticity is still enforced by apt
+            # signature checks; only the transport certificate is skipped, in a
+            # throwaway container that exists solely to build the SPL.
+            pkgs="build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+            bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
+            python3-dev python3-setuptools python3-pip swig \
+            device-tree-compiler ca-certificates"
+            switch_https() {
               for f in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
                 [ -f "$f" ] || continue
                 sed -i "s|http://|https://|g" "$f"
               done
-              update_https
-            fi
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-              build-essential gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
-              bc bison flex libssl-dev libgnutls28-dev libncurses-dev \
-              python3-dev python3-setuptools python3-pip swig \
-              device-tree-compiler ca-certificates >/dev/null'
+            }
+            ok=0
+            for round in 1 2 3 4 5; do
+              [ "$round" -lt 3 ] || switch_https
+              extra=""
+              [ "$round" -lt 3 ] || extra="-o Acquire::https::Verify-Peer=false -o Acquire::https::Verify-Host=false"
+              if apt-get update -qq -o Acquire::Retries=3 \
+                   -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 \
+                   -o Acquire::http::Pipeline-Depth=0 $extra \
+                 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+                      --no-install-recommends -o Acquire::Retries=3 $extra $pkgs >/dev/null; then
+                ok=1
+                echo "apt bootstrap succeeded on round $round" >&2
+                break
+              fi
+              echo "apt bootstrap round $round failed; sleeping before retry" >&2
+              sleep $((round * 10))
+            done
+            [ "$ok" = 1 ] || { echo "apt bootstrap never succeeded" >&2; exit 1; }'
           docker exec baseos-h700-mainline bash -c 'command -v aarch64-linux-gnu-gcc'
           docker exec baseos-h700-mainline bash -c 'command -v bison'
           docker exec baseos-h700-mainline bash -c 'aarch64-linux-gnu-gcc --version | head -1'
