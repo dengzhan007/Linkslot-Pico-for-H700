@@ -36,14 +36,12 @@ pub struct ControlsLoadResult<E> {
     pub status: ControlsLoadStatus<E>,
 }
 
-/// Filesystem contract required by the controls settings layer.
+/// Read-only capability for loading controls from a mounted storage backend.
 ///
 /// `read_bounded` must not return a truncated prefix as success: return
-/// `TooLarge` when the complete file cannot fit. `write_atomic` must create
-/// parent directories as needed and replace the target only after the complete
-/// new contents have been written and flushed. The H700 adapter must also
-/// validate that the relative path remains beneath the configured card root.
-pub trait ControlsConfigIo {
+/// `TooLarge` when the complete file cannot fit. The implementation must
+/// constrain the relative path beneath the configured card root.
+pub trait ControlsConfigReader {
     type Error;
 
     fn read_bounded(
@@ -51,6 +49,16 @@ pub trait ControlsConfigIo {
         relative_path: &str,
         output: &mut [u8],
     ) -> Result<usize, ControlsReadError<Self::Error>>;
+}
+
+/// Optional write capability for persisting a changed controls map.
+///
+/// Implementations must create parent directories as needed and replace the
+/// target only after the complete new contents have been written and flushed.
+/// The preferred implementation is temp-file + flush + atomic rename. A
+/// read-only filesystem must not implement this trait.
+pub trait ControlsConfigWriter {
+    type Error;
 
     fn write_atomic(
         &mut self,
@@ -59,13 +67,18 @@ pub trait ControlsConfigIo {
     ) -> Result<(), Self::Error>;
 }
 
+/// Convenience marker for a backend that supports both read and atomic write.
+pub trait ControlsConfigIo: ControlsConfigReader + ControlsConfigWriter {}
+
+impl<T: ControlsConfigReader + ControlsConfigWriter> ControlsConfigIo for T {}
+
 /// Load the Linkslot controls model using caller-owned scratch memory.
 ///
 /// This does not allocate. Missing/unreadable, oversized or non-UTF-8 files
 /// produce the same stock-default fallback as Linkslot while preserving a
 /// diagnostic status. Callers should provide at least
 /// `DEFAULT_CONTROLS_BUFFER_CAPACITY` bytes.
-pub fn load_controls<I: ControlsConfigIo>(
+pub fn load_controls<I: ControlsConfigReader>(
     io: &mut I,
     scratch: &mut [u8],
 ) -> ControlsLoadResult<I::Error> {
@@ -95,7 +108,7 @@ pub fn load_controls<I: ControlsConfigIo>(
 ///
 /// Serialization allocates a `String`; call only after the LK heap is ready.
 /// The input event loop never calls this function.
-pub fn save_controls<I: ControlsConfigIo>(
+pub fn save_controls<I: ControlsConfigWriter>(
     io: &mut I,
     controls: &Controls,
 ) -> Result<(), I::Error> {
@@ -125,7 +138,7 @@ mod tests {
         atomic_write_called: bool,
     }
 
-    impl ControlsConfigIo for MemoryIo {
+    impl ControlsConfigReader for MemoryIo {
         type Error = MockError;
 
         fn read_bounded(
@@ -143,6 +156,10 @@ mod tests {
             output[..self.data.len()].copy_from_slice(&self.data);
             Ok(self.data.len())
         }
+    }
+
+    impl ControlsConfigWriter for MemoryIo {
+        type Error = MockError;
 
         fn write_atomic(
             &mut self,
@@ -158,6 +175,30 @@ mod tests {
             self.exists = true;
             self.atomic_write_called = true;
             Ok(())
+        }
+    }
+
+    /// Deliberately implements only ControlsConfigReader, mirroring the
+    /// current H700 read-only FAT VFS backend.
+    struct ReadOnlyMemoryIo {
+        path: Option<String>,
+        data: Vec<u8>,
+    }
+
+    impl ControlsConfigReader for ReadOnlyMemoryIo {
+        type Error = MockError;
+
+        fn read_bounded(
+            &mut self,
+            relative_path: &str,
+            output: &mut [u8],
+        ) -> Result<usize, ControlsReadError<Self::Error>> {
+            self.path = Some(String::from(relative_path));
+            if self.data.len() > output.len() {
+                return Err(ControlsReadError::TooLarge);
+            }
+            output[..self.data.len()].copy_from_slice(&self.data);
+            Ok(self.data.len())
         }
     }
 
@@ -178,6 +219,20 @@ mod tests {
             result.controls.game(GameButton::Start),
             Some(Binding::with(Modifier::Select, Device::X))
         );
+    }
+
+    #[test]
+    fn read_only_backend_can_load_controls_without_implementing_write() {
+        let mut io = ReadOnlyMemoryIo {
+            path: None,
+            data: b"a=b\n".to_vec(),
+        };
+        let mut scratch = [0u8; DEFAULT_CONTROLS_BUFFER_CAPACITY];
+        let result = load_controls(&mut io, &mut scratch);
+
+        assert_eq!(io.path.as_deref(), Some(CONTROLS_CONFIG_PATH));
+        assert_eq!(result.status, ControlsLoadStatus::Loaded);
+        assert_eq!(result.controls.game(GameButton::A), Some(Binding::plain(Device::B)));
     }
 
     #[test]
