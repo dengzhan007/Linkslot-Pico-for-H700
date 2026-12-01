@@ -122,7 +122,8 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归。
 - `h700-uart-native-reproduction.yml`：native / SPL / capsule 配对和候选镜像 host artifact。
-- `linkslot-lk-rust-feasibility.yml`：Linkslot / LK / mGBA 的 host 与交叉编译可行性。
+- `linkslot-lk-rust-feasibility.yml`：Linkslot / LK / mGBA 的 host 与交叉编译可行性；Linkslot 上游按集中 SHA 固定检出。
+- `h700-linkslot-runtime.yml`：H700 no_std 业务层、渲染 overlay、完整 Frontend 编译、三平台可见性与 C input ABI host 回归。
 
 历史运行号与证据应写入当日日志；当前 run 结论必须对照当前 HEAD，不可从旧 run 推断。
 
