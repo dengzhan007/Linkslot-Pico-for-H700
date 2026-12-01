@@ -103,6 +103,33 @@ static void test_physical_xy_edge_mapping(void) {
     assert(events[1].state == H700_INPUT_PRESSED);
 }
 
+static void test_debounced_scan_uses_same_two_read_only_offsets(void) {
+    mock_pio_t mock;
+    h700_rg34xx_input_scan_io_v1_t io;
+    h700_rg34xx_input_debounce_state_t state;
+    h700_input_queue_t queue;
+    h700_input_event_t events[4];
+    size_t pushed = 99u;
+    memset(&mock, 0, sizeof(mock));
+    mock.port_a = UINT32_MAX; mock.port_e = UINT32_MAX;
+    io = make_io(&mock);
+    h700_rg34xx_input_debounce_state_init(&state);
+    h700_input_queue_init(&queue);
+    assert(h700_rg34xx_input_scan_debounced_once_v1(&io,&state,&queue,0u,20u,&pushed)==H700_RG34XX_INPUT_SCAN_OK);
+    assert(pushed==0u&&mock.read_count==2u);
+    mock.port_a &= ~((uint32_t)1u<<2); /* Physical X: PA2. */
+    mock.read_count=0u;
+    assert(h700_rg34xx_input_scan_debounced_once_v1(&io,&state,&queue,20u,20u,&pushed)==H700_RG34XX_INPUT_SCAN_OK);
+    assert(pushed==0u&&mock.read_count==2u&&h700_input_queue_count(&queue)==0u);
+    mock.read_count=0u;
+    assert(h700_rg34xx_input_scan_debounced_once_v1(&io,&state,&queue,39u,20u,&pushed)==H700_RG34XX_INPUT_SCAN_OK);
+    assert(pushed==0u&&mock.read_count==2u);
+    mock.read_count=0u;
+    assert(h700_rg34xx_input_scan_debounced_once_v1(&io,&state,&queue,40u,20u,&pushed)==H700_RG34XX_INPUT_SCAN_OK);
+    assert(pushed==1u&&mock.read_count==2u);
+    assert(drain(&queue,events,4u)==1u);
+    assert(events[0].button==H700_BTN_X&&events[0].state==H700_INPUT_PRESSED);
+}
 static void test_bad_descriptor_is_rejected_without_reads(void) {
     mock_pio_t mock;
     h700_rg34xx_input_scan_io_v1_t io;
@@ -115,9 +142,13 @@ static void test_bad_descriptor_is_rejected_without_reads(void) {
     h700_rg34xx_input_state_init(&state);
     h700_input_queue_init(&queue);
 
+    h700_rg34xx_input_debounce_state_t debounce_state;
+    h700_rg34xx_input_debounce_state_init(&debounce_state);
     io.abi_version++;
     assert(h700_rg34xx_input_scan_once_v1(&io, &state, &queue, &pushed) ==
            H700_RG34XX_INPUT_SCAN_ERR_ABI);
+    assert(h700_rg34xx_input_scan_debounced_once_v1(
+        &io, &debounce_state, &queue, 0u, 20u, &pushed) == H700_RG34XX_INPUT_SCAN_ERR_ABI);
     assert(mock.read_count == 0u);
 
     io = make_io(&mock);
@@ -140,6 +171,7 @@ static void test_bad_descriptor_is_rejected_without_reads(void) {
 int main(void) {
     test_offsets_and_idle_snapshot();
     test_physical_xy_edge_mapping();
+    test_debounced_scan_uses_same_two_read_only_offsets();
     test_bad_descriptor_is_rejected_without_reads();
     puts("H700 RG34XX PIO input scan host tests passed.");
     return 0;

@@ -25,9 +25,8 @@ void h700_rg34xx_input_state_init(h700_rg34xx_input_state_t *state){
  if(!state)return;
  state->previous_pressed_mask=0u;state->initialized=false;
 }
-size_t h700_rg34xx_input_update(h700_rg34xx_input_state_t *state,h700_input_queue_t *queue,
- uint32_t port_a_levels,uint32_t port_e_levels){
- if(!state||!queue)return 0u;
+static uint32_t h700_rg34xx_input_pressed_mask(uint32_t port_a_levels,
+ uint32_t port_e_levels){
  uint32_t current=0u;
  for(size_t i=0u;i<H700_RG34XX_INPUT_MAP_COUNT;i++){
   const h700_rg34xx_input_map_entry_t *e=&h700_rg34xx_input_map[i];
@@ -35,6 +34,13 @@ size_t h700_rg34xx_input_update(h700_rg34xx_input_state_t *state,h700_input_queu
   bool high=((levels>>e->pin)&1u)!=0u;
   if(e->active_low?!high:high)current|=(uint32_t)1u<<i;
  }
+ return current;
+}
+
+size_t h700_rg34xx_input_update(h700_rg34xx_input_state_t *state,h700_input_queue_t *queue,
+ uint32_t port_a_levels,uint32_t port_e_levels){
+ if(!state||!queue)return 0u;
+ uint32_t current=h700_rg34xx_input_pressed_mask(port_a_levels,port_e_levels);
  uint32_t changed=state->initialized?(state->previous_pressed_mask^current):current;
  size_t pushed=0u;
  for(size_t i=0u;i<H700_RG34XX_INPUT_MAP_COUNT;i++){
@@ -44,5 +50,38 @@ size_t h700_rg34xx_input_update(h700_rg34xx_input_state_t *state,h700_input_queu
   if(h700_input_queue_push(queue,h700_rg34xx_input_map[i].logical_button,edge))pushed++;
  }
  state->previous_pressed_mask=current;state->initialized=true;
+ return pushed;
+}
+
+void h700_rg34xx_input_debounce_state_init(h700_rg34xx_input_debounce_state_t *state){
+ if(!state)return;
+ state->stable_pressed_mask=0u;
+ state->candidate_active_mask=0u;
+ for(size_t i=0u;i<H700_RG34XX_INPUT_MAP_COUNT;i++)state->candidate_since_ms[i]=0u;
+}
+
+size_t h700_rg34xx_input_debounce_update(
+ h700_rg34xx_input_debounce_state_t *state,h700_input_queue_t *queue,
+ uint32_t port_a_levels,uint32_t port_e_levels,uint64_t now_ms,uint32_t debounce_ms){
+ if(!state||!queue)return 0u;
+ uint32_t current=h700_rg34xx_input_pressed_mask(port_a_levels,port_e_levels);
+ size_t pushed=0u;
+ for(size_t i=0u;i<H700_RG34XX_INPUT_MAP_COUNT;i++){
+  uint32_t mask=(uint32_t)1u<<i;
+  bool raw_pressed=(current&mask)!=0u;
+  bool stable_pressed=(state->stable_pressed_mask&mask)!=0u;
+  if(raw_pressed==stable_pressed){state->candidate_active_mask&=~mask;continue;}
+  if((state->candidate_active_mask&mask)==0u){
+   state->candidate_active_mask|=mask;
+   state->candidate_since_ms[i]=now_ms;
+  }
+  if(now_ms-state->candidate_since_ms[i]<(uint64_t)debounce_ms)continue;
+  uint8_t edge=raw_pressed?H700_INPUT_PRESSED:H700_INPUT_RELEASED;
+  if(!h700_input_queue_push(queue,h700_rg34xx_input_map[i].logical_button,edge))continue;
+  if(raw_pressed)state->stable_pressed_mask|=mask;
+  else state->stable_pressed_mask&=~mask;
+  state->candidate_active_mask&=~mask;
+  pushed++;
+ }
  return pushed;
 }

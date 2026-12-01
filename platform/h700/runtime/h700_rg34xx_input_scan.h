@@ -51,4 +51,26 @@ int h700_rg34xx_input_scan_once(
     size_t *events_pushed
 );
 
+/*
+ * Optional caller-timed debounce scanner. Uses the same two DATA reads,
+ * then applies the caller's monotonic clock and explicit threshold.
+ * It does not select a default value or schedule future samples.
+ */
+int h700_rg34xx_input_scan_debounced_once_v1(
+    const h700_rg34xx_input_scan_io_v1_t *io,
+    h700_rg34xx_input_debounce_state_t *state,
+    h700_input_queue_t *queue,
+    uint64_t now_ms,
+    uint32_t debounce_ms,
+    size_t *events_pushed
+);
+
+int h700_rg34xx_input_scan_debounced_once(
+    h700_rg34xx_input_debounce_state_t *state,
+    h700_input_queue_t *queue,
+    uint64_t now_ms,
+    uint32_t debounce_ms,
+    size_t *events_pushed
+);
+
 #endif /* H700_RG34XX_INPUT_SCAN_H */

@@ -171,6 +171,10 @@ on:
       - "scripts/test-h700-input-service-abi.py"
       - "scripts/test-h700-input-queue.py"
       - "scripts/test-h700-input-queue.c"
+      - "scripts/test-h700-rg34xx-input-map.sh"
+      - "scripts/test-h700-rg34xx-input-scan.sh"
+      - "platform/h700/runtime/tests/rg34xx_input_map_host_test.c"
+      - "platform/h700/runtime/tests/rg34xx_input_scan_host_test.c"
       - "integration/linkslot/h700-render-core/**"
       - "integration/linkslot/h700-frontend-core/**"
   workflow_dispatch:
@@ -555,6 +559,10 @@ jobs:
 
       - name: Test H700 input queue host regressions
         run: python3 scripts/test-h700-input-queue.py --cc cc --out build/audit-work/linkslot-1.0.49/input-queue
+      - name: Test RG34XX 17-key input mapping, debounce model and read-only PIO scanner
+        run: |
+          sh scripts/test-h700-rg34xx-input-map.sh
+          sh scripts/test-h700-rg34xx-input-scan.sh
 
       - name: Test static Libretro core ABI registry
         run: |

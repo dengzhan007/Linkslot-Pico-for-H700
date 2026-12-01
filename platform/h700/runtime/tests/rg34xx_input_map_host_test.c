@@ -64,9 +64,57 @@ static void test_unmapped_and_all(void){
  assert(drain(&q,ev,H700_INPUT_QUEUE_CAPACITY)==H700_RG34XX_INPUT_MAP_COUNT);
  for(size_t i=0;i<H700_RG34XX_INPUT_MAP_COUNT;i++)assert(ev[i].state==H700_INPUT_RELEASED);
 }
+static void test_debounce_filters_press_and_release_bounce(void){
+ h700_input_queue_t q;h700_rg34xx_input_debounce_state_t s;h700_input_event_t ev[H700_INPUT_QUEUE_CAPACITY];
+ h700_input_queue_init(&q);h700_rg34xx_input_debounce_state_init(&s);
+ uint32_t idle_a=UINT32_MAX,pressed_a=UINT32_MAX&~1u;
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle_a,UINT32_MAX,0u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,pressed_a,UINT32_MAX,20u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle_a,UINT32_MAX,25u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,pressed_a,UINT32_MAX,40u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,pressed_a,UINT32_MAX,59u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,pressed_a,UINT32_MAX,60u,20u)==1u);
+ assert(drain(&q,ev,H700_INPUT_QUEUE_CAPACITY)==1u);
+ assert(ev[0].button==H700_BTN_A&&ev[0].state==H700_INPUT_PRESSED);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,pressed_a,UINT32_MAX,80u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle_a,UINT32_MAX,100u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,pressed_a,UINT32_MAX,105u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle_a,UINT32_MAX,110u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle_a,UINT32_MAX,129u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle_a,UINT32_MAX,130u,20u)==1u);
+ assert(drain(&q,ev,H700_INPUT_QUEUE_CAPACITY)==1u);
+ assert(ev[0].button==H700_BTN_A&&ev[0].state==H700_INPUT_RELEASED);
+}
+
+static void test_debounce_timers_are_independent_per_key(void){
+ h700_input_queue_t q;h700_rg34xx_input_debounce_state_t s;h700_input_event_t ev[H700_INPUT_QUEUE_CAPACITY];
+ h700_input_queue_init(&q);h700_rg34xx_input_debounce_state_init(&s);
+ uint32_t idle=UINT32_MAX,a=UINT32_MAX&~1u,ab=UINT32_MAX&~3u;
+ assert(h700_rg34xx_input_debounce_update(&s,&q,a,UINT32_MAX,100u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,ab,UINT32_MAX,110u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,ab,UINT32_MAX,120u,20u)==1u);
+ assert(drain(&q,ev,H700_INPUT_QUEUE_CAPACITY)==1u&&ev[0].button==H700_BTN_A);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,ab,UINT32_MAX,130u,20u)==1u);
+ assert(drain(&q,ev,H700_INPUT_QUEUE_CAPACITY)==1u&&ev[0].button==H700_BTN_B);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle,UINT32_MAX,150u,20u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,idle,UINT32_MAX,170u,20u)==2u);
+ assert(drain(&q,ev,H700_INPUT_QUEUE_CAPACITY)==2u);
+ assert(ev[0].button==H700_BTN_A&&ev[0].state==H700_INPUT_RELEASED);
+ assert(ev[1].button==H700_BTN_B&&ev[1].state==H700_INPUT_RELEASED);
+}
+
+static void test_debounce_zero_threshold_and_nulls(void){
+ h700_input_queue_t q;h700_rg34xx_input_debounce_state_t s;h700_input_event_t ev[2];
+ h700_input_queue_init(&q);h700_rg34xx_input_debounce_state_init(&s);
+ assert(h700_rg34xx_input_debounce_update(&s,&q,UINT32_MAX&~1u,UINT32_MAX,7u,0u)==1u);
+ assert(drain(&q,ev,2u)==1u&&ev[0].button==H700_BTN_A&&ev[0].state==H700_INPUT_PRESSED);
+ h700_rg34xx_input_debounce_state_init(NULL);
+ assert(h700_rg34xx_input_debounce_update(NULL,&q,0u,0u,8u,0u)==0u);
+ assert(h700_rg34xx_input_debounce_update(&s,NULL,0u,0u,8u,0u)==0u);
+}
 static void test_nulls(void){
  h700_rg34xx_input_state_t s;h700_input_queue_t q;h700_input_queue_init(&q);h700_rg34xx_input_state_init(&s);
  h700_rg34xx_input_state_init(NULL);
  assert(h700_rg34xx_input_update(NULL,&q,0,0)==0u&&h700_rg34xx_input_update(&s,NULL,0,0)==0u);
 }
-int main(void){test_map();test_edges();test_initial_held_and_dpad();test_unmapped_and_all();test_nulls();puts("H700 RG34XX input map host tests passed.");return 0;}
+int main(void){test_map();test_edges();test_initial_held_and_dpad();test_unmapped_and_all();test_debounce_filters_press_and_release_bounce();test_debounce_timers_are_independent_per_key();test_debounce_zero_threshold_and_nulls();test_nulls();puts("H700 RG34XX input map host tests passed.");return 0;}

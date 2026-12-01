@@ -19,6 +19,12 @@ typedef struct h700_rg34xx_input_map_entry {
 extern const h700_rg34xx_input_map_entry_t h700_rg34xx_input_map[H700_RG34XX_INPUT_MAP_COUNT];
 typedef struct h700_rg34xx_input_state { uint32_t previous_pressed_mask; bool initialized; } h700_rg34xx_input_state_t;
 void h700_rg34xx_input_state_init(h700_rg34xx_input_state_t *state);
+typedef struct h700_rg34xx_input_debounce_state {
+ uint32_t stable_pressed_mask;
+ uint32_t candidate_active_mask;
+ uint64_t candidate_since_ms[H700_RG34XX_INPUT_MAP_COUNT];
+} h700_rg34xx_input_debounce_state_t;
+void h700_rg34xx_input_debounce_state_init(h700_rg34xx_input_debounce_state_t *state);
 /*
  * Convert caller-supplied PIO bank A/E level snapshots into logical edges.
  * Bit 1 means high. All mapped pins are active-low. First sample reports
@@ -27,4 +33,20 @@ void h700_rg34xx_input_state_init(h700_rg34xx_input_state_t *state);
  */
 size_t h700_rg34xx_input_update(h700_rg34xx_input_state_t *state,
  h700_input_queue_t *queue,uint32_t port_a_levels,uint32_t port_e_levels);
+/*
+ * Caller-timed, allocation-free debounce. Each key must remain different
+ * from its last emitted stable state for debounce_ms before an edge is queued.
+ * now_ms must come from one monotonic millisecond clock. A zero threshold
+ * deliberately disables the delay. The first sample treats held keys like
+ * new presses and subjects them to the same threshold.
+ * This pure filter does not wait, schedule, access MMIO or choose policy.
+ */
+size_t h700_rg34xx_input_debounce_update(
+ h700_rg34xx_input_debounce_state_t *state,
+ h700_input_queue_t *queue,
+ uint32_t port_a_levels,
+ uint32_t port_e_levels,
+ uint64_t now_ms,
+ uint32_t debounce_ms
+);
 #endif
