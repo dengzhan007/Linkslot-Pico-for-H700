@@ -103,6 +103,14 @@ python3 scripts/build-h700-test-tf-image.py \
 
 **预期观察**（对应验收）：候选镜像把 vendor u-boot 换成了 LK，因此它**不会**走到 Linux、**不会**出现 `rg34xx login:`。唯一成功标记是 P3 上读到 LK 自己打印的 `H700_MINIMAL_LK_ENTRY`。
 
+**采集与判定脚本：** `tools/h700-firstboot-verdict.ps1` 把一次冷启动采集与判据合成一步（复用 `tools/uart-capture.ps1`，只接收、TXD 悬空、不接触任何块设备）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COM3 -Seconds 90 -Dir "F:\uart"
+```
+
+判定分四类，且区分「工具没通」与「板子静默」：`PASS_MINIMAL_LK_ENTRY`（exit 0，命中 `H700_MINIMAL_LK_ENTRY`）、`FAIL_BL33_NOT_REPLACED`（exit 1，出现 U-Boot proper banner / `Linux version 4.9.170` / `rg34xx login:`，说明刷进去的不是候选）、`FAIL_BL33_ENTERED_NO_OUTPUT`（exit 2，SPL 与 BL31 打印后彻底静默，即 BL33 入口 UART0 不可写这一已知缺口）、`SILENT_NO_BYTES`（exit 3）、`UNKNOWN_TEXT_NO_KNOWN_MARKER`（exit 4）、端口打不开（exit 5）。四个判据分支均已用历史 BaseOS 采集与合成样本验证过。
+
 ## 4. 写卡前人工检查
 
 - [ ] 确认设备是 RG34XX **非 SP**，不是 RG34XX SP / RG353PS。
