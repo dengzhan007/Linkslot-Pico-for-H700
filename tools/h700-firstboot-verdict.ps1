@@ -12,11 +12,15 @@
   A candidate boot must NOT reach Linux and must NOT print "rg34xx login:".
 
   Usage
-    # capture 90 s, then classify
+    # capture then classify (40 s is enough for the SPL -> BL31 -> BL33 path)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
-        -Capture -Port COM3 -Seconds 90 -Dir "F:\uart"
+        -Capture -Port COM3 -Seconds 40 -Dir "F:\uart"
 
-    # classify an existing capture
+    # -Port implies -Capture; -Baud defaults to 115200
+    powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
+        -Port COM3 -Baud 115200 -Seconds 40
+
+    # classify an existing capture (-LogPath, never both at once)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
         -LogPath "F:\uart\uart-COM3-115200-20261201-200000.log"
 
@@ -38,6 +42,7 @@ param(
     [string]$Dir = "F:\uart",
     [switch]$Capture,
     [string]$Port,
+    [int]$Baud = 115200,
     [int]$Seconds = 90,
     [string]$CaptureScript,
     [string]$PriorLog
@@ -51,6 +56,13 @@ function Write-Section([string]$Text) {
 }
 
 # ---------------------------------------------------------------- capture step
+# -Port alone is enough to capture. Silently falling back to "classify whatever
+# is in -Dir" is the dangerous outcome: a stale PASS log would be re-reported for
+# a run that never happened.
+if (-not $Capture -and -not [string]::IsNullOrWhiteSpace($Port)) {
+    $Capture = $true
+    Write-Host "note: -Port given, running a fresh capture (pass -LogPath to classify an existing log instead)."
+}
 if ($Capture) {
     if ([string]::IsNullOrWhiteSpace($Port)) {
         Write-Host "ERROR: -Capture requires -Port (example: -Port COM3)."
@@ -88,10 +100,10 @@ if ($Capture) {
         [void](New-Item -ItemType Directory -Path $Dir -Force)
     }
     Write-Section "capture"
-    Write-Host "Port $Port, 115200 8N1, $Seconds s, output $Dir"
+    Write-Host "Port $Port, $Baud 8N1, $Seconds s, output $Dir"
     Write-Host "Keep board power OFF until the capture window opens."
     & powershell -NoProfile -ExecutionPolicy Bypass -File $captureScript `
-        -Port $Port -Baud 115200 -Seconds $Seconds -OutDir $Dir
+        -Port $Port -Baud $Baud -Seconds $Seconds -OutDir $Dir
     $captureExit = $LASTEXITCODE
     Write-Host "capture exit code: $captureExit  (0=bytes, 3=silent, 2=open failed)"
     if ($captureExit -eq 2) {

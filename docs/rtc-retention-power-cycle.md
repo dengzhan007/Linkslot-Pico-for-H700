@@ -24,7 +24,7 @@ The only non-invasive way to clear it is to remove the state's power source, i.e
 
 - The console is fully powered off and unplugged from USB.
 - The TF card in the slot is the candidate card (`rg34xx-h700-test-candidate.img`, SHA-256 `88d6ec75...b8918`). It may also be removed during the wait; it is not needed to clear the domain.
-- Host side is ready: `tools/uart-capture.ps1` present at SHA-256 `59501c74...`, COM3 free, TTL wiring unchanged: **GND to P1, RXD to P3, TXD left floating, adapter jumper on 3V3.**
+- Host side is ready: `tools/uart-capture.ps1` at SHA-256 `b1499789...` and `tools/h700-firstboot-verdict.ps1` at `f816f40c...`, COM3 free, TTL wiring unchanged: **GND to P1, RXD to P3, TXD left floating, adapter jumper on 3V3.**
 - A log destination exists, e.g. `F:\uart\`.
 
 ## 3. Procedure
@@ -33,10 +33,11 @@ The only non-invasive way to clear it is to remove the state's power source, i.e
 2. **Unplug the battery.** Verify the screen stays dark and no LED remains lit.
 3. **Wait 30 minutes minimum.** Longer is harmless. The retention domain has only decoupling capacitance behind the pack, so the actual clear happens in seconds; the wait is to remove doubt, not because the domain is slow.
 4. **Reconnect the battery** and close the shell.
-5. **Start the host capture first**, then power the console on. Never the other way round, or the first bytes are lost:
+5. **Start the host capture first**, then power the console on. Never the other way round, or the first bytes are lost. Wait for the `Keep board power OFF until the capture window opens` line before pressing power:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Port COM3 -Baud 115200 -Seconds 40
+   powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COM3 -Seconds 40
    ```
+   `-Port` implies `-Capture`, and `-Baud` defaults to 115200. Do not supply `-Port` without intending a fresh capture: classifying a stale log from `-Dir` would re-report an old PASS for a run that never happened.
    Or capture and judge in separate steps:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\tools\uart-capture.ps1 -Port COM3 -Baud 115200 -Seconds 40 -OutDir F:\uart
