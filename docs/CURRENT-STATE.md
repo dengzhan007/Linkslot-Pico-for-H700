@@ -39,7 +39,8 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 - native / SPL / capsule / 整卡候选配对：`h700-uart-native-reproduction` run [#46561380945](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561380945) @ `d7c8d874a32e4e7601221c3560ad06b4e20991b9` success，artifact #15446063411。候选镜像 1,498,415,104 B，SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918`；压缩镜像 SHA-256 `6cbcc52dd830ba12c127eb13b4e39fc19911caa721888fc32fbaae8dcd5d4cd2`。readback 五项全 true，源镜像未变化。
 - 候选只变更 LBA16 capsule 与 p4 + 40 MiB firmware 对应区域；这不是可启动性或安全资格证明。
 - **板级观测路径：** RG34XX MB V0.2 的 P3 = PH0 / UART0 TX，已由多次冷启动、receive-only 适配器被动采集确认。
-- **实机首次执行（2026-12-01 19:30，已完成）：** 候选卡冷启动后，P3 在 `+5.844 s` 读到 `H700_MINIMAL_LK_ENTRY`，与 BL31 末行 `Next image spsr = 0x1d3` 同块到达；marker 以 LF 结尾而 BL31 每行以 CRLF 结尾，字节级证明是 LK 自己的 writer，不是 stock 输出重放。**BL33 入口 UART0 至少可写首字节，已由硅片证实。** 但同一采集在 `+22.625 s`（marker 后静默 16.781 s）出现 stock `BOOT0` 重新启动，并完整走到 `rg34xx login:`；即候选未保有启动权，SoC 在 marker 之后发生了复位/重入。该次判定为 `PASS_WITH_FALLBACK_BOOT`，**不是干净 PASS**。证据与字节边界见 [journal/2026-12-01.md](journal/2026-12-01.md)。
+- **实机首次执行（2026-12-01 19:30，已完成）：** 候选卡冷启动后，P3 在 `+5.844 s` 读到 `H700_MINIMAL_LK_ENTRY`，与 BL31 末行 `Next image spsr = 0x1d3` 同块到达；marker 以 LF 结尾而 BL31 每行以 CRLF 结尾，字节级证明是 LK 自己的 writer，不是 stock 输出重放。**BL33 入口 UART0 至少可写首字节，已由硅片证实。** 但同一采集在 `+22.625 s`（marker 后静默 16.781 s）出现 stock `BOOT0` 重新启动，并完整走到 `rg34xx login:`；即候选未保有启动权，SoC 在 marker 之后发生了复位/重入。该次判定为 `PASS_WITH_FALLBACK_BOOT`，**不是干净 PASS**。
+- **实机第二次冷启动（2026-12-01 19:51，同一张卡未重写）：** 前 450 字节与第一次逐字节一致，第 450 字节处直接接内核 banner，**无 marker、无 BOOT0**，判定 `STOCK_DISPATCH_ATTEMPT_CONSUMED`。说明 SPL/BL31 路径确定，但 capsule 已按 stock 分派——候选一次性，见 §4。证据与字节边界见 [journal/2026-12-01.md](journal/2026-12-01.md)。
 
 因此可以表述为：**候选 LK 已在实机执行并成功出字（A 的核心验收点达成）**；但不得表述为「候选已接管启动」或「A 已闭合」，因为同一采集后半段是 stock 链重新启动到 login。
 
@@ -57,14 +58,15 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 P3/PH0/TX 板级路径、最小 LK synthetic UART writer、以及 **2026-12-01 实机首次执行** 均已验证：LK 在 BL33 入口立即输出了 `H700_MINIMAL_LK_ENTRY`。**范围边界：**只证明入口处 UART0 可写且能出完整一行；不证明 APB2/UART clock 在更长运行时内的连续性、SPC/fuse 权限、或 writer 之外任何重置/改 pinmux/改 clock 的合法性。writer 仍不得自行重置 UART、改 pinmux 或改 clock/security 配置。详见 [first-boot plan](h700-minimal-lk-first-boot-plan.md)。
 
-### A 未闭合：marker 之后复位并回退到 stock 启动链
+### A 未闭合：候选在 capsule 协议下是一次性的，且复位机制未知
 
-实机首次执行在 marker 打印后静默 16.781 s，随后 stock `BOOT0`（miniloader 路径，带 `[NNN]` 毫秒时间戳、`DRAM BOOT DRIVE INFO: V0.651`、`Loading boot-pkg Succeed(index=0)`）重新启动，经 `Jump to second Boot`、又一轮 BL3-1 打印，最终走到 Linux `rg34xx login:`。也就是说：候选打印了标记，但机器随后被复位并交回 stock 链，**候选不保有启动权**。
+**第二次冷启动（2026-12-01 19:51，同一张卡、未重写）已给出结论性证据：**与第一次相比，**前 450 字节逐字节一致**（SPL banner → `DRAM: 1024 MiB` → BL3-1 全部 9 行），分岔正好落在原本 marker 的位置——这次那里直接是内核的 `[    0.000000] Booting Linux`，**没有 marker、没有 BOOT0**，最终到 `rg34xx login:`。
 
-- 机制**未确定**，不得写入任何结论性表述。可检验的假设：①capsule/SPL 布防的硬件 watchdog 在 BL33 halt 后无人喂狗导致复位（专题审计已记录 outer capsule 布防 WDT、native handoff 期间 reload）；②capsule 的 RTC GP14/GP15 尝试状态在复位后被判为「已尝试」，SPL 侧 fail-closed 拒绝继续，BootROM 落到 miniloader 路径；③其他复位源。
-- 第一次冷启动走 SPL 路径、复位后走 BOOT0 miniloader 路径，两条路径不同，这本身是未解释的事实。
-- 需要一次重复冷启动来区分：若第二次仍先出现 marker 再回退，说明该状态不跨断电持续；若第二次直接进入 stock 链，说明尝试状态跨断电保持，必须重新审查 capsule 的状态协议。
-- 这**不**推翻 A 的「LK 能自己出字」判定，但它是 A 走向可用诊断通道的新的前置缺口。
+- **原因有源码依据：**raw-capsule v2 的 outer 是持久状态机，`attempt_commit()` 写 RTC GP14/GP15，outer 依据 retention 与 attempt pair 选择 stock 或 native（[M1 one-shot capsule audit](m1-oneshot-capsule-audit.md) §2.3）。第一次已提交 attempt pair，第二次因此按 stock 分派。这是**设计行为（fail-closed）**，不是刷错卡，也不是写卡失败。
+- **由此确立：**当前 capsule 协议下候选**一次性**；要让 native 再跑一次，必须先让 attempt pair 回到「未尝试」状态。
+- **清除路径未验证：**①长时间完全断电让 RTC retention 掉电；②断开 RTC 备用电池；③显式写 GP14/GP15（属 RTC MMIO 写，超出当前授权，需单独审计批准）。卡内容与 RTC retention 无关，**重写同一张卡预期不会恢复 marker**（推断，未实测）。
+- **仍未解释：**第一次运行中 marker 之后 16.781 s 的静默、以及随后走 BOOT0 miniloader 路径的那次重入（属 warm reset 重入，冷启动路径是 SPL）。复位由谁触发仍未确定；可检验假设包括 capsule 布防的 watchdog 无人喂狗。
+- 这**不**推翻 A 的「LK 能自己出字」判定（见上一节），但它阻断了「靠重刷做重复实验」这条路，是后续实机工作的前置缺口。
 
 ### B 风险：secondary CPU 状态
 
@@ -90,7 +92,9 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**且已完成第一次实机执行（2026-12-01 19:30，`PASS_WITH_FALLBACK_BOOT`）**。当前下一步是按协议做**第二次冷启动**并逐字节比对 marker 之前的 prefix，用以关闭首次执行的可重复性，同时区分「复位/回退机制」是否跨断电持续。在拿到第二次结果前，不得开始改 LK 源码去喂狗、不得改 capsule 状态协议、不得重写卡。
+Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**并已完成两次实机冷启动**：第一次（19:30）打出 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；第二次（19:51）同卡不再进入 native（`STOCK_DISPATCH_ATTEMPT_CONSUMED`）。
+
+当前唯一有价值的下一步不是写代码，而是**确认 capsule attempt 状态能否自然清除**——它决定后续所有实机重复实验是否可行。按代价从低到高：①断电静置若干分钟后自动采集一次（零风险、只读观测）；②若仍分派 stock，再考虑断开 RTC 备用电池；③显式写 GP14/GP15 属 RTC MMIO 写，须单独审计并经用户明确授权。**不要重写卡**（预期无效，RTC retention 与卡内容无关），也**不要**在拿到清除结论前改 LK 源码去喂狗。
 
 并行继续不依赖该实机测试的 host-only B/C 预集成：纯业务模型、配置格式、状态机、ABI 和 mock 回归可继续实现并做 AArch32/AArch64 检查，但不得计作 B/C 已开始或验收，不得接入假定未经验证 H700 行为的硬件路径。root ADB 的 PFN / CPU 状态采集不属于当前自动工作；不得反复要求用户执行。
 

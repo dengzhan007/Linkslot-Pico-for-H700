@@ -1,6 +1,6 @@
 # RG34XX 专用测试 TF 镜像：写卡前检查清单
 
-**状态：** UART-enabled 候选已由 CI 端到端重建、读回校验并上传压缩 artifact（见 §3.5）；但 `bootable=false`、`installable=false`、`hardware_qualified=false`。BL33 slot memory ownership gate 未闭合、执行授权未取得，**当前不得写卡或上机**。此清单与 §4.5 只记录未来操作条件，不构成设备执行授权。
+**状态：** UART-enabled 候选已由 CI 端到端重建、读回校验并上传压缩 artifact（见 §3.5）。**2026-12-01 已完成两次授权冷启动**（§6、§7），结果：入口 marker 达成，但候选在 capsule 协议下一次性、第二次按 stock 分派。`bootable=false`、`installable=false`、`hardware_qualified=false` 不变；BL33 slot memory ownership gate 未闭合，**任何进一步上机仍需另行授权**。此清单与 §4.5 记录操作条件，授权本身须逐次取得。
 
 ## 1. 输入要求
 
@@ -169,7 +169,7 @@ $h.TransformFinalBlock($buf, 0, 0) | Out-Null
 |---|---|---|---|
 | 1（基线）**已完成，不必重写** | 未修改的源镜像（hash 见 §3.5 的“源镜像”行） | 2026-11-30 两次冷启动已在 P3 读到 17 行 SPL→BL31→Linux 文本与 `rg34xx login:`，且该卡的 boot 分区与 LBA16 capsule 与本镜像逐字节相同（[control plan](h700-control-image-plan.md) §3.2） | —— 已验证 |
 | 2（候选）**已执行 2026-12-01** | §3.5 的候选镜像 | 冷启动，P3 上读到 `H700_MINIMAL_LK_ENTRY` → **达成**（`+5.844 s`）；但 `+16.781 s` 后复位回退，stock 链跑到 `login:`，判定 `PASS_WITH_FALLBACK_BOOT` | 入口 PASS，启动权未建立；见 §6 |
-| 3（重复冷启动）**下一步，需另行授权** | 同一张候选卡，不再写入 | 前段 prefix（SPL→BL31→marker）逐字节一致；并观察是否仍出现回退 | 若第二次直接进 stock 链而不再出现 marker，说明 capsule 尝试状态跨断电保持 |
+| 3（重复冷启动）**已执行 2026-12-01 19:51** | 同一张候选卡，未重写 | 前 450 字节与第一次逐字节一致；**但无 marker**，BL31 之后直接进内核，判定 `STOCK_DISPATCH_ATTEMPT_CONSUMED` | capsule 的 RTC attempt 状态跨断电保持，候选一次性；见 §7 |
 
 基线这一轮**不需要再写**：2026-11-30 的两次冷启动已经把"这套卡 + 这套写卡 + 这条接线 + 这台设备"验证过，而且验的是同一份 boot 链（hash 级）。直接从候选开始，省一次写卡；如果候选静默需要更强归因，再回写基线做对照即可——那时它才真正派上用场。
 
@@ -193,7 +193,6 @@ H700_MEMORY_LAYOUT_APPROVED=false
 “原卡不碰、测试卡可换”接受的是测试介质可恢复性，不等于 DRAM ownership 批准，也不等于允许上机执行。真正首测前仍须完成独立 memory/observation/execution gates，并由现场操作者取得明确的该次启动授权。首测输出验收采用 **UART0 可读字符**，不再使用“亮灯/黑屏”作为替代验收。
 
 ## 6. 2026-12-01 19:30 首次执行实测结果
-
 | 项 | 值 |
 |---|---|
 | 采集文件 | `uart-COM3-115200-20261201-193022.log` / `.bin` |
@@ -236,3 +235,34 @@ H700_MEMORY_LAYOUT_APPROVED=false
 2. marker 之后 16.781 s 静默期内发生了什么、复位由谁触发：**未确定**。可检验假设包括 capsule/SPL 布防的 watchdog 无人喂狗、capsule 的 RTC GP14/GP15 尝试状态被判为已尝试后 fail-closed、以及其他复位源。
 3. 为什么第二次启动走的是 BOOT0 miniloader 路径、而第一次走 SPL 路径：**未解释**。
 4. 长时运行的 UART0 clock 连续性、SPC/fuse 权限、DRAM ownership、B 运行时：均未涉及。
+
+## 7. 2026-12-01 19:51 第二次冷启动实测结果
+
+同一张候选卡，**未重写**，操作与第一次完全相同。
+
+| 项 | 第一次 19:30 | 第二次 19:51 |
+|---|---|---|
+| 采集 | 3,739 B / 32 块，`+0.019 → +30.220 s` | 783 B / 8 块，`+0.020 → +5.587 s` |
+| SPL banner | `+5.210 s` | `+2.747 s` |
+| `DRAM: 1024 MiB` | `+5.274 / +5.337 s` | `+2.810 s`（单块） |
+| BL3-1 序列 | `+5.844 s`，402 B，末行后接 marker | `+3.317 s`，380 B，末行后接内核 banner |
+| marker | **有** `H700_MINIMAL_LK_ENTRY` | **无** |
+| BOOT0 重入 | 有（`+22.625 s`） | **无** |
+| 内核 / login | `+26.817 s` / `+30.220 s` | `+3.821 s` / `+5.587 s` |
+| 判定 | `PASS_WITH_FALLBACK_BOOT`（exit 6） | `STOCK_DISPATCH_ATTEMPT_CONSUMED`（exit 7，需 `-PriorLog`） |
+
+**前 450 字节逐字节相同。** 两份 bin 在偏移 0–449 完全一致；第 450 字节处分岔：
+
+```
+第一次: … Next image spsr = 0x1d3 <CR><LF>  "H700_MINIMAL_LK_ENTRY" <LF>  "[277]"
+第二次: … Next image spsr = 0x1d3 <CR><LF>  "[    0.000000] Booting Linux on physical CPU 0x0" …
+```
+
+**结论**
+
+1. SPL 与 BL31 路径是确定的（字节级重复）。
+2. 第二次 BL31 之后加载的是 **stock BL33**（u-boot 静默，与 2026-11-30 基线一致），候选没有参与。
+3. 这符合 raw-capsule v2 的持久状态机语义：outer 依据 RTC GP14/GP15 attempt pair 与 retention 状态选择 stock 或 native（[M1 one-shot capsule audit](m1-oneshot-capsule-audit.md) §2.3）。第一次已提交 attempt pair，第二次按 stock 分派 —— **设计行为，不是刷错卡**。
+4. 因此该候选在当前协议下**一次性**。要让 native 再跑一次，必须先让 attempt pair 回到未尝试状态；重写卡预期无效（RTC retention 与卡内容无关，属推断）。
+
+**为什么旧判据会误报：**无 marker 却出现 Linux/login 时，`FAIL_BL33_NOT_REPLACED` 会判成"刷错卡"。脚本已加 `-PriorLog <上一份日志>`：当上一份含 marker、且本次前缀与上一份到 marker 处完全一致时，输出 `STOCK_DISPATCH_ATTEMPT_CONSUMED`（exit 7），不再误判。

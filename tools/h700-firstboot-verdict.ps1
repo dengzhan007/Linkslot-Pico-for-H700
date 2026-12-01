@@ -27,6 +27,10 @@
     0 PASS   1 FAIL_BL33_NOT_REPLACED   2 FAIL_BL33_ENTERED_NO_OUTPUT
     3 SILENT_NO_BYTES   4 UNKNOWN_TEXT_NO_KNOWN_MARKER   5 capture/tool failure
     6 PASS_WITH_FALLBACK_BOOT (marker printed, then the stock chain booted again)
+    7 STOCK_DISPATCH_ATTEMPT_CONSUMED (needs -PriorLog; same prefix, no marker -> one-shot already used)
+
+  -PriorLog <earlier log> compares this run against an earlier one from the same
+  card, so a consumed attempt state is not mistaken for a wrong card.
 #>
 [CmdletBinding()]
 param(
@@ -35,7 +39,8 @@ param(
     [switch]$Capture,
     [string]$Port,
     [int]$Seconds = 90,
-    [string]$CaptureScript
+    [string]$CaptureScript,
+    [string]$PriorLog
 )
 
 $ErrorActionPreference = "Stop"
@@ -200,12 +205,47 @@ foreach ($tok in @('HELLO! BOOT0 is starting!', 'Linux version 4.9.170', 'rg34xx
     if ($null -ne $t -and ($null -eq $fallbackTime -or $t -lt $fallbackTime)) { $fallbackTime = $t }
 }
 
+# ------------------------------- optional comparison against an earlier run
+# The raw-capsule v2 outer is a persistent state machine: it commits the RTC
+# GP14/GP15 attempt pair and later dispatches stock or native based on it. So a
+# later boot from the SAME card can legitimately show no marker. With -PriorLog
+# we can tell "card is wrong" apart from "attempt state consumed".
+$priorText = $null
+$priorHasMarker = $false
+$prefixIdentical = $false
+if (-not [string]::IsNullOrWhiteSpace($PriorLog)) {
+    if (-not (Test-Path -LiteralPath $PriorLog -PathType Leaf)) {
+        Write-Host "ERROR: -PriorLog not found: $PriorLog"
+        exit 5
+    }
+    $priorBin = [System.IO.Path]::ChangeExtension($PriorLog, ".bin")
+    if (Test-Path -LiteralPath $priorBin -PathType Leaf) {
+        $priorText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($priorBin))
+    } else {
+        $priorText = (Get-Content -LiteralPath $PriorLog | Where-Object { $_ -match '^\+\d' }) -join "`n"
+    }
+    $priorHasMarker = $priorText.Contains($markerToken)
+    if ($priorHasMarker -and $markerIndex -lt 0) {
+        # The previous run's bytes up to its marker must appear verbatim at the
+        # start of this run; the divergence then sits exactly where the marker
+        # used to be. Truncating to the prior prefix length keeps the kernel's
+        # own "[    0.000000] " timestamp prefix out of the comparison.
+        $priorPrefix = $priorText.Substring(0, $priorText.IndexOf($markerToken))
+        if ($priorPrefix.Length -gt 200 -and $rawText.Length -ge $priorPrefix.Length) {
+            $prefixIdentical = ($rawText.Substring(0, $priorPrefix.Length) -eq $priorPrefix)
+        }
+    }
+}
+
 # ------------------------------------------------------------------- verdict
 $verdict = ""
 $verdictExit = 0
 if ($byteCount -eq 0 -and $chunks -eq 0) {
     $verdict = "SILENT_NO_BYTES"
     $verdictExit = 3
+} elseif ($prefixIdentical) {
+    $verdict = "STOCK_DISPATCH_ATTEMPT_CONSUMED"
+    $verdictExit = 7
 } elseif ($hits["lk-success-marker"]) {
     if ($fallbackAfterMarker) {
         $verdict = "PASS_WITH_FALLBACK_BOOT"
@@ -234,6 +274,11 @@ Write-Host "bytes      : $byteCount"
 Write-Host "chunks     : $chunks"
 if ($null -ne $firstSeen) { Write-Host "first chunk: +$firstSeen s" }
 if ($null -ne $lastSeen) { Write-Host "last chunk : +$lastSeen s" }
+if ($priorText) {
+    Write-Host "prior log  : $PriorLog"
+    Write-Host "prior mark.: $priorHasMarker"
+    Write-Host "prefix cmp : identical=$prefixIdentical"
+}
 
 Write-Section "markers"
 foreach ($key in $hits.Keys) {
@@ -270,9 +315,21 @@ switch ($verdict) {
         Write-Host "  Record as entry PASS, boot ownership NOT established. Do not report a clean PASS."
         Write-Host "  Next: repeat one cold boot; the pre-fallback prefix must match byte for byte."
     }
+    "STOCK_DISPATCH_ATTEMPT_CONSUMED" {
+        Write-Host "  Same card, same SPL/BL31 prefix byte for byte, but this boot dispatched the STOCK BL33:"
+        Write-Host "  the prior run's prefix up to the marker is identical to this run's prefix up to the kernel,"
+        Write-Host "  and the marker is absent. That is not a wrong card and not a bad flash."
+        Write-Host "  The raw-capsule v2 outer commits the RTC GP14/GP15 attempt pair and then picks stock or"
+        Write-Host "  native from it, so the candidate is a one-shot until that state is cleared."
+        Write-Host "  Do not rewrite the card expecting a marker: rewriting does not clear RTC retention."
+    }
     "FAIL_BL33_NOT_REPLACED" {
-        Write-Host "  The stock BL33 (U-Boot proper / Linux / login) answered, so the flashed card is NOT the candidate,"
-        Write-Host "  or the firmware extent write landed on the control generation. Re-verify the written card hash."
+        Write-Host "  No marker, and the stock BL33 (U-Boot proper / Linux / login) answered."
+        Write-Host "  Two very different causes: (a) the flashed card is not the candidate, or the firmware"
+        Write-Host "  extent write landed on the control generation - re-verify the written card hash;"
+        Write-Host "  (b) the card IS the candidate but the capsule attempt state is already consumed, in which"
+        Write-Host "  case an EARLIER boot from this same card must have printed the marker. Re-run with"
+        Write-Host "  -PriorLog <earlier log> to let this script decide which of the two it is."
     }
     "FAIL_BL33_ENTERED_NO_OUTPUT" {
         Write-Host "  SPL and BL31 printed, then nothing. BL31 handed off to 0x4a000000 but LK produced no byte."
