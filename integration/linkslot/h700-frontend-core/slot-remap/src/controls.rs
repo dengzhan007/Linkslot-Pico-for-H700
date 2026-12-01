@@ -197,7 +197,7 @@ impl Binding {
             return Some(None);
         }
         let Some((modifier, button)) = value.split_once('+') else {
-            return Some(Binding::plain(Device::parse(value)?));
+            return Some(Some(Binding::plain(Device::parse(value)?)));
         };
         let button = Device::parse(button)?;
         if modifier.trim().eq_ignore_ascii_case(Modifier::Menu.key()) {
