@@ -209,7 +209,7 @@ jobs:
             rg34xx "$GITHUB_WORKSPACE/build/reproduction/inventory" \
             "$GITHUB_WORKSPACE/.ci/baseos/build/native-control" --raw-capsule
           python3 - <<'PY'
-          import hashlib, json, pathlib
+          import hashlib, json, os, pathlib
           PINNED_LOADER = "48b2a837ac5d8daad8f524c976f2b3911d26a838f8b68fa695e3283412dd8590"
           PINNED_FIRMWARE = "dc9dc3ae66b30244911e7054ca66136991626cabb0d59c796c4b253a126f28e9"
           PINNED_IMAGE = "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3"
@@ -235,9 +235,11 @@ jobs:
               "durable_install_eligible": False,
           }
           (root / "control-native-summary.json").write_text(json.dumps(report, indent=2) + "\n")
-          pathlib.Path("build/reproduction").mkdir(parents=True, exist_ok=True)
-          pathlib.Path("build/reproduction/control-native-summary.json").write_text(
-              json.dumps(report, indent=2) + "\n")
+          # This step runs inside the BaseOS checkout, but the diagnostics artifact
+          # is collected from the Linkslot workspace, so write there as well.
+          mirrored = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "build/reproduction/control-native-summary.json"
+          mirrored.parent.mkdir(parents=True, exist_ok=True)
+          mirrored.write_text(json.dumps(report, indent=2) + "\n")
           print(json.dumps(report, indent=2))
           if not report["firmware"]["byte_exact_to_pinned"]:
               print("::warning::control firmware is not byte-exact to the pinned stock firmware; "
@@ -414,7 +416,13 @@ jobs:
           PINNED_CAPSULE = "bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f"
           control = pathlib.Path(".ci/baseos/build/capsule-control/capsule.egon.bin").read_bytes()
           profile = json.loads(pathlib.Path("build/reproduction/profiles/control-profile.json").read_text())
-          summary = json.loads(pathlib.Path("build/reproduction/control-native-summary.json").read_text())
+          summary_path = next((path for path in (
+              pathlib.Path("build/reproduction/control-native-summary.json"),
+              pathlib.Path(".ci/baseos/build/reproduction/control-native-summary.json"),
+          ) if path.is_file()), None)
+          if summary_path is None:
+              raise SystemExit("control generation summary is missing")
+          summary = json.loads(summary_path.read_text())
           differs = hashlib.sha256(control).hexdigest() != PINNED_CAPSULE
           report = {
               "control_capsule_sha256": hashlib.sha256(control).hexdigest(),
@@ -422,15 +430,16 @@ jobs:
               "control_capsule_differs_from_pinned": differs,
               "explanation": (
                   "The control capsule embeds a SPL rebuilt outside the pinned container, so a "
-                  "capsule hash difference is expected and must be attributable to the matched-SPL "
-                  "generation, not to the vendor BL33 loader."
+                  "capsule hash difference is expected and belongs to the matched-SPL generation. "
+                  "It is not evidence about the LK payload, which is absent from the control "
+                  "generation by construction."
                   if differs else
                   "The control capsule is byte-identical to the pinned capsule."
               ),
               "control_firmware_byte_exact_to_pinned": summary["firmware"]["byte_exact_to_pinned"],
               "control_loader_byte_exact_to_pinned": summary["loader"]["byte_exact_to_pinned"],
               "control_generation": profile["generation"],
-              "isolated_variable": "capsule/spl",
+              "isolated_variable": "capsule (firmware is byte-exact to pinned when rebuilt without the patch)",
               "hardware_qualified": False,
               "bootable": False,
               "installable": False,

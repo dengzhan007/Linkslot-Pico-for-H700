@@ -1,6 +1,6 @@
 # RG34XX 首测对照组镜像（control image）
 
-**状态：** 工具链与 CI 阶段已实现（host-only，`bootable=false`）；整卡源镜像路径已定位到 BaseOS-MultiFrontend 仓库，实际组装待镜像落到本地。
+**状态：** 工具链已实现并验证（host-only，`bootable=false`）；结论是 **Control-B 不需要单独构建**——重建链与 pinned 逐字节相同，对照组就是未修改的源镜像（Control-A）。
 **作用：** 在把 Linkslot LK raw 放进 BL33 槽之前，先用同一套构建链证明“卡片 + 写入 + 启动链 + UART 观测”全部正常，使首测只剩一个变量。
 
 ## 1. 为什么需要对照组
@@ -17,54 +17,52 @@
 | 编号 | 对照内容 | 是否需要构建 | 是否需要写卡 | 排除的变量 |
 |---|---|---|---|---|
 | **Control-A** | 原始整卡镜像（不做任何替换） | 否 | 是 | 卡片/写卡/读数/UART 接线/设备基线 |
-| **Control-B** | 同代 SPL + capsule + 同代 firmware（BL33 = 重建的 vendor u-boot） | 是（CI） | 是 | LK 本身；只剩“重建链是否能在硅片上跑起来” |
-| **Candidate** | 同代 SPL + capsule + 同代 firmware（BL33 = Linkslot LK raw） | 是（CI） | 是 | —（被测对象） |
+| ~~Control-B~~ | 重建链的对照镜像 | **不需要** | — | 见 §3：重建链与 pinned 逐字节相同，Control-B 恒等于 Control-A |
+| **Candidate** | 新 capsule（`a7ede232…`）+ firmware loader extent 换成 LK raw | 是（CI） | 是 | —（被测对象） |
 
 **Control-A 是零成本前置项**：把未经修改的整卡镜像写到专用测试卡，冷启动，在 P3 上看是否能读到 `rg34xx login:`。这一步不需要任何构建、不执行任何 payload，只证明“这套卡 + 这套接线 + 这台机器”是通的。它失败就没有必要讨论 Control-B。
 
 **Control-B 是本次实现的主体**：control 与 candidate 两张镜像**只有在 32 KiB BL33 loader extent 上不同**，其余字节完全一致。
 
-## 3. 实测更正：重建的 control generation 与 pinned 逐字节相同
+## 3. 实测：重建链与 pinned 逐字节相同，Control-B 因此不存在
 
-首轮 CI（run `#46550095414`，step 10）给出了确定答案：不打 LK 补丁、直接由 BaseOS 源码重建出的 control generation **与厂商 pinned 产物逐字节相同**——
+CI 连续两轮把整条链跑通后，得到的不是"近似"，而是**完全一致**：
 
-| 项 | control 重建 | pinned | |
+| 项 | control 重建 | pinned（BaseOS 仓库 / 文档记录） | |
 |---|---|---|---|
-| loader 32 KiB | `48b2a837…` | `48b2a837…` | ✅ |
-| firmware 287,232 B | `dc9dc3ae…` | `dc9dc3ae…` | ✅ |
-| image 8,556,544 B | `d71e5bd8…` | `d71e5bd8…` | ✅ |
+| capsule 128 KiB | `bf886995745a0e…` | `bf886995745a0e…` | ✅ |
+| SPL 49,152 B | `cdfc6d480a257c5c…` | `cdfc6d480a257c5c…` | ✅ |
+| firmware 287,232 B | `dc9dc3ae66b30244…` | `dc9dc3ae66b30244…` | ✅ |
+| loader 32 KiB | `48b2a837ac5d8daa…` | `48b2a837ac5d8daa…` | ✅ |
+| image 8,556,544 B | `d71e5bd87b23fb40…` | `d71e5bd87b23fb40…` | ✅ |
+| generation | `022f0d88…` | `022f0d88…` | ✅ |
 
-这推翻了两版推测。现在的准确图像是：
+也就是说，**不打 LK 补丁、直接由 BaseOS 源码重建出的整条链与厂商 release 逐字节相同**，包括在 `ubuntu:24.04` 发行版交叉工具链里构建的 SPL。此前登记的"pinned 容器缺 `aarch64-linux-gnu-gcc`，SPL 与历史 pinned 产物不逐字节等价"这一风险，在这条链上被实测否掉了。
 
-- **control 镜像 = 源镜像 + 换掉的 128 KiB capsule**，firmware 写入是 no-op（与源逐字节相同）。这不是失败，恰恰是"重建忠实"的证明。
-- **candidate 镜像 = control + LK 替换 loader extent**，而 capsule 必然跟着变，因为 matched SPL 把要 adopt 的 firmware FNV 编进了立即数。
+直接后果：control 镜像 = 源镜像 + 与原 capsule 相同的 capsule = **与源镜像完全一致**。组装器按设计拒绝它（`control capsule equals the source capsule; nothing would be tested`），这是正确行为，不是缺陷。因此对照组就是**未修改的源镜像**，Control-B 不必构建，也不该写卡。
 
-所以 control 与 candidate 的差异应当被**界定**为两段，而不是只有一段：
+## 3.1 candidate 与源镜像的实测差异
 
-| 允许不同的范围 | 为什么 |
+| 范围 | 差异字节数 |
 |---|---|
-| LBA16 起始 128 KiB capsule | SPL 内嵌被 adopt 的 firmware FNV；LK 与 vendor loader 的 firmware 不同，SPL 的立即数随之不同 |
-| firmware 内 32 KiB loader extent | vendor u-boot 被 LK raw 取代 |
+| LBA16 128 KiB capsule | **59 字节**（`bf886995…` → `a7ede232…`） |
+| p4+40 MiB firmware 内 32 KiB loader extent | **19,582 字节，全部落在 extent 内**；extent 之外 **0 字节** |
+| 其余全盘 | **0 字节**（组装器逐字节比较 `all_outside_declared_ranges_unchanged=true`） |
 
-除这两段之外，两张卡必须逐字节一致。`scripts/compare-h700-test-images.py` 就是按这个界检查的（见 §6.5）。
+59 字节与仓库早已记录并逐项分类过的 capsule delta 一致（外层校验和、capsule 内 native-FNV/cookie、内层 SPL 校验和、SPL cookie/firmware-FNV 立即数、内嵌 generation）。所以首测的真实变量只有一个：BL33 那 32 KiB。
 
-早先两版的错误推理留在这里作为警示：第一版假设"源镜像里已带重建链"所以 control 只改 capsule 且要求 firmware 与源相同；第二版据此改成"control 必须改 firmware"。实测表明第一版的**结论**对、**理由**错，第二版则是过度修正。正确表述是：不要求 firmware 与源不同，相同反而更好，但必须把这件事记录下来。
+## 4. 组装器在 control 模式下的门禁（保留，用于回归）
 
-## 4. Control-B 的正确性条件（全部 fail-closed）
-
-`scripts/build-h700-test-tf-image.py` 在 `mode=control` 时写两个范围（LBA16 128 KiB capsule + p4+40 MiB firmware），并逐项校验：
+即使 Control-B 当前不产生新镜像，`--mode control` 的逻辑仍是回归资产：它证明"重建链忠实"这件事，一旦哪天不再忠实就会立刻报错。门禁：
 
 | 条件 | 失败含义 |
 |---|---|
 | native manifest 不含 `lk_bl33_override` | 这批 firmware 是用打过 LK 补丁的 builder 构建的，不是对照 |
 | firmware 内的 32 KiB loader extent 等于 profile 的 `loader.sha256` | firmware 不是这份 manifest 描述的那一代 |
-| control firmware 与源镜像相同时记录 `firmware_matches_source=true`，不同时记录 false | 记录项，不是门禁：相同说明重建忠实，不同说明重建带来了额外变化 |
-| capsule 是有效 128 KiB eGON、内嵌 stock Boot0 与 matched SPL | capsule 结构或代际不符 |
-| capsule 与源镜像原 capsule **不同** | 没有东西被测试 |
+| capsule 与源镜像原 capsule **不同** | 没有东西被测试（当前正是这种情况，因此拒绝组装是正确的） |
+| control firmware 与源镜像是否相同记录为 `override.firmware_matches_source` | 记录项，不是门禁；相同说明重建忠实 |
 | 写回读：capsule 精确、firmware 精确、LBA512 Boot0 未动、BOL4 未动、声明范围外全部未变 | 写越界 |
 | 输出始终 `bootable=false/installable=false/device_io_performed=false` | 工具会误当授权证据 |
-
-报告里另外记录 `override.loader_extent_matches_source`：control firmware 的 loader 段若与源镜像（stock）逐字节相同，说明重建的 vendor u-boot 与厂版一致；若不同，说明工具链偏差也进了 BL33。这是**记录项，不是门禁**——两种情况都不影响 control 的隔离意义，但会影响失败归因。
 
 ## 5. 源镜像从哪里来
 
@@ -130,14 +128,13 @@ python3 scripts/compare-h700-test-images.py \
 
 它逐块比较两张镜像，断言：尺寸一致、generation 一致、LBA16 capsule 完全相同、firmware 只在 loader extent 内不同、两处声明写入范围之外逐字节一致。任何一项不成立都返回非零。`--loader-offset` 取自 native manifest 的 `firmware_regions` 里 `destination == 0x4a000000` 那一项的 `offset`（当前代际是 254,464）。
 
-## 7. 判读标准
+## 7. 判读标准（按当前结论更新）
 
 | 观察 | 结论 |
 |---|---|
-| Control-A/B 都出现与 stock 相同的 17 行启动文本并以 `rg34xx login:` 结束 | 写卡链、SPL/capsule/packaging 链、UART 观测全部成立；此后 Candidate 的黑屏可直接归因到 LK 侧 |
-| Control-A 正常、Control-B 静默或停在 SPL/BL31 之后 | 问题在重建 SPL 或工具链偏差，**不要**去调 LK；先修 SPL 复现或在 pinned 容器内重建 |
-| Control-B 在 BL31 之后仍有输出但内容异常 | capsule 的代际/内嵌 payload 有问题，先查 generation 与 FNV |
-| 两者都失败 | 卡、写卡、接线或设备不在可测状态，与软件无关 |
+| 未修改的源镜像冷启动能读到 `rg34xx login:` | 卡片、写卡、接线、设备基线全部成立；这一项就是过去的 Control-A，现在同时承担 Control-B 的角色 |
+| 源镜像正常、candidate 静默 | candidates 只改了 capsule 59 字节 + loader extent 19,582 字节，问题必然在这两处之一；先换回 stock capsule 再试，就能区分是 SPL 还是 LK |
+| 源镜像就静默 | 卡、写卡、接线或设备不在可测状态，与软件无关 |
 
 ## 8. 边界（不证明什么）
 
