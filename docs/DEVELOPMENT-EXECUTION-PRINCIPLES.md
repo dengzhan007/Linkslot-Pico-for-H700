@@ -39,6 +39,21 @@ After Milestone A produces repeatable boot evidence, integrate and validate sche
 
 After the platform runtime is stable, integrate the Linkslot UI, GB/GBC/GBA cores, saves/cloud sync, MOD loading, LAN management, CPU policy controls, and user-facing LED settings.
 
+### Parallel host-only preintegration while Milestone A awaits hardware validation
+
+Milestone A's first real LK execution and repeatable cold-boot evidence remain a hardware gate. They must wait for the user's device-test window and a separately reviewed, explicitly authorized preflight; host evidence must never be presented as a substitute.
+
+This gate does **not** prohibit independent later-stage work that is completely testable on the host. B/C business models, configuration formats, pure state machines, ABI layouts, mocked service logic and cross-compilation may proceed as **host-only preintegration** when they do not assume unverified H700 memory, clocks, interrupts, MMIO or peripheral behavior.
+
+Host-only preintegration:
+- does not mark Milestone B or C as started or accepted;
+- must remain disconnected from the LK boot path until its runtime dependencies are proven;
+- must not add hardware writers or device I/O as a shortcut;
+- must have explicit host tests and freestanding target checks where applicable;
+- stops at the boundary where implementation would require unverified silicon behavior.
+
+Do not keep expanding Milestone A audits simply because independent B/C source work is available. Keep the A hardware gate stable and advance bounded host-only work in parallel.
+
 ## 3. Required/optional/deferred classification
 
 For every newly discovered issue, classify it as:
@@ -86,4 +101,4 @@ When choosing the next task, ask:
 
 > Does this task directly remove or bound a Milestone A blocker, and can it be completed with a clear pass/fail result?
 
-If not, defer it unless it prevents a materially unsafe test. The project must converge toward a minimal boot candidate, not toward an ever-growing list of audits.
+If not, defer it unless it is independently testable host-only B/C preintegration under section 2, or it prevents a materially unsafe test. Such preintegration must remain disconnected from hardware and does not change milestone status. The project must converge toward a minimal boot candidate, not toward an ever-growing list of audits.
