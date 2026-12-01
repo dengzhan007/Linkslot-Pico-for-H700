@@ -2,7 +2,8 @@
 
 **更新：** 2026-12-01  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**实际上游基线：** Linkslot main 1.0.49，快照 `upstream/linkslot` @ `6122c8f2357ecae43295fdb1a158ff5ef7488325`
+**已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
+**最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
 ## 1. 项目目标与架构
 
@@ -15,6 +16,8 @@
 - Python / Shell 仅用于 host 工具与 CI。
 
 GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为约束见 [decisions.md](decisions.md)，详细分层见 [architecture.md](architecture.md)。
+
+**平台范围硬约束：** H700 产品只呈现并运行 GBA、GB、GBC。FC/SFC/MD 即使保留为兼容性元数据也不得进入扫描、搜索、货架或核心选择 UI；Arcade/NeoGeo/FBNeo 与动态平台包不在产品范围。H700 no_std slot-model 现在提供 `Platform::H700_VISIBLE` 作为唯一设备侧白名单。
 
 ## 2. 里程碑
 
