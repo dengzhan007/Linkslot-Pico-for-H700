@@ -1,0 +1,87 @@
+# Linkslot 1.1.15 / DEV 1.1.18 对 H700 三平台移植的影响审计
+
+**审查日期：** 2026-12-01  
+**目标设备：** RG34XX（非 SP）/ Allwinner H700 / 1 GiB DRAM  
+**产品平台范围：** 仅 GBA、GB、GBC  
+**最新源码归档：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`  
+**当前已验证移植 pin：** `6122c8f2357ecae43295fdb1a158ff5ef7488325`（Linkslot main 1.0.49）
+
+## 结论
+
+本次上游更新对移植属于**中等影响、需要定向适配，不需要整体重做三核心构建**。
+
+最新 main/test 为 1.1.15，DEV 为 1.1.18。新增和修改已经超出纯街机扩展：按机种输入映射、组合键、通用货架几何和主 App 结构都发生变化。三平台应吸收共用输入与货架改进；街机、NeoGeo、MD、Windows host 和平台包相关内容不进入 H700 产品。
+
+特别重要：上游 main 的 `Platform::BUILTIN` 仍包含六个平台（GBA、GB、GBC、FC、SFC、MD），而 `Platform::ALL` 还包含 Arcade、NeoGeo。**不能直接用上游 ALL/BUILTIN 作为 H700 UI 列表。** 本次已在 H700 no_std slot-model 增加 `Platform::H700_VISIBLE`，严格列出 GBA、GB、GBC，并用测试防止其他平台进入产品列表。现有更宽的六项 enum/MACHINES 顺序暂时保留，以免改变历史 slot.state / 配置槽位索引。
+
+## 来源与变化规模
+
+归档说明记录的 GitCode 私有源为 `luguiyi691/linkslot`，同步时间 2026-12-01 12:20（UTC+8）。
+
+| 来源线 | 当前版本 | 原始来源 commit | 相对前一快照的上游源码文件变化 |
+|---|---:|---|---:|
+| main | 1.1.15 | `2ea155f915d184ce3877f9e7d6c81568495eb997` | +34 / 138 修改 / 0 删除 |
+| test | 1.1.15 | `4516b30b5efde34eec080517ce08eb3bbeca91ac` | +30 / 106 修改 / 0 删除 |
+| DEV | 1.1.18 | `0d084e5624ae349097b40f3e112e1051ea2eea6a` | +21 / 132 修改 / 1 删除 |
+
+main 与 test 当前逐 blob 相同；DEV 是独立开发线。本次 H700 适配以 main 为主，test 用作源码树交叉核对，DEV 只做功能差异参考。
+
+## 对三平台有实际意义的改动
+
+| 区域 | 上游变化 | 对 GBA/GB/GBC 的影响 | 移植决定 |
+|---|---|---|---|
+| 每机种按键映射 | controls 从单一全局表扩展为默认表 + 每平台覆盖；`controls.txt` 使用 `[GBA]` 等 section；旧无 section 格式仍作为默认表读入 | 三平台可独立配置按键；旧配置必须继续可读 | **应移植**；UI 只列 GBA/GB/GBC |
+| 组合键与映射优先级 | 支持按住修饰键再按目标键；用户自定义映射优先；机种覆盖只在游戏中生效，外壳菜单使用默认映射 | 三平台都能受益；避免游戏映射污染菜单与系统按键 | **应移植**；保留 H700 固定容量/无堆分配约束 |
+| 卡带架几何 | 新增 `drop_to_clear`、`selected_rect_lifted`、`draw_row_lifted`，传输界面可将货架下移 | GB/GBC 竖向卡带高于 GBA，传输面板头部需避免遮挡 | **应移植**；只作用于共享 shelf 几何 |
+| UI / Quick Menu | 菜单页脚、图标、字号、提示、通知、同步展示多轮改造 | 可改善总体易用性，但 UI 改动分布广 | **分项挑选**；不整体覆盖 H700 的显示后端 |
+| GBA armGBA 联机 | 上游已有 netpacket 联机、核心不一致时由副机跟随主机核心等行为 | 属于 GBA 功能，但取决于 H700 Core/VFS/network runtime 的实际接入 | 保留现有协议/核心元数据；运行时网络未完成前不宣称可用 |
+| 云同步 / 卡带传输 / Web | 多批次改造同步状态、传输页面、Web 批量导入/导出等 | 逻辑与界面可参考；底层需要 H700 文件系统和网络服务 | **后续独立移植**；不随 UI 一次性搬入 |
+
+### 明确不移植的上游内容
+
+- Arcade、NeoGeo、FBNeo、街机 DAT、平台扩展包安装/卸载与额外平台目录。
+- 街机 DIP、TATE/rotation、机柜、投币、检修门和街机专属 Web API。
+- Mega Drive 六键手柄与 MD ROM header 修补。
+- DEV 分支的 Windows GDI 宿主渲染、Room 面板及联机房间 UI。
+- 为上述平台新增的 UI 入口、翻译、贴图、测试与构建目标。
+
+这些功能即便保留在只读上游快照中，也不得被 H700 产品的扫描器、搜索、货架、核心选择器或设置页展示。
+
+## 三核心构建配方是否变化
+
+以下文件在旧 pin（main 1.0.49）和最新 main 1.1.15 之间逐 blob SHA 相同：
+
+| 文件 | Git blob SHA | 结论 |
+|---|---|---|
+| `manifest/cores.toml` | `de484911dba33a3a40ca1dd35c5ad6b7fd1af836` | 未变化 |
+| `cores/mgba/build.sh` | `0168b4c88f4a2fd5d07ac09a574f915700f18785` | 未变化 |
+| `cores/gpsp/build.sh` | `9287f80e48b33cae80449016dfcf7074a717de46` | 未变化 |
+| `cores/armgba/build.sh` | `46ff5bd9555cd8bd2bc20c5f30576f43f27b80f3` | 未变化 |
+| `packs/armgba/pack.json` | `7ce74884314ace06a594d6ec3b3d6870bba186c4` | 未变化 |
+
+因此这次变更**不要求更新 mGBA、gpSP、armGBA 的来源 pin 或构建配方**。这只是源码清单一致性结论，不等于新构建产物已重新编译或实机验证。
+
+## 需要谨慎处理的共用层变化
+
+1. `slot-model/src/machine.rs` 增加 Arcade / NeoGeo 机种，ALL/BUILTIN 语义随之变化。H700 已通过 `Platform::H700_VISIBLE` 锁定三平台；后续接入真实 UI/scan/search/core-picker 时必须只遍历它。
+2. `slot-store/src/scan.rs` 改为通过 `available_platforms(root)` 遍历内置平台与已激活平台包。H700 不要复制这个动态扩展入口；必须由三平台 allowlist 决定可扫描目录。
+3. `slot-store/src/bindings.rs` 增加 per-platform map，底层数组按 Platform 槽位索引。H700 保留既有索引顺序，读取旧配置作为 fallback；可见配置页只能列三平台。
+4. `slot-retro/src/libretro.rs` 新增的 DIP/rotation callback 面向 FBNeo 街机；移除的 Mega Drive controller-port API 面向 MD 修复。GB/GBC/GBA 没有移植这些内容的必要。
+5. `slot-store/src/slot_state.rs` 的 `tate_flip` 是竖屏街机设置，不进入 H700 三平台持久化模型。
+
+## H700 现有 pin 与 CI 修正
+
+- `integration/linkslot/upstream-snapshot.sha` 继续固定 `6122c8f...`；它对应已完成的 Linkslot 1.0.49 适配验证。
+- 最新 archive branch 已移动到 `608cb37...`。之前 runtime workflow 检出可移动分支头，但 patchers 按共享 pin 拒绝非预期 SHA。现已增加一步：从共享 pin 文件读取 SHA，fetch 并 detached checkout 精确版本，避免新归档发布让旧基线 CI 无意中漂移。
+- 本次没有移动 snapshot pin、没有把 1.1.15 overlay 标为通过，也没有把 upstream 业务代码整体合并到 H700 workspace。
+
+## 本次具体改动
+
+- H700 no_std slot-model 新增 `Platform::H700_VISIBLE = [Gba, Gb, Gbc]` 与 `is_h700_visible()`。
+- 增加 host regression：白名单必须严格等于 GBA/GB/GBC；FC/SFC/MD 保持既有索引 3/4/5。
+- runtime CI 现在按集中 pin checkout 精确上游提交，而不再隐式跟随移动的归档分支。
+- 更新上游来源表、Agent 索引、集成层接手说明与当日日志。
+
+## 验证边界
+
+本次审查是 Git tree/blob 对比、定向源码差异和文档/策略更新。平台白名单与 CI checkout 修正将在本提交触发的 H700 runtime workflow 中做 host/AArch32/AArch64 验证。它不代表 Linkslot 1.1.15 已完成 H700 编译、LK 集成、刷机或实机运行。
