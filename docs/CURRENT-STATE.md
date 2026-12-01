@@ -23,7 +23,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK BL33 proof-of-life | **进行中** |
+| **A** | 最小、可诊断的 LK BL33 proof-of-life | **进行中**；host 候选已准备，首次实机执行与重复冷启动等待用户测试窗口及单独安全授权 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
@@ -78,7 +78,9 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；UART handoff ac
 
 ## 6. 当前工作边界与下一步
 
-当前优先做不依赖 ADB 或刷写的 host-side 工作：文档一致性、来源固定、针对性 CI/test 维护和已存在工具的主机回归。root ADB 的 PFN / CPU 状态采集与最小镜像刷写/执行均不属于本轮工作；不得自行开始或反复要求用户执行。
+Milestone A 的 host 候选与配套证据已准备；真实 BL33 首次执行及重复冷启动现阶段等待用户安排实机测试窗口，并且仍须单独完成精确候选、介质、观测和恢复 preflight 与明确执行授权。不得用继续增加静态审计替代这一步，也不得自行开始刷写或 payload 执行。
+
+并行继续不依赖该实机测试的 host-only B/C 预集成：纯业务模型、配置格式、状态机、ABI 和 mock 回归可继续实现并做 AArch32/AArch64 检查，但不得计作 B/C 已开始或验收，不得接入假定未经验证 H700 行为的硬件路径。root ADB 的 PFN / CPU 状态采集不属于当前自动工作；不得反复要求用户执行。
 
 当没有新的所有权证据时，不重复宽范围 DRAM/DMA 扫描、UART 焊盘搜索、已闭合的 capsule delta、最小 LK 链接或相同静态审计。只接受能闭合具体门槛、带明确 pass/fail 的有界任务。
 
