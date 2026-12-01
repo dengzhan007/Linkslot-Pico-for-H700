@@ -623,6 +623,147 @@ fn set_h700_power_led_game_active(active: bool) -> i32 {
 
     path.write_text(text, encoding="utf-8")
 
+def patch_h700_platform_visibility(source: Path) -> None:
+    """Make the isolated H700 Linkslot App expose and scan only GB/GBC/GBA."""
+    scan_path = source / "crates/slot-store/src/scan.rs"
+    scan = scan_path.read_text(encoding="utf-8")
+    scan_count = scan.count("Platform::ALL")
+    if scan_count != 4:
+        raise RuntimeError(f"Linkslot ROM scanner platform enumeration changed: expected 4 Platform::ALL references, found {scan_count}")
+    scan = scan.replace("Platform::ALL", "Platform::H700_VISIBLE")
+    scan_tests = r"""
+
+#[cfg(test)]
+mod h700_scan_visibility_tests {
+    use super::*;
+
+    #[test]
+    fn scan_quiet_ignores_non_product_platform_directories() {
+        let root = tempfile::tempdir().unwrap();
+        for (directory, filename) in [
+            ("GBA", "Gba.gba"),
+            ("GB", "Gb.gb"),
+            ("GBC", "Gbc.gbc"),
+            ("FC", "Other.nes"),
+            ("SFC", "Other.sfc"),
+            ("MD", "Other.md"),
+        ] {
+            let games = root.path().join("Games").join(directory);
+            std::fs::create_dir_all(&games).unwrap();
+            std::fs::write(games.join(filename), b"rom").unwrap();
+        }
+
+        let carts = scan_quiet(root.path()).unwrap();
+        let visible: Vec<Platform> = carts.into_iter().map(|cart| cart.platform).collect();
+        assert_eq!(visible, Platform::H700_VISIBLE.to_vec());
+    }
+}
+"""
+    if "mod h700_scan_visibility_tests" in scan:
+        raise RuntimeError("H700 scanner visibility tests already exist")
+    scan += chr(10) + scan_tests
+    if "Platform::ALL" in scan:
+        raise RuntimeError("unfiltered Platform::ALL remains in the H700 ROM scanner")
+    scan_path.write_text(scan, encoding="utf-8")
+
+    app_path = source / "crates/slot/src/app.rs"
+    app = app_path.read_text(encoding="utf-8")
+    app_count = app.count("Platform::ALL")
+    if app_count != 3:
+        raise RuntimeError(f"Linkslot App platform enumeration changed: expected 3 Platform::ALL references, found {app_count}")
+    app = app.replace("Platform::ALL", "Platform::H700_VISIBLE")
+    app_tests = r"""
+
+#[cfg(test)]
+mod h700_product_platform_visibility_tests {
+    use super::*;
+
+    #[test]
+    fn shelf_rows_only_include_gba_gb_gbc() {
+        let rows = shelves_of(Vec::new(), &SlotState::default());
+        let visible: Vec<Platform> = rows
+            .iter()
+            .filter_map(|(rack, _)| rack.platform())
+            .collect();
+        assert_eq!(visible, Platform::H700_VISIBLE.to_vec());
+    }
+
+    #[test]
+    fn peer_follow_lookup_rejects_non_product_platform_indices() {
+        let mut app = App::new(Vec::new());
+        for platform in [Platform::Fc, Platform::Sfc, Platform::Md] {
+            assert!(
+                app.find_follow_cart(platform.index() as u8, 0, [0u8; 32]).is_none(),
+                "unsupported peer platform was mapped into the H700 shelf"
+            );
+        }
+    }
+}
+"""
+    if "mod h700_product_platform_visibility_tests" in app:
+        raise RuntimeError("H700 App visibility tests already exist")
+    app += chr(10) + app_tests
+    if "Platform::ALL" in app:
+        raise RuntimeError("unfiltered Platform::ALL remains in the H700 App")
+    app_path.write_text(app, encoding="utf-8")
+
+    collection_path = source / "crates/slot/src/collection.rs"
+    collection = collection_path.read_text(encoding="utf-8")
+    collection_count = collection.count("Platform::ALL")
+    if collection_count != 1:
+        raise RuntimeError(f"Linkslot collection platform parser changed: expected 1 Platform::ALL reference, found {collection_count}")
+    collection = collection.replace("Platform::ALL", "Platform::H700_VISIBLE")
+
+    export_anchor = '    let games_dir = root.join("Games").join(platform.dir_name());'
+    export_guard = (
+        '    if !platform.is_h700_visible() {\n'
+        '        return Err("H700 collections support only GBA, GB and GBC".to_string());\n'
+        '    }\n'
+        + export_anchor
+    )
+    if collection.count(export_anchor) != 1:
+        raise RuntimeError("collection export_platform entry anchor changed")
+    collection = collection.replace(export_anchor, export_guard, 1)
+
+    collection_tests = r"""
+
+#[cfg(test)]
+mod h700_collection_platform_visibility_tests {
+    use super::*;
+
+    #[test]
+    fn package_platform_parser_accepts_only_gba_gb_gbc() {
+        assert_eq!(platform("GBA"), Some(Platform::Gba));
+        assert_eq!(platform("gb"), Some(Platform::Gb));
+        assert_eq!(platform("Gbc"), Some(Platform::Gbc));
+        for unsupported in ["FC", "SFC", "MD", "Arcade", "NeoGeo"] {
+            assert!(platform(unsupported).is_none(), "accepted {unsupported}");
+        }
+    }
+
+    #[test]
+    fn platform_export_rejects_non_product_platforms_before_filesystem_lookup() {
+        let root = tempfile::tempdir().unwrap();
+        let status = Arc::new(Mutex::new(Status::default()));
+        let cancel = Arc::new(AtomicBool::new(false));
+        for platform in [Platform::Fc, Platform::Sfc, Platform::Md] {
+            let error = export_platform(root.path(), platform, &status, &cancel).unwrap_err();
+            assert!(
+                error.contains("H700 collections support only"),
+                "wrong rejection for {platform:?}: {error}"
+            );
+        }
+    }
+}
+"""
+    if "mod h700_collection_platform_visibility_tests" in collection:
+        raise RuntimeError("H700 collection visibility tests already exist")
+    collection += chr(10) + collection_tests
+    if "Platform::ALL" in collection:
+        raise RuntimeError("unfiltered Platform::ALL remains in H700 collection code")
+    collection_path.write_text(collection, encoding="utf-8")
+
+
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -801,6 +942,7 @@ pub fn sha256_reader<R: Read>(reader: R) -> std::io::Result<String> {
     )
 
     patch_frontend(source)
+    patch_h700_platform_visibility(source)
     patch_session_power_led(source)
 
     paths = [
@@ -827,6 +969,8 @@ pub fn sha256_reader<R: Read>(reader: R) -> std::io::Result<String> {
         "crates/slot/Cargo.toml",
         "crates/slot/src/frontend.rs",
         "crates/slot/src/app.rs",
+        "crates/slot/src/collection.rs",
+        "crates/slot-store/src/scan.rs",
         "crates/slot/src/core_picker.rs",
         "crates/slot/src/session.rs",
     ]
