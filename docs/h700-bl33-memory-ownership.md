@@ -244,6 +244,41 @@ The P0 runtime witness therefore **does not change** any memory gate:
 a write-pattern test or another cold boot.
 
 
+
+### DMA / IOMMU source-map refinement (2026-12-02)
+
+A follow-on source check found a useful but incomplete H700-family register-map
+anchor in the vendor `sun50iw9p1.dtsi` tree:
+
+- DMA controller: compatible `allwinner,sun50i-dma`, base
+  `0x03002000`, aperture `0x1000`.
+- The node does **not** declare `dma-channels`; `#dma-cells = <1>` is a
+  DMA-specifier cell count, not a channel-count declaration.
+- The same tree declares an IOMMU at `0x030f0000`; its VE node carries an
+  `iommus` reference. This identifies another possible bus-master/translation
+  path to account for, but does not prove that the VE or IOMMU is enabled in
+  the observed RG34XX boot or that either targets the BL33 slot.
+
+Source: [T507/H700-family `sun50iw9p1.dtsi`](https://github.com/qiaoweibiao/T507_Kernel/blob/main/arch/arm64/boot/dts/sunxi/sun50iw9p1.dtsi#L2919-L2936)
+(DMA node at lines 2975–2986; this is family-tree evidence, not the exact
+RG34XX live FDT or a silicon register specification).
+
+**Audit correction:** the existing heuristic scan of
+`[0x03002100,0x03002500)` is a bounded candidate window. Its geometry is
+consistent with a common 16-channel, 0x40-byte stride DMA layout, but the
+inspected `sun50iw9p1.dtsi` does not establish that channel count or confirm
+the full H700 channel-register contract. The scan must not be described as
+proving that every possible H700 DMA channel or every DMA-capable master is
+inactive. Likewise, BL31's reachable write to `DMA_SEC=0x03002020` remains a
+security-attribution setting, not evidence of an enabled channel or transfer.
+
+**Next source-only P1 action:** identify the exact H700 DMA IP revision and
+driver/register contract used by the RG34XX firmware; then trace BL31/SPL
+writes to channel enable, descriptor, IOMMU context and master-specific
+submit registers. If the exact implementation cannot be matched, leave those
+owners UNKNOWN. Do not compensate with a speculative MMIO sweep or canary.
+
+
 ## 4. Consequence for Linkslot and mGBA
 
 The namespaced AArch32 mGBA static archive is approximately 1.78 MiB, larger than the current 896 KiB BL33 package ceiling. It should not be linked into the BL33 image under the current size policy.
