@@ -14,6 +14,7 @@ positive mechanism**, not with "cause unknown".
 | Why 16.7 s of silence after the marker? | `h700_minimal_boot()` ends in `platform_halt()`; the capsule-armed watchdog resets the SoC | `target/rg34xx_h700/init.c`; 16.739 s measured |
 | Why did later boots stop showing the marker? | `/usr/sbin/baseos-update` reinstalls the *pinned* fast loader on every stock start | `/data/boot-native-v1/install.log` + byte-matching `-before.bin` backups |
 | Is there an RTC "attempt" state to clear? | **No.** `GP14/GP15` is a transient interlock held while `baseos-update` writes the card | `stock latch held (f7bed1c8 42535031)`, `42535031` = ASCII `BSP1` |
+| Is the 16.7 s reset the capsule watchdog? | **Yes — confirmed from the BL33 side on 2026-12-02** | `DIAG_WDT_MODE=0x000000b1` (bit0=1) at entry, 16.756 s gap, then stock BOOT0 to `login:` (see §4.1) |
 
 Withdrawn conclusions (do **not** re-derive them): "capsule is a one-shot state machine",
 "a discharged RTC reads an undefined non-zero pair", "writing `GP14/GP15 = 0` is the way back
@@ -167,6 +168,29 @@ rg34xx login:
 | Sequence stops earlier | The announce line above the gap names the register responsible |
 | No marker at all | The card is not carrying the candidate any more — see §5 |
 
+### 4.1 Actual result (2026-12-02 08:47, COM6, image `91e08006…`)
+
+Capture `uart-COM6-115200-20261202-084704.{log,bin}`: 112,933 B / 260 chunks, first byte `+7.861 s`,
+last `+57.848 s`. Classifier exit **6 → `PASS_WITH_FALLBACK_BOOT`**.
+
+| Line | Value | Reading |
+| --- | --- | --- |
+| `DIAG_CPSR` | `0x600001d3` | AArch32 SVC, ARM state, I/F/A masked — the expected handoff mode |
+| `DIAG_SP` | `0x4a003cfc` | stack inside the 32 KiB extent, near its top |
+| `DIAG_WDT_CTRL` | `0x00000000` | control gate itself not set |
+| `DIAG_WDT_CFG` | `0x00000001` | config bit0 set |
+| `DIAG_WDT_MODE` | `0x000000b1` | **bit0 = 1 → armed at BL33 entry** |
+| `DIAG_DRAM0` | `0xffd6dfef` | DRAM readable; the value carries no meaning (LK never initialised DRAM) |
+| `DIAG_SELF0` | `0xea000407` | exactly the image's first instruction word — loader placed BL33 where expected |
+| `DIAG_SYSCFG` | `0x00003b02` | the risky SYS_CFG read completed; sequence not truncated |
+
+Full block, `H700_DIAG_END` included, then 16.756 s of silence (previous run: 16.739 s), then stock
+BOOT0 at `+25.262 s`, `rg34xx login:` at `+32.701 s`.
+
+**What this closes:** the 16.7 s reset is the capsule-armed watchdog, confirmed positively from the
+BL33 side rather than inferred from its period. **What it does not close:** boot ownership — the
+candidate still ends in `platform_halt()` and the stock chain takes over, so record entry PASS only.
+
 ## 5. The card reverts itself after the first boot (important)
 
 Every **stock** start runs `/usr/sbin/baseos-update` (from rcS's `baseos-update boot-check`). When
@@ -205,9 +229,9 @@ wrong is reflashing the image.
 
 ## 7. Obvious next steps
 
-1. Capture the diagnostic block on silicon and read the watchdog state (§4). That single datum
-   decides whether the 16.7 s reset is understood well enough to start lengthening the window.
-2. If more time is needed, add a bounded feed loop in `h700_minimal_boot()` *after* the
-   diagnostic block, sized so a crash still resets within a few seconds.
+1. ~~Capture the diagnostic block on silicon and read the watchdog state (§4).~~ **Done 2026-12-02 (§4.1):
+   armed, reset understood.** The window is now the binding constraint, not the diagnosis.
+2. Add a bounded feed loop in `h700_minimal_boot()` *after* the diagnostic block, sized so a crash
+   still resets within a few seconds. 16.7 s is enough to print, not enough to do anything real.
 3. Then move from "proof of entry" to real work: PIO/PI12 access qualification, DRAM read-back
    beyond the first word, or handing control to the pinned LK instead of halting.

@@ -2,14 +2,19 @@
 <#
   h700-firstboot-verdict.ps1 - capture + classify one UART cold-boot run for the
   Milestone A candidate image (rg34xx-h700-test-candidate.img, 1,498,415,104 B,
-  SHA-256 88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918).
+  SHA-256 91e08006d9f1bd84667041b338339b7522c22ba588ad5bacf396daf5e9595e4b).
+  Any other image reports its own hash in the capture header; the classifier does
+  not gate on it, so state the image sha when reporting a run.
 
   What this script does NOT do: it never opens, writes, or even looks at a block
   device. Serial capture is receive-only; the adapter TXD must stay floating.
 
-  Success marker: the 6,420 B UART opt-in LK prints exactly
+  Success marker: the 7,436 B diagnostic UART opt-in LK prints
       H700_MINIMAL_LK_ENTRY
-  A candidate boot must NOT reach Linux and must NOT print "rg34xx login:".
+  followed by an announced read-only block from H700_DIAG_BEGIN to H700_DIAG_END,
+  then platform_halt() and the capsule watchdog reset after ~16.7 s, then the stock
+  BOOT0 chain reaches "rg34xx login:". Both the marker and that fallback are
+  expected in one run; the PASS verdict is the marker plus the diagnostic block.
 
   Usage
     # capture then classify (40 s is enough for the SPL -> BL31 -> BL33 path)
