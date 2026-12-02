@@ -134,6 +134,24 @@ jobs:
             > .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw
           test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw)" = "${P0_RAW_BYTES}"
           echo "${P0_RAW_SHA256}  .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw" | sha256sum --check
+          unzip -p build/p0/host-link-artifact.zip result/wdt-p0-optin-link-only-manifest.json > build/p0/wdt-p0-optin-manifest.json
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw")
+          manifest = json.loads(pathlib.Path("build/p0/wdt-p0-optin-manifest.json").read_text())
+          assert manifest["schema"] == "h700-wdt-p0-optin-link-only-v1"
+          assert manifest["configuration"]["feed_count"] == int(os.environ["P0_FEED_COUNT"])
+          assert manifest["configuration"]["delay_iterations"] == int(os.environ["P0_DELAY_ITERATIONS"])
+          assert manifest["raw"]["bytes"] == int(os.environ["P0_RAW_BYTES"])
+          assert manifest["raw"]["sha256"] == os.environ["P0_RAW_SHA256"]
+          assert hashlib.sha256(raw.read_bytes()).hexdigest() == os.environ["P0_RAW_SHA256"]
+          for key in ("executed", "packaged", "installable", "hardware_qualified", "device_io_performed", "payload_execution_authorized"):
+              assert manifest["limits"][key] is False, (key, manifest["limits"])
+          print(json.dumps({"raw_bytes": raw.stat().st_size, "raw_sha256": manifest["raw"]["sha256"],
+              "feed_count": manifest["configuration"]["feed_count"],
+              "delay_iterations": manifest["configuration"]["delay_iterations"],
+              "link_only_limits": manifest["limits"]}, indent=2))
+          PY
           cp .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw build/p0/
       - name: Record exact source and pinned builder provenance
         run: |
@@ -372,7 +390,7 @@ jobs:
             rg34xx "$GITHUB_WORKSPACE/build/reproduction/inventory" \
             "$GITHUB_WORKSPACE/.ci/baseos/build/native-p0" --raw-capsule
           python3 - <<'PY'
-          import hashlib, json, pathlib
+          import hashlib, json, os, pathlib
           root=pathlib.Path('build/native-p0')
           m=json.loads((root/'manifest.json').read_text())
           override=m.get('lk_bl33_override')
@@ -523,7 +541,7 @@ jobs:
             --capsule-manifest .ci/baseos/build/capsule-p0/manifest.json \
             --output-dir build/reproduction/candidate
           python3 - <<'PY'
-          import hashlib, json, pathlib
+          import hashlib, json, os, pathlib
           root = pathlib.Path("build/reproduction")
           candidate = root / "candidate"
           source = json.loads((root / "source-image-report.json").read_text())
