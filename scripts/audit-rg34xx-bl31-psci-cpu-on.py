@@ -24,6 +24,15 @@ PSCI_AFFINITY_INFO_DISPATCH_ENTRY = 0x48009980
 PSCI_AFFINITY_INFO_HANDLER = 0x480097e0
 PSCI_AFFINITY_INFO_CPU_STATE_HELPER = 0x48002eb8
 DMA_CONTROLLER_BASE = 0x03002000
+GICD_BASE = 0x03021000
+GICD_REGISTER_OFFSETS = {
+    "GICD_CTLR": 0x000, "GICD_TYPER": 0x004, "GICD_IGROUPR": 0x080,
+    "GICD_ICENABLER": 0x180, "GICD_ICACTIVER": 0x380,
+    "GICD_IPRIORITYR": 0x400, "GICD_ITARGETSR": 0x800, "GICD_ICFGR": 0xC00,
+}
+ON_FINISH_SOC_REINIT_START = 0x48002B9C
+ON_FINISH_SOC_REINIT_END = 0x48002BD0
+ON_FINISH_SOC_REINIT_WORD_ADDRESSES = tuple(range(ON_FINISH_SOC_REINIT_START, ON_FINISH_SOC_REINIT_END, 4))
 DMA_IRQ_EN0 = DMA_CONTROLLER_BASE + 0x00
 DMA_IRQ_EN1 = DMA_CONTROLLER_BASE + 0x04
 SUSPEND_LEVEL_CALLBACKS = (0x48008b84, 0x48008ab8, 0x48008a00)
@@ -752,7 +761,7 @@ DISASSEMBLY_WINDOWS = (
     ("psci_suspend_finish_gic_distributor_reinit_48002a1c", 0x48002a1c, 0x108),
     ("dma_suspend_resume_helper_48002bd0", 0x48002bd0, 0x24),
     ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x78),
-    ("pwr_domain_on_finish_soc_reinit_48002b9c", 0x48002b9c, 0x140),
+    ("pwr_domain_on_finish_soc_reinit_48002b9c", 0x48002b9c, 0x34),
     ("psci_suspend_finish_gic_distributor_reinit_48002a1c", 0x48002a1c, 0x108),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
@@ -1147,19 +1156,12 @@ def main() -> int:
     soc_reinit_info = {
         "helper": "0x48002a1c",
         "controller": "ARM GICv2 distributor",
-        "controller_base": "0x03021000",
+        "controller_base": "0x%08x" % GICD_BASE,
         "controller_base_source": "sun50iw9p1.dtsi GIC node reg[0], compatible arm,cortex-a15-gic / arm,cortex-a9-gic (H700-family reference)",
         "register_offset_contract": {
-            "GICD_CTLR": "0x000",
-            "GICD_TYPER": "0x004",
-            "GICD_IGROUPR": "0x080",
-            "GICD_ICENABLER": "0x180",
-            "GICD_ICACTIVER": "0x380",
-            "GICD_IPRIORITYR": "0x400",
-            "GICD_ITARGETSR": "0x800",
-            "GICD_ICFGR": "0xc00",
-            "header_source": "qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f:include/linux/irqchip/arm-gic.h"
+            name: "0x%03x" % offset for name, offset in GICD_REGISTER_OFFSETS.items()
         },
+        "header_source": "qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f:include/linux/irqchip/arm-gic.h",
         "entry_operations": [
             {"pc": "0x48002a24", "address": "0x03021000", "register": "GICD_CTLR", "value": "0x00000000", "effect": "disable distributor"},
             {"pc": "0x48002a28", "address": "0x03021004", "register": "GICD_TYPER", "effect": "read ITLinesNumber"},
@@ -1185,8 +1187,11 @@ def main() -> int:
         0x48002BB0, 0x48002BB4, 0x48002BB8, 0x48002BBC, 0x48002BC0,
         0x48002BC4, 0x48002BC8, 0x48002BCC,
     )
+    if decode_bl_target(0x480026B4, read_word(raw, 0x480026B4)) != ON_FINISH_SOC_REINIT_START:
+        raise RuntimeError("pwr_domain_on_finish CCU helper call target changed")
     on_finish_soc_reinit_info = {
-        "helper": "0x48002b9c",
+        "helper": "0x%08x" % ON_FINISH_SOC_REINIT_START,
+        "helper_end_exclusive": "0x%08x" % ON_FINISH_SOC_REINIT_END,
         "callsite": "0x480026b4",
         "caller": "pwr_domain_on_finish (PSCI ops slot 4)",
         "call_condition": "the preceding common on-finish helper result is not -35",
@@ -1199,7 +1204,7 @@ def main() -> int:
         "field_semantics": "The public sun50iw9 CCU header does not name offsets 0x080 or 0x400..0x41c; retain as unclassified CCU/CPUX-space register writes.",
         "instruction_words": [
             {"pc": "0x%08x" % address, "word": "0x%08x" % read_word(raw, address)}
-            for address in on_finish_soc_reinit_word_addresses
+            for address in ON_FINISH_SOC_REINIT_WORD_ADDRESSES
         ],
         "scope": "Request-driven pwr_domain_on_finish callback only; no evidence this helper ran during initial BL31-to-BL33 handoff."
     }
