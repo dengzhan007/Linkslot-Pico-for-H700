@@ -288,10 +288,15 @@ vendor tree contains a matching `CONFIG_ARCH_SUN50IW9` branch in
 Thus the old window `[0x03002100,0x03002500)` exactly spans the 16 channel
 blocks defined by this family driver. The DTS still has no explicit
 `dma-channels` property; the count comes from the driver conditional, not
-from `#dma-cells`. However, the RG34XX runtime inventory pins Linux to
-`4.9.170 #19` and FDT compatible to `arm,sun50iw9p1`, but the saved
-provenance does not contain the complete kernel config/source revision, so
-the exact driver build/configuration is not yet proven identical.
+from `#dma-cells`. The 2026-12-02 RG34XX runtime inventory now confirms the
+Linux build has `CONFIG_DMA_SUNXI=y` and that the DMA platform device is
+bound to `sunxi_dmac`; it likewise confirms `CONFIG_SUNXI_IOMMU=y` and an
+active `sunxi-iommu` driver binding. This resolves the earlier Linux-time
+configuration/binding uncertainty. It does **not** identify the exact source
+revision or prove that the public family driver source is byte-for-byte the
+driver compiled into kernel Build ID
+`a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68`. Keep the driver source as a
+family-level register/submit reference, not an exact binary/source match.
 
 The IOMMU family driver/header identifies the control offsets used by the
 scanner (`ENABLE=0x20`, `BYPASS=0x30`, `TTB=0x50`, and TLB/interrupt
