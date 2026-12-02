@@ -114,3 +114,5 @@ CPU 频率模式、Boost、120/60 Hz 场景切换和 LED 生命周期属于后�
 - 是否涉及设备 I/O、寄存器施加、存储写入或 payload execution。
 
 历史编号和过程记录不再写入本路线图；查过去某天做过什么，请读 [journal](journal/) 与对应专题报告。
+
+- **P1 跨函数实参传播审计（2026-12-02，host-only，CI 通过）：** 新增 `scripts/audit-rg34xx-bl31-caller-arg-propagation.py`，把 #624 的手工跨函数 DMA base 推导变成机械检查：遍历匹配 BL31 的每个 `bl`，若 `x0`–`x7` 已持有被标注窗口的地址，则以该值重新走查被调函数。回归测试内置两个正向对照（DMA `0x03002000`、IOMMU `0x030f0000` 各一）、未标注基址负向对照、被调函数内 `add` 偏移与调用边界清寄存器对照。[run 46876370848](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46876370848) @ `5860905c` 通过。对同一 monitor 的独立本地只读解码另给出：2,520 条 `MOVZ` 中无一条构造 IOMMU aperture 地址，镜像内无等于 `0x030f0000` 的对齐 32 位字面量，`0x03000000` 仅 3 处构造且只写 SYS_CFG `+0/+4`。它只说明该镜像内不存在可经实参传入的 IOMMU 基址，不覆盖总线活动、secure-world、SPL 或表驱动路径；P1 闸门不变，仍禁止 canary。

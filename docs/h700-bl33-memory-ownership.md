@@ -1287,3 +1287,45 @@ Reproducible evidence bundle: [captured SPL2 MMC PIO audit](https://github.com/d
 
 No device I/O, MMIO read, `/dev/mem`, SMC/PSCI, register write, storage write or payload execution occurred. This closes only the native SPL MMC transfer-path sub-question. DMA/IOMMU overall, CPU1–CPU3 and secure-world ownership remain UNKNOWN; `H700_MEMORY_LAYOUT_APPROVED=false`, and the 32 KiB BL33 extent remains non-allocatable.
 
+
+## 2026-12-02 P1 — caller arguments reach the DMA IRQ_EN path, but the IOMMU aperture has no constant form
+
+`audit-rg34xx-bl31-full-image-cpu-mmio.py` tracks address constants only inside one
+decode window and clears them at every `bl`. That is why the CI #624 DMA IRQ_EN recovery
+had to be done by hand. `scripts/audit-rg34xx-bl31-caller-arg-propagation.py` automates
+exactly that step: it sweeps the matched monitor linearly, records every call site whose
+`x0`-`x7` argument holds an address in a labelled SoC window, and re-walks the callee
+with that argument seeded.
+
+Method and scope:
+
+- linear tracking bounded by function-ending branches; one call level; `x0`-`x7` only;
+  `ldp`/`stp` and register-offset addressing are not modelled; argument registers are
+  cleared at a call because the callee may clobber them.
+- host regression `scripts/test-audit-rg34xx-bl31-caller-arg-propagation.py` carries a
+  positive control (a synthetic caller that passes `0x03002000` into an IRQ_EN
+  read-modify-write helper), a second positive control that passes `0x030f0000`, a
+  negative control with an unlabelled base, an in-callee `add` offset case and a
+  call-boundary stale-register case. Without the IOMMU control, a zero result on the
+  real monitor would be indistinguishable from a detector that never fires.
+- CI: [RG34XX BL31 static memory audit run 46876370848](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46876370848)
+  @ `5860905c`, success. The step summary and the `rg34xx-bl31-static-audit` artifact
+  carry the per-run counts (`seed_counts_by_window`, `propagated_accesses`,
+  `iommu_argument_seed_count`, `iommu_propagated_access_count`).
+
+A separate local read-only check of the same pinned monitor (107,216 B, SHA-256
+`676bc020...`), run with a hand-written AArch64 immediate decoder after aligning it
+against the script's own pinned words (`0x48002b9c = 0x11020001`,
+`0x48002ba4 = 0x52941403`): of 2,520 decoded `MOVZ` words, **none** builds an address
+inside `[0x030f0000, 0x03100000)`, and no aligned 32-bit literal in the image equals
+`0x030f0000`. The only `0x03000000` constructions (three sites: `0x480018b4`,
+`0x480018e4`, `0x48001c20`) write `0x03000000`/`0x03000004` only - SYS_CFG - and the
+adjacent `movk #0x700` pairs target RTC `0x07000200`/`0x07000208`.
+
+**Interpretation and limits.** The IOMMU aperture has no constant form in the matched
+BL31 image, so no callee can receive an IOMMU base through the argument path, and the
+#591 zero-candidate result is not an artefact of window-local tracking. This is still
+static analysis of one image: it does not observe bus traffic, secure-world activity,
+SPL, or a DMA engine programmed from a table loaded elsewhere. The 32 KiB BL33 extent
+remains non-allocatable; `H700_MEMORY_LAYOUT_APPROVED` stays false and no canary is
+authorised. No device I/O, MMIO, media write or payload execution occurred.

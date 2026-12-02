@@ -250,3 +250,5 @@ v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费
 - 只读 TF 预检：[test-tf-card-preflight.md](test-tf-card-preflight.md)
 - 上游 Linkslot 来源：[upstream-baselines.md](upstream-baselines.md)
 - 逐日历史：[journal/](journal/)
+
+- **P1 跨函数实参传播（2026-12-02，host-only，CI [run 46876370848](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46876370848) @ `5860905c` 通过）：** 新增 `scripts/audit-rg34xx-bl31-caller-arg-propagation.py`，把 #624 手工发现的"PSCI 回调把 `0x03002000` 传入 helper"变成机械检查，并内置 DMA/IOMMU 两个正向对照，避免"检测器从不触发"与"确实为零"混淆。对同一 monitor 的独立本地只读解码：2,520 条 `MOVZ` 无一条构造 `[0x030f0000,0x03100000)` 内地址，镜像中无 `0x030f0000` 对齐字面量，`0x03000000` 仅 3 处构造且只写 SYS_CFG `+0/+4`。因此 #591 的 IOMMU 0 候选不是窗口局部跟踪造成的假阴性，而是该镜像根本不存在 IOMMU 基址常量。边界：单镜像静态分析，不覆盖总线活动、secure-world、SPL 或表驱动路径；闸门与禁用 canary 不变。
