@@ -2,6 +2,10 @@
 
 ## Index
 
+### 2026-12-02 — P1 matched-BL31 PSCI power callbacks update DMA IRQ_EN
+
+- [`p1-psci-dma-irq-config-audit-20261202/`](p1-psci-dma-irq-config-audit-20261202/README.md) — CI #624 traces dynamic DMA base `0x03002000` through matched BL31 `pwr_domain_off`, `pwr_domain_suspend`, `pwr_domain_on_finish`, and `pwr_domain_suspend_finish` callbacks. The callbacks modify family-mapped `DMA_IRQ_EN(0/1)` registers; the suspend-finish path transiently clears IRQ_EN0, then writes IRQ_EN1=`0xf0` and IRQ_EN0=`0x0b`. No `DMA_ENABLE` or `DMA_LLI_ADDR` write is observed in these callback/helper windows. This does not prove initial handoff execution or DMA quiescence. Machine-readable paths: [`dma-irq-paths.json`](p1-psci-dma-irq-config-audit-20261202/dma-irq-paths.json).
+
 ### 2026-12-02 — P1 matched-BL31 PSCI AFFINITY_INFO path is callable but side-effecting
 
 - [`p1-psci-affinity-info-audit-20261202/`](p1-psci-affinity-info-audit-20261202/README.md) — CI #614 pins the matched monitor's SMC64 FID `0xC4000004` dispatch, handler argument remapping and full per-core helper. A valid request polls `C0_CPU_STATUS` and can modify `DBG_REG0`, AON clamp/reset state and per-core words; this is not a passive read probe and is not evidence the path ran during initial BL33 handoff. CPU1–CPU3 remain UNKNOWN; all memory gates stay closed. Machine-readable summary: [`psci-affinity-info.json`](p1-psci-affinity-info-audit-20261202/psci-affinity-info.json).
