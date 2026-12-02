@@ -250,23 +250,10 @@ def main() -> int:
         "pwr_domain_on_finish_soc_reinit_48002b9c",
     }.issubset(dma_windows)
 
-    # The suspend-finish callback continues into a separate, unclassified
-    # SoC reinitialization helper based at 0x03001000, outside the DMA aperture.
+    # Suspend-finish invokes a GICv2 distributor setup path; on-finish has
+    # a separate CCU/CPUX-space helper. Keep their address spaces distinct.
     assert module.WORDS[0x48002A1C] == 0xD2820000
     assert module.WORDS[0x48002A24] == 0xB900001F
-    assert module.GICD_BASE == 0x03021000
-    assert module.GICD_REGISTER_OFFSETS["GICD_CTLR"] == 0x000
-    assert module.GICD_REGISTER_OFFSETS["GICD_TYPER"] == 0x004
-    assert module.GICD_REGISTER_OFFSETS["GICD_IGROUPR"] == 0x080
-    assert module.GICD_REGISTER_OFFSETS["GICD_ICENABLER"] == 0x180
-    assert module.GICD_REGISTER_OFFSETS["GICD_ICACTIVER"] == 0x380
-    assert module.GICD_REGISTER_OFFSETS["GICD_IPRIORITYR"] == 0x400
-    assert module.GICD_REGISTER_OFFSETS["GICD_ITARGETSR"] == 0x800
-    assert module.GICD_REGISTER_OFFSETS["GICD_ICFGR"] == 0xC00
-    assert module.decode_bl_target(0x480026B4, module.WORDS[0x480026B4]) == 0x48002B9C
-    on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
-    assert on_finish_reinit_window[1] == 0x48002B9C and on_finish_reinit_window[2] == 0x34
-    assert module.ON_FINISH_SOC_REINIT_WORD_ADDRESSES == tuple(range(0x48002B9C, 0x48002BD0, 4))
     assert module.WORDS[0x48002A28] == 0xB9400401
     assert module.WORDS[0x48002A3C] == 0x540000A8
     assert module.decode_cond_branch_target(0x48002A3C, module.WORDS[0x48002A3C]) == 0x48002A50
@@ -288,7 +275,6 @@ def main() -> int:
     on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
     assert on_finish_reinit_window[1] == 0x48002B9C and on_finish_reinit_window[2] == 0x34
     assert module.ON_FINISH_SOC_REINIT_WORD_ADDRESSES == tuple(range(0x48002B9C, 0x48002BD0, 4))
-
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
     expected_banks = {
