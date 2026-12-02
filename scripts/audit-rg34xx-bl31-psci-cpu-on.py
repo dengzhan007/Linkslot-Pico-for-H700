@@ -646,7 +646,7 @@ DISASSEMBLY_WINDOWS = (
     ("ops_slot_6_raw", 0x480025a0, 0x100),
     ("ops_slot_7_raw", 0x48002574, 0x100),
     ("ops_slot_8_raw", 0x48002544, 0x100),
-    ("psci_affinity_info_cpu_state_helper", 0x48002eb8, 0x80),
+    ("psci_affinity_info_cpu_state_helper", 0x48002eb8, 0xE0),
     ("psci_affinity_info_handler", 0x480097e0, 0x6c),
     ("psci_affinity_info_smc_dispatch", 0x4800989c, 0x12c),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
