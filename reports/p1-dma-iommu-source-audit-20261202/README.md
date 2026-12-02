@@ -92,3 +92,13 @@ executed. No canary or scratch region was authorised.
 Until independent evidence closes the remaining owners,
 `H700_MEMORY_LAYOUT_APPROVED=false` and all execution/qualification gates
 remain false.
+
+## Exact RG34XX kernel-source provenance
+
+The captured RG34XX inventory identifies Linux `4.9.170 #19`, build date 2026-05-26, and live FDT `arm,sun50iw9p1` / `allwinner,h616`. The saved provenance does not pin the full source revision, build ID or complete kernel config. KNULLI's [RG34XX developer notes](https://knulli.org/pl/devices/anbernic/rg34xx/) state that Anbernic has not published this device's kernel/U-Boot source and that their release uses stock-extracted binaries. The public [`qiaoweibiao/T507_Kernel`](https://github.com/qiaoweibiao/T507_Kernel/tree/98fcc7d3f112e51b0edfb71536da89cb2115106f) is therefore an H700-family reference, not an exact stock-source match.
+
+The family DMA driver defines 16 channels for `CONFIG_ARCH_SUN50IW9`, with `0x40` stride and ENABLE/PAUSE/LLI/CFG/CUR_SRC/CUR_DST/CNT/PARA offsets from `0x100` through `0x11c`. Its descriptor submit path writes LLI then channel ENABLE/START. The optional `CONFIG_SUNXI_SMC` initialization path uses an SMC-mediated DMA security-attribute write. The family IOMMU driver registers an OF provider and bus IOMMU ops for the `0x030f0000` aperture. These source paths show what must be matched; they do not prove the target kernel uses or has bound/enabled these drivers, or that any transfer touches BL33.
+
+The inventory collector now records post-boot Linux DMA/IOMMU/CPUCFG config flags, platform device/driver/of_node links, module names and existing dmesg lines in `kernel-driver-provenance.txt`. It uses only `/proc`, `/sys` and existing dmesg. It does not read `/dev/mem`, map or read MMIO, call SMC/PSCI, or write registers. The new safety regressions passed in [H700 boot audit tools #2644](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46831493654) (Linux and Windows jobs).
+
+This creates a safe next observation when root ADB is available: run the existing inventory and compare the live Linux config/bindings with the family source. A Linux-time result cannot reconstruct BL33-entry state or prove absence of asynchronous DMA/secure-world access. DMA/IOMMU, CPU1–CPU3 and secure-world owners remain UNKNOWN; no scratch or canary is approved.
