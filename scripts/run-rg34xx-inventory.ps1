@@ -18,8 +18,9 @@ $FdtInspector = Join-Path $RepoRoot "tools\inspect_h700_fdt.py"
 $EnvInspector = Join-Path $RepoRoot "tools\inspect_h700_env.py"
 $MemoryMapInspector = Join-Path $RepoRoot "tools\inspect_h700_memory_map.py"
 $SidCellInspector = Join-Path $RepoRoot "tools\inspect_h700_sid_cells.py"
+$KernelNotesInspector = Join-Path $RepoRoot "tools\inspect_linux_kernel_notes.py"
 
-foreach ($path in @($Collector, $PfnCollector, $PfnAuditor, $Boot0Inspector, $Toc1Parser, $FdtInspector, $EnvInspector, $MemoryMapInspector, $SidCellInspector)) {
+foreach ($path in @($Collector, $PfnCollector, $PfnAuditor, $Boot0Inspector, $Toc1Parser, $FdtInspector, $EnvInspector, $MemoryMapInspector, $SidCellInspector, $KernelNotesInspector)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "Required project file not found: $path"
     }
@@ -153,6 +154,12 @@ if ($LASTEXITCODE -ne 0) {
 & adb @adbPrefix pull $remoteOutput $OutputDirectory
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to pull the inventory directory."
+}
+
+$kernelProvenance = Join-Path $OutputDirectory "kernel-driver-provenance.txt"
+if (Test-Path -LiteralPath $kernelProvenance -PathType Leaf) {
+    & $pythonExe @pythonArgs $KernelNotesInspector --input $kernelProvenance --output (Join-Path $OutputDirectory "kernel-build-id.json")
+    if ($LASTEXITCODE -ne 0) { throw "Kernel GNU build-id inspection failed." }
 }
 
 $primary = Join-Path $OutputDirectory "boot0-primary.bin"
