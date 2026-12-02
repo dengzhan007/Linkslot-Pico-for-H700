@@ -319,6 +319,51 @@ submit registers. If the exact implementation cannot be matched, leave those
 owners UNKNOWN. Do not compensate with a speculative MMIO sweep or canary.
 
 
+### 2026-12-02 Linux-time runtime inventory — driver bindings observed, BL33 ownership unchanged
+
+The second root-ADB read-only capture is archived at
+[`reports/rg34xx-inventory-20261202/`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261202/README.md)
+(report-branch commit `22f03a444f3b7f120f3e315ba34476a33060ab9c`). Its
+Boot0 copies, TOC1 package and four components, kernel GNU build ID, disk
+capacity and MemTotal match the 2026-11-22 inventory. This confirms a stable
+stock boot-chain fingerprint and a repeatable capture path; it does not
+provide a new BL33 handoff observation.
+
+The captured Linux ``4.9.170 #19`` filtered configuration includes
+``CONFIG_DMA_SUNXI=y``, ``CONFIG_IOMMU_API=y``, ``CONFIG_IOMMU_DMA=y`` and
+``CONFIG_SUNXI_IOMMU=y``. Platform sysfs metadata links
+``3002000.dma-controller`` to the ``sunxi_dmac`` driver and
+``30f0000.iommu`` to ``sunxi-iommu``; the display engine reports
+``iommu[1]``, and Linux ``/proc/iomem`` claims
+``0x030f0000–0x030f0fff`` for ``/iommu@030f0000``. This positively establishes
+that the Linux stage registered/bound these controller drivers and that the
+display path is using an IOMMU mapping at the time of capture. It does **not**
+show channel ENABLE/LLI/descriptor contents, BL33/BL31 entry state, actual
+DMA traffic into the loader extent, or whether any controller had been
+initialised before BL33. Treat this as Linux-time ownership evidence only.
+
+The same snapshot has CPU0–CPU3 online under one ``cpufreq-dt`` policy with
+480 MHz–1.512 GHz reported frequencies. The reported raw SID speed cell
+``0x6c00`` does not match the pinned vendor driver's literal set; no OPP,
+voltage or frequency is approved for LK. CPU online state after Linux
+initialisation does not establish secondary-core state at BL33 entry. The
+``s_cpuscfg`` platform node has no driver link in the captured sysfs excerpt;
+this absence is not proof that its hardware is inactive.
+
+PFN ``0x40000`` is classified only as
+``NO_MAPPING_OBSERVED_AT_SAMPLE``, with
+``BLOCKED_OWNERSHIP_NOT_PROVEN``; it is not free scratch. The CMA debugfs
+interface was absent, so this round supplies no CMA physical base. No MMIO,
+``/dev/mem``, SMC/PSCI call, register write, storage write or payload execution
+was performed. ``H700_MEMORY_LAYOUT_APPROVED=false``; no canary or scratch is
+authorised.
+
+**P1 impact:** this removes one Linux-time provenance uncertainty but does
+not reduce the pre-Linux owner set enough to approve any byte of the 32 KiB
+loader extent. Continue with source-constrained review of matched BL31/SPL
+CPUCFG/PSCI and DMA/IOMMU paths; do not repeat the inventory, perform
+speculative MMIO reads, or use a canary as an ownership probe.
+
 ## 4. Consequence for Linkslot and mGBA
 
 The namespaced AArch32 mGBA static archive is approximately 1.78 MiB, larger than the current 896 KiB BL33 package ceiling. It should not be linked into the BL33 image under the current size policy.
