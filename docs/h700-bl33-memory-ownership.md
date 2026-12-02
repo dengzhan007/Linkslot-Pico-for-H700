@@ -311,11 +311,7 @@ register candidates. Workflow
 [#586](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608)
 passed, producing artifact
 [#15577419190](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608/artifacts/15577419190).
-For the matched monitor SHA above: DMA channel-register candidates **0**;
-IOMMU aperture/control-register candidates **0**; the sole DMA hit remains
-the primary-entry-reachable `DMA_SEC` store at `0x48002cc0`. The report's
-`IOMMU: 0` and DMA: 1 counts are candidate counts from overlapping
-disassembly, not proof that the hardware engines are disabled or absent.
+For the matched monitor SHA above: the direct-address scanner reported DMA channel-register candidates **0** and IOMMU aperture/control-register candidates **0**; its only explicitly decoded DMA address hit was the primary-entry-reachable `DMA_SEC` store at `0x48002cc0`. **Important coverage limit:** this whole-image scanner did not propagate a caller-supplied DMA base through indirect helper calls. The later caller-aware PSCI callback audit in workflow [#624](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46848297251) identified additional dynamic-base writes to the family-mapped `DMA_IRQ_EN(0/1)` registers; see the following section. The `IOMMU: 0` and direct DMA candidate counts are not proof that the hardware engines are disabled or that BL31 performs no other controller writes.
 
 **Next source-only P1 action:** identify the exact H700 DMA IP revision and
 driver/register contract used by the RG34XX firmware; then trace BL31/SPL
@@ -415,6 +411,52 @@ matched binary; exact H700 field semantics for those three per-core words
 remain unclassified. Do not invoke this SMC as a way to read secondary-core
 state. It is a callable request path, not proof the firmware executed it
 during initial BL31→BL33 handoff. CPU1–CPU3 remain UNKNOWN at BL33 entry.
+
+### 2026-12-02 PSCI power callbacks configure DMA IRQ_EN registers
+
+Workflow [#624](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46848297251)
+and its renamed-test confirmation [#626](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46848774414)
+trace matched-BL31 PSCI power-management callbacks with caller-supplied DMA base
+`0x03002000`. The H700-family `sunxi-dma.c` reference at
+`qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f` defines
+`DMA_IRQ_EN(x)` at `base + 0x000 + 4*x`, `DMA_ENABLE(channel)` at
+`base + 0x100 + 0x40*channel`, and `DMA_LLI_ADDR(channel)` at
+`base + 0x108 + 0x40*channel`. The source is a family reference, not an exact
+source match for the stock RG34XX monitor/kernel.
+
+The matched callback/helper paths are:
+
+- `pwr_domain_off` (`0x4800264c`) and `pwr_domain_suspend` (`0x48002878`)
+  call `0x48002a04` with `W0=0x03002000`. The helper reads `[base+0]`,
+  computes `(old & 0xfffffffc) | 0x1e0`, and writes it back. Under the
+  family map this address is `DMA_IRQ_EN(0)`; exact H700 bit semantics
+  for mask `0x1e0` are not qualified.
+- `pwr_domain_on_finish` (`0x48002680`) calls `0x480029e8`, which writes
+  `0xff` to `0x03002004` (`DMA_IRQ_EN(1)`) and `0x1e9` to
+  `0x03002000` (`DMA_IRQ_EN(0)`).
+- `pwr_domain_suspend_finish` (`0x480026c4`) calls `0x48002bd0` only
+  when target state is `2` and target `Aff0` is `0`. Its helper writes
+  `0` transiently to `DMA_IRQ_EN(0)`, performs other unclassified writes
+  at `0x03001180`, `0x03001100` and `0x03001400..0x0300141c`, then writes
+  `0xf0` to `DMA_IRQ_EN(1)` and finally `0x0b` to `DMA_IRQ_EN(0)`.
+
+These are request-driven power-state callback paths, not the matched
+monitor's initial BL31→BL33 entry path; there is no evidence they ran during
+initial handoff. In the audited callback/helper windows, there are no writes
+to family `DMA_ENABLE(channel)` or `DMA_LLI_ADDR(channel)` offsets. The
+evidence therefore shows interrupt-enable configuration, **not** an LLI
+submission, channel start, DMA transfer, or access to the BL33 extent.
+
+This also corrects the interpretation boundary of the earlier whole-image
+scan: its zero channel-window candidates did not include dynamic-base
+`DMA_IRQ_EN` writes because it did not propagate the base argument across
+helper calls. The direct-address scan remains valid within its declared scope,
+but is not a proof that matched BL31 never touches DMA registers.
+
+Report: [PSCI DMA IRQ_EN audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-dma-irq-config-audit-20261202/README.md);
+machine-readable JSON: [dma-irq-paths.json](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-dma-irq-config-audit-20261202/dma-irq-paths.json).
+
+**P1 impact:** this closes one previously missed static call-argument path and narrows what the PSCI DMA power callbacks do. It does not close DMA/IOMMU owners in other BL31 paths, native SPL, other bus masters, secure world or Linux-to-BL33 lifetime; `H700_MEMORY_LAYOUT_APPROVED=false` remains.
 
 ## 4. Consequence for Linkslot and mGBA
 
