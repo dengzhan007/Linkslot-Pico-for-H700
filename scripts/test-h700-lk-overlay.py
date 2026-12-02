@@ -445,6 +445,18 @@ void thread_preempt(void) { }
          "-std=c11", "-c", str(target_init_c), "-o", str(target_init_wdt_p0_obj)],
         out / "target-init-wdt-p0-optin-compile.log",
     )
+
+    # Separate silicon diagnostic variant: enough bounded work between feeds
+    # to make the complete 1..8 sequence span multiple seconds. The loop count
+    # is not treated as a time unit; physical UART timestamps will be measured.
+    target_init_wdt_p0_hardware_obj = out / "rg34xx-h700-init-wdt-p0-hardware-optin.o"
+    run(
+        ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
+         "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_WDT_P0_ENABLE=1",
+         "-DH700_WDT_P0_FEED_COUNT=8", "-DH700_WDT_P0_DELAY_ITERATIONS=750000000",
+         "-std=c11", "-c", str(target_init_c), "-o", str(target_init_wdt_p0_hardware_obj)],
+        out / "target-init-wdt-p0-hardware-optin-compile.log",
+    )
     wdt_p0_obj = out / "h700-watchdog-p0-a32.o"
     run(
         ["clang", *flags, "-I", str(watchdog_dir), "-std=c11",
@@ -880,6 +892,87 @@ SECTIONS
         encoding="utf-8",
     )
 
+    # Hardware-only finite window candidate (8 feeds / 750M CPU iterations).
+    # The fast 2/16 variant above remains the Unicorn control; this longer
+    # variant is link-only here and is not run by Unicorn.
+    p0_hw_elf = out / "lk-bl33-overlay-wdt-p0-hardware-optin.elf"
+    p0_hw_map = out / "lk-bl33-overlay-wdt-p0-hardware-optin.map"
+    run(
+        [
+            "ld.lld", "-m", "armelf", "-static", "--no-undefined", "--gc-sections",
+            "-T", str(ld_script), "-Map=" + str(p0_hw_map), "-o",
+            str(p0_hw_elf), str(crt_obj), str(exc_obj),
+            str(minimal_kmain_obj), str(target_init_wdt_p0_hardware_obj),
+            str(h700_debug_uart0_obj), str(arch_ops_obj),
+            str(h700_generic_debug_obj), str(stubs_obj),
+            str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
+            str(uart0_obj), str(wdt_p0_obj),
+        ],
+        out / "link-wdt-p0-hardware-optin-link-only.log",
+    )
+    p0_hw_nm = run(["llvm-nm", "-n", str(p0_hw_elf)])
+    p0_hw_undefined = run(["llvm-nm", "-u", str(p0_hw_elf)])
+    if p0_hw_undefined.strip():
+        raise RuntimeError("P0 hardware opt-in minimal LK link has unresolved symbols:\\n" + p0_hw_undefined)
+    p0_hw_symbols = {line.split()[-1] for line in p0_hw_nm.splitlines() if line.split()}
+    for required in ("h700_minimal_boot", "h700_watchdog_p0_restart_once",
+                     "h700_uart0_putc_inherited", "_dputs", "platform_halt"):
+        if required not in p0_hw_symbols:
+            raise RuntimeError("P0 hardware opt-in link is missing runtime symbol: " + required)
+    p0_hw_end = symbol_address(p0_hw_nm, "_end")
+    if p0_hw_end > active_slot_end:
+        raise RuntimeError(
+            f"P0 hardware opt-in runtime/BSS exceeds active 32 KiB slot: "
+            f"_end={p0_hw_end:#x}, slot_end={active_slot_end:#x}"
+        )
+    p0_hw_raw = out / "lk-bl33-overlay-wdt-p0-hardware-optin.bin"
+    run(["llvm-objcopy", "-O", "binary", str(p0_hw_elf), str(p0_hw_raw)])
+    if p0_hw_raw.stat().st_size > ACTIVE_LOADER_EXTENT_BYTES:
+        raise RuntimeError("P0 hardware opt-in raw image exceeds the active 32 KiB slot")
+    p0_hw_manifest = {
+        "schema": "h700-wdt-p0-hardware-optin-link-only-v1",
+        "scope": "A32 compile/link + extent checks only; never executed or packaged in CI",
+        "pinned_lk_commit": LK_PIN,
+        "configuration": {
+            "uart0_debug_enable": True,
+            "wdt_p0_enable": True,
+            "feed_count": 8,
+            "delay_iterations": 750000000,
+            "values_are_test_bounds_not_hardware_time_calibration": True,
+            "sequence_duration_target": "multiple seconds; measured from the device capture only",
+        },
+        "elf": {"name": p0_hw_elf.name, "bytes": p0_hw_elf.stat().st_size,
+                "sha256": sha256(p0_hw_elf.read_bytes())},
+        "map": {"name": p0_hw_map.name, "bytes": p0_hw_map.stat().st_size,
+                "sha256": sha256(p0_hw_map.read_bytes())},
+        "raw": {"name": p0_hw_raw.name, "bytes": p0_hw_raw.stat().st_size,
+                "sha256": sha256(p0_hw_raw.read_bytes())},
+        "runtime_end": f"0x{p0_hw_end:08x}",
+        "active_slot_end": f"0x{active_slot_end:08x}",
+        "checks": {
+            "uart_writer_linked": True,
+            "watchdog_writer_linked": True,
+            "no_undefined_symbols": True,
+            "raw_fits_active_32k_loader_extent": True,
+            "runtime_bss_fits_active_32k_loader_extent": True,
+        },
+        "limits": {
+            "executed": False,
+            "packaged": False,
+            "installable": False,
+            "hardware_qualified": False,
+            "device_io_performed": False,
+            "payload_execution_authorized": False,
+        },
+    }
+    p0_hw_manifest_path = out / "wdt-p0-hardware-optin-link-only-manifest.json"
+    p0_hw_manifest_path.write_text(
+        json.dumps(p0_hw_manifest, indent=2) + "\\n", encoding="utf-8"
+    )
+    if json.loads(p0_hw_manifest_path.read_text(encoding="utf-8")) != p0_hw_manifest:
+        raise RuntimeError("P0 hardware opt-in link-only manifest did not round-trip as valid JSON")
+    print("PASS: P0 hardware-only 8-feed variant links inside active 32 KiB slot")
+    
     # Exercise the real LK make-rule guards without compiling or linking a target.
     rules_probe = out / "h700-wdt-p0-rules-probe.mk"
     rules_probe.write_text(
