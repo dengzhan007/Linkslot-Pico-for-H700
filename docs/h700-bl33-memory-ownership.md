@@ -1068,3 +1068,22 @@ The new block reads only `/proc`, `/sys` and existing `dmesg`; it does not use `
 The next useful observation is to run the existing root-ADB inventory on the normal Linux system and inspect the resulting `kernel-driver-provenance.txt`. This can close or narrow the *Linux-time build/config/driver-binding* question only. It cannot reconstruct pre-BL33 CPU reset state, BL31/secure-world activity before or after ERET, or DMA ownership during the P0 run.
 
 No target-side collection has been performed by this change. No MMIO, `/dev/mem`, SMC/PSCI, media write, payload execution, canary or scratch access occurred. CPU1–CPU3, DMA/IOMMU and secure-world ownership remain UNKNOWN. `H700_MEMORY_LAYOUT_APPROVED=false`; the 32 KiB loader extent remains non-allocatable.
+
+## 2026-12-02 P1 — native SPL MMC path is CPU-FIFO in pinned U-Boot source
+
+### Source chain
+
+The BaseOS-MultiFrontend source pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf` has `experiments/h700-boot-speed/spl/native-boot.c::read_polled()` call `blk_dread()` for the firmware package and the Android image, and passes the same block API into logo reads. The corresponding build notes pin official U-Boot v2026.10 archive SHA-256 `f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739`.
+
+In that exact U-Boot v2026.10 source:
+- `drivers/mmc/Kconfig` makes `MMC_SUNXI` default to `y` when `ARCH_SUNXI` is selected; the Anbernic H700 defconfig selects `ARCH_SUNXI`, `MACH_SUN50I_H616` and `SPL`.
+- `drivers/mmc/Makefile` builds `sunxi_mmc.o` for `CONFIG_MMC_SUNXI`.
+- `sunxi_mmc_send_cmd_common()` dispatches data transfers to `mmc_trans_data_by_cpu()`. That routine sets `SUNXI_MMC_GCTRL_ACCESS_BY_AHB`, then moves words between the caller buffer and the controller FIFO using CPU loads/stores (`readl_relaxed(&fifo)` / `writel(..., &fifo)`). The source labels this path “Always read / write data through the CPU”. It does not submit an LLI to the system DMA controller for this MMC transaction path.
+
+Source anchors: [BaseOS native boot caller](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/native-boot.c), [U-Boot v2026.10 sunxi MMC driver](https://github.com/u-boot/u-boot/blob/v2026.10/drivers/mmc/sunxi_mmc.c), [MMC Kconfig](https://github.com/u-boot/u-boot/blob/v2026.10/drivers/mmc/Kconfig), [MMC Makefile](https://github.com/u-boot/u-boot/blob/v2026.10/drivers/mmc/Makefile), [Anbernic H700 defconfig](https://github.com/u-boot/u-boot/blob/v2026.10/configs/anbernic_rg35xx_h700_defconfig).
+
+### P1 impact and limits
+
+This narrows a specific suspected DMA source: the native SPL's `blk_dread()` SD data path, when using the pinned U-Boot v2026.10 sunxi MMC driver, is CPU/FIFO-mediated rather than a system-DMA LLI submission path. It does **not** prove that every native SPL dependency is free of other bus masters; `sunxi_board_init()`, clocks/PMIC/DRAM helpers, display/VE/DE or secure services require their own source review. It also says nothing about DMA/IOMMU after the vendor BL31 handoff or about the live RG34XX Linux driver's configuration.
+
+No target bus trace or hardware access occurred. This is source-level exclusion of one path only; DMA/IOMMU overall, CPU1–CPU3 and secure-world owners remain UNKNOWN. The 32 KiB BL33 extent is still not an allocatable scratch range.
