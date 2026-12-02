@@ -2,6 +2,10 @@
 
 ## Index
 
+### 2026-12-02 — P0 watchdog feed on silicon: 1 of 8 heartbeats, one delay outlasts the window
+
+- [`p0-wdt-heartbeat-20261202/`](p0-wdt-heartbeat-20261202/README.md) — the single authorised cold boot of the P0 feed variant (image `4935c4e5…`, LK raw 7,924 B, feed count 8, delay 750,000,000 iterations). Entry and the whole diagnostic block printed, then exactly one heartbeat: `H700_WDT_HEARTBEAT=0x00000001` at +16.927 s, 16.806 s of silence, stock BOOT0 at +33.733 s, `rg34xx login:` at +41.236 s. Classifier `FAIL_P0_HEARTBEAT_SEQUENCE` (exit 8) with boot verdict `PASS_WITH_FALLBACK_BOOT`. Because the loop emits before it delays, the missing heartbeats only bound one delay at >= 16.79 s (~22.4 ns/iteration); the run **cannot** show whether the `CTRL=0x000014af` strobe reloads the timer, since the fallback interval is indistinguishable from the unfed runs of 2026-12-01 and feed 1 lands within a millisecond of the marker. No feed error was printed. One boot, receive-only UART, no card write, no MMIO from the host; all gates still false.
+
 ### 2026-12-02 — Diagnostic BL33 on silicon: the 16.7 s reset is the capsule watchdog
 
 - [`uart-diag-watchdog-20261202/`](uart-diag-watchdog-20261202/README.md) — first capture in which the minimal LK printed its whole read-only diagnostic block (`H700_DIAG_BEGIN` … `H700_DIAG_END`, nothing truncated) on image `91e08006…`. `DIAG_WDT_MODE=0x000000b1` (bit0 = 1) means the capsule watchdog was still **armed at BL33 entry**, so the 16.756 s silence after the marker is the watchdog resetting the SoC, not a fault; `DIAG_SELF0=0xea000407` equals the image's own first instruction word, and `DIAG_SYSCFG=0x00003b02` shows the risky SYS_CFG read did not stall. Classifier verdict `PASS_WITH_FALLBACK_BOOT` (exit 6): entry PASS, boot ownership **not** established. Ships the timestamped log, the raw byte capture and the unedited verdict output; one run only, no MMIO write, no watchdog feed, all hardware gates still false.

@@ -2,3 +2,8 @@
 *.py text eol=lf
 *.yml text eol=lf
 *.ps1 text eol=lf
+
+# UART evidence must keep its exact bytes: this capture contains CRLF, lone LF and
+# raw binary, and that distinction is part of the evidence. Disabling eol
+# normalisation here keeps the recorded SHA-256 valid after a clone on any platform.
+reports/p0-wdt-heartbeat-20261202/** -text
