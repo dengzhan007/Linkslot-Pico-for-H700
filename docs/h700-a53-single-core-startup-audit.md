@@ -293,18 +293,83 @@ clamp, mode and debug-control registers, including `C0_RST_CTRL`,
 presence proves a later PSCI request can alter a secondary core's state;
 it does not show that the callback ran during initial BL31→BL33 handoff.
 
-Other non-entry CPUCFG candidate instructions occur around
-`0x48002ed0` (`C0_CPU_STATUS`), `0x48002efc` (`DBG_REG0`) and
-`0x48002f20`–`0x48002f28` (`C0_RST_CTRL`). They are outside the direct
-first-entry reachable set. The current static audit has not tied every one
-of these sites to a specific registered PSCI member or proven that any ran;
-do not label them as observed CPU_OFF/suspend activity.
+The earlier whole-image scan had not yet assigned the non-entry CPUCFG
+candidates to a callable firmware interface. Workflow #614 now maps a
+subset to the standard PSCI `AFFINITY_INFO` SMC64 route; see §6.3. This
+identifies a callable request path and its register side effects, not a
+runtime invocation or initial-handoff activity. Other unassigned paths
+must remain UNKNOWN; do not label them CPU_OFF or suspend without a
+separate dispatch/call-site proof.
 
 **Updated CPU-state conclusion:** the scan strengthens the distinction
 between CPU0's initial mode setup and later CPU-management callbacks, but it
 does not determine CPU1–CPU3 state at BL33 entry. Keep CPU1–CPU3 UNKNOWN;
 do not enable SMP, issue PSCI CPU_ON, or assume all secondary cores are
 quiescent. No device MMIO, new payload execution or boot-media write occurred.
+
+## 6.3 PSCI AFFINITY_INFO is a callable, side-effecting CPU-state path
+
+Workflow [#614](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46844534953)
+pins the dispatch and complete helper body in the matched monitor
+(107,216 bytes; SHA-256
+`676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`).
+The standard PSCI SMC64 function ID is `0xC4000004` (`PSCI_AFFINITY_INFO`);
+Arm TF-A defines the same ID in its PSCI interface.
+
+### Dispatch and argument flow
+
+- The common SMC dispatcher at `0x4800989c` selects its SMC64 fast-call path.
+- It adds `0x3bffffff` to the 32-bit FID; `0xc4000004` wraps to table index
+  `3`. The dispatch byte at `0x48017f58 + 3` is `0x04`.
+- The signed table offset resolves to branch target `0x48009980`, which calls
+  handler `0x480097e0`.
+- At the SMC ABI boundary, target affinity is in `X1` and the lowest affinity
+  level is in `X2`. The dispatcher remaps them to handler-entry `X0` and
+  `X1`, respectively. After affinity checks, the handler extracts MPIDR
+  `Aff0` with `UXTB` at `0x4800982c` and passes that core index to the helper.
+- The handler calls trampoline `0x480029b8`, which branches to the full
+  helper `[0x48002eb8,0x48002f9c)`.
+
+### Observed helper behavior in the matched binary
+
+The helper first polls `C0_CPU_STATUS` at `0x09010080` until bit
+`1 << (Aff0 + 0x10)` is set. It then follows one of two code paths based on
+the return value of the selector helper at `0x48002d18`:
+
+- One branch reads `DBG_REG0` (`0x090100c0`), clears the selected core bit
+  and writes it back; reads `AON_CLAMP` (`0x07000444`), sets the selected
+  core bit and writes it back; then reads `C0_RST_CTRL` (`0x09010000`),
+  sets the selected core bit and writes it back.
+- The other branch computes `0x09010060 + 4*Aff0`, clears bit 8 and writes
+  the word, then reads `0x07000470 + 4*Aff0`, sets bit 1 and writes it,
+  then reads the `0x09010060 + 4*Aff0` word again and sets bit 0.
+- Both branches converge on a per-core word at `0x70000450 + 4*Aff0`;
+  if its value is not `0xff`, the helper writes `0xff`.
+
+The code proves these address calculations and read/write operations in the
+matched binary. It does **not** establish the exact H700 field names or
+electrical/power semantics for `0x09010060 + 4*Aff0`,
+`0x07000470 + 4*Aff0` or `0x70000450 + 4*Aff0`. Those remain unclassified;
+the H616 register map is not sufficient to name H700-only/undocumented
+fields.
+
+### Safety and P1 consequence
+
+Although the FID is named `PSCI_AFFINITY_INFO`, this vendor implementation
+does not provide a passive status read: a valid request can poll CPU status
+and modify debug, clamp, reset and per-core control words. **Do not call
+`PSCI_AFFINITY_INFO` as a diagnostic probe** and do not infer that invoking
+it would be a safe way to discover CPU1–CPU3 state.
+
+The dispatch path is callable through an SMC request, but there is no
+evidence that it was invoked during the initial BL31→BL33 handoff. This
+finding does not establish whether CPU1–CPU3 were released, parked or held
+in reset at BL33 entry. Their state remains **UNKNOWN**; CPU0-only remains
+an LK policy constraint. No device SMC, MMIO read/write or payload execution
+was performed by this audit.
+
+CI: [#614](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46844534953);
+artifact: [#15586280716](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46844534953/artifacts/15586280716).
 
 ## 7. Required proof before executing diagnostic BL33
 
