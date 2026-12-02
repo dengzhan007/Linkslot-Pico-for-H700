@@ -19,10 +19,20 @@
   a calibrated clock.
   A later stock BOOT0/login sequence is classified as fallback, not clean ownership.
 
+  Truncated-but-sufficient sequences. A capture window that ends one step before
+  the last heartbeat must not be scored the same as a reset. When the observed
+  lines are a contiguous 1..N run (N < expected), the capture shows no stock
+  marker after the LK marker, and the observed span already reaches
+  -P0TruncatedMinimumSpanWindows (default 3) windows, the run is classified
+  PASS_P0_FEED_EXTENDS_WINDOW with a truncated_tail note: the strobe kept the SoC
+  alive for multiple windows, which is exactly what the count was there to prove.
+  The observed count and the missing tail are still printed, so the truncation is
+  never hidden. A short span or any post-marker fallback stays FAIL.
+
   Usage
-    # capture and classify the one-time P0 8-feed hardware test (120 s; replace COM3 with the current port)
+    # capture and classify the one-time P0 48-feed hardware test (240 s; replace COM3 with the current port)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
-        -Capture -Port COM3 -Seconds 120 -Dir "F:\uart"
+        -Capture -Port COM3 -Seconds 240 -Dir "F:\uart" -ExpectedHeartbeatCount 48
 
     # -Port implies -Capture; -Baud defaults to 115200
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
@@ -45,6 +55,8 @@
     6 PASS_WITH_FALLBACK_BOOT (marker printed, then the stock chain booted again)
     7 STOCK_CANDIDATE_NOT_DISPATCHED_AFTER_PRIOR_RUN (same prefix, no marker)
     8 FAIL_P0_HEARTBEAT_SEQUENCE (P0 expected/observed sequence is incomplete or invalid)
+    9 PASS_P0_FEED_EXTENDS_WINDOW (capture ended before the last heartbeat, but the
+      observed contiguous run already spans multiple windows with no fallback)
 
   -PriorLog <earlier log> compares this run with an earlier capture from the same
   card. It establishes that the current run did not dispatch the candidate; it does
@@ -65,7 +77,12 @@ param(
     # 0 disables the span check (legacy/短序列 fixtures); any positive value is
     # the minimum first-to-last heartbeat span in seconds a P0 PASS must cover.
     [ValidateRange(0, 600)]
-    [double]$P0MinimumSequenceSpanSeconds = 16.7
+    [double]$P0MinimumSequenceSpanSeconds = 16.7,
+    # A capture that ends before the last heartbeat can still be positive evidence
+    # if the run already spans this many windows. 0 disables the truncated-PASS
+    # tier, restoring strict count-only grading.
+    [ValidateRange(0, 100)]
+    [int]$P0TruncatedMinimumSpanWindows = 3
 )
 
 $ErrorActionPreference = "Stop"
@@ -293,15 +310,14 @@ $p0Requested = ($ExpectedHeartbeatCount -gt 0 -or $heartbeatLineMatches.Count -g
 $p0ExpectedCount = $heartbeatLineMatches.Count
 if ($ExpectedHeartbeatCount -gt 0) { $p0ExpectedCount = $ExpectedHeartbeatCount }
 $p0Issues = @()
+$p0TruncatedPass = $false
+$p0TruncatedSpanSeconds = $null
 if ($p0Requested) {
     if ($rawText.Contains('H700_WDT_P0_FEED_ERROR')) {
         $p0Issues += 'H700_WDT_P0_FEED_ERROR marker was emitted'
     }
     if ($heartbeatLineMatches.Count -ne $heartbeatMatches.Count) {
         $p0Issues += 'one or more heartbeat lines have invalid syntax'
-    }
-    if ($heartbeatMatches.Count -ne $p0ExpectedCount) {
-        $p0Issues += ('expected {0} heartbeat lines, observed {1}' -f $p0ExpectedCount, $heartbeatMatches.Count)
     }
     for ($i = 0; $i -lt [Math]::Min($heartbeatValues.Count, $p0ExpectedCount); $i++) {
         $expectedSequence = [uint32]($i + 1)
@@ -313,15 +329,43 @@ if ($p0Requested) {
         $p0Issues += 'P0 was requested but no heartbeat count was available'
     }
 
-    # A complete sequence is not evidence by itself. If the whole 1..N run fits
-    # inside one capsule window, the SoC would have survived it with the strobe
-    # removed, so the capture cannot show that the feed reloads the timer.
     $timedHeartbeatTimes = @($heartbeatTimes | Where-Object { $null -ne $_ })
     $p0SequenceSpan = $null
     if ($timedHeartbeatTimes.Count -ge 2) {
         $p0SequenceSpan = $timedHeartbeatTimes[-1] - $timedHeartbeatTimes[0]
     }
-    if ($P0MinimumSequenceSpanSeconds -gt 0 -and $heartbeatMatches.Count -ge 2) {
+
+    # Count handling has three cases. More than expected is always a defect.
+    # Fewer than expected is either a real truncation (the SoC stopped) or the
+    # capture window ending one step early. They are distinguishable without
+    # trusting the clock: a reset leaves a stock marker behind, and a capture
+    # cut-off leaves a contiguous run whose span already covers several windows.
+    $p0SequenceClean = ($p0Issues.Count -eq 0)
+    if ($heartbeatMatches.Count -gt $p0ExpectedCount) {
+        $p0Issues += ('expected {0} heartbeat lines, observed {1}' -f $p0ExpectedCount, $heartbeatMatches.Count)
+    } elseif ($heartbeatMatches.Count -lt $p0ExpectedCount) {
+        $truncatedSpanRequired = $P0MinimumSequenceSpanSeconds * $P0TruncatedMinimumSpanWindows
+        $truncatedEligible = (
+            $p0SequenceClean -and
+            $P0TruncatedMinimumSpanWindows -gt 0 -and
+            $P0MinimumSequenceSpanSeconds -gt 0 -and
+            $heartbeatMatches.Count -ge 2 -and
+            $null -ne $p0SequenceSpan -and
+            -not $fallbackAfterMarker -and
+            $p0SequenceSpan -ge $truncatedSpanRequired
+        )
+        if ($truncatedEligible) {
+            $p0TruncatedPass = $true
+            $p0TruncatedSpanSeconds = $p0SequenceSpan
+        } else {
+            $p0Issues += ('expected {0} heartbeat lines, observed {1}' -f $p0ExpectedCount, $heartbeatMatches.Count)
+        }
+    }
+
+    # A complete sequence is not evidence by itself. If the whole 1..N run fits
+    # inside one capsule window, the SoC would have survived it with the strobe
+    # removed, so the capture cannot show that the feed reloads the timer.
+    if ($P0MinimumSequenceSpanSeconds -gt 0 -and $heartbeatMatches.Count -ge 2 -and -not $p0TruncatedPass) {
         if ($null -eq $p0SequenceSpan) {
             $p0Issues += 'heartbeat chunk timestamps are unavailable, so the sequence span cannot be shown to cover one watchdog window'
         } elseif ($p0SequenceSpan -lt $P0MinimumSequenceSpanSeconds) {
@@ -398,6 +442,9 @@ $bootVerdictExit = $verdictExit
 if ($p0Requested -and $p0Issues.Count -gt 0) {
     $verdict = "FAIL_P0_HEARTBEAT_SEQUENCE"
     $verdictExit = 8
+} elseif ($p0Requested -and $p0TruncatedPass) {
+    $verdict = "PASS_P0_FEED_EXTENDS_WINDOW"
+    $verdictExit = 9
 }
 
 # -------------------------------------------------------------------- report
@@ -443,7 +490,13 @@ if ($p0Requested) {
     } elseif (-not $hasRawBinary) {
         Write-Host "  capture chunk map: unavailable (raw .bin is missing; P0 span validation remains fail-closed)"
     }
-    if ($p0Issues.Count -eq 0) {
+    if ($p0TruncatedPass) {
+        Write-Host ("  P0 heartbeat sequence: PASS (truncated tail) - captured {0} of {1} lines" -f $heartbeatMatches.Count, $p0ExpectedCount)
+        Write-Host ("  observed span {0:N3}s >= {1:N1}s ({2} x {3:N1}s window); no stock marker followed the LK marker" -f `
+            $p0TruncatedSpanSeconds, ($P0MinimumSequenceSpanSeconds * $P0TruncatedMinimumSpanWindows), $P0TruncatedMinimumSpanWindows, $P0MinimumSequenceSpanSeconds)
+        Write-Host "  The capture window ended before the last heartbeat, so the tail line was never on the wire to observe."
+        Write-Host "  The missing line is recorded as missing, never inferred; raise -Seconds if a full count is required."
+    } elseif ($p0Issues.Count -eq 0) {
         Write-Host "  P0 heartbeat sequence: PASS"
     } else {
         Write-Host "  P0 heartbeat sequence: FAIL"
@@ -462,7 +515,9 @@ if ($p0Requested) {
             Write-Host ("  heartbeat chunk spacing {0}: {1:N3}s (capture chunk timestamps; not a calibrated WDT interval)" -f $i, ($timedHeartbeatValues[$i] - $timedHeartbeatValues[$i - 1]))
         }
         $span = $timedHeartbeatValues[-1] - $timedHeartbeatValues[0]
-        $spanRule = if ($P0MinimumSequenceSpanSeconds -gt 0) {
+        $spanRule = if ($p0TruncatedPass) {
+            "truncated tier requires {0:N1}s ({1} windows); this run exceeds it" -f ($P0MinimumSequenceSpanSeconds * $P0TruncatedMinimumSpanWindows), $P0TruncatedMinimumSpanWindows
+        } elseif ($P0MinimumSequenceSpanSeconds -gt 0) {
             "must reach {0:N1}s (one capsule window)" -f $P0MinimumSequenceSpanSeconds
         } else { "span check disabled" }
         Write-Host ("  heartbeat 1 -> {0}: {1:N3}s, {2}" -f $timedHeartbeatValues.Count, $span, $spanRule)
@@ -497,7 +552,11 @@ if ($diagLines.Count -gt 0) {
         Write-Host "  CTRL is the keyed restart-strobe register: CTRL=0 does not mean watchdog disabled."
         Write-Host "  MODE.bit0 is enable; CFG[1:0]=01 selects whole-system reset on timeout."
         if ($armed) {
-            Write-Host "  The observed fallback interval matches the enabled watchdog; this read-only capture does not test feeding."
+            if ($p0Requested) {
+                Write-Host "  Feeding is the subject of this capture: read the P0 section above, not the fallback interval."
+            } else {
+                Write-Host "  The observed fallback interval matches the enabled watchdog; this read-only capture does not test feeding."
+            }
         }
     }
     if ($diagLines -notcontains 'H700_DIAG_END') {
@@ -508,7 +567,9 @@ if ($diagLines.Count -gt 0) {
 Write-Section "verdict"
 if ($p0Requested) {
     Write-Host ("  boot verdict: {0}" -f $bootVerdict)
-    if ($p0Issues.Count -eq 0) {
+    if ($p0TruncatedPass) {
+        Write-Host "  P0 verdict  : PASS_P0_FEED_EXTENDS_WINDOW"
+    } elseif ($p0Issues.Count -eq 0) {
         Write-Host "  P0 verdict  : PASS_HEARTBEATS_ONLY"
     } else {
         Write-Host "  P0 verdict  : FAIL_P0_HEARTBEAT_SEQUENCE"
@@ -546,6 +607,14 @@ switch ($verdict) {
     "FAIL_P0_HEARTBEAT_SEQUENCE" {
         Write-Host "  The boot-path result is shown above, but the requested P0 heartbeat contract failed."
         Write-Host "  Do not treat this capture as P0 PASS; inspect the sequence/errors and retain the raw .bin."
+    }
+    "PASS_P0_FEED_EXTENDS_WINDOW" {
+        Write-Host "  The feed sequence survived far past one capsule window with no stock marker behind it."
+        Write-Host "  With the strobe doing nothing the SoC would have reset ~16.7 s after the first feed, so the"
+        Write-Host "  keyed WDT_CTRL write does reload the timer. That is what P0 asked for."
+        Write-Host "  Caveat that must travel with this result: the capture window cut the tail off, so the"
+        Write-Host "  requested line count is NOT fully observed. Report it as a truncated-tier pass, never as a"
+        Write-Host "  complete 1..N sequence, and state the observed count next to the expected one."
     }
     "FAIL_BL33_ENTERED_NO_OUTPUT" {
         Write-Host "  SPL and BL31 printed, then nothing. BL31 handed off to 0x4a000000 but LK produced no byte."

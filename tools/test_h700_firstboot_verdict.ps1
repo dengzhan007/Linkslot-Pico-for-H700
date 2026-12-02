@@ -62,7 +62,8 @@ function Invoke-Classifier {
     param(
         [Parameter(Mandatory=$true)]$Fixture,
         [int]$ExpectedHeartbeatCount = 0,
-        [double]$P0MinimumSpanSeconds = 0
+        [double]$P0MinimumSpanSeconds = 0,
+        [int]$TruncatedWindows = -1
     )
 
     $arguments = @(
@@ -76,6 +77,9 @@ function Invoke-Classifier {
     }
     if ($P0MinimumSpanSeconds -gt 0) {
         $arguments += @('-P0MinimumSequenceSpanSeconds', [string]$P0MinimumSpanSeconds)
+    }
+    if ($TruncatedWindows -ge 0) {
+        $arguments += @('-P0TruncatedMinimumSpanWindows', [string]$TruncatedWindows)
     }
 
     $quotedArguments = foreach ($argument in $arguments) {
@@ -208,6 +212,52 @@ try {
         throw "A fragmented heartbeat lost its timestamp even though the raw .bin and chunk byte lengths match."
     }
     Write-Host "PASS: a complete sequence inside one window is rejected; a fragmented sequence spanning beyond it passes."
+
+    # A capture window can end one heartbeat early. That is not a reset, but it
+    # is not a complete count either, so it needs its own tier: contiguous run,
+    # several windows of span, and no stock marker behind the LK marker.
+    $truncatedPayload = @($base) + @(
+        "H700_WDT_HEARTBEAT=0x00000001",
+        "H700_WDT_HEARTBEAT=0x00000002",
+        "H700_WDT_HEARTBEAT=0x00000003",
+        "H700_WDT_HEARTBEAT=0x00000004",
+        "H700_WDT_HEARTBEAT=0x00000005",
+        "H700_WDT_HEARTBEAT=0x00000006",
+        "H700_WDT_HEARTBEAT=0x00000007"
+    )
+    $truncatedFixture = New-CaptureFixture -Name "truncated-tail-p0" -Payload $truncatedPayload -LineSpacingSeconds 17.0
+    $truncated = Invoke-Classifier -Fixture $truncatedFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7
+    if ($truncated.ExitCode -ne 9) { throw "Truncated-but-spanning P0 fixture expected exit 9; got $($truncated.ExitCode). Output: $($truncated.Output)" }
+    Assert-Contains $truncated.Output "P0 heartbeat sequence: PASS (truncated tail)" "Truncated-but-spanning capture was not accepted on the truncated tier."
+    Assert-Contains $truncated.Output "captured 7 of 8 lines" "Truncated tier did not report the observed count against the expected one."
+    Assert-Contains $truncated.Output "P0 verdict  : PASS_P0_FEED_EXTENDS_WINDOW" "Truncated tier verdict label was not reported."
+    Assert-Contains $truncated.Output "never inferred" "Truncated tier did not state that the missing line was not inferred."
+
+    # Same truncation, but the run never reaches several windows: it must fail.
+    $shortTruncatedFixture = New-CaptureFixture -Name "truncated-short-p0" -Payload $truncatedPayload -LineSpacingSeconds 0.5
+    $shortTruncated = Invoke-Classifier -Fixture $shortTruncatedFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7
+    if ($shortTruncated.ExitCode -ne 8) { throw "Short truncated P0 fixture expected exit 8; got $($shortTruncated.ExitCode). Output: $($shortTruncated.Output)" }
+    Assert-Contains $shortTruncated.Output "FAIL_P0_HEARTBEAT_SEQUENCE" "A truncated run with too little span was not rejected."
+
+    # Truncation plus a stock marker means the SoC actually reset: also a failure.
+    $truncatedFallbackPayload = @($truncatedPayload) + @(
+        "HELLO! BOOT0 is starting!",
+        "Linux version 4.9.170",
+        "rg34xx login:"
+    )
+    $truncatedFallbackFixture = New-CaptureFixture -Name "truncated-fallback-p0" -Payload $truncatedFallbackPayload -LineSpacingSeconds 17.0
+    $truncatedFallback = Invoke-Classifier -Fixture $truncatedFallbackFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7
+    if ($truncatedFallback.ExitCode -ne 8) { throw "Truncated-with-fallback P0 fixture expected exit 8; got $($truncatedFallback.ExitCode). Output: $($truncatedFallback.Output)" }
+    Assert-Contains $truncatedFallback.Output "FAIL_P0_HEARTBEAT_SEQUENCE" "A truncated run followed by a stock marker was not rejected."
+
+    # The tier can be switched off to restore strict count-only grading.
+    $strictFixture = New-CaptureFixture -Name "truncated-strict-p0" -Payload $truncatedPayload -LineSpacingSeconds 17.0
+    $strict = Invoke-Classifier -Fixture $strictFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7 -TruncatedWindows 0
+    if ($strict.ExitCode -ne 8) { throw "Strict count-only P0 fixture expected exit 8; got $($strict.ExitCode). Output: $($strict.Output)" }
+
+    Write-Host "PASS: a truncated contiguous run spanning several windows passes on the truncated tier and names its missing tail."
+    Write-Host "PASS: truncated runs with too little span, or followed by a stock marker, stay failures."
+    Write-Host "PASS: -P0TruncatedMinimumSpanWindows 0 restores strict count-only grading."
 }
 finally {
     if (Test-Path -LiteralPath $root) {

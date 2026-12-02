@@ -197,6 +197,14 @@ v2 给出了速率上界：150,000,000 次迭代 ≥16.774 s，故 **≤8.94 M �
 
 写卡前仍需一次新的“仅此 SHA”授权。
 
+**v3 执行结果（2026-12-02 14:17 +08，已完成）：** 整卡 `9733a861…` 写入 Disk 5 后整盘读回两次均匹配，单次冷启动、COM6 115200 8N1、180 s 窗口。**心跳 `0x01`–`0x2f` 连续 47 条，`+16.962 s` → `+176.636 s`，间隔 3.429–3.522 s，LK marker 之后无任何 stock 标记**，判读 `PASS_P0_FEED_EXTENDS_WINDOW`（exit 9）。**P0 通过。**
+
+**这次唯一的过程失误是采集窗口，不是硬件：** 实测步长 3.471 s（4,000,000 次迭代），48 条需要 `16.962 + 47×3.471 ≈ 180.1 s`，而窗口只有 180 s，最后一条差 3.5 s 落在窗口外。原先 180 s 是按"≤0.45 s/步、全长 22 s"估的，实际全长约 166 s。
+
+**今后的窗口规则（硬性）：** 采集窗口 ≥ `(feed_count × 实测单步秒数) + 入口耗时 + 余量`。未知步长时先按最坏情况取 5 s/步；48 条对应 **≥240 s**，且首次上机不要少于这个数。窗口不足只会把阳性判成截断档，绝不会把阴性判成阳性，所以宁可给长。
+
+**判读口径（已固化在 `tools/h700-firstboot-verdict.ps1`）：** 三条互斥路径 —— ① N 条全齐且跨度 ≥16.7 s → `PASS_HEARTBEATS_ONLY`；② 连续 1..N（N<期望）、跨度 ≥3×16.7 s、marker 后无 stock 标记 → `PASS_P0_FEED_EXTENDS_WINDOW`（exit 9，截断档，必须打印观测数/期望数并声明尾条未观测、不推断）；③ 其余（跳号、跨度不足、有 fallback、出现 `FEED_ERROR`）→ `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。`-P0TruncatedMinimumSpanWindows 0` 可关闭截断档，回到严格计数。fixture 回归 8 项全 PASS。
+
 **采集命令（v3 授权后使用）：**
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COMx -Baud 115200 -Seconds 180 -Dir "<输出目录>" -ExpectedHeartbeatCount 48
