@@ -58,6 +58,7 @@ A 剩两条验收没闭合：**槽位的硅片侧生命周期**与**可重复冷
 - **P1 下一步不是 canary。** 先只针对 CPUCFG 副核状态与 DMA channel enable/status/descriptor 的 H700 目标寄存器契约，做有来源约束的只读路径审查；若无法从匹配固件/目标资料证明寄存器语义和安全访问方式，就保留 UNKNOWN，不添加盲目 MMIO 读取。只有在这两类 owner 与其他 bus master 有独立证据后，才重新评估是否存在隔离 scratch。当前没有获批 scratch，也没有新的实机授权。
 - 已完成的 BL31 first-ERET CPU trace 和全镜像 DMA 字面量扫描达到其声明边界；不重复相同扫描来制造“进度”。不写活动 loader extent，不推进 P2。
 - **DMA map refinement：** H700-family `sun50iw9p1.dtsi` 将 DMA 节点描述为 `allwinner,sun50i-dma`、base `0x03002000`、size `0x1000`，但没有 `dma-channels` 属性；同一树还声明 IOMMU `0x030f0000`，VE 节点引用该 IOMMU。故原 `[0x03002100,0x03002500)` 扫描只能作为有限候选窗口，不能宣称已排除全部 H700 DMA channel / IOMMU master。下一项 host-only 任务收敛为匹配 exact H700 DMA IP/driver，并追踪 BL31/SPL 的 enable、descriptor、IOMMU-context 与 master submit 路径。来源及限制已写入 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)；若 exact IP/driver 无法匹配，保留 UNKNOWN，不做 speculative MMIO。
+- **P1 DMA/IOMMU 扩展静态扫描（2026-12-02）：** H700-family `CONFIG_ARCH_SUN50IW9` vendor driver 定义 16 个 DMA channel、每通道 `0x40` stride，既有 `[0x03002100,0x03002500)` 正好覆盖这 16 个 block；RG34XX 本机虽报 Linux `4.9.170 #19`、FDT `arm,sun50iw9p1`，但尚未锁定其完整内核 config/source revision。匹配 BL31 的扩展扫描新增 IOMMU aperture `[0x030f0000,0x03100000)`，CI [#586](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608) 通过：DMA channel 候选 0、IOMMU 候选 0，唯一 DMA 命中仍是入口可达的 DMA_SEC store。该扫描是启发式 CPU 反汇编候选，不证明硬件无 DMA/IOMMU 活动；owner 继续 UNKNOWN。具体来源与限制见 [BL33 memory ownership audit](h700-bl33-memory-ownership.md)。
 
 
 **P5 的判断依据是产品形态，不是测试便利。** 最终镜像不包含 BaseOS，还原问题是开发期脚手架独有的，不该为它引入长期的兼容负担。
