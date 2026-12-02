@@ -1087,3 +1087,21 @@ Source anchors: [BaseOS native boot caller](https://github.com/dengzhan007/BaseO
 This narrows a specific suspected DMA source: the native SPL's `blk_dread()` SD data path, when using the pinned U-Boot v2026.10 sunxi MMC driver, is CPU/FIFO-mediated rather than a system-DMA LLI submission path. It does **not** prove that every native SPL dependency is free of other bus masters; `sunxi_board_init()`, clocks/PMIC/DRAM helpers, display/VE/DE or secure services require their own source review. It also says nothing about DMA/IOMMU after the vendor BL31 handoff or about the live RG34XX Linux driver's configuration.
 
 No target bus trace or hardware access occurred. This is source-level exclusion of one path only; DMA/IOMMU overall, CPU1–CPU3 and secure-world owners remain UNKNOWN. The 32 KiB BL33 extent is still not an allocatable scratch range.
+
+### Matched captured SPL2 binary corroboration (2026-12-02)
+
+A separate offline decode of the captured RG34XX outer Boot0 primary image independently corroborates the pinned-source result above. The primary capture is 131,072 B (SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`). Its 48 KiB SPL2 component begins at outer offset `0x11000`, has SHA-256 `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`, and embeds the build string `U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)`. The normal clean-cold Boot0 selector audit identifies this SPL2 component as the selected path; the inner Boot0 is the resume/recovery alternative.
+
+In the AArch64 decode (region begins at SPL2 offset `0x188`, VMA `0x20188`):
+
+- `0x2a160` constructs controller base `0x04020000` and stores it in the MMC host descriptor.
+- The data-transfer routine at `0x29d1c` programs MMC block size/count/argument/command and polls controller status.
+- Write direction: `0x29f20` loads from the caller buffer and `0x29f2c` stores to controller offset `+0x200`.
+- Read direction: `0x29f54` loads from controller offset `+0x200` and `0x29f58` stores to the caller buffer.
+
+This is direct instruction-level evidence of CPU/FIFO data movement in the captured SPL2 MMC routine, with no LLI or system-DMA channel submission in that routine. It does not prove that other SPL helpers, BL31, secure-world, Linux drivers or other bus masters never use DMA. Raw-binary disassembly has no ELF symbols/relocations and is not a physical bus trace.
+
+Reproducible evidence bundle: [captured SPL2 MMC PIO audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-spl2-mmc-pio-20261202/README.md), based on read-only capture artifact [#15578122281](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608).
+
+No device I/O, MMIO read, `/dev/mem`, SMC/PSCI, register write, storage write or payload execution occurred. This closes only the native SPL MMC transfer-path sub-question. DMA/IOMMU overall, CPU1–CPU3 and secure-world ownership remain UNKNOWN; `H700_MEMORY_LAYOUT_APPROVED=false`, and the 32 KiB BL33 extent remains non-allocatable.
+
