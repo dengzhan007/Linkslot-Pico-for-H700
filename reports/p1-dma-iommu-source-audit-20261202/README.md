@@ -102,3 +102,13 @@ The family DMA driver defines 16 channels for `CONFIG_ARCH_SUN50IW9`, with `0x40
 The inventory collector now records post-boot Linux DMA/IOMMU/CPUCFG config flags, platform device/driver/of_node links, module names and existing dmesg lines in `kernel-driver-provenance.txt`. It uses only `/proc`, `/sys` and existing dmesg. It does not read `/dev/mem`, map or read MMIO, call SMC/PSCI, or write registers. The new safety regressions passed in [H700 boot audit tools #2644](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46831493654) (Linux and Windows jobs).
 
 This creates a safe next observation when root ADB is available: run the existing inventory and compare the live Linux config/bindings with the family source. A Linux-time result cannot reconstruct BL33-entry state or prove absence of asynchronous DMA/secure-world access. DMA/IOMMU, CPU1–CPU3 and secure-world owners remain UNKNOWN; no scratch or canary is approved.
+
+## Native SPL SD path cross-check: the pinned MMC driver uses CPU/FIFO
+
+The exact BaseOS native-SPL source at `cbe253a43f46cf551cc9a6c79a84015bde3686cf` calls `blk_dread()` in `read_polled()` for firmware-package and Android-image reads. The BaseOS build notes pin U-Boot v2026.10 archive SHA-256 `f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739`.
+
+In U-Boot v2026.10, `MMC_SUNXI` defaults to `y` when `ARCH_SUNXI` is selected and `drivers/mmc/Makefile` maps it to `sunxi_mmc.o`. The Anbernic H700 defconfig selects `ARCH_SUNXI`, H616 and SPL. The sunxi MMC `send_cmd` path calls `mmc_trans_data_by_cpu()`, sets `SUNXI_MMC_GCTRL_ACCESS_BY_AHB`, and copies data between the caller's buffer and the MMC FIFO via CPU loads/stores. It does not submit a system DMA LLI for the data transfer path.
+
+Sources: [BaseOS native-boot.c](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/native-boot.c), [U-Boot v2026.10 sunxi_mmc.c](https://github.com/u-boot/u-boot/blob/v2026.10/drivers/mmc/sunxi_mmc.c), [MMC Kconfig](https://github.com/u-boot/u-boot/blob/v2026.10/drivers/mmc/Kconfig), [MMC Makefile](https://github.com/u-boot/u-boot/blob/v2026.10/drivers/mmc/Makefile), [Anbernic H700 defconfig](https://github.com/u-boot/u-boot/blob/v2026.10/configs/anbernic_rg35xx_h700_defconfig).
+
+Disposition: this narrows the *native SPL SD-card transfer* path only. It is not a bus trace and does not rule out DMA/other masters in `sunxi_board_init()`, display/VE/DE, other peripheral paths, BL31 or secure world. It does not identify Linux's exact runtime kernel driver. No target access occurred, and no owner gate changes.
