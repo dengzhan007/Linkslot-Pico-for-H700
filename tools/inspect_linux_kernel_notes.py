@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import struct
@@ -85,7 +84,7 @@ def parse_kernel_notes_report(report_text: str) -> dict[str, Any]:
     )
     kernel_release_line = next(
         (line.strip() for line in report_text.splitlines()
-         if line.startswith("Linux ") and " # " in line),
+         if line.startswith("Linux ") and re.search(r"\\s#[0-9]+\\s", line)),
         None,
     )
     return {
