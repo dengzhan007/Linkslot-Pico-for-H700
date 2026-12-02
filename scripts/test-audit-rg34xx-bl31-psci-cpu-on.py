@@ -157,6 +157,11 @@ def main() -> int:
     assert module.WORDS[0x48009968] == 0x8B2388A3
     assert module.WORDS[0x4800996C] == 0xD61F0060
     assert module.WORDS[0x48009980] == 0x97FFFF98
+    assert module.WORDS[0x480098B0] == 0x2A0003E4
+    assert module.WORDS[0x480098B4] == 0xAA0103E0
+    assert module.WORDS[0x480098B8] == 0xAA0203E1
+    assert module.WORDS[0x480098BC] == 0xAA0303E2
+    assert module.WORDS[0x4800982C] == 0x53001E80  # target MPIDR Aff0 -> helper core index
     assert module.decode_bl_target(0x48009980, module.WORDS[0x48009980]) == 0x480097E0
     assert module.decode_bl_target(0x48009830, module.WORDS[0x48009830]) == 0x480029B8
     assert module.decode_b_target(0x480029B8, module.WORDS[0x480029B8]) == 0x48002EB8
