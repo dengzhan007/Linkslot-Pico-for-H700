@@ -980,9 +980,11 @@ def main() -> int:
         0x48002F30: 0x52880300,  # start of auxiliary per-core address calculation
         0x48002F40: 0xB9400060,  # read 0x09010060 + 4*core
         0x48002F48: 0xB9000060,  # write 0x09010060 + 4*core
-        0x48002F58: 0xB9400001,  # read 0x70000450 + 4*core
-        0x48002F60: 0xB9000001,  # conditional write 0x70000450 + 4*core
-        0x48002F80: 0xB9400001,  # final per-core word read
+        0x48002F58: 0xB9400001,  # read 0x07000470 + 4*core
+        0x48002F5C: 0x321F0021,  # set bit1 in the per-core AON word
+        0x48002F60: 0xB9000001,  # write 0x07000470 + 4*core
+        0x48002F80: 0xB9400001,  # read 0x70000450 + 4*core
+        0x48002F90: 0xB9000001,  # conditional write 0x70000450 + 4*core
     }
     for address, expected in affinity_cpu_state_register_sites.items():
         if read_word(raw, address) != expected:
@@ -1854,10 +1856,10 @@ def main() -> int:
                 {"pc": "0x48002f18", "operation": "write", "register": "AON clamp-side word", "address": "0x07000444"},
                 {"pc": "0x48002f40", "operation": "read", "register": "unclassified CPUX_CFG per-core word", "address_formula": "0x09010060 + 4*core"},
                 {"pc": "0x48002f48", "operation": "write", "register": "unclassified CPUX_CFG per-core word", "address_formula": "0x09010060 + 4*core"},
-                {"pc": "0x48002f58", "operation": "read", "register": "unclassified per-core system word", "address_formula": "0x70000450 + 4*core"},
-                {"pc": "0x48002f60", "operation": "conditional write", "register": "unclassified per-core system word", "address_formula": "0x70000450 + 4*core", "value": "0xff"},
-                {"pc": "0x48002f5c", "operation": "read", "register": "unclassified per-core AON word", "address_formula": "0x07000470 + 4*core"},
+                {"pc": "0x48002f58", "operation": "read", "register": "unclassified per-core AON word", "address_formula": "0x07000470 + 4*core"},
                 {"pc": "0x48002f60", "operation": "write", "register": "unclassified per-core AON word", "address_formula": "0x07000470 + 4*core", "mask": "bit1"},
+                {"pc": "0x48002f80", "operation": "read", "register": "unclassified per-core system word", "address_formula": "0x70000450 + 4*core"},
+                {"pc": "0x48002f90", "operation": "conditional write", "register": "unclassified per-core system word", "address_formula": "0x70000450 + 4*core", "value": "0xff"}
             ],
             "status_poll": {"pc": "0x48002ed0", "address": "0x09010080", "mask_formula": "1 << (core + 0x10)", "behavior": "poll until the selected status bit is set"},
             "computed_per_core_words": {
