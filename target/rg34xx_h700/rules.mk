@@ -18,11 +18,11 @@ ifeq ($(H700_WDT_P0_ENABLE),yes)
 ifneq ($(H700_MINIMAL_BOOT),yes)
 $(error H700_WDT_P0_ENABLE requires H700_MINIMAL_BOOT=yes)
 endif
-H700_WDT_P0_FEED_COUNT_VALID := $(shell printf '%s\n' '$(strip $(H700_WDT_P0_FEED_COUNT))' | grep -Eq '^[1-8]$' && echo yes)
+H700_WDT_P0_FEED_COUNT_VALID := $(shell case '$(strip $(H700_WDT_P0_FEED_COUNT))' in 1|2|3|4|5|6|7|8) echo yes;; *) echo no;; esac)
 ifneq ($(H700_WDT_P0_FEED_COUNT_VALID),yes)
 $(error H700_WDT_P0_FEED_COUNT must be an integer from 1 to 8)
 endif
-H700_WDT_P0_DELAY_VALID := $(shell printf '%s\n' '$(strip $(H700_WDT_P0_DELAY_ITERATIONS))' | grep -Eq '^[1-9][0-9]{0,8}$' && echo yes)
+H700_WDT_P0_DELAY_VALID := $(shell case '$(strip $(H700_WDT_P0_DELAY_ITERATIONS))' in [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) echo yes;; *) echo no;; esac)
 ifneq ($(H700_WDT_P0_DELAY_VALID),yes)
 $(error H700_WDT_P0_DELAY_ITERATIONS must be an integer from 1 to 999999999)
 endif
