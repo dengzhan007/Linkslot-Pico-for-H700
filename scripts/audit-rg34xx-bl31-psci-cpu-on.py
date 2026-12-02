@@ -142,7 +142,40 @@ WORDS = {
     0x48002b88: 0x52801e02, 0x48002b8c: 0xb9000002,
     0x48002b90: 0x52800160, 0x48002b94: 0xb9000020,
     0x48002b98: 0xd65f03c0,
-    # System-off/reset callback ownership and low-level handoff.
+    # Follow-on SoC reinitialization helper reached from suspend-finish.
+    0x48002a1c: 0xd2820000, 0x48002a20: 0xf2a06040,
+    0x48002a24: 0xb900001f, 0x48002a28: 0xb9400401,
+    0x48002a2c: 0x52800020, 0x48002a30: 0x531b1021,
+    0x48002a34: 0x11008021, 0x48002a38: 0x7102483f,
+    0x48002a3c: 0x540000a8, 0x48002a40: 0x900000a0,
+    0x48002a44: 0x52801262, 0x48002a48: 0x911c8000,
+    0x48002a4c: 0x14001f31, 0x48002a50: 0xd2821002,
+    0x48002a54: 0x12800003, 0x48002a58: 0xf2a06042,
+    0x48002a5c: 0x53047c01, 0x48002a60: 0x11004000,
+    0x48002a64: 0xd37e6c21, 0x48002a68: 0x7102841f,
+    0x48002a6c: 0xb8226823, 0x48002a70: 0x54ffff61,
+    0x48002a74: 0xd2838002, 0x48002a78: 0x52800000,
+    0x48002a7c: 0xf2a06042, 0x48002a80: 0x53047c01,
+    0x48002a84: 0x11004000, 0x48002a88: 0xd37e6c21,
+    0x48002a8c: 0x7102801f, 0x48002a90: 0xb822683f,
+    0x48002a94: 0x54ffff61, 0x48002a98: 0xd2828401,
+    0x48002a9c: 0x52941403, 0x48002aa0: 0x52800000,
+    0x48002aa4: 0xf2a06041, 0x48002aa8: 0x72b41403,
+    0x48002aac: 0x927e7402, 0x48002ab0: 0x11001000,
+    0x48002ab4: 0x7101d01f, 0x48002ab8: 0xb8216843,
+    0x48002abc: 0x54ffff81, 0x48002ac0: 0xd2830401,
+    0x48002ac4: 0x52800000, 0x48002ac8: 0xf2a06041,
+    0x48002acc: 0x3200c3e3, 0x48002ad0: 0x927e7402,
+    0x48002ad4: 0x11001000, 0x48002ad8: 0x7101d01f,
+    0x48002adc: 0xb8216843, 0x48002ae0: 0x54ffff81,
+    0x48002ae4: 0xd2823081, 0x48002ae8: 0x12800000,
+    0x48002aec: 0xf2a06041, 0x48002af0: 0xb9000020,
+    0x48002af4: 0xb9000420, 0x48002af8: 0xb9000820,
+    0x48002afc: 0xb9000c20, 0x48002b00: 0xb9020020,
+    0x48002b04: 0xb9020420, 0x48002b08: 0xb9020820,
+    0x48002b0c: 0xb9020c20, 0x48002b10: 0xd2820000,
+    0x48002b14: 0xf2a06040, 0x48002b18: 0x52800061,
+    0x48002b1c: 0xb9000001, 0x48002b20: 0xd65f03c0,    # System-off/reset callback ownership and low-level handoff.
     0x48002584: 0x94002063, 0x48002588: 0x97fffe50,
     0x4800258c: 0xd503207f, 0x4800259c: 0x94004e5e,
     0x480025a8: 0x97fffe4c, 0x480025ac: 0x94004e5a,
@@ -716,6 +749,7 @@ DISASSEMBLY_WINDOWS = (
     ("psci_suspend_finish_callback_dma_reinit", 0x480026c4, 0x34),
     ("dma_irq_restore_helper_480029e8", 0x480029e8, 0x18),
     ("dma_irq_en0_update_helper_48002a04", 0x48002a04, 0x18),
+    ("psci_suspend_finish_soc_reinit_helper_48002a1c", 0x48002a1c, 0x108),
     ("dma_suspend_resume_helper_48002bd0", 0x48002bd0, 0x24),
     ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x78),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
@@ -1090,6 +1124,38 @@ def main() -> int:
         raise RuntimeError("pwr_domain_suspend_finish core0 gate changed")
     if decode_b_target(0x48002BF0, read_word(raw, 0x48002BF0)) != 0x48002A1C:
         raise RuntimeError("suspend resume SoC setup tail branch changed")
+    soc_reinit_words = {
+        0x48002A1C: 0xD2820000,  # base 0x03001000
+        0x48002A24: 0xB900001F,  # write zero to 0x03001000
+        0x48002A28: 0xB9400401,  # read 0x03001004 selector
+        0x48002A3C: 0x540000A8,  # data-dependent branch to 0x48002a50
+        0x48002A6C: 0xB8226823,  # table write of -1 at 0x03001080 + index*4
+        0x48002A90: 0xB822683F,  # table write of zero at 0x03001c00 + index*4
+        0x48002AB8: 0xB8216843,  # table write 0xa0a0a0a0 at 0x03001420 + index*4
+        0x48002ADC: 0xB8216843,  # table write 0x01010101 at 0x03001820 + index*4
+        0x48002AF0: 0xB9000020,  # write -1 to 0x03001184
+        0x48002B00: 0xB9020020,  # write -1 to 0x03001384
+        0x48002B1C: 0xB9000001,  # write 3 to 0x03001000
+    }
+    for address, expected in soc_reinit_words.items():
+        if read_word(raw, address) != expected:
+            raise RuntimeError("PSCI suspend-finish SoC reinit instruction changed at 0x%08x" % address)
+    if decode_cond_branch_target(0x48002A3C, read_word(raw, 0x48002A3C)) != 0x48002A50:
+        raise RuntimeError("SoC reinit selector branch changed")
+    soc_reinit_info = {
+        "helper": "0x48002a1c",
+        "base_argument_from_suspend_finish": "0x03001000",
+        "gate": {"read_pc": "0x48002a28", "address": "0x03001004", "branch_pc": "0x48002a3c", "branch_target": "0x48002a50", "condition": "W1 > 0x92 takes table-write path; otherwise branches to 0x4800a710"},
+        "table_write_path": [
+            {"address_range": "0x03001080..0x030010a4", "stride": 4, "value": "0xffffffff"},
+            {"address_range": "0x03001c00..0x03001c24", "stride": 4, "value": "0x00000000"},
+            {"address_range": "0x03001420..0x03001490", "stride": 4, "value": "0xa0a0a0a0"},
+            {"address_range": "0x03001820..0x03001890", "stride": 4, "value": "0x01010101"},
+            {"address_range": "0x03001184..0x03001190 and 0x03001384..0x03001390", "stride": 4, "value": "0xffffffff"},
+            {"address": "0x03001000", "value": "0x00000003"}
+        ],
+        "scope": "Separate SoC reinitialization helper reached after the suspend-finish DMA IRQ_EN update; these addresses are outside the cited DMA controller aperture and their field semantics are unclassified.",
+    }
     dma_pm_words = {
         0x48002A08: 0xB9400001,  # ldr w1,[x0] => DMA_IRQ_EN(0)
         0x48002A0C: 0x121E7421,  # and w1,w1,#0xfffffffc
@@ -1990,6 +2056,7 @@ def main() -> int:
         },
         "disassembly_file": "PSCI-CALLBACK-DISASSEMBLY.txt",
         "dma_pm_irq_configuration": dma_pm_info,
+        "psci_suspend_finish_soc_reinit": soc_reinit_info,
         "psci_affinity_info": {
             "function_id": "0x%08x" % PSCI_AFFINITY_INFO_AARCH64,
             "standard_member": "PSCI_AFFINITY_INFO (SMC64)",
