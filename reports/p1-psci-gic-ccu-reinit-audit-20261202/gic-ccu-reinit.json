@@ -19,19 +19,31 @@
     "helper_end_exclusive": "0x48002bd0",
     "condition": "preceding common on-finish helper result != -35",
     "base_argument": "0x03001000",
-    "base_source": "H700-family sun50iw9p1-clk.dtsi allwinner,clk-init CPUX space 0x03001000 size 0x1000",
+    "base_source": "sun50iw9p1-clk.dtsi allwinner,clk-init node maps CPUX clock-controller space at 0x03001000 size 0x1000; family CCU layout independently cross-checked against CrealityTech/sonic_pad_os@7f37a7fbf4ad59907034715e3d967b9177de1cd4 U-Boot clock_sun50iw9.h and SPL arch/clock.h",
     "writes": [
       {
         "pc": "0x48002bac",
         "address": "0x03001080",
-        "value": "0xffffffff"
+        "offset": "0x080",
+        "value": "0xffffffff",
+        "family_layout": "inside reserved gap 0x07c..0x10f; no named field"
       },
       {
         "pc": "0x48002bc4",
-        "address_range": "0x03001400..0x0300141c",
-        "count": 8,
+        "address": "0x03001400",
+        "offset": "0x400",
+        "register": "PLL1_TUN (PLL1/CPUX tuning)",
+        "value": "0xa0a0a0a0",
+        "family_layout": "named by family U-Boot/SPL sun50iw9 CCU layout"
+      },
+      {
+        "pc": "0x48002bc4",
+        "address_range": "0x03001404..0x0300141c",
+        "offset_range": "0x404..0x41c",
+        "count": 7,
         "stride": 4,
-        "value": "0xa0a0a0a0"
+        "value": "0xa0a0a0a0",
+        "family_layout": "inside reserved area 0x404..0x4ff"
       }
     ],
     "instruction_words": [
@@ -88,7 +100,7 @@
         "0xd65f03c0"
       ]
     ],
-    "field_semantics": "offsets +0x80 and +0x400..+0x41c are not named in the public sun50iw9 CCU header; remain unclassified",
+    "field_semantics": "Family U-Boot clock_sun50iw9.h and SPL arch/clock.h both identify offset 0x400 as pll1_tun (PLL1/CPUX tuning) and reserve 0x404..0x4ff; offset 0x080 is within reserved_0x07c[148]. This is family-layout evidence, not an exact stock RG34XX monitor/silicon source match; PLL1_TUN bit semantics and reserved-area hardware behavior are unqualified.",
     "initial_handoff_invocation": "not evidenced"
   },
   "pwr_domain_suspend_finish_gic": {
