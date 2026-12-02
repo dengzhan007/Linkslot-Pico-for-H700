@@ -74,6 +74,14 @@ RETENTION_SELECTOR_SHIFT = 17
 RETENTION_BANK_STRIDE_SHIFT = 20
 WORDS = {
     0x480026b4: 0x9400013a,  # pwr_domain_on_finish -> 0x48002b9c
+    0x48002b9c: 0x11020001, 0x48002ba0: 0x12800002,
+    0x48002ba4: 0x52941403, 0x48002ba8: 0x72b41403,
+    0x48002bac: 0xb9000022, 0x48002bb0: 0x11100001,
+    0x48002bb4: 0x11108000, 0x48002bb8: 0x2a0103e2,
+    0x48002bbc: 0x11001021, 0x48002bc0: 0x6b00003f,
+    0x48002bc4: 0xb9000043, 0x48002bc8: 0x54ffff81,
+    0x48002bcc: 0xd65f03c0,
+    0x480026b4: 0x9400013a,  # pwr_domain_on_finish -> 0x48002b9c
     0x480029bc: 0xa9bf7bfd, 0x480029c0: 0x900000a1,
     0x480029c4: 0x9117e021, 0x480029cc: 0xf9000001,
     0x48009dec: 0x97ffe2f4,
@@ -763,7 +771,6 @@ DISASSEMBLY_WINDOWS = (
     ("dma_suspend_resume_helper_48002bd0", 0x48002bd0, 0x24),
     ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x78),
     ("pwr_domain_on_finish_soc_reinit_48002b9c", 0x48002b9c, 0x34),
-    ("psci_suspend_finish_gic_distributor_reinit_48002a1c", 0x48002a1c, 0x108),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
     ("system_off_twi_slave_address_global", 0x48001c50, 0x160),
@@ -1188,6 +1195,19 @@ def main() -> int:
         0x48002BB0, 0x48002BB4, 0x48002BB8, 0x48002BBC, 0x48002BC0,
         0x48002BC4, 0x48002BC8, 0x48002BCC,
     )
+    on_finish_soc_reinit_expected_words = {
+        0x480026B4: 0x9400013A,
+        0x48002B9C: 0x11020001, 0x48002BA0: 0x12800002,
+        0x48002BA4: 0x52941403, 0x48002BA8: 0x72B41403,
+        0x48002BAC: 0xB9000022, 0x48002BB0: 0x11100001,
+        0x48002BB4: 0x11108000, 0x48002BB8: 0x2A0103E2,
+        0x48002BBC: 0x11001021, 0x48002BC0: 0x6B00003F,
+        0x48002BC4: 0xB9000043, 0x48002BC8: 0x54FFFF81,
+        0x48002BCC: 0xD65F03C0,
+    }
+    for address, expected in on_finish_soc_reinit_expected_words.items():
+        if read_word(raw, address) != expected:
+            raise RuntimeError("pwr_domain_on_finish CCU helper instruction changed at 0x%08x" % address)
     if decode_bl_target(0x480026B4, read_word(raw, 0x480026B4)) != ON_FINISH_SOC_REINIT_START:
         raise RuntimeError("pwr_domain_on_finish CCU helper call target changed")
     on_finish_soc_reinit_info = {
