@@ -21,11 +21,12 @@ env:
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
   SOURCE_IMAGE_SHA256: 6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0
-  P0_RAW_SHA256: 18e38aa96a4a67d1bf1562602ff3ae21a011ed9207db6876246052b44ded2019
-  P0_RAW_BYTES: "8976"
-  P0_ARTIFACT_ID: "15607647764"
-  # P0 + CPUCFG probe + isolated DRAM scratch source: minimal LK link regression / run 46887822031
-  # @ 529fab52. The raw, manifest and build settings were read back from the
+  P0_RAW_SHA256: 527cfcee59b335251154a613915700f888e57dccf34512c41a4614c5a01ebc29
+  P0_RAW_BYTES: "9212"
+  P0_RUN_ID: "46897210270"
+  P0_ARTIFACT_NAME: "h700-minimal-lk-bl33-packaging-46897210270"
+  # P0 + CPUCFG/GICD + scratch + P2 system-register source: minimal LK link regression run 46897210270
+  # @ 285c512e. The raw, manifest and build settings were read back from the
   # settings were independently read back from the downloaded artifact before
   # updating these pins: configuration reports feed_count 48 and delay
   # iterations 4,000,000, the raw is 7,924 B and hashes to the pin above, and
@@ -133,10 +134,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .ci/baseos/work/rg34xx build/p0
+          # Resolve the artifact by run id and exact name instead of a raw id, so a
+          # new raw does not need an out-of-band API call to discover the numeric id.
+          # The raw is still gated by P0_RAW_BYTES and P0_RAW_SHA256 below.
+          ARTIFACT_ID=$(curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${P0_RUN_ID}/artifacts" \
+            | python3 -c 'import json,os,sys; data=json.load(sys.stdin); name=os.environ["P0_ARTIFACT_NAME"]; hits=[a for a in data.get("artifacts",[]) if a.get("name")==name and not a.get("expired")]; sys.exit("artifact lookup failed: %d matches for %s in run %s" % (len(hits), name, os.environ["P0_RUN_ID"])) if len(hits)!=1 else print(hits[0]["id"])')
+          echo "resolved artifact id ${ARTIFACT_ID} for run ${P0_RUN_ID}"
           curl --fail --location --silent --show-error \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${P0_ARTIFACT_ID}/zip" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
             -o build/p0/host-link-artifact.zip
           unzip -p build/p0/host-link-artifact.zip result/lk-bl33-overlay-wdt-p0-hardware-optin.bin \
             > .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw
