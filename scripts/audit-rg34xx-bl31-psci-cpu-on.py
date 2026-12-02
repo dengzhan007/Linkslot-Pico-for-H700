@@ -2483,6 +2483,7 @@ def main() -> int:
         "- Monitor: 107,216 bytes; SHA-256 `%s`." % digest,
         "- Platform-ops table `0x480165f8` has nine 64-bit entries: affinst_standby, affinst_on, affinst_off, affinst_suspend, affinst_on_finish, affinst_suspend_finish, system_off, system_reset, get_sys_suspend_power_state.",
         "- Slots 0–5 are selected by dispatcher loads at table offsets +0x00, +0x08, +0x10, +0x18, +0x20 and +0x28; their load/call sites are pinned in the JSON report.",
+        "- SMC64 FID `0xC4000004` maps through the fast-call table to `PSCI_AFFINITY_INFO` handler `0x480097e0`; it calls CPU-state helper `0x48002eb8` via trampoline `0x480029b8`. The helper reads `C0_CPU_STATUS`, `DBG_REG0` and `C0_RST_CTRL`, and contains writes to `DBG_REG0` and `C0_RST_CTRL`. This is a callable SMC path, not initial-handoff activity, and it is not a passive register probe.",
         "- Slot 1 affinst_on reaches CPU_ON helper `0x48002d78`; slot 3 affinst_suspend saves CCU state through `0x48001790`; slot 5 affinst_suspend_finish restores via `0x480018d8` and tail-branches to slot 4 affinst_on_finish.",
         "- Slot 7 system_reset references `Sunxi System Reset` messages and calls helper `0x48001ec8`; slot 6 system_off calls helper `0x48001ed8`.",
         "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
