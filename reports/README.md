@@ -2,6 +2,10 @@
 
 ## Index
 
+### 2026-12-02 — P1 matched-BL31 PSCI AFFINITY_INFO path is callable but side-effecting
+
+- [`p1-psci-affinity-info-audit-20261202/`](p1-psci-affinity-info-audit-20261202/README.md) — CI #614 pins the matched monitor's SMC64 FID `0xC4000004` dispatch, handler argument remapping and full per-core helper. A valid request polls `C0_CPU_STATUS` and can modify `DBG_REG0`, AON clamp/reset state and per-core words; this is not a passive read probe and is not evidence the path ran during initial BL33 handoff. CPU1–CPU3 remain UNKNOWN; all memory gates stay closed. Machine-readable summary: [`psci-affinity-info.json`](p1-psci-affinity-info-audit-20261202/psci-affinity-info.json).
+
 ### 2026-12-02 — RG34XX inventory re-capture: boot-chain fingerprints unchanged, runtime owners visible
 
 - [`rg34xx-inventory-20261202/`](rg34xx-inventory-20261202/README.md) — a second full read-only inventory on the same stock card, run with `scripts/run-rg34xx-inventory.ps1` at `865fca47`. Both Boot0 copies (`bf886995…`, `4701a85e…`), the TOC1 package (`e6c20e3a…`) and all four of its components, the kernel GNU build ID (`a1d211f8…`), the disk size and `MemTotal` are **identical** to 2026-11-22, so the stock chain has not drifted and the capture path is repeatable. Adds read-only runtime channels that were not in the first pass: display (720×480 @ 60.2 fps, `mgr0 … iommu[1]`, fb IOVA `0xff800000`), UART0 bootargs only, I2C/PMIC AXP2202 on `twi5`, input devices, TEE/ION (config on, `/dev/tee0` absent, `api uid mismatch`), CPU power and the two bounded SID cells (`0x6c00` matches no pinned vendor literal; OPP still `not_approved`). `0x030f0000` is claimed by `/iommu@030f0000` **at Linux time only**. The BL31 retention page is still `NO_MAPPING_OBSERVED_AT_SAMPLE` / `BLOCKED_OWNERSHIP_NOT_PROVEN`, `/sys/kernel/debug/cma` was not exported so CMA has no physical base this round, and `H700_MEMORY_LAYOUT_APPROVED` stays false. Raw cmdline/FDT (device serial) and vendor binaries are deliberately not published.
