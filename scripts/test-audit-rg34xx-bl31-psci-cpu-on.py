@@ -294,7 +294,14 @@ def main() -> int:
     assert module.CCU_PLL1_TUN_RESERVED_END == 0x500
     assert module.CCU_RESERVED_GAP_START == 0x07C
     assert module.CCU_RESERVED_GAP_END == 0x110
-    # Family register layout: +0x400 is PLL1_TUN; +0x404..+0x4ff reserved.
+    assert module.SUN50IW9_CCU_LAYOUT_REPO == "CrealityTech/sonic_pad_os"
+    assert module.SUN50IW9_CCU_LAYOUT_COMMIT == "7f37a7fbf4ad59907034715e3d967b9177de1cd4"
+    assert module.SUN50IW9_CCU_UBOOT_HEADER_BLOB == "1b6a62df041fd02581b0c2636bdd89464af58860"
+    assert module.SUN50IW9_CCU_SPL_HEADER_BLOB == "01598bfdbc13c30c89d62849c480ccc7130c0a4e"
+    assert module.SUN50IW9_CCU_IMPLEMENTATION_BLOB == "a40464482bfba02f8199834e07fa421ba514a98d"
+    assert module.CCU_PLL1_TUN_RESERVED_START == 0x404
+    assert module.CCU_PLL1_TUN_RESERVED_END == 0x500
+    # Family sources name PLL1_TUN structurally but provide no exact H700 bit contract.    # Family register layout: +0x400 is PLL1_TUN; +0x404..+0x4ff reserved.
     assert module.CCU_PLL1_TUN_OFFSET < module.CCU_PLL1_TUN_RESERVED_START
     assert module.CCU_PLL1_TUN_RESERVED_START <= 0x41C < module.CCU_PLL1_TUN_RESERVED_END
     assert module.CCU_RESERVED_GAP_START <= 0x080 < module.CCU_RESERVED_GAP_END
