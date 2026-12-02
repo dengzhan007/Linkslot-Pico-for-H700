@@ -459,9 +459,7 @@ machine-readable JSON: [dma-irq-paths.json](https://github.com/dengzhan007/Links
 
 ### 2026-12-02 PSCI GIC distributor and CCU/CPUX callback writes
 
-Workflow [#640](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199)
-and artifact [#15598275216](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199/artifacts/15598275216)
-extend the matched-BL31 PSCI path audit beyond the dynamic DMA IRQ_EN writes.
+Primary workflow [#640](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199) and artifact [#15598275216](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199/artifacts/15598275216) trace the matched-BL31 PSCI GIC/CCU paths. Follow-up source-layout CI [#642](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46870030511) and source-provenance CI [#646](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46871415330), artifact [#15597238301](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46871415330/artifacts/15597238301), pin the family register layout and the missing PLL1_TUN programming semantics.
 
 `pwr_domain_suspend_finish` (ops slot 5) reaches `0x48002a1c` only when
 target state is 2 and target Aff0 is 0. Its base is `0x03021000`, matching
@@ -490,7 +488,9 @@ evidence, not an exact stock RG34XX source/silicon match. The corresponding
 family `clock_sun50iw9.c` has no `pll1_tun` programming reference, and the
 U-Boot/SPL structure headers provide no bit masks or programming sequence.
 The effect of writing `0xa0a0a0a0` to `PLL1_TUN` and any behavior of the
-reserved words therefore remain unknown. These stores
+reserved words therefore remain unknown. The public family clock implementation
+has no `pll1_tun` programming reference; CI #646 pins this absence rather than
+filling the gap with H616 or another SoC's bit definitions. These stores
 must not be relabelled as DMA channel register activity. They are also
 request-driven and are not initial-handoff evidence.
 
