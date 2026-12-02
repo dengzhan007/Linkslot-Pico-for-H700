@@ -1,0 +1,135 @@
+{
+  "schema": "rg34xx-matched-bl31-psci-affinity-info-audit-v1",
+  "date": "2026-12-02",
+  "target": "RG34XX non-SP / Allwinner H700",
+  "monitor": {
+    "size_bytes": 107216,
+    "sha256": "676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31"
+  },
+  "workflow": {
+    "run_number": 614,
+    "run_id": 46844534953,
+    "conclusion": "success",
+    "artifact_id": 15586280716
+  },
+  "function": {
+    "fid": "0xc4000004",
+    "standard_name": "PSCI_AFFINITY_INFO",
+    "smc_abi_arguments": {
+      "target_affinity": "X1",
+      "lowest_affinity_level": "X2"
+    },
+    "fast_dispatch_table": "0x48017f58",
+    "index_expression": "(FID + 0x3bffffff) mod 2^32",
+    "dispatch_index": 3,
+    "table_byte": "0x04",
+    "dispatch_pc": "0x48009980",
+    "handler": "0x480097e0",
+    "handler_arguments": {
+      "target_affinity": "X0",
+      "lowest_affinity_level": "X1"
+    },
+    "aff0_extract_pc": "0x4800982c",
+    "aff0_argument": "W0 = target_affinity[7:0]",
+    "helper_trampoline": "0x480029b8",
+    "helper_start": "0x48002eb8",
+    "helper_end_exclusive": "0x48002f9c",
+    "helper_return_pc": "0x48002f98"
+  },
+  "status_poll": {
+    "pc": "0x48002ed0",
+    "address": "0x09010080",
+    "register": "C0_CPU_STATUS",
+    "mask": "1 << (Aff0 + 0x10)",
+    "behavior": "poll until selected status bit is set"
+  },
+  "paths": {
+    "selector_call": "0x48002ee4 -> 0x48002d18",
+    "path_a": [
+      {
+        "pcs": [
+          "0x48002efc",
+          "0x48002f04"
+        ],
+        "operation": "read-modify-write",
+        "register": "DBG_REG0",
+        "address": "0x090100c0",
+        "effect": "clear bit (1 << Aff0)"
+      },
+      {
+        "pcs": [
+          "0x48002f10",
+          "0x48002f18"
+        ],
+        "operation": "read-modify-write",
+        "register": "AON clamp-side word",
+        "address": "0x07000444",
+        "effect": "set bit (1 << Aff0)"
+      },
+      {
+        "pcs": [
+          "0x48002f20",
+          "0x48002f28"
+        ],
+        "operation": "read-modify-write",
+        "register": "C0_RST_CTRL",
+        "address": "0x09010000",
+        "effect": "set bit (1 << Aff0)"
+      }
+    ],
+    "path_b": [
+      {
+        "pcs": [
+          "0x48002f40",
+          "0x48002f48"
+        ],
+        "operation": "read-modify-write",
+        "address_formula": "0x09010060 + 4*Aff0",
+        "effect": "clear bit 8",
+        "field_semantics": "unclassified"
+      },
+      {
+        "pcs": [
+          "0x48002f58",
+          "0x48002f60"
+        ],
+        "operation": "read-modify-write",
+        "address_formula": "0x07000470 + 4*Aff0",
+        "effect": "set bit 1",
+        "field_semantics": "unclassified"
+      },
+      {
+        "pcs": [
+          "0x48002f64",
+          "0x48002f6c"
+        ],
+        "operation": "read-modify-write",
+        "address_formula": "0x09010060 + 4*Aff0",
+        "effect": "set bit 0",
+        "field_semantics": "unclassified"
+      }
+    ],
+    "common_tail": [
+      {
+        "pcs": [
+          "0x48002f80",
+          "0x48002f90"
+        ],
+        "operation": "read plus conditional write",
+        "address_formula": "0x70000450 + 4*Aff0",
+        "condition": "current word != 0xff",
+        "write_value": "0xff",
+        "field_semantics": "unclassified"
+      }
+    ]
+  },
+  "p1_disposition": {
+    "callable_smc_path": true,
+    "invocation_during_initial_bl33_handoff": "not evidenced",
+    "passive_read_probe": false,
+    "cpu1_cpu3_at_bl33_entry": "UNKNOWN",
+    "H700_MEMORY_LAYOUT_APPROVED": false,
+    "scratch_or_canary_authorized": false,
+    "hardware_io_performed": false
+  }
+}
