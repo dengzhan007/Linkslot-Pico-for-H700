@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "status": "decoded",
+  "kernel_release_line": "Linux rg34xx 4.9.170 #19 SMP PREEMPT Tue May 26 13:58:08 CST 2026 aarch64 Linux",
+  "kernel_notes_sha256": "6065c1a7ae894047f0e902551811b39d0c5a11b5afd894083eae46497d56e12d",
+  "build_id": "a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68",
+  "build_id_source": "/sys/kernel/notes: ELF NT_GNU_BUILD_ID note",
+  "build_id_note": {
+    "offset": 0,
+    "name": "GNU",
+    "type": 3,
+    "type_name": "NT_GNU_BUILD_ID",
+    "name_size": 4,
+    "descriptor_size": 20,
+    "descriptor_hex": "a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68"
+  },
+  "captured_note_prefix_bytes": 36,
+  "interpretation": "Identifies the running linked kernel build; it does not reveal the source commit or prove that a matching source tree is available.",
+  "input_file": "kernel-driver-provenance.txt"
+}

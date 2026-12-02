@@ -13,3 +13,6 @@ reports/p0-wdt-heartbeat-20261202/** -text
 reports/p0-wdt-heartbeat-v2-20261202/** -text
 reports/p0-wdt-heartbeat-v3-20261202/** -text
 reports/uart-diag-watchdog-20261202/** -text
+
+# RG34XX inventory re-capture (2026-12-02): checksummed text evidence must survive clones.
+reports/rg34xx-inventory-20261202/** -text

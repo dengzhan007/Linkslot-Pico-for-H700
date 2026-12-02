@@ -1,0 +1,132 @@
+{
+  "schema": "rg34xx-dram-pfn-kpage-metadata-v1",
+  "kernel_release": "4.9.170",
+  "pfn": "0x40000",
+  "page": {
+    "start": "0x40000000",
+    "end_exclusive": "0x40001000",
+    "bl31_source_window": [
+      "0x40000000",
+      "0x40000140"
+    ],
+    "source_window_inside_page": true
+  },
+  "raw": {
+    "kpageflags_bytes_hex": "2c00000000000000",
+    "kpageflags_u64_little_endian": "0x2c",
+    "kpagecount_bytes_hex": "0000000000000000",
+    "kpagecount_page_mapcount": 0
+  },
+  "secondary_page_0x60000000": {
+    "pfn": "0x60000",
+    "page": {
+      "start": "0x60000000",
+      "end_exclusive": "0x60001000"
+    },
+    "raw": {
+      "kpageflags_bytes_hex": "0004000000000000",
+      "kpageflags_u64_little_endian": "0x400",
+      "kpagecount_bytes_hex": "81ffffffffffffff",
+      "kpagecount_page_mapcount": 18446744073709551489
+    },
+    "set_flags": [
+      "BUDDY"
+    ],
+    "classification": "INCONSISTENT_OR_RACY_KPAGE_METADATA",
+    "gate": "BLOCKED_OWNERSHIP_NOT_PROVEN",
+    "ownership_proven": false,
+    "free_scratch_eligible": false
+  },
+  "kernel_memory_context": {
+    "iomem": {
+      "present": true,
+      "status": "READ_OK",
+      "captured_lines": 43
+    },
+    "zoneinfo": {
+      "present": true,
+      "status": "READ_OK",
+      "captured_lines": 159
+    },
+    "buddyinfo": {
+      "present": true,
+      "status": "READ_OK",
+      "captured_lines": 5
+    },
+    "pagetypeinfo": {
+      "present": true,
+      "status": "READ_OK",
+      "captured_lines": 29
+    },
+    "meminfo": {
+      "present": true,
+      "status": "READ_OK",
+      "captured_lines": 73
+    }
+  },
+  "kpf_flags": {
+    "locked": false,
+    "error": false,
+    "referenced": true,
+    "uptodate": true,
+    "dirty": false,
+    "lru": true,
+    "active": false,
+    "slab": false,
+    "writeback": false,
+    "reclaim": false,
+    "buddy": false,
+    "mmap": false,
+    "anon": false,
+    "swapcache": false,
+    "swapbacked": false,
+    "compound_head": false,
+    "compound_tail": false,
+    "huge": false,
+    "unevictable": false,
+    "hwpoison": false,
+    "nopage": false,
+    "ksm": false,
+    "thp": false,
+    "balloon": false,
+    "zero_page": false,
+    "idle": false,
+    "reserved": false,
+    "mlocked": false,
+    "mappedtodisk": false,
+    "private": false,
+    "private_2": false,
+    "owner_private": false,
+    "arch": false,
+    "uncached": false,
+    "softdirty": false
+  },
+  "set_flags": [
+    "REFERENCED",
+    "UPTODATE",
+    "LRU"
+  ],
+  "interpretation": {
+    "page_mapped": false,
+    "anonymous_page": false,
+    "active_lru": false,
+    "on_buddy_free_list": false,
+    "linux_pg_reserved": false,
+    "page_mapcount": 0,
+    "page_owner_available": false,
+    "process_identity": "NOT_IDENTIFIED",
+    "single_sample_only": true,
+    "conclusion": "No mapping observed in this sample; ownership is still unproven."
+  },
+  "classification": "NO_MAPPING_OBSERVED_AT_SAMPLE",
+  "gate": "BLOCKED_OWNERSHIP_NOT_PROVEN",
+  "H700_MEMORY_LAYOUT_APPROVED": false,
+  "hardware_applied": 0,
+  "source_code_references": {
+    "uapi": "https://github.com/gregkh/linux/blob/v4.9.170/include/uapi/linux/kernel-page-flags.h",
+    "proc_page": "https://github.com/gregkh/linux/blob/v4.9.170/fs/proc/page.c",
+    "internal": "https://github.com/gregkh/linux/blob/v4.9.170/include/linux/kernel-page-flags.h"
+  },
+  "source_match_limit": "KPF definitions and proc implementation checked against upstream stable v4.9.170; exact vendor build-ID source tree not recovered.",
+  "safety_note": "The page must not be treated as free scratch. This sample does not prove the BL31 snapshot/restore corrupts it; safe use requires proof of exact save-before-training, restore-before-Linux-resume, and CPU/DMA/cache quiescence."
+}
