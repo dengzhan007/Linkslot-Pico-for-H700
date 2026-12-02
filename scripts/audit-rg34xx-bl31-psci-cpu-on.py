@@ -1810,6 +1810,28 @@ def main() -> int:
             "psci_plat_pm_ops_getter_string_present": True,
         },
         "disassembly_file": "PSCI-CALLBACK-DISASSEMBLY.txt",
+        "psci_affinity_info": {
+            "function_id": "0x%08x" % PSCI_AFFINITY_INFO_AARCH64,
+            "standard_member": "PSCI_AFFINITY_INFO (SMC64)",
+            "fast_dispatch_table": "0x%08x" % PSCI_AFFINITY_INFO_FAST_TABLE,
+            "dispatch_index": affinity_index,
+            "dispatch_table_byte": "0x%02x" % raw[affinity_table_offset + affinity_index],
+            "dispatch_target": "0x%08x" % PSCI_AFFINITY_INFO_DISPATCH_ENTRY,
+            "handler": "0x%08x" % PSCI_AFFINITY_INFO_HANDLER,
+            "target_affinity_parameter": "x1 / w0 at handler entry (MPIDR affinity value)",
+            "lowest_affinity_level_parameter": "x2 / w1 at handler entry",
+            "cpu_state_helper_trampoline": "0x480029b8",
+            "cpu_state_helper": "0x%08x" % PSCI_AFFINITY_INFO_CPU_STATE_HELPER,
+            "cpu_cfg_accesses": [
+                {"pc": "0x48002ed0", "operation": "read", "register": "C0_CPU_STATUS", "address": "0x09010080"},
+                {"pc": "0x48002efc", "operation": "read", "register": "DBG_REG0", "address": "0x090100c0"},
+                {"pc": "0x48002f04", "operation": "write", "register": "DBG_REG0", "address": "0x090100c0"},
+                {"pc": "0x48002f20", "operation": "read", "register": "C0_RST_CTRL", "address": "0x09010000"},
+                {"pc": "0x48002f28", "operation": "write", "register": "C0_RST_CTRL", "address": "0x09010000"},
+            ],
+            "scope": "Callable SMC request path only; not evidence of invocation during BL33 entry.",
+            "safety": "Not a passive register probe: the helper contains DBG_REG0 and C0_RST_CTRL read-modify-write sites.",
+        },
         "power_management_path_candidates": {
             "slot_3_function": {
                 "entry": "0x%08x" % table[3],
