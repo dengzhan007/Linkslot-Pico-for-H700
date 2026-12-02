@@ -9,6 +9,13 @@ $verifier = Join-Path $PSScriptRoot "h700-firstboot-verdict.ps1"
 if (-not (Test-Path -LiteralPath $verifier -PathType Leaf)) {
     throw "Firstboot verdict script is missing: $verifier"
 }
+$tokens = $null
+$parseErrors = $null
+[System.Management.Automation.Language.Parser]::ParseFile($verifier, [ref]$tokens, [ref]$parseErrors) | Out-Null
+if ($parseErrors.Count -gt 0) {
+    $parseErrors | Format-List | Out-String | Write-Host
+    throw "h700-firstboot-verdict.ps1 has PowerShell parse errors."
+}
 
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ("h700-firstboot-test-" + [guid]::NewGuid().ToString("N"))
 [void](New-Item -ItemType Directory -Path $root -Force)
