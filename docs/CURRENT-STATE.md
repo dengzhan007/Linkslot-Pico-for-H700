@@ -103,9 +103,9 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**并已完成三次实机冷启动**：2026-12-01 19:30 打出 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；2026-12-01 19:51 同卡不再进入 native（`STOCK_DISPATCH_ATTEMPT_CONSUMED`，原因是 stock 侧 `baseos-update` 回写 pinned loader）；2026-12-02 08:47 诊断块完整捕获、看门狗 armed 确认（同为 `PASS_WITH_FALLBACK_BOOT`）。
 
-当前有价值的下一步（诊断窗口已经很短，先解决"时间不够"这件事）：在 `h700_minimal_boot()` 的诊断块**之后**加**有界**喂狗循环，长度按"即使崩也只多撑几秒"设计——16.7 s 窗口只够打印，不够做任何真实工作（PIO/PI12 访问、DRAM 回读、把控制权交给 pinned LK）。喂狗必须是可数的，不能变成无界循环。之后才谈"从 proof-of-entry 进入真实工作"。
+**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** 要点只有三条：P0 是有界喂狗（16.7 s 只够打印，不够做任何真实工作）；P4 之前不得把 B 的服务塞进 32 KiB extent；卡"首启后被 `baseos-update` 回写"属 P5 要定的开发循环问题，不是产品行为。
 
-重复实验的代价已明确：候选只活一次启动，重刷整卡（1.5 GB）即可恢复；设备侧的 `-before.bin` 也能用 `dd` 重新武装，但那是一次独立授权的写卡操作，失败时的兜底是重刷镜像。**不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
+**不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
 
 并行继续不依赖该实机测试的 host-only B/C 预集成：纯业务模型、配置格式、状态机、ABI 和 mock 回归可继续实现并做 AArch32/AArch64 检查，但不得计作 B/C 已开始或验收，不得接入假定未经验证 H700 行为的硬件路径。root ADB 的 PFN / CPU 状态采集不属于当前自动工作；不得反复要求用户执行。
 
