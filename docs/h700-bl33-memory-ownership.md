@@ -203,6 +203,47 @@ package was built from this binary, and no device ran it. It does not approve
 any physical memory range, heap/stack/DMA allocation or bootloader handoff.
 `H700_MEMORY_LAYOUT_APPROVED` remains unset.
 
+
+### 2026-12-02 P0 v3 silicon runtime corroboration — bounded evidence only
+
+The one-shot RG34XX non-SP P0 v3 run provides a real-silicon observation that was
+not available to the earlier host-only BL31 trace:
+
+- Whole-card image SHA-256:
+  `9733a8611e9e9a657ccb95583ce1ea542e8d250cc404cc51aa4c8d29334a0698`.
+- P0 raw A32 image: 7,924 bytes, SHA-256
+  `76ad32262558a3860d15586e1f2739c6ae20c4c25af06ca87626a4ded151bd76`.
+- The BL33 diagnostic captured `DIAG_SP=0x4a003edc`, an observed stack-pointer
+  sample at offset `+0x3edc) inside the active loader extent
+  `[0x4a000000,0x4a008000)`. This is one instantaneous SP value, not a
+  measured maximum stack depth or a stack-bound proof.
+- Heartbeats `0x01` through `0x2f` were contiguous from `+16.962 s` to
+  `+176.636 s`, a span of **159.674 s**. Their 46 intervals were
+  3.429–3.522 s. The 180 s receive-only capture contained no stock BOOT0,
+  Linux banner or login marker after the LK entry marker.
+- The classifier result is
+  `PASS_P0_FEED_EXTENDS_WINDOW` (exit 9, truncated tail: 47 of 48 expected).
+  The exact serial evidence is archived under
+  `reports/p0-wdt-heartbeat-v3-20261202/` on the `reports` branch.
+
+**What this adds:** the actual CPU0 BL33 path, including the exercised code,
+its live stack state and the watchdog/UART operations, remained operational on
+the physical H700 for at least the observed 159.674 s after entry. This is
+silicon corroboration of one bounded execution trace; it is stronger than the
+earlier emulator-only observation for that path.
+
+**What it does not add:** the run did not instrument DRAM bus transactions,
+did not observe CPU1–CPU3, did not sample DMA channel state or descriptors,
+and did not observe secure-world asynchronous activity, other bus masters or
+cache aliases. It cannot prove that the whole 32 KiB extent is exclusively
+owned by BL33, that unexercised bytes are safe, or that another master cannot
+write into the extent. It was one cold boot, not a repeatability test.
+
+The P0 runtime witness therefore **does not change** any memory gate:
+`H700_MEMORY_LAYOUT_APPROVED` remains false. It does not authorize a canary,
+a write-pattern test or another cold boot.
+
+
 ## 4. Consequence for Linkslot and mGBA
 
 The namespaced AArch32 mGBA static archive is approximately 1.78 MiB, larger than the current 896 KiB BL33 package ceiling. It should not be linked into the BL33 image under the current size policy.
