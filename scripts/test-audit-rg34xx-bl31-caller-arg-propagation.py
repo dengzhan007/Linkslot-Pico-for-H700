@@ -24,7 +24,8 @@ def main() -> int:
     assert module.label(0x030F0000) == "IOMMU"
     assert module.label(0x030F0FFF) == "IOMMU"
     assert module.label(0x03100000) is None
-    assert module.label(0x03009000) == "SYS_CFG"
+    assert module.label(0x03000400) == "SYS_CFG"
+    assert module.label(0x03009000) is None
     assert module.register_name(0x03002000) == "DMA_IRQ_EN0"
     assert module.register_name(0x03002004) == "DMA_IRQ_EN1"
     assert module.register_name(0x03002108) == "DMA_CH0_LLI_ADDR"
