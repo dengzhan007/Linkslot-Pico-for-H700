@@ -12,7 +12,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: h700-uart-native-reproduction-${{ github.ref }}
+  group: h700-p0-wdt-native-reproduction-${{ github.ref }}
   cancel-in-progress: false
 
 env:
