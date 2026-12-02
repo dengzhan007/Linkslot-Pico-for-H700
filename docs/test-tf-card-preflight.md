@@ -279,6 +279,12 @@ mountvol /E                                        # 本次流程结束后恢复
 
 `mountvol /N` 是全局设置，期间插入的任何可移动盘都不会自动分配盘符；忘记 `/E` 会导致后续 U 盘"插了没反应"，流程结束务必恢复。
 
+**实测补充（2026-12-02 14:12，v3 写卡）：`mountvol /N` 挡不住安全软件的卷级挂载，真正的防线是只读钳制。** 当次流程是 `mountvol /N` → `diskpart clean` → 整盘写入 → 写后立刻 `Set-Disk -IsReadOnly $true` → 读回。写入+读回 `RESULT=MATCH`，但随后火绒仍把卡扫了出来，Windows 又把 FAT32 boot 分区挂成 `I: BASEOS`（盘符分配发生在卷被驱动挂载之后，`/N` 管不到这条路径）。此时再读一次整盘：**SHA-256 仍然是 `9733a861…`，第二次 `RESULT=MATCH`，零字节变化。**
+
+结论：火绒能不能"看到"盘不重要，能不能**写**才重要；`Set-Disk -IsReadOnly $true` 把设备钳成只读后，卷级挂载与扫描都写不进去。因此正确顺序是**写完立刻置只读，然后才谈离线或拔卡**（可移动介质不支持 `Set-Disk -IsOffline`，会返回 `Not Supported: Removable media cannot be set to offline`，别指望这条）。想减少挂载本身，再用 `mountvol I: /P` 或 `fsutil volume dismount` 收尾，但它们只是清理，不是保证。
+
+判定口径不变：只读钳制后读回整卡 hash = 期望值 → 允许上机；出现任何数据区差异 → 重写，不得上机。
+
 ## 4.6 执行顺序建议（先基线，后候选）
 
 | 轮次 | 写什么 | 观察 | 若失败说明 |
