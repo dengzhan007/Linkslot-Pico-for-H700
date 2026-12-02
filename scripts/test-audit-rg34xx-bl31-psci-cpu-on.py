@@ -289,6 +289,15 @@ def main() -> int:
     on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
     assert on_finish_reinit_window[1] == 0x48002B9C and on_finish_reinit_window[2] == 0x34
     assert module.ON_FINISH_SOC_REINIT_WORD_ADDRESSES == tuple(range(0x48002B9C, 0x48002BD0, 4))
+    assert module.CCU_PLL1_TUN_OFFSET == 0x400
+    assert module.CCU_PLL1_TUN_RESERVED_START == 0x404
+    assert module.CCU_PLL1_TUN_RESERVED_END == 0x500
+    assert module.CCU_RESERVED_GAP_START == 0x07C
+    assert module.CCU_RESERVED_GAP_END == 0x110
+    # Family register layout: +0x400 is PLL1_TUN; +0x404..+0x4ff reserved.
+    assert module.CCU_PLL1_TUN_OFFSET < module.CCU_PLL1_TUN_RESERVED_START
+    assert module.CCU_PLL1_TUN_RESERVED_START <= 0x41C < module.CCU_PLL1_TUN_RESERVED_END
+    assert module.CCU_RESERVED_GAP_START <= 0x080 < module.CCU_RESERVED_GAP_END
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
     expected_banks = {
