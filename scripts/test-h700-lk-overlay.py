@@ -79,7 +79,7 @@ def main() -> None:
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
 
-    for tool in ("clang", "ld.lld", "llvm-nm", "llvm-objcopy", "llvm-objdump", "readelf", "git"):
+    for tool in ("clang", "ld.lld", "llvm-nm", "llvm-objcopy", "llvm-objdump", "readelf", "git", "make"):
         if not shutil.which(tool):
             raise RuntimeError("required tool missing: " + tool)
 
@@ -879,6 +879,59 @@ SECTIONS
         f"raw_bytes={p0_raw.stat().st_size}\nruntime_end=0x{p0_end:08x}\n",
         encoding="utf-8",
     )
+
+    # Exercise the real LK make-rule guards without compiling or linking a target.
+    rules_probe = out / "h700-wdt-p0-rules-probe.mk"
+    rules_probe.write_text(
+        "GET_LOCAL_DIR = .\n"
+        f"include {repo_root / 'platform/h700/rules.mk'}\n"
+        f"include {repo_root / 'target/rg34xx_h700/rules.mk'}\n"
+        "all:\n"
+        "\t@printf 'OBJS=%s\\n' '$(OBJS)'\n"
+        "\t@printf 'DEFINES=%s\\n' '$(DEFINES)'\n",
+        encoding="utf-8",
+    )
+    rules_base = [
+        "make", "--no-print-directory", "-s", "-f", str(rules_probe), "all",
+        "H700_MEMORY_LAYOUT_APPROVED=yes",
+        "H700_MEMBASE=0x4a000000", "H700_MEMSIZE=0x8000",
+    ]
+    default_rules_output = run(rules_base, out / "wdt-p0-rules-default.log")
+    if "h700_watchdog_p0.o" in default_rules_output or "H700_WDT_P0_ENABLE=1" in default_rules_output:
+        raise RuntimeError("default LK make rules unexpectedly enable the P0 watchdog writer")
+    p0_rules_args = rules_base + [
+        "H700_MINIMAL_BOOT=yes", "H700_UART0_DEBUG_ENABLE=yes",
+        "H700_WDT_P0_ENABLE=yes", "H700_WDT_P0_FEED_COUNT=2",
+        "H700_WDT_P0_DELAY_ITERATIONS=16",
+    ]
+    p0_rules_output = run(p0_rules_args, out / "wdt-p0-rules-optin.log")
+    if "h700_watchdog_p0.o" not in p0_rules_output or "H700_WDT_P0_ENABLE=1" not in p0_rules_output:
+        raise RuntimeError("valid P0 make configuration did not add the writer and compile-time defines")
+
+    def expect_p0_make_failure(extra_args, expected_text, label):
+        proc = subprocess.run(
+            rules_base + ["H700_WDT_P0_ENABLE=yes"] + extra_args,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+        )
+        (out / ("wdt-p0-rules-" + label + ".log")).write_text(proc.stdout, encoding="utf-8")
+        if proc.returncode == 0 or expected_text not in proc.stdout:
+            raise RuntimeError("P0 make-rule guard did not reject " + label + " configuration")
+
+    expect_p0_make_failure(["H700_MINIMAL_BOOT=yes", "H700_WDT_P0_FEED_COUNT=2",
+                            "H700_WDT_P0_DELAY_ITERATIONS=16"],
+                           "requires H700_UART0_DEBUG_ENABLE=yes", "missing-uart")
+    expect_p0_make_failure(["H700_UART0_DEBUG_ENABLE=yes", "H700_WDT_P0_FEED_COUNT=2",
+                            "H700_WDT_P0_DELAY_ITERATIONS=16"],
+                           "requires H700_MINIMAL_BOOT=yes", "not-minimal")
+    expect_p0_make_failure(["H700_MINIMAL_BOOT=yes", "H700_UART0_DEBUG_ENABLE=yes",
+                            "H700_WDT_P0_FEED_COUNT=9", "H700_WDT_P0_DELAY_ITERATIONS=16"],
+                           "FEED_COUNT must be an integer from 1 to 8", "feed-count-overflow")
+    expect_p0_make_failure(["H700_MINIMAL_BOOT=yes", "H700_UART0_DEBUG_ENABLE=yes",
+                            "H700_WDT_P0_FEED_COUNT=2"],
+                           "DELAY_ITERATIONS must be an integer from 1 to 999999999", "missing-delay")
+    print("PASS: default P0 make rules keep watchdog writer disabled")
+    print("PASS: valid P0 make configuration adds bounded writer and defines")
+    print("PASS: missing UART/minimal mode and invalid feed/delay values fail closed")
 
     for required in ("target_early_init", "target_init"):
         if required not in linked_symbols:
