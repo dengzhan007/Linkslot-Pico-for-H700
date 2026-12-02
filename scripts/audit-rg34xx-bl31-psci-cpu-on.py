@@ -1250,10 +1250,10 @@ def main() -> int:
             "clock_implementation": {
                 "path": "lichee/brandy-2.0/u-boot-2018/arch/arm/mach-sunxi/clock_sun50iw9.c",
                 "blob": SUN50IW9_CCU_IMPLEMENTATION_BLOB,
-                "pll1_tun_register_reference_found": false,
-                "programming_mask_or_field_semantics_found": false
+                "pll1_tun_register_reference_found": False,
+                "programming_mask_or_field_semantics_found": False
             },
-            "exact_rg34xx_h700_bitfield_contract_available": false
+            "exact_rg34xx_h700_bitfield_contract_available": False
         },
         "instruction_words": [
             {"pc": "0x%08x" % address, "word": "0x%08x" % read_word(raw, address)}
