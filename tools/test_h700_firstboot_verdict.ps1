@@ -46,19 +46,34 @@ function Invoke-Classifier {
     )
 
     $arguments = @(
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-File", $verifier,
-        "-LogPath", $Fixture.LogPath
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', $verifier,
+        '-LogPath', $Fixture.LogPath
     )
     if ($ExpectedHeartbeatCount -gt 0) {
-        $arguments += @("-ExpectedHeartbeatCount", [string]$ExpectedHeartbeatCount)
+        $arguments += @('-ExpectedHeartbeatCount', [string]$ExpectedHeartbeatCount)
     }
-    $output = (& powershell.exe @arguments 2>&1 | Out-String)
-    $exitCode = $LASTEXITCODE
-    return [pscustomobject]@{ Output = $output; ExitCode = $exitCode }
-}
 
+    $quotedArguments = foreach ($argument in $arguments) {
+        '"' + ([string]$argument).Replace('"', '\\"') + '"'
+    }
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = (Get-Command powershell.exe).Source
+    $startInfo.Arguments = ($quotedArguments -join ' ')
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    [void]$process.Start()
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    return [pscustomobject]@{ Output = ($stdout + "`n" + $stderr); ExitCode = $process.ExitCode }
+}
 function Assert-Contains {
     param([string]$Text, [string]$Needle, [string]$Message)
     if (-not $Text.Contains($Needle)) { throw $Message }
