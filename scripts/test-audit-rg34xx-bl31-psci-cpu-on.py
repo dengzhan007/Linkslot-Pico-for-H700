@@ -239,12 +239,12 @@ def main() -> int:
     assert module.DMA_IRQ_EN1 == 0x03002004
     dma_windows = {item[0] for item in module.DISASSEMBLY_WINDOWS}
     assert {
-        "psci_off_callback_dma_irq_mask",
+        "psci_off_callback_dma_irq_en0_update",
         "psci_on_finish_callback_dma_irq_restore",
-        "psci_suspend_callback_dma_irq_mask",
+        "psci_suspend_callback_dma_irq_en0_update",
         "psci_suspend_finish_callback_dma_reinit",
         "dma_irq_restore_helper_480029e8",
-        "dma_irq_mask_helper_48002a04",
+        "dma_irq_en0_update_helper_48002a04",
         "dma_suspend_resume_helper_48002bd0",
         "dma_resume_irq_reset_and_soc_setup_48002b24",
     }.issubset(dma_windows)
