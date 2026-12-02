@@ -1050,6 +1050,87 @@ def main() -> int:
     for address, expected in affinity_cpu_state_register_sites.items():
         if read_word(raw, address) != expected:
             raise RuntimeError("PSCI_AFFINITY_INFO CPUCFG helper changed at 0x%08x" % address)
+    # DMA-controller IRQ programming is performed by PSCI power callbacks.
+    # The DMA base is passed interprocedurally in w0; these helpers target the
+    # DMA_IRQ_EN words, not the channel ENABLE/LLI registers.
+    dma_pm_call_targets = {
+        0x48002670: 0x48002A04,  # pwr_domain_off -> DMA IRQ_EN(0) RMW
+        0x480028AC: 0x48002A04,  # pwr_domain_suspend -> DMA IRQ_EN(0) RMW
+        0x480026A8: 0x480029E8,  # pwr_domain_on_finish -> IRQ_EN(1/0) restore
+        0x480026F0: 0x48002BD0,  # pwr_domain_suspend_finish -> DMA/SoC resume init
+        0x48002BE0: 0x48002B24,  # resume init -> DMA IRQ_EN(0) clear + SoC setup
+    }
+    for call_pc, target in dma_pm_call_targets.items():
+        if decode_bl_target(call_pc, read_word(raw, call_pc)) != target:
+            raise RuntimeError("PSCI DMA PM helper call changed at 0x%08x" % call_pc)
+    dma_base_materializers = {
+        0x48002668: 0x52840000, 0x4800266C: 0x72A06040,
+        0x480028A4: 0x52840000, 0x480028A8: 0x72A06040,
+        0x480026A0: 0x52840000, 0x480026A4: 0x72A06040,
+        0x48002BD4: 0x52840000, 0x48002BD8: 0x72A06040,
+    }
+    for address, expected in dma_base_materializers.items():
+        if read_word(raw, address) != expected:
+            raise RuntimeError("DMA controller base materialization changed at 0x%08x" % address)
+    if decode_cond_branch_target(0x480028A0, read_word(raw, 0x480028A0)) != 0x480028C4:
+        raise RuntimeError("pwr_domain_suspend DMA IRQ path state gate changed")
+    if decode_cond_branch_target(0x48002664, read_word(raw, 0x48002664)) != 0x48002674:
+        raise RuntimeError("pwr_domain_off DMA IRQ path error gate changed")
+    if decode_cond_branch_target(0x48002698, read_word(raw, 0x48002698)) != 0x480026B8:
+        raise RuntimeError("pwr_domain_on_finish DMA IRQ path error gate changed")
+    if decode_cond_branch_target(0x480026E4, read_word(raw, 0x480026E4)) != 0x4800285C:
+        raise RuntimeError("pwr_domain_suspend_finish state gate changed")
+    if decode_imm19_branch_target(0x480026EC, read_word(raw, 0x480026EC)) != 0x4800285C:
+        raise RuntimeError("pwr_domain_suspend_finish core0 gate changed")
+    if decode_b_target(0x48002BF0, read_word(raw, 0x48002BF0)) != 0x48002A1C:
+        raise RuntimeError("suspend resume SoC setup tail branch changed")
+    dma_pm_words = {
+        0x48002A08: 0xB9400001,  # ldr w1,[x0] => DMA_IRQ_EN(0)
+        0x48002A0C: 0x121E7421,  # and w1,w1,#0xfffffffc
+        0x48002A10: 0x321B0C21,  # orr w1,w1,#0x1e0
+        0x48002A14: 0xB9000001,  # str w1,[x0] => DMA_IRQ_EN(0)
+        0x480029E8: 0x11001001,  # add w1,w0,#4 => DMA_IRQ_EN(1)
+        0x480029F4: 0xB9000022,  # write 0xff to DMA_IRQ_EN(1)
+        0x480029F8: 0x52803D21,  # mov w1,#0x1e9
+        0x480029FC: 0xB9000001,  # write 0x1e9 to DMA_IRQ_EN(0)
+        0x48002B38: 0xB900003F,  # write 0 to DMA_IRQ_EN(0)
+    }
+    for address, expected in dma_pm_words.items():
+        if read_word(raw, address) != expected:
+            raise RuntimeError("PSCI DMA IRQ instruction changed at 0x%08x" % address)
+    dma_pm_info = {
+        "controller_base": "0x%08x" % DMA_CONTROLLER_BASE,
+        "family_register_contract": {
+            "DMA_IRQ_EN(x)": "base + 0x000 + 4*x (interrupt enable register)",
+            "DMA_ENABLE(channel)": "base + 0x100 + 0x40*channel (channel enable register)",
+            "DMA_LLI_ADDR(channel)": "base + 0x108 + 0x40*channel (descriptor address register)",
+            "family_source": "qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f:drivers/dma/sunxi-dma.c; CONFIG_ARCH_SUN50IW9 branch",
+            "source_scope": "H700-family reference; not a byte-identical source match for the stock RG34XX kernel",
+        },
+        "callbacks": {
+            "slot2_pwr_domain_off": {"entry": "0x4800264c", "helper_call_pc": "0x48002670", "helper": "0x48002a04", "condition": "common off helper result != -35"},
+            "slot3_pwr_domain_suspend": {"entry": "0x48002878", "helper_call_pc": "0x480028ac", "helper": "0x48002a04", "condition": "affinity level matches and target state != 2"},
+            "slot4_pwr_domain_on_finish": {"entry": "0x48002680", "helper_call_pc": "0x480026a8", "helper": "0x480029e8", "condition": "common on-finish helper result != -35"},
+            "slot5_pwr_domain_suspend_finish": {"entry": "0x480026c4", "helper_call_pc": "0x480026f0", "helper": "0x48002bd0", "condition": "target state == 2 and Aff0 == 0"},
+        },
+        "writes": {
+            "0x48002a04": {"target": "DMA_IRQ_EN(0)", "address": "0x%08x" % DMA_IRQ_EN0, "sequence": "read old; AND 0xfffffffc; OR 0x1e0; write back"},
+            "0x480029e8": {"targets": ["DMA_IRQ_EN(1)", "DMA_IRQ_EN(0)"], "addresses": ["0x%08x" % DMA_IRQ_EN1, "0x%08x" % DMA_IRQ_EN0], "values": ["0xff", "0x1e9"]},
+            "0x48002b24": {"target": "DMA_IRQ_EN(0)", "address": "0x%08x" % DMA_IRQ_EN0, "value": "0"},
+            "0x48002b24_other_writes": {"addresses": ["0x03001180", "0x03001100", "0x03001400..0x0300141c"], "note": "adjacent SoC control/clock-window writes; not classified as DMA registers here"},
+        },
+        "channel_registers": {
+            "DMA_ENABLE": "no access observed in the pinned callback/helper windows",
+            "DMA_LLI_ADDR": "no access observed in the pinned callback/helper windows",
+            "interpretation": "These traced PM paths configure/clear DMA interrupt-enable words; they do not show an LLI submission or channel START write.",
+        },
+        "limits": [
+            "The whole-image scanner did not propagate the caller-supplied DMA base through these helper calls; its zero channel-address count did not include these dynamic-base IRQ_EN accesses.",
+            "The family driver defines the offsets as IRQ enable registers; exact target silicon bit semantics and masks 0x1e0/0x1e9 are not independently qualified for this monitor.",
+            "No DMA transfer, descriptor ownership, BL33-extent access, or callback invocation during initial handoff is established.",
+        ],
+    }
+
     suspend_level_table = list(struct.unpack_from(
         "<3Q", raw, SUSPEND_LEVEL_TABLE - BASE
     ))
@@ -1895,6 +1976,7 @@ def main() -> int:
             "psci_plat_pm_ops_getter_string_present": True,
         },
         "disassembly_file": "PSCI-CALLBACK-DISASSEMBLY.txt",
+        "dma_pm_irq_configuration": dma_pm_info,
         "psci_affinity_info": {
             "function_id": "0x%08x" % PSCI_AFFINITY_INFO_AARCH64,
             "standard_member": "PSCI_AFFINITY_INFO (SMC64)",
