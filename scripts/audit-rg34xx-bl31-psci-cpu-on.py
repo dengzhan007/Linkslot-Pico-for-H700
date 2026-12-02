@@ -72,7 +72,10 @@ WORDS = {
     0x480086dc: 0xd61f00a0,
     # PSCI_AFFINITY_INFO SMC64 dispatch and CPU-state helper.
     0x4800989c: 0xa9be7bfd, 0x480098b0: 0x2a0003e4,
-    0x480098c0: 0x37f00444, 0x48009948: 0x12b88003,
+    0x480098b0: 0x2a0003e4, 0x480098b4: 0xaa0103e0,
+    0x480098b8: 0xaa0203e1, 0x480098bc: 0xaa0303e2,
+    0x480098c0: 0x37f00444, 0x4800982c: 0x53001e80,
+    0x48009948: 0x12b88003,
     0x48009958: 0xd0000065, 0x4800995c: 0x913d60a5,
     0x48009960: 0x386348a3, 0x48009964: 0x10000065,
     0x48009968: 0x8b2388a3, 0x4800996c: 0xd61f0060,
@@ -968,6 +971,16 @@ def main() -> int:
         raise RuntimeError("PSCI_AFFINITY_INFO dispatch target changed")
     if decode_bl_target(0x48009830, read_word(raw, 0x48009830)) != 0x480029B8:
         raise RuntimeError("PSCI_AFFINITY_INFO CPU-state helper call changed")
+    handler_argument_words = {
+        0x480098B0: 0x2A0003E4,  # copy function ID to w4
+        0x480098B4: 0xAA0103E0,  # move SMC X1 target affinity to handler X0
+        0x480098B8: 0xAA0203E1,  # move SMC X2 lowest affinity level to handler X1
+        0x480098BC: 0xAA0303E2,
+        0x4800982C: 0x53001E80,  # extract target MPIDR Aff0 to w0
+    }
+    for address, expected in handler_argument_words.items():
+        if read_word(raw, address) != expected:
+            raise RuntimeError("PSCI_AFFINITY_INFO handler argument flow changed at 0x%08x" % address)
     if decode_b_target(0x480029B8, read_word(raw, 0x480029B8)) != PSCI_AFFINITY_INFO_CPU_STATE_HELPER:
         raise RuntimeError("PSCI_AFFINITY_INFO CPU-state helper trampoline changed")
     affinity_cpu_state_register_sites = {
