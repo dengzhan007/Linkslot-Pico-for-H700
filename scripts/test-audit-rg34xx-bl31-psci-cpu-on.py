@@ -249,6 +249,22 @@ def main() -> int:
         "dma_resume_irq_reset_and_soc_setup_48002b24",
     }.issubset(dma_windows)
 
+    # The suspend-finish callback continues into a separate, unclassified
+    # SoC reinitialization helper based at 0x03001000, outside the DMA aperture.
+    assert module.WORDS[0x48002A1C] == 0xD2820000
+    assert module.WORDS[0x48002A24] == 0xB900001F
+    assert module.WORDS[0x48002A28] == 0xB9400401
+    assert module.WORDS[0x48002A3C] == 0x540000A8
+    assert module.decode_cond_branch_target(0x48002A3C, module.WORDS[0x48002A3C]) == 0x48002A50
+    assert module.WORDS[0x48002A6C] == 0xB8226823
+    assert module.WORDS[0x48002A90] == 0xB822683F
+    assert module.WORDS[0x48002AB8] == 0xB8216843
+    assert module.WORDS[0x48002ADC] == 0xB8216843
+    assert module.WORDS[0x48002AF0] == 0xB9000020
+    assert module.WORDS[0x48002B00] == 0xB9020020
+    assert module.WORDS[0x48002B1C] == 0xB9000001
+    assert any(window[0] == "psci_suspend_finish_soc_reinit_helper_48002a1c" for window in module.DISASSEMBLY_WINDOWS)
+
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
     expected_banks = {
