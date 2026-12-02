@@ -29,7 +29,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；2026-12-02 实机诊断确认 capsule watchdog 在 BL33 入口仍 armed，P0 v1 仅打印 1/8 心跳且因延迟顺序缺陷未能判定喂狗效果；P0 v2 时序修复与分块安全判读已落地，镜像待重建；32 KiB 槽位 ownership 与重复冷启动仍未闭合，按 roadmap P0–P5 推进 |
+| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；P0 v2 整卡候选已由 #38 host 构建并经独立 zstd/整卡 SHA 校验，五项 preflight readback 全 true；用户已授权绑定精确 SHA 的一次性实机冷启动，尚待写卡读回与 UART 采集。32 KiB 槽位 ownership 和重复冷启动仍未闭合；A 未闭合，按 roadmap P0–P5 推进 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -44,10 +44,10 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门)
-hardware_applied            = 3         (2026-12-01 88d6ec75…；2026-12-02 91e08006…、4935c4e5…；三份镜像的一次性授权均已消费)
+hardware_applied            = 3         (前三次实机候选；P0 v2 新授权待执行，未计入)
 ```
 
-任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权。2026-12-01 那次一次性执行授权**不延续**到第二次冷启动，也不延续到任何其他镜像。
+任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。P0 v2 当前已有一个绑定整卡 SHA 的一次性实机授权待执行；精确镜像、范围及限制以 [CURRENT-STATE.md](CURRENT-STATE.md) §5 为准。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权；此前所有一次性授权均不延续到第二次冷启动或其他镜像。
 
 ## 分支地图与清理状态
 

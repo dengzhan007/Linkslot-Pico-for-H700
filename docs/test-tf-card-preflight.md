@@ -159,7 +159,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 判读：P0 心跳序列合格时打印 `P0 verdict: PASS_HEARTBEATS_ONLY`；若 boot fallback 随后出现，整体 boot verdict 仍可能是 `PASS_WITH_FALLBACK_BOOT`（exit 6），这表示 P0 序列通过但没有取得持续启动权；心跳缺失、跳号或 feed error 则为 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。任何结果都不代表 BL33 内存所有权已获批准。
 
-## 3.7 P0 v2：时序修复后的候选（参数已定，镜像待构建，**未授权**）
+## 3.7 P0 v2：整卡候选已核验，已授权一次性实机执行（待执行）
 
 修复后的循环顺序固定为 **喂狗 → 打印本轮心跳 → 有界延迟**，因此"心跳 N"等价于"第 N 次喂狗已返回"。参数取值必须同时满足两个方向：
 
@@ -170,7 +170,16 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 **v2 判据：** 8 条心跳全部出现，且第 1 条与第 8 条首字节所属 chunk 的时间戳跨度 ≥ 16.7 s（`tools/h700-firstboot-verdict.ps1` 的 `-P0MinimumSequenceSpanSeconds`，默认 16.7；判读器按 raw `.bin` 字节偏移关联 chunk 长度，不要求完整心跳行落在单个串口读取块内）→ 阳性：喂狗确实在延展窗口。若心跳停在 8 条之前、且最后一次心跳到 stock BOOT0 的间隔约 16.7 s → 阴性：喂狗未生效，停在 P0，不得往 P1 推。跨度不足一个窗口时判读器一律拒绝，即使 8 条齐全。
 
-**产出 v2 之前必须完成的绑定：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_DELAY_ITERATIONS = 150000000` 与 `target/rg34xx_h700/init.c` 的循环顺序已改。三处 raw pin 已核实并更新：artifact ID `15566075429`（minimal-link #64 / run 46798747027 @ `695a12b68fd6b0e1e76523acaf55f602511a1b35`），raw `7924 B`，SHA-256 `933c1057bee83753682df63a6c355fa387334ceac68218eac42f6c60f7cc7f5b`。manifest 确认 feed_count=8、delay_iterations=150000000、raw fits 32 KiB、runtime_end `0x4a003f1c`，limits 全部保持 false。workflow 现在可对该精确 raw 做 pin 验证并构建全新整卡候选；候选 SHA 出炉后仍需新的“仅此 SHA”实机授权。写卡前仍需一次新的"仅此 SHA"授权。
+**v2 候选与逐 SHA 授权：** P0 v2 整卡来自 H700 P0 watchdog native SPL capsule reproduction #38 / run 46800952488 @ `e93c447fa40197c860fbb2b7a43bd4135671f897`，artifact #15567615837。内层 `.img.zst` 为 93,875,893 B、SHA-256 `3c26436c8a70cca544cf44eb3155a1f90fe6f1f2577b7f2face7924f04e1c0a0`；`zstd -t` 通过；解压后的整卡镜像为 1,498,415,104 B、SHA-256 `0279d25daabcc19edfae0de511bf0c3955999d29141e466035a1c792faa22003`。下载 artifact ZIP 的 SHA-256 为 `9756367c7f92975a26ba99ae0935269faa6a2d8a5c7181e219318e7d9494aa36`，三种 hash 用途不同。候选参数为 8 feeds / 150,000,000 iterations；raw LK SHA-256 `933c1057bee83753682df63a6c355fa387334ceac68218eac42f6c60f7cc7f5b`；capsule SHA-256 `344cbfc11cd9baa5aba0aa0fbed4548dbb1dcbe239829838c50e8cf5c81cff0e`；firmware SHA-256 `fe3603d69272a1d7a956cf8a688c9ad024835f952cf165780e05c673684daa36`。preflight 的五项 `readback_checks` 全 true、`source_unchanged=true`；仅修改 offset 8,192 B 起 131,072 B capsule 与 offset 197,132,288 B 起 287,232 B firmware。
+
+**一次性实机授权（已授予，待执行）：** 用户已授权该精确整卡 SHA `0279d25daabcc19edfae0de511bf0c3955999d29141e466035a1c792faa22003` 在 RG34XX 非 SP 上，通过一个专用可牺牲 TF 卡执行一次冷启动。写卡后须对整盘前 1,498,415,104 B 做完整读回，SHA 必须逐字节匹配；失败或设备身份不明时不得上电。receive-only UART 仅接 GND→P1、RXD→P3，TXD 悬空，115200 8N1，最多 120 秒。先确认串口采集已开始，再由操作者手动上电一次；不得重试或第二次启动，不得写 canary、RTC/GP 或其他 MMIO。原系统卡需物理拔出并保存。授权不提升内存所有权或产品资格标志。
+
+**写卡后采集命令：**
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\h700-firstboot-verdict.ps1 -Capture -Port COMx -Baud 115200 -Seconds 120 -Dir \"<输出目录>\" -ExpectedHeartbeatCount 8
+```
+仅在整卡读回 SHA 成功且串口端口唯一确认后运行；采集开始后手动上电一次。保存原始 `.log` 和 `.bin`，采集结束即停止，不为确认结果再次启动。
+
 
 ## 4. 写卡前人工检查
 
