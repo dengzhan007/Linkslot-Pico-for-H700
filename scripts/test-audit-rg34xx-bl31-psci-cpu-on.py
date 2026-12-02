@@ -226,6 +226,8 @@ def main() -> int:
     assert module.WORDS[0x480029FC] == 0xB9000001
     # System suspend-finish path clears IRQ_EN(0), then runs adjacent SoC setup.
     assert module.WORDS[0x48002B38] == 0xB900003F  # transient DMA_IRQ_EN(0) clear
+    assert module.WORDS[0x48002B48] == 0x529FFFE2  # mov w2,#0xffff
+    assert module.WORDS[0x48002B4C] == 0xB9000002  # write 0xffff to 0x03001100
     assert module.WORDS[0x48002B80] == 0xD2840080
     assert module.WORDS[0x48002B84] == 0xF2A06040
     assert module.WORDS[0x48002B88] == 0x52801E02
