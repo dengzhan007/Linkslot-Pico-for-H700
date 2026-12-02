@@ -41,8 +41,16 @@ def main() -> int:
     assert 0x48002CC0 in reachable and 0x48002CC4 in reachable, reachable
 
     literal_data = struct.pack("<II", 0x58000040, 0x090100C4)
-    words = module.literal_hits(literal_data)
+    words = module.raw_word_value_hits(literal_data)
     assert len(words) == 1 and words[0]["value"] == "0x090100c4", words
+
+    # Some AArch64 instruction encodings numerically fall inside the BL33 DRAM
+    # address range. They must be reported as raw-word candidates with decode
+    # metadata, never mistaken for load/store references.
+    eor_words = module.raw_word_value_hits(struct.pack("<II", 0x4A010000, 0x4A060106))
+    assert len(eor_words) == 2, eor_words
+    assert all(item["single_word_decode"]["mnemonic"] == "eor" for item in eor_words), eor_words
+    assert [item["value"] for item in eor_words] == ["0x4a010000", "0x4a060106"], eor_words
 
     assert module.label(0x03001000) == "CPUX_CCU"
     assert module.label(0x03001520) == "CPUX_CCU"
@@ -175,7 +183,7 @@ def main() -> int:
     )
     assert active_hit["mnemonic"] == "str", active_hit
     assert remainder_hit["mnemonic"] == "str", remainder_hit
-    bl33_literals = module.literal_hits(struct.pack("<II", 0x4A000040, 0x4A009000))
+    bl33_literals = module.raw_word_value_hits(struct.pack("<II", 0x4A000040, 0x4A009000))
     assert {item["window"] for item in bl33_literals} == {
         "BL33_ACTIVE_32K_LOADER_EXTENT", "BL33_NOMINAL_SLOT_REMAINDER"
     }, bl33_literals
