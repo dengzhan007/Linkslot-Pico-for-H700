@@ -26,6 +26,7 @@ RANGES = (
     (0x03002000, 0x03003000, "DMA"),
     (0x0300B000, 0x0300B400, "PIO"),
     (0x03000000, 0x03010000, "SID_SYS"),
+    (0x030F0000, 0x03100000, "IOMMU"),
     (0x07000000, 0x07010000, "AON_CPUCFG_PRCM"),
     (0x08100000, 0x08110000, "CPU_SUBSYSTEM"),
     (0x09010000, 0x09010200, "C0_CPUX_CFG"),
@@ -33,6 +34,40 @@ RANGES = (
 
 DMA_BASE = 0x03002000
 DMA_SECURITY_OFFSET = 0x20
+# H700-family CONFIG_ARCH_SUN50IW9 driver reference: 16 channels, 0x40-byte stride.
+# The exact RG34XX kernel config/build is not yet matched, so these are source labels,
+# not proof that all 16 channels exist or are active on this running unit.
+DMA_FAMILY_CHANNEL_COUNT = 16
+DMA_CHANNEL_STRIDE = 0x40
+DMA_CHANNEL_BASE_OFFSET = 0x100
+DMA_CHANNEL_REGISTERS = {
+    0x00: ("ENABLE", "channel enable/control"),
+    0x04: ("PAUSE", "channel pause control"),
+    0x08: ("LLI_ADDR", "linked-list descriptor address"),
+    0x0C: ("CFG", "channel configuration (source marked read-only)"),
+    0x10: ("CUR_SRC", "current source address (source marked read-only)"),
+    0x14: ("CUR_DST", "current destination address (source marked read-only)"),
+    0x18: ("BYTE_COUNT", "remaining byte count (source marked read-only)"),
+    0x1C: ("PARAM", "channel parameter (source marked read-only)"),
+}
+IOMMU_BASE = 0x030F0000
+IOMMU_CONTROL_REGISTERS = {
+    0x0010: ("RESET", "IOMMU reset control"),
+    0x0020: ("ENABLE", "IOMMU enable"),
+    0x0030: ("BYPASS", "per-master IOMMU bypass mask"),
+    0x0050: ("TTB", "translation-table base"),
+    0x0060: ("TLB_ENABLE", "TLB enable"),
+    0x0080: ("TLB_FLUSH_ENABLE", "TLB flush request"),
+    0x0084: ("TLB_INVALIDATE_MODE", "TLB invalidate mode"),
+    0x0088: ("TLB_INVALIDATE_START", "TLB invalidate start address"),
+    0x008C: ("TLB_INVALIDATE_END", "TLB invalidate end address"),
+    0x0090: ("TLB_INVALIDATE_ADDR", "TLB invalidate address"),
+    0x0094: ("TLB_INVALIDATE_MASK", "TLB invalidate address mask"),
+    0x0098: ("TLB_INVALIDATE_ENABLE", "TLB invalidate enable"),
+    0x0100: ("INT_ENABLE", "IOMMU interrupt enable mask"),
+    0x0104: ("INT_CLEAR", "IOMMU interrupt clear"),
+    0x0108: ("INT_STATUS", "IOMMU interrupt status"),
+}
 PIO_BASE = 0x0300B000
 # Source-family labels from the sun50iw9p1 pinctrl bank layout.
 # PH is bank 7 (7 * 0x24 = 0xfc); PI is bank 8 (8 * 0x24 = 0x120).
@@ -53,9 +88,30 @@ def label(address: int) -> str | None:
     return None
 
 def dma_register(address: int) -> tuple[str, str] | None:
-    """Return only the independently corroborated DMA security-register identity."""
+    """Label DMA_SEC and CONFIG_ARCH_SUN50IW9-family channel register candidates."""
     if address == DMA_BASE + DMA_SECURITY_OFFSET:
         return ("DMA_SEC", "per-channel security attribution")
+    first = DMA_BASE + DMA_CHANNEL_BASE_OFFSET
+    last = first + DMA_FAMILY_CHANNEL_COUNT * DMA_CHANNEL_STRIDE
+    if first <= address < last:
+        relative = address - first
+        channel = relative // DMA_CHANNEL_STRIDE
+        register_offset = relative % DMA_CHANNEL_STRIDE
+        register = DMA_CHANNEL_REGISTERS.get(register_offset)
+        if register:
+            name, semantics = register
+            return (f"DMA_CH{channel}_{name}", semantics)
+    return None
+
+
+def iommu_register(address: int) -> tuple[str, str] | None:
+    """Label control registers from the sun50iw9-family IOMMU driver header."""
+    if not (IOMMU_BASE <= address < IOMMU_BASE + 0x1000):
+        return None
+    register = IOMMU_CONTROL_REGISTERS.get(address - IOMMU_BASE)
+    if register:
+        name, semantics = register
+        return (f"IOMMU_{name}", semantics)
     return None
 
 
@@ -165,6 +221,10 @@ def instruction_hits(raw: bytes) -> list[dict]:
                         if dma_info:
                             row["dma_register"] = dma_info[0]
                             row["dma_register_semantics"] = dma_info[1]
+                        iommu_info = iommu_register(address)
+                        if iommu_info:
+                            row["iommu_register"] = iommu_info[0]
+                            row["iommu_register_semantics"] = iommu_info[1]
                         pio_info = pio_register(address)
                         if pio_info:
                             row["pio_register"] = pio_info[0]
@@ -238,7 +298,17 @@ def main() -> int:
     reachable_dma_security_hits = [hit for hit in dma_security_hits if hit["primary_entry_reachable"]]
     dma_channel_hits = [
         hit for hit in accesses
-        if DMA_BASE + 0x100 <= int(hit["address"], 16) < DMA_BASE + 0x500
+        if DMA_BASE + DMA_CHANNEL_BASE_OFFSET
+        <= int(hit["address"], 16)
+        < DMA_BASE + DMA_CHANNEL_BASE_OFFSET + DMA_FAMILY_CHANNEL_COUNT * DMA_CHANNEL_STRIDE
+    ]
+    iommu_hits = [
+        hit for hit in accesses
+        if IOMMU_BASE <= int(hit["address"], 16) < IOMMU_BASE + 0x1000
+    ]
+    iommu_control_hits = [hit for hit in iommu_hits if "iommu_register" in hit]
+    reachable_iommu_control_hits = [
+        hit for hit in iommu_control_hits if hit["primary_entry_reachable"]
     ]
     report = {
         "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v1",
@@ -251,11 +321,25 @@ def main() -> int:
         "dma_security_register_candidates": dma_security_hits,
         "primary_entry_reachable_dma_security_candidates": reachable_dma_security_hits,
         "dma_channel_register_candidate_count": len(dma_channel_hits),
+        "dma_channel_model": {
+            "source_family": "CONFIG_ARCH_SUN50IW9 vendor driver",
+            "channels": DMA_FAMILY_CHANNEL_COUNT,
+            "stride_bytes": DMA_CHANNEL_STRIDE,
+            "register_offsets": {hex(k): v[0] for k, v in DMA_CHANNEL_REGISTERS.items()},
+            "exact_rg34xx_kernel_build_matched": False,
+        },
+        "iommu_register_candidate_count": len(iommu_hits),
+        "iommu_control_register_candidate_count": len(iommu_control_hits),
+        "primary_entry_reachable_iommu_control_candidates": reachable_iommu_control_hits,
+        "iommu_register_source_family": "sun50iw9p1 vendor IOMMU driver header",
         "limitations": [
             "Overlapping disassembly may decode data/literal bytes as instructions.",
             "Window-local register tracking is not a call graph and can produce false positives.",
             "No candidate does not prove the peripheral is never accessed through indirect or secure paths.",
             "DMA_SEC configures channel security attribution; a write to it is not evidence of a DMA transfer or DRAM destination.",
+            "The 16-channel, 0x40-byte DMA layout is sourced from a CONFIG_ARCH_SUN50IW9 family driver; the exact RG34XX kernel build is not matched.",
+            "The IOMMU map is from a sun50iw9p1 family driver; its presence does not establish enablement or a mapping for this BL33 slot.",
+            "IOMMU/DMA candidates from overlapping decode are not proof of an executed path or of a transfer.",
             "Use candidates only to guide a second control-flow/source review.",
             "No device MMIO, writes, flash or payload execution were performed.",
         ],
@@ -289,7 +373,24 @@ def main() -> int:
             ))
     else:
         lines.append("- No statically decoded access candidate to DMA_SEC.")
-    lines.append("- Decoded candidates in the DMA channel-register window `[0x03002100,0x03002500)`: %d." % len(dma_channel_hits))
+    lines.append(
+        "- Decoded candidates in the CONFIG_ARCH_SUN50IW9 16-channel DMA register window "
+        "`[0x03002100,0x03002500)`: %d." % len(dma_channel_hits)
+    )
+    lines += ["", "## IOMMU control-register candidates", ""]
+    if iommu_control_hits:
+        for hit in iommu_control_hits:
+            reachability = "primary-entry reachable" if hit["primary_entry_reachable"] else "not proven primary-entry reachable"
+            lines.append("- `%s`: `%s %s` (%s; %s)." % (
+                hit["pc"], hit["mnemonic"], hit["operands"],
+                hit["iommu_register_semantics"], reachability
+            ))
+    else:
+        lines.append("- No labelled IOMMU control-register access candidate was decoded.")
+    lines.append(
+        "- All decoded accesses in the IOMMU aperture `[0x030f0000,0x03100000)`: %d."
+        % len(iommu_hits)
+    )
     lines += [
         "", "## Interpretation", "",
         "- These are leads only. Overlapping decoding can interpret data as instructions.",
