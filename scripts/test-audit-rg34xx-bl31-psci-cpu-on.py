@@ -145,6 +145,30 @@ def main() -> int:
     assert module.WORDS[0x480020A4] == 0x32000000
     assert module.WORDS[0x480020B0] == 0x52800020
 
+    # PSCI_AFFINITY_INFO SMC64 route is distinct from affinst_on/CPU_ON.
+    assert module.PSCI_AFFINITY_INFO_AARCH64 == 0xC4000004
+    assert (module.PSCI_AFFINITY_INFO_AARCH64 + 0x3BFFFFFF) & 0xFFFFFFFF == 3
+    assert module.PSCI_AFFINITY_INFO_FAST_TABLE == 0x48017F58
+    assert module.PSCI_AFFINITY_INFO_DISPATCH_ENTRY == 0x48009980
+    assert module.PSCI_AFFINITY_INFO_HANDLER == 0x480097E0
+    assert module.PSCI_AFFINITY_INFO_CPU_STATE_HELPER == 0x48002EB8
+    assert module.WORDS[0x48009960] == 0x386348A3
+    assert module.WORDS[0x48009964] == 0x10000065
+    assert module.WORDS[0x48009968] == 0x8B2388A3
+    assert module.WORDS[0x4800996C] == 0xD61F0060
+    assert module.WORDS[0x48009980] == 0x97FFFF98
+    assert module.decode_bl_target(0x48009980, module.WORDS[0x48009980]) == 0x480097E0
+    assert module.decode_bl_target(0x48009830, module.WORDS[0x48009830]) == 0x480029B8
+    assert module.decode_b_target(0x480029B8, module.WORDS[0x480029B8]) == 0x48002EB8
+    # The callable affinity-info helper is not assumed to be a passive probe.
+    assert module.WORDS[0x48002ED0] == 0xB9400061  # CPU_STATUS read
+    assert module.WORDS[0x48002EFC] == 0xB9400061  # DBG_REG0 read
+    assert module.WORDS[0x48002F04] == 0xB9000061  # DBG_REG0 write
+    assert module.WORDS[0x48002F20] == 0xB9400023  # C0_RST_CTRL read
+    assert module.WORDS[0x48002F28] == 0xB9000020  # C0_RST_CTRL write
+    for label in ("psci_affinity_info_cpu_state_helper", "psci_affinity_info_handler", "psci_affinity_info_smc_dispatch"):
+        assert any(window[0] == label for window in module.DISASSEMBLY_WINDOWS)
+
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
     expected_banks = {
