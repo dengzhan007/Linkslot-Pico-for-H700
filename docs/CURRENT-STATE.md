@@ -118,7 +118,7 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门；见下方一次性授权记录)
-hardware_applied            = 5         (2026-12-02 14:17 candidate 9733a861…，P0 v3 通过；此前 13:25 candidate 0279d25d…、10:37 candidate 4935c4e5…、08:47 candidate 91e08006…、2026-12-01 candidate 88d6ec75…)
+hardware_applied            = 7         (2026-12-02 21:30 scratch candidate f27f0b2a…、20:58 CPUCFG candidate 9630d926…；此前 14:17 candidate 9733a861…，P0 v3 通过；此前 13:25 candidate 0279d25d…、10:37 candidate 4935c4e5…、08:47 candidate 91e08006…、2026-12-01 candidate 88d6ec75…)
 ```
 
 **一次性执行授权（已消费，`2026-12-01 19:30`）：** 用户授权对 SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918` 的候选镜像执行**一次**冷启动，范围仅限该镜像、该次上电、`GND→P1 + RXD→P3 + TXD 悬空` 的 receive-only 观测。该授权已随这次运行消费完毕，**不延续到第二次冷启动、不延续到任何其他镜像**。全局 `payload_execution_authorized` 仍为 false。
@@ -253,3 +253,4 @@ v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费
 
 - **P1 跨函数实参传播（2026-12-02，host-only，CI [run 46876370848](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46876370848) @ `5860905c` 通过）：** 新增 `scripts/audit-rg34xx-bl31-caller-arg-propagation.py`，把 #624 手工发现的"PSCI 回调把 `0x03002000` 传入 helper"变成机械检查，并内置 DMA/IOMMU 两个正向对照，避免"检测器从不触发"与"确实为零"混淆。对同一 monitor 的独立本地只读解码：2,520 条 `MOVZ` 无一条构造 `[0x030f0000,0x03100000)` 内地址，镜像中无 `0x030f0000` 对齐字面量，`0x03000000` 仅 3 处构造且只写 SYS_CFG `+0/+4`。因此 #591 的 IOMMU 0 候选不是窗口局部跟踪造成的假阴性，而是该镜像根本不存在 IOMMU 基址常量。边界：单镜像静态分析，不覆盖总线活动、secure-world、SPL 或表驱动路径；闸门与禁用 canary 不变。
 - **P1 硅片读数（2026-12-02 20:58，镜像 `9630d926…`，第六次实机冷启动）：** 48/48 心跳连续、跨度 163.145 s，末条心跳后 16.789 s 出现 stock `BOOT0`，判定 `PASS_WITH_FALLBACK_BOOT`。新增只读探针首次取得：`CPUCFG0=0x13000100`、`CPUCFG40=0x00000000`、`CPUCFG60=0x00000107`、`CPUCFG64/68/6C=0x00000106`、`GICD_CTLR=0x00000001`、`GICD_TYPER=0x0000fc65`，随后 `DIAG_SYSCFG=0x00003b02` 正常返回，证明 CPUCFG/GICD 两个窗口从 BL33 可读且不挂总线。per-core 字出现 CPU0 (`0x107`) 与 CPU1–3 (`0x106`) 的结构化差异，但**位语义仍 UNKNOWN**，不得据此宣称副核被 park。写卡 95.5 s、整盘读回 SHA 精确匹配后才上电。
+- **P1 隔离 scratch 首轮结果（2026-12-02 21:30，镜像 `f27f0b2a…`，第七次实机冷启动）：** 在 `0x7f000000` 写入 4 KiB 地址派生模式，`SCRATCH_WRITE_BAD=0`；48/48 心跳跨 166.776 s 后，`SCRATCH_RECHECK_BAD=0`（写入后约 170.3 s），零不一致，序列未被干扰。狼判 `PASS_WITH_FALLBACK_BOOT`（循环结束后 halt → 看门狗复位 → stock，符合设计）。CPUCFG/GICD 读数与 20:58 那次逐值相同，构成跨镜像一致性数据。**边界：**仅一次该镜像冷启动，未证明排他所有权；P1 补充判据要求两次冷启动一致，故仍需重刷同镜像再跑一次。写卡 95.9 s、读回 SHA 精确匹配。
