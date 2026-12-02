@@ -39,8 +39,8 @@ A 剩两条验收没闭合：**槽位的硅片侧生命周期**与**可重复冷
 | 步 | 目标 | 通过判据 | 明确不做 |
 |---|---|---|---|
 | **P0** 有界喂狗 | `h700_minimal_boot()` 在诊断块之后进入**计数有界**的循环；每轮先经已验证 UART 输出心跳，再由独立喂狗原语重启 watchdog，最后执行有界 CPU 延迟 | 心跳序号连续递增到设定上限后才复位；提高 feed 上限时窗口随之变长；同一镜像两次冷启动心跳数一致（±1） | 不做无界喂狗；喂狗原语只向 WDT_CTRL 单次写入，不读改写 CTRL、不写 CFG/MODE、不碰其他 MMIO；不依赖未经 BL33 资格化的 timer |
-| **P1** extent 生命周期 | 向 32 KiB extent 内写 canary、向一个独立 DRAM 窗口写地址相关图案，喂狗期间周期回读比对 | 设计时长 ≥60 s 内 0 次不一致；改用地址相关值后同样 0 次；复位后重跑结果一致 | 不据此宣布槽位所有权（BL31 / secure / DMA / 其他 master 仍未覆盖） |
-| **P2** 入口 MMU/cache | 打印 SCTLR 并用"写后回读"判断 D-cache 是否已开，记录 BL31 留下的窗口与 MMU 状态 | SCTLR 的 M/C 位取值确定且两次冷启动一致；写后回读能区分 cache 命中与直通 | 不在这一步 install 自己的 MMU，也不改 vendor BL31 |
+| **P1** extent 生命周期 | 先以只读证据审查 32 KiB loader extent 的 BL31、secure world、CPU1–CPU3、DMA/其他 bus master 生命周期；只有独立证据足以批准具体写入窗口后，才可另行授权做 canary 与地址相关图案回读 | **前置判据：** 逐项证明候选写入范围在整个测试区间无其他 owner/consumer，且与执行代码、栈、BSS、向量表和页表完全不重叠；若任一主设备所有权未知则停步。**补充测试：** 获批的独立 scratch 区持续 ≥60 s 零不一致，两次冷启动结果一致 | 不得把写 canary 当作所有权探针；不得覆盖 live BL33 code/stack/BSS/page table；不得写入尚未获批的 loader extent 或猜测 DRAM 窗口；canary 通过本身不构成 ownership 证明 |
+| **P2** 入口 MMU/cache | 先只读打印 SCTLR，确认 M/C 位与 BL31 留下的映射窗口；仅在 P1 已批准的独立 scratch 范围内做 cache 行为测试 | SCTLR 的 M/C 位取值确定且两次冷启动一致；scratch 写后回读及必要的受控 invalidate/clean 对照能解释 cache 命中与直通 | 不在这一步 install 自己的 MMU，不改 vendor BL31；不复用执行区或未经 P1 批准的地址 |
 | **P3** SDC0 只读 + 身份比对 | BL33 内把 SDC0 初始化到只读，读 CID/CSD 与 LBA16 capsule 的已知字节 | 读出的 capsule 字节与镜像逐字节相同；CID 与板级 profile 一致 | 不发写命令、不写卡；DMA 读必须先声明是 DMA 并单独评估 |
 | **P4** 二级装载（架构分界） | BL33 退化为 shim：从 boot 分区 FAT 读 `lk-payload.bin` 到固定 DRAM 窗口，校验后跳转 | payload 打印自己的版本标识并持续运行；校验不匹配时拒绝跳转并打印原因 | 校验未通过不得跳转；shim 内不做文件系统写 |
 | **P5** 重复实验与打包 | 把"一次启动即还原"变成可控开发循环，并定下产品镜像形态 | 两条可复现路径（重刷整卡 / 设备侧还原）各有明确步骤、耗时与失败兜底；产品镜像不含 BaseOS 用户空间的 `baseos-update`，候选不再被回写 | 不伪造 generation 去骗 `baseos-update`，也不把"骗得过它"当成产品行为 |

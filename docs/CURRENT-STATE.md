@@ -105,7 +105,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**并已完成三次实机冷启动**：2026-12-01 19:30 打出 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；2026-12-01 19:51 同卡不再进入 native（`STOCK_DISPATCH_ATTEMPT_CONSUMED`，原因是 stock 侧 `baseos-update` 回写 pinned loader）；2026-12-02 08:47 诊断块完整捕获、看门狗 armed 确认（同为 `PASS_WITH_FALLBACK_BOOT`）。
 
-**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 的默认关闭代码路径已加入：喂狗原语仅对 WDT_CTRL 做单次 keyed write，心跳由独立 UART 输出，循环次数与 CPU 延迟均需显式构建参数；当前只完成源码和 host/A32/A64 检查设计，尚未在硅片执行。P4 之前不得把 B 的服务塞进 32 KiB extent；卡"首启后被 `baseos-update` 回写"属 P5 要定的开发循环问题，不是产品行为。
+**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 默认关闭实现已在 host CI 通过：watchdog primitive 精确单写测试、AArch32/AArch64 writer 编译、opt-in target hook 编译及默认路径无 WDT 引用均通过（minimal-link regression #46785173253 @ `f9b454e64dc31dec3479717c24c53264b2673992`）。这不等于硅片喂狗通过；feed cadence、循环窗口和两次冷启动仍待独立授权实测。P1 必须先取得只读 ownership 证据，未获批前不能写 canary。P4 之前不得把 B 的服务塞进 32 KiB extent；卡"首启后被 `baseos-update` 回写"属 P5 要定的开发循环问题，不是产品行为。
 
 **不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
 
