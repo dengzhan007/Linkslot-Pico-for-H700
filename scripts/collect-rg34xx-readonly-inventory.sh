@@ -686,6 +686,88 @@ fi
         echo "NOT_PRESENT: /proc/kallsyms"
     fi
 
+
+    echo
+    echo "== DMA / IOMMU / CPUCFG build configuration (read-only) =="
+    echo "These are post-boot Linux build flags, not a BL31-entry or silicon ownership trace."
+    CONFIG_DMA_IOMMU_COUNT=0
+    for config in /proc/config.gz "/boot/config-$(uname -r 2>/dev/null)" /boot/config; do
+        [ -r "$config" ] || continue
+        echo "-- $config --"
+        case "$config" in
+            *.gz)
+                if command -v gzip >/dev/null 2>&1; then
+                    gzip -dc "$config" 2>/dev/null | grep -E '^(CONFIG_(ARCH_SUN50IW9|ARCH_SUN50IW9P1|DMA_ENGINE|DMA_VIRTUAL_CHANNELS|DMA_OF|DMA_SUNXI|DMA_SUNXI_SUPPORT_4G|SUNXI_SMC|IOMMU_API|IOMMU_SUPPORT|OF_IOMMU|IOMMU_DMA|SUNXI_IOMMU|ARM_PSCI_FW|OPTEE|TEE|CMA|DMA_CMA)=|# CONFIG_(ARCH_SUN50IW9|ARCH_SUN50IW9P1|DMA_ENGINE|DMA_VIRTUAL_CHANNELS|DMA_OF|DMA_SUNXI|DMA_SUNXI_SUPPORT_4G|SUNXI_SMC|IOMMU_API|IOMMU_SUPPORT|OF_IOMMU|IOMMU_DMA|SUNXI_IOMMU|ARM_PSCI_FW|OPTEE|TEE|CMA|DMA_CMA) is not set)' || true
+                    CONFIG_DMA_IOMMU_COUNT=$((CONFIG_DMA_IOMMU_COUNT + 1))
+                else
+                    echo "NOT_AVAILABLE: gzip utility; config not decoded"
+                fi
+                ;;
+            *)
+                grep -E '^(CONFIG_(ARCH_SUN50IW9|ARCH_SUN50IW9P1|DMA_ENGINE|DMA_VIRTUAL_CHANNELS|DMA_OF|DMA_SUNXI|DMA_SUNXI_SUPPORT_4G|SUNXI_SMC|IOMMU_API|IOMMU_SUPPORT|OF_IOMMU|IOMMU_DMA|SUNXI_IOMMU|ARM_PSCI_FW|OPTEE|TEE|CMA|DMA_CMA)=|# CONFIG_(ARCH_SUN50IW9|ARCH_SUN50IW9P1|DMA_ENGINE|DMA_VIRTUAL_CHANNELS|DMA_OF|DMA_SUNXI|DMA_SUNXI_SUPPORT_4G|SUNXI_SMC|IOMMU_API|IOMMU_SUPPORT|OF_IOMMU|IOMMU_DMA|SUNXI_IOMMU|ARM_PSCI_FW|OPTEE|TEE|CMA|DMA_CMA) is not set)' "$config" || true
+                CONFIG_DMA_IOMMU_COUNT=$((CONFIG_DMA_IOMMU_COUNT + 1))
+                ;;
+        esac
+    done
+    [ "$CONFIG_DMA_IOMMU_COUNT" -gt 0 ] || echo "NOT_PRESENT: no readable kernel config export"
+
+    echo
+    echo "== DMA / IOMMU / CPUCFG platform-device and driver bindings (sysfs metadata only) =="
+    echo "No register window is mapped or read. A missing driver link is not proof that hardware is inactive."
+    DMA_IOMMU_PATH_COUNT=0
+    for path in /sys/bus/platform/devices/*dma* \
+                /sys/bus/platform/devices/*iommu* \
+                /sys/bus/platform/devices/*cpucfg* \
+                /sys/bus/platform/devices/*cpuscfg* \
+                /sys/bus/platform/drivers/*dma* \
+                /sys/bus/platform/drivers/*iommu* \
+                /sys/bus/platform/drivers/*cpucfg* \
+                /sys/bus/platform/drivers/*cpuscfg*; do
+        [ -e "$path" ] || [ -L "$path" ] || continue
+        DMA_IOMMU_PATH_COUNT=$((DMA_IOMMU_PATH_COUNT + 1))
+        echo "-- $path --"
+        if [ -r "$path/uevent" ]; then
+            echo "[uevent]"
+            cat "$path/uevent" 2>&1 || true
+        fi
+        for link in driver of_node device device/driver; do
+            if [ -e "$path/$link" ] || [ -L "$path/$link" ]; then
+                echo "[$link]"
+                if command -v readlink >/dev/null 2>&1; then
+                    readlink -f "$path/$link" 2>&1 || true
+                else
+                    ls -ld "$path/$link" 2>&1 || true
+                fi
+            fi
+        done
+        if [ -d "$path" ]; then
+            ls -la "$path" 2>&1 || true
+        fi
+    done
+    [ "$DMA_IOMMU_PATH_COUNT" -gt 0 ] || echo "NOT_PRESENT: no matching DMA/IOMMU/CPUCFG platform sysfs paths"
+
+    echo
+    echo "== loaded DMA / IOMMU / PSCI module names (read-only) =="
+    if [ -r /proc/modules ]; then
+        awk '$1 ~ /(dma|iommu|psci|sunxi)/ { print $1, $2, $3 }' /proc/modules || true
+    else
+        echo "NOT_PRESENT: /proc/modules"
+    fi
+    for path in /sys/module/*dma* /sys/module/*iommu* /sys/module/*psci*; do
+        [ -e "$path" ] || [ -L "$path" ] || continue
+        echo "BUILTIN_OR_LOADED_MODULE_PATH: $path"
+    done
+    echo "NOTE: drivers compiled into the kernel may not appear in /proc/modules."
+
+    echo
+    echo "== DMA / IOMMU / CPUCFG / PSCI existing kernel log lines (read-only) =="
+    if command -v dmesg >/dev/null 2>&1; then
+        dmesg 2>/dev/null | grep -iE 'dma|iommu|cpucfg|cpuscfg|psci|cpu[1-3].*(start|boot|online)' || true
+    else
+        echo "NOT_PRESENT: dmesg utility"
+    fi
+    echo "safety=no_mmio_no_devmem_no_smc_no_psci_call_no_register_write"
+
     echo
     echo "== PMIC / AXP kernel symbol names (addresses discarded; no symbol execution) =="
     if [ -r /proc/kallsyms ]; then
