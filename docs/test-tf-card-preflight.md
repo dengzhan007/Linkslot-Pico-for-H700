@@ -256,6 +256,19 @@ $h.TransformFinalBlock($buf, 0, 0) | Out-Null
 
 因此写卡工具的结论是：**Rufus 可以用**（镜像内容写入正确），前提是写完立刻让盘离线/直接拔卡，不给 Windows 挂载窗口。若某次读回整卡 hash 只差 GPT 头那几个字节、其它区域逐字节相同，可判"内容合格、宿主改写"，允许上机；**只要差异落到 boot 分区或其他任何数据区，一律不合格**。
 
+**别指望"不打开盘符"就安全。** 写入 boot 分区的不是杀毒软件，而是 automount 开启时 Windows 对到达卷的初始化：创建 `System Volume Information` 与 `$RECYCLE.BIN`、更新 FSInfo 空闲簇计数与 FAT 访问日期。杀软只是让这个过程更频繁（国产安全软件的 U 盘保护会主动挂载扫描），即使纯只读扫描，在 FAT32 上也会更新目录项访问时间。所以要在**挂载之前**就掐掉：
+
+```powershell
+mountvol /N                                        # 写卡前：关闭自动挂载新卷（全局，需恢复）
+# ... Rufus（DD 镜像模式）写入 ...
+Get-Disk | Format-Table Number,FriendlyName,BusType,Size -AutoSize   # 认准整盘号 N
+Set-Disk -Number N -IsOffline $true                # 写完立刻离线，卷不再挂载
+# 拔卡 -> 插掌机
+mountvol /E                                        # 本次流程结束后恢复自动挂载
+```
+
+`mountvol /N` 是全局设置，期间插入的任何可移动盘都不会自动分配盘符；忘记 `/E` 会导致后续 U 盘"插了没反应"，流程结束务必恢复。
+
 ## 4.6 执行顺序建议（先基线，后候选）
 
 | 轮次 | 写什么 | 观察 | 若失败说明 |
