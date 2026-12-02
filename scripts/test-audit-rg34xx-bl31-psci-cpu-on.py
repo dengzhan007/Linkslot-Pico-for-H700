@@ -247,6 +247,7 @@ def main() -> int:
         "dma_irq_en0_update_helper_48002a04",
         "dma_suspend_resume_helper_48002bd0",
         "dma_resume_irq_reset_and_soc_setup_48002b24",
+        "pwr_domain_on_finish_soc_reinit_48002b9c",
     }.issubset(dma_windows)
 
     # The suspend-finish callback continues into a separate, unclassified
