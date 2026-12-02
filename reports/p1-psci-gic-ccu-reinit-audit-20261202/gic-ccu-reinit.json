@@ -100,8 +100,37 @@
         "0xd65f03c0"
       ]
     ],
-    "field_semantics": "Family U-Boot clock_sun50iw9.h and SPL arch/clock.h both identify offset 0x400 as pll1_tun (PLL1/CPUX tuning) and reserve 0x404..0x4ff; offset 0x080 is within reserved_0x07c[148]. This is family-layout evidence, not an exact stock RG34XX monitor/silicon source match; PLL1_TUN bit semantics and reserved-area hardware behavior are unqualified.",
-    "initial_handoff_invocation": "not evidenced"
+    "field_semantics": "Family U-Boot clock_sun50iw9.h and SPL arch/clock.h both identify offset 0x400 as pll1_tun (PLL1/CPUX tuning) and reserve 0x404..0x4ff; offset 0x080 is within reserved_0x07c[148]. This is family-layout evidence, not an exact stock RG34XX monitor/silicon source match; PLL1_TUN bit semantics and reserved-area hardware behavior are unqualified. The referenced family clock_sun50iw9.c has no PLL1_TUN programming reference; the public layout files supply only the structure label/reserved ranges, not masks or programming semantics. The effect of writing 0xa0a0a0a0 is therefore unknown.",
+    "initial_handoff_invocation": "not evidenced",
+    "family_reference_evidence": {
+      "repository": "CrealityTech/sonic_pad_os",
+      "commit": "7f37a7fbf4ad59907034715e3d967b9177de1cd4",
+      "uboot_header": {
+        "path": "lichee/brandy-2.0/u-boot-2018/arch/arm/include/asm/arch-sunxi/clock_sun50iw9.h",
+        "blob": "1b6a62df041fd02581b0c2636bdd89464af58860",
+        "fields": {
+          "0x400": "pll1_tun",
+          "0x404..0x4ff": "reserved"
+        }
+      },
+      "spl_layout": {
+        "path": "lichee/brandy-2.0/spl/include/arch/clock.h",
+        "blob": "01598bfdbc13c30c89d62849c480ccc7130c0a4e",
+        "fields": {
+          "0x400": "pll1_tun",
+          "0x404..0x4ff": "reserved",
+          "0x07c..0x10f": "reserved",
+          "0x180..0x2ff": "reserved"
+        }
+      },
+      "clock_implementation": {
+        "path": "lichee/brandy-2.0/u-boot-2018/arch/arm/mach-sunxi/clock_sun50iw9.c",
+        "blob": "a40464482bfba02f8199834e07fa421ba514a98d",
+        "pll1_tun_register_reference_found": false,
+        "programming_mask_or_field_semantics_found": false
+      },
+      "exact_rg34xx_h700_bitfield_contract_available": false
+    }
   },
   "pwr_domain_suspend_finish_gic": {
     "callback_entry": "0x480026c4",
