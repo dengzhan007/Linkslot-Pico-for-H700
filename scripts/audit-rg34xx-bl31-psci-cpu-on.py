@@ -17,6 +17,12 @@ EXPECTED_TABLE = [
     0x480026c4, 0x480025a0, 0x48002574, 0x48002544,
 ]
 SUSPEND_LEVEL_TABLE = 0x48017d70
+PSCI_AFFINITY_INFO_AARCH64 = 0xC4000004
+PSCI_AFFINITY_INFO_FAST_TABLE = 0x48017f58
+PSCI_AFFINITY_INFO_FAST_TABLE_INDEX = 3
+PSCI_AFFINITY_INFO_DISPATCH_ENTRY = 0x48009980
+PSCI_AFFINITY_INFO_HANDLER = 0x480097e0
+PSCI_AFFINITY_INFO_CPU_STATE_HELPER = 0x48002eb8
 SUSPEND_LEVEL_CALLBACKS = (0x48008b84, 0x48008ab8, 0x48008a00)
 SRAM_SUSPEND_COPY_SOURCE = 0x4800c220
 SRAM_SUSPEND_COPY_END = 0x48015630
@@ -629,6 +635,9 @@ DISASSEMBLY_WINDOWS = (
     ("ops_slot_6_raw", 0x480025a0, 0x100),
     ("ops_slot_7_raw", 0x48002574, 0x100),
     ("ops_slot_8_raw", 0x48002544, 0x100),
+    ("psci_affinity_info_cpu_state_helper", 0x48002eb8, 0x80),
+    ("psci_affinity_info_handler", 0x480097e0, 0x6c),
+    ("psci_affinity_info_smc_dispatch", 0x4800989c, 0x12c),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
     ("system_off_twi_slave_address_global", 0x48001c50, 0x160),
