@@ -228,15 +228,45 @@ https://github.com/ARM-software/arm-trusted-firmware/blob/master/include/lib/psc
 | Core | Static source evidence | Confidence |
 |---|---|---|
 | CPU0 | Native SPL programs the primary RVBAR; BL31 has a CPU0 mode setup path | High for primary handoff |
-| CPU1 | Boot0 helper does not target it; BL31's PSCI callback can power it on on request | Initial hold-off probable; live state unknown |
-| CPU2 | Boot0 may assert reset when the undocumented gate is set; BL31 PSCI callback can release it on request | Initial hold-off probable; gate/live state unknown |
-| CPU3 | Same as CPU2 | Initial hold-off probable; gate/live state unknown |
+| CPU1 | Boot0 helper does not target it; BL31's PSCI callback can power it on on request | **UNKNOWN at BL33 entry and throughout LK lifetime** |
+| CPU2 | Boot0 may alter reset state only under an undocumented gate; BL31 PSCI callback can release it on request | **UNKNOWN at BL33 entry and throughout LK lifetime** |
+| CPU3 | Same unresolved Boot0 gate and request-driven BL31 PSCI path as CPU2 | **UNKNOWN at BL33 entry and throughout LK lifetime** |
 
 The combined evidence supports a CPU0-only **initial handoff** hypothesis,
 but BL31 contains a callable PSCI CPU_ON path that can later release a
 secondary core. This does **not** close the single-core startup gate. The
 exact target H700 register semantics, bit29 feature-gate value, pre-BL31
 mutations, and state at BL33 entry remain unmeasured.
+
+## 6.1 Linux-time CPU and PSCI inventory (2026-12-02)
+
+The second RG34XX root-ADB read-only inventory
+([`reports/rg34xx-inventory-20261202/README.md`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261202/README.md))
+records:
+
+- Linux `4.9.170 #19` has `CONFIG_ARM_PSCI_FW=y`,
+  `CONFIG_DMA_SUNXI=y` and `CONFIG_SUNXI_IOMMU=y`.
+- At the time Linux was running, `/sys/devices/system/cpu/online` and
+  `present` both reported `0-3`; CPU0–CPU3 shared one `cpufreq-dt`
+  policy.
+- The live platform-device listing contains
+  `1f01c00.s_cpuscfg` (`allwinner,s_cpuscfg`), but the captured excerpt
+  shows no bound driver symlink for that node.
+
+These are useful post-kernel-handoff facts only. Linux may have brought up
+secondary CPUs after BL33; the four CPUs being online now does not show
+whether CPU1–CPU3 were held in reset, parked, or otherwise inactive at the
+earlier BL31→BL33 transition. Likewise, the lack of a Linux driver symlink
+for `s_cpuscfg` does not establish that the controller was untouched by
+Boot0, SPL, BL31 or secure firmware. The config flag
+`CONFIG_ARM_PSCI_FW=y` confirms Linux was built with PSCI firmware support;
+it does not show a PSCI CPU_ON call occurred during initial handoff.
+
+**Updated conclusion:** CPU1–CPU3 remain UNKNOWN at BL33 entry. CPU0-only
+must remain an LK policy constraint (do not issue PSCI CPU_ON, enable SMP,
+or assume shared-core quiescence) until trusted pre-BL33 or otherwise
+time-correlated evidence establishes the state and its lifetime. This Linux
+inventory does not change the gate.
 
 ## 7. Required proof before executing diagnostic BL33
 
