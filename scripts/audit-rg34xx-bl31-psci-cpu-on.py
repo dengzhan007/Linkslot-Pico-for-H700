@@ -91,7 +91,8 @@ WORDS = {
     0x48002f48: 0xb9000060, 0x48002f4c: 0x52808200,
     0x48002f50: 0x72bfbfe0, 0x48002f54: 0x0b000060,
     0x48002f58: 0xb9400001, 0x48002f5c: 0x321f0021,
-    0x48002f60: 0xb9000001, 0x48002f64: 0xb9400060,
+    0x48002f60: 0xb9000001,
+    0x48002f64: 0xb9400060, 0x48002f6c: 0xb9000060, 0x48002f64: 0xb9400060,
     0x48002f68: 0x32000000, 0x48002f6c: 0xb9000060,
     0x48002f70: 0x52802280, 0x48002f74: 0x72a03800,
     0x48002f78: 0x0b000040, 0x48002f7c: 0xd37e7400,
@@ -664,7 +665,7 @@ DISASSEMBLY_WINDOWS = (
     ("ops_slot_6_raw", 0x480025a0, 0x100),
     ("ops_slot_7_raw", 0x48002574, 0x100),
     ("ops_slot_8_raw", 0x48002544, 0x100),
-    ("psci_affinity_info_cpu_state_helper", 0x48002eb8, 0xE0),
+    ("psci_affinity_info_cpu_state_helper", 0x48002eb8, 0xE4),
     ("psci_affinity_info_handler", 0x480097e0, 0x6c),
     ("psci_affinity_info_smc_dispatch", 0x4800989c, 0x12c),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
@@ -997,6 +998,8 @@ def main() -> int:
         0x48002F58: 0xB9400001,  # read 0x07000470 + 4*core
         0x48002F5C: 0x321F0021,  # set bit1 in the per-core AON word
         0x48002F60: 0xB9000001,  # write 0x07000470 + 4*core
+        0x48002F64: 0xB9400060,  # second read of 0x09010060 + 4*core
+        0x48002F6C: 0xB9000060,  # set bit0 in 0x09010060 + 4*core
         0x48002F80: 0xB9400001,  # read 0x70000450 + 4*core
         0x48002F90: 0xB9000001,  # conditional write 0x70000450 + 4*core
     }
