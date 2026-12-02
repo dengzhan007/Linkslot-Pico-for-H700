@@ -120,7 +120,7 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 
 按具体改动检查对应 workflow，不要无差别重跑全部 CI。paths 只列出 job 实际读取、编译或测试的输入；纯文档修改不触发固件、交叉编译或静态审计，文档链接与格式检查应由轻量文档检查单独承担：
 
-- `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）。
+- `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 heartbeat 序列判读、非法序列失败和 legacy capture 兼容 fixture。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型。
 - `h700-uart-native-reproduction.yml`：native / SPL / capsule 配对和候选镜像 host artifact。
