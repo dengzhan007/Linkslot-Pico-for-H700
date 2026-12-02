@@ -13,8 +13,11 @@ extern void platform_halt(void);
 #ifndef H700_WDT_P0_DELAY_ITERATIONS
 #error "H700_WDT_P0_DELAY_ITERATIONS must be set for the opt-in P0 path"
 #endif
-#if H700_WDT_P0_FEED_COUNT < 1 || H700_WDT_P0_FEED_COUNT > 8
-#error "H700_WDT_P0_FEED_COUNT must be between 1 and 8"
+/* Upper bound is a sanity cap, not a design constraint: the sequence is
+ * allowed to run long enough to straddle the capsule window, which needs
+ * dozens of steps when one step is deliberately kept short. */
+#if H700_WDT_P0_FEED_COUNT < 1 || H700_WDT_P0_FEED_COUNT > 64
+#error "H700_WDT_P0_FEED_COUNT must be between 1 and 64"
 #endif
 #if H700_WDT_P0_DELAY_ITERATIONS < 1 || H700_WDT_P0_DELAY_ITERATIONS > 999999999
 #error "H700_WDT_P0_DELAY_ITERATIONS must be between 1 and 999999999"
@@ -205,6 +208,15 @@ void h700_minimal_boot(void)
          * sequence whose timestamps straddle the window is positive evidence
          * that the strobe reloads the timer. A sequence that stops early at
          * roughly one window after entry is the negative result.
+         *
+         * The first attempt at that resize still failed the same way: 150 M
+         * iterations per step reset the SoC after exactly one heartbeat, which
+         * bounds the real loop rate at <= 8.94 M iterations/s - the earlier
+         * "44.7 M/s" was read off a lower bound and was simply too optimistic.
+         * Budgeting from the measured upper bound gives 4 M iterations per step
+         * (~0.45 s) and 48 steps (~21.6 s), so heartbeat 2..48 become reachable
+         * and a sequence that breaks off around +16.7 s is unambiguously the
+         * negative result rather than a mis-sized delay.
          */
         for (sequence = 1u; sequence <= (uint32_t)H700_WDT_P0_FEED_COUNT; ++sequence) {
             if (h700_watchdog_p0_restart_once() != 0) {

@@ -28,9 +28,9 @@
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
         -Port COM3 -Baud 115200 -Seconds 120
 
-    # classify an existing P0 capture and require exactly eight heartbeats
+    # classify an existing P0 capture and require exactly 48 heartbeats
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
-        -LogPath "F:\uart\p0-capture.log" -ExpectedHeartbeatCount 8
+        -LogPath "F:\uart\p0-capture.log" -ExpectedHeartbeatCount 48
 
     # classify an existing legacy diagnostic capture (P0 heartbeat check auto-disabled)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
@@ -60,7 +60,7 @@ param(
     [int]$Seconds = 90,
     [string]$CaptureScript,
     [string]$PriorLog,
-    [ValidateRange(0,8)]
+    [ValidateRange(0,64)]
     [int]$ExpectedHeartbeatCount = 0,
     # 0 disables the span check (legacy/短序列 fixtures); any positive value is
     # the minimum first-to-last heartbeat span in seconds a P0 PASS must cover.

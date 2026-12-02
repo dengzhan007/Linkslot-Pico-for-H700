@@ -159,26 +159,39 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 判读：P0 心跳序列合格时打印 `P0 verdict: PASS_HEARTBEATS_ONLY`；若 boot fallback 随后出现，整体 boot verdict 仍可能是 `PASS_WITH_FALLBACK_BOOT`（exit 6），这表示 P0 序列通过但没有取得持续启动权；心跳缺失、跳号或 feed error 则为 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。任何结果都不代表 BL33 内存所有权已获批准。
 
-## 3.7 P0 v2：整卡候选已核验，已授权一次性实机执行（待执行）
+## 3.7 P0 v2：已执行（2026-12-02 13:25），仍是 1/8 心跳
 
 修复后的循环顺序固定为 **喂狗 → 打印本轮心跳 → 有界延迟**，因此"心跳 N"等价于"第 N 次喂狗已返回"。参数取值必须同时满足两个方向：
 
-| 约束 | 取值 | 理由 |
+| 约束 | v2 取值 | 结果 |
 |---|---|---|
-| 单步延迟 | 150,000,000 次迭代（按 2026-12-02 实测 ≈44.7 M 次/秒，约 3.4 s） | 必须远小于 16.7 s 窗口，否则下一条心跳来不及打印（v1 的错误） |
-| 心跳首末跨度 | 7 × 约 3.4 s ≈ 23.8 s（8 次延迟全部完成约 27.2 s） | 必须大于 16.7 s 窗口，否则"喂狗无效"也会跑完 8 条 |
+| 单步延迟 | 150,000,000 次迭代（当时按"≈44.7 M 次/秒、约 3.4 s"估的） | **估算错误**：实测该步长仍 ≥16.774 s，速率实为 ≤8.94 M 次/秒 |
+| 心跳首末跨度 | 原估 7 × 约 3.4 s ≈ 23.8 s | 未发生，只出现 1 条 |
 
-**v2 判据：** 8 条心跳全部出现，且第 1 条与第 8 条首字节所属 chunk 的时间戳跨度 ≥ 16.7 s（`tools/h700-firstboot-verdict.ps1` 的 `-P0MinimumSequenceSpanSeconds`，默认 16.7；判读器按 raw `.bin` 字节偏移关联 chunk 长度，不要求完整心跳行落在单个串口读取块内）→ 阳性：喂狗确实在延展窗口。若心跳停在 8 条之前、且最后一次心跳到 stock BOOT0 的间隔约 16.7 s → 阴性：喂狗未生效，停在 P0，不得往 P1 推。跨度不足一个窗口时判读器一律拒绝，即使 8 条齐全。
+**v2 实测（整卡 SHA `0279d25d…`，写卡读回逐字节一致后单次冷启动）：** `H700_WDT_HEARTBEAT=0x00000001` 出现在 `+26.724 s`，静默 **16.774 s**，stock `BOOT0 is starting` 在 `+43.498 s`，`rg34xx login:` 在 `+50.995 s`；无 `H700_WDT_P0_FEED_ERROR`；诊断块与 08:47、10:37 两次一致（`DIAG_WDT_CTRL=0x00000000`、`CFG=0x00000001`、`MODE=0x000000b1`）。判读 `PASS_WITH_FALLBACK_BOOT` + `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。
 
-**v2 候选与逐 SHA 授权：** P0 v2 整卡来自 H700 P0 watchdog native SPL capsule reproduction #38 / run 46800952488 @ `e93c447fa40197c860fbb2b7a43bd4135671f897`，artifact #15567615837。内层 `.img.zst` 为 93,875,893 B、SHA-256 `3c26436c8a70cca544cf44eb3155a1f90fe6f1f2577b7f2face7924f04e1c0a0`；`zstd -t` 通过；解压后的整卡镜像为 1,498,415,104 B、SHA-256 `0279d25daabcc19edfae0de511bf0c3955999d29141e466035a1c792faa22003`。下载 artifact ZIP 的 SHA-256 为 `9756367c7f92975a26ba99ae0935269faa6a2d8a5c7181e219318e7d9494aa36`，三种 hash 用途不同。候选参数为 8 feeds / 150,000,000 iterations；raw LK SHA-256 `933c1057bee83753682df63a6c355fa387334ceac68218eac42f6c60f7cc7f5b`；capsule SHA-256 `344cbfc11cd9baa5aba0aa0fbed4548dbb1dcbe239829838c50e8cf5c81cff0e`；firmware SHA-256 `fe3603d69272a1d7a956cf8a688c9ad024835f952cf165780e05c673684daa36`。preflight 的五项 `readback_checks` 全 true、`source_unchanged=true`；仅修改 offset 8,192 B 起 131,072 B capsule 与 offset 197,132,288 B 起 287,232 B firmware。
+**这一轮不能读成"喂狗无效"。** 只有 1 条心跳说明第 2 条来不及打印，即单步延迟仍吃满整个窗口；"喂狗有效"与"喂狗无效"在捕获上依然同形。v2 的失败点是延迟量级估算，落在参数上，不在喂狗原语上。
 
-**一次性实机授权（已授予，待执行）：** 用户已授权该精确整卡 SHA `0279d25daabcc19edfae0de511bf0c3955999d29141e466035a1c792faa22003` 在 RG34XX 非 SP 上，通过一个专用可牺牲 TF 卡执行一次冷启动。写卡后须对整盘前 1,498,415,104 B 做完整读回，SHA 必须逐字节匹配；失败或设备身份不明时不得上电。receive-only UART 仅接 GND→P1、RXD→P3，TXD 悬空，115200 8N1，最多 120 秒。先确认串口采集已开始，再由操作者手动上电一次；不得重试或第二次启动，不得写 canary、RTC/GP 或其他 MMIO。原系统卡需物理拔出并保存。授权不提升内存所有权或产品资格标志。
+## 3.8 P0 v3：参数按速率上界重取（48 × 4,000,000，镜像待构建，**未授权**）
 
-**写卡后采集命令：**
+v2 给出了速率上界：150,000,000 次迭代 ≥16.774 s，故 **≤8.94 M 次/秒**。v3 不再用"估算速率"，而是用这个上界反推两侧预算：
+
+| 约束 | v3 取值 | 理由 |
+|---|---|---|
+| 单步延迟 | **4,000,000 次迭代**（按上界算 ≈0.45 s，即使实际慢一倍也仅 ≈0.9 s） | 必须远小于 16.7 s 窗口，保证第 2..48 条心跳打印得出来 |
+| 心跳条数 | **48** | 48 × ≈0.45 s ≈ 21.6 s，跨越一个窗口；即使实际更慢，跨度只会更长 |
+
+**v3 判据：** 48 条心跳连续递增全部出现，**且**第 1 条与第 48 条的时间戳跨度 ≥16.7 s（`-P0MinimumSequenceSpanSeconds`，默认 16.7）→ 阳性：喂狗确实在延展窗口。若序列在第 48 条之前断裂，且断点距入口约一个窗口（16.7 s）→ 阴性：喂狗未生效，停在 P0。断点位置本身还给出一次真实速率标定（断在第 N 条 ≈ 16.7 s / N）。
+
+跨度判据不能省：若只要求"48 条齐全"，一个单步极短、总时长不足一窗口的配置即使完全没喂狗也能跑完，判据就失效了。
+
+**产出 v3 之前必须完成的绑定：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_FEED_COUNT = 48` / `P0_HW_DELAY_ITERATIONS = 4000000`、`init.c` 的 feed count 上限（1..64）、判读器 `-ExpectedHeartbeatCount` 范围（0..64）与 workflow `P0_FEED_COUNT` / `P0_DELAY_ITERATIONS` 已同步改好；但 v3 的 LK raw、整卡镜像与 `P0_ARTIFACT_ID` / `P0_RAW_SHA256` / `P0_RAW_BYTES` 三处 pin 仍是 v2 的值，必须由新的 minimal-link 与 candidate 构建重新产生并回填。pin 未回填前 reproduction 工作流会在 manifest 的 `feed_count` / `delay_iterations` 上 fail-closed，这是预期行为。写卡前仍需一次新的"仅此 SHA"授权。
+
+**采集命令（v3 授权后使用）：**
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COMx -Baud 115200 -Seconds 120 -Dir "<输出目录>" -ExpectedHeartbeatCount 8
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COMx -Baud 115200 -Seconds 180 -Dir "<输出目录>" -ExpectedHeartbeatCount 48
 ```
-仅在整卡读回 SHA 成功且串口端口唯一确认后运行；采集开始后手动上电一次。保存原始 `.log` 和 `.bin`，采集结束即停止，不为确认结果再次启动。
+序列本身约 22 s，但入口前还有约 26 s 的 SPL/BL31 时间，因此窗口放宽到 180 s，避免尾段被截断。
 
 
 ## 4. 写卡前人工检查
@@ -225,7 +238,23 @@ $h.TransformFinalBlock($buf, 0, 0) | Out-Null
 ```
 
 5. 两行 hash 相同才算写卡成功；不同则**不要上机**，重写或换卡。
-6. 写完后先做一次**断卡自检**（不上机）：在 PC 上让系统重新挂载该卡，确认 GPT 表项仍在（`boot` 分区仍为 LBA 303104/131072）——写卡若错位到这里会立刻暴露。
+6. 写完后先做一次**断卡自检**（不上机）：确认 GPT 表项仍在（`boot` 分区仍为 LBA 303104/131072）——写卡若错位到这里会立刻暴露。自检只读分区表，**不要打开资源管理器、不要双击盘符、不要让任何程序访问该卷**；自检结束立即 `Set-Disk -Number N -IsOffline $true` 再拔卡。
+
+### 4.5.1 宿主改写 GPT 头不影响测试；Windows 挂载 FAT32 分区会影响
+
+镜像的 GPT 是按镜像长度（1,498,415,104 B）写的，而测试卡实际是 29.72 GB。写卡完成后，Windows 会按卡的真实容量把 LBA1 里的 `AlternateLBA` / `LastUsableLBA` 指向卡末端并重算 header CRC —— 实测就是 10 个字节（偏移 528–531、545–547、561–563）。这不是写卡错误。
+
+**这 10 字节与启动无关，可以忽略：**
+
+| 读者 | 是否看 GPT |
+|---|---|
+| Boot0（LBA16 capsule / LBA512 secondary boot0） | 否，固定偏移直读 |
+| SPL / BL31 / LK | 否，不解析分区表 |
+| Linux 内核 | 只读 primary entries（LBA2 起），备份表位置不符仅打印警告，不阻断启动 |
+
+**真正会污染证据的是另一件事：** Windows 会自动挂载卡上的 FAT32 `boot` 分区，并在其中创建 `System Volume Information`，同时改写 FSInfo 空闲计数与 FAT 链。这改变的是**启动分区本身的字节**，破坏"同一镜像、同一字节、同一行为"的前提；而且在失败时无法排除"内核/initrd 读取被这些改写影响"。这跟 GPT 头那 10 字节是两回事。
+
+因此写卡工具的结论是：**Rufus 可以用**（镜像内容写入正确），前提是写完立刻让盘离线/直接拔卡，不给 Windows 挂载窗口。若某次读回整卡 hash 只差 GPT 头那几个字节、其它区域逐字节相同，可判"内容合格、宿主改写"，允许上机；**只要差异落到 boot 分区或其他任何数据区，一律不合格**。
 
 ## 4.6 执行顺序建议（先基线，后候选）
 

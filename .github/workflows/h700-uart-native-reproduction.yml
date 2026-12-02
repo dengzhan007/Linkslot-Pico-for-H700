@@ -28,8 +28,8 @@ env:
   # @ 695a12b68fd6b0e1e76523acaf55f602511a1b35. The raw, manifest, and build
   # settings were independently read back from the uploaded artifact before
   # updating these pins. This artifact is not executed or installable.
-  P0_FEED_COUNT: "8"
-  P0_DELAY_ITERATIONS: "150000000"
+  P0_FEED_COUNT: "48"
+  P0_DELAY_ITERATIONS: "4000000"
 
 jobs:
   reproduce:

@@ -18,9 +18,9 @@ ifeq ($(H700_WDT_P0_ENABLE),yes)
 ifneq ($(H700_MINIMAL_BOOT),yes)
 $(error H700_WDT_P0_ENABLE requires H700_MINIMAL_BOOT=yes)
 endif
-H700_WDT_P0_FEED_COUNT_VALID := $(if $(and $(filter 1,$(words $(strip $(H700_WDT_P0_FEED_COUNT)))),$(filter 1 2 3 4 5 6 7 8,$(strip $(H700_WDT_P0_FEED_COUNT)))),yes,no)
+H700_WDT_P0_FEED_COUNT_VALID := $(shell test '$(strip $(H700_WDT_P0_FEED_COUNT))' -ge 1 && test '$(strip $(H700_WDT_P0_FEED_COUNT))' -le 64 && echo yes)
 ifneq ($(H700_WDT_P0_FEED_COUNT_VALID),yes)
-$(error H700_WDT_P0_FEED_COUNT must be an integer from 1 to 8)
+$(error H700_WDT_P0_FEED_COUNT must be an integer from 1 to 64)
 endif
 H700_WDT_P0_DELAY_VALID := $(shell test '$(strip $(H700_WDT_P0_DELAY_ITERATIONS))' -ge 1 && test '$(strip $(H700_WDT_P0_DELAY_ITERATIONS))' -le 999999999 && echo yes)
 ifneq ($(H700_WDT_P0_DELAY_VALID),yes)
