@@ -436,7 +436,7 @@ The matched callback/helper paths are:
   `0x03002000` (`DMA_IRQ_EN(0)`).
 - `pwr_domain_suspend_finish` (`0x480026c4`) calls `0x48002bd0` only
   when target state is `2` and target `Aff0` is `0`. Its helper writes
-  `0` transiently to `DMA_IRQ_EN(0)`, performs additional writes in the CPUX/CCU aperture at `0x03001180`, `0x03001100` and `0x03001400..0x0300141c` (field semantics remain unclassified; see the [GIC/CCU callback audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-gic-ccu-reinit-audit-20261202/README.md)), then writes
+  `0` transiently to `DMA_IRQ_EN(0)`, performs additional writes in the CPUX/CCU aperture at `0x03001100` and `0x03001180` (both in family-layout reserved regions), then writes `0xa0a0a0a0` at `0x03001400` (`PLL1_TUN`) and seven more words at `0x03001404..0x0300141c` (family-layout reserved region; see the [GIC/CCU callback audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-gic-ccu-reinit-audit-20261202/README.md)), then writes
   `0xf0` to `DMA_IRQ_EN(1)` and finally `0x0b` to `DMA_IRQ_EN(0)`.
 
 These are request-driven power-state callback paths, not the matched
@@ -478,11 +478,18 @@ initialization during initial BL31→BL33 handoff.
 `0x480026b4`, passing `0x03001000`. The 13-word helper writes
 `0xffffffff` at `0x03001080` and eight `0xa0a0a0a0` words at
 `0x03001400..0x0300141c`. The H700-family `allwinner,clk-init` DTS maps
-`0x03001000` as CPUX clock-controller space, but `clk-sun50iw9.h` does not
-name offsets `0x080` or `0x400..0x41c`; their field semantics therefore
-remain unclassified. These stores must not be relabelled as DMA channel
-register activity. They are also request-driven and are not initial-handoff
-evidence.
+`0x03001000` as CPUX clock-controller space. Further family layout evidence
+comes from U-Boot [`clock_sun50iw9.h`](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/brandy-2.0/u-boot-2018/arch/arm/include/asm/arch-sunxi/clock_sun50iw9.h)
+and SPL [`arch/clock.h`](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/brandy-2.0/spl/include/arch/clock.h): offset `0x400` is
+named `pll1_tun` (PLL1/CPUX tuning), `0x404..0x4ff` are reserved, and
+`0x080` lies within the reserved gap `0x07c..0x10f`. Thus the first repeated
+`0xa0a0a0a0` store at `0x03001400` targets family-named `PLL1_TUN`; the
+following seven stores target family-reserved words, while the `0xffffffff`
+store at `0x03001080` targets a reserved gap. This is only family-layout
+evidence, not an exact stock RG34XX source/silicon match: the `PLL1_TUN` bit
+effect and reserved-area hardware behavior remain unknown. These stores
+must not be relabelled as DMA channel register activity. They are also
+request-driven and are not initial-handoff evidence.
 
 Related report: [PSCI GIC/CCU reinitialization audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-gic-ccu-reinit-audit-20261202/README.md).
 **P1 disposition remains unchanged:** GIC/CCU callback code paths are better
