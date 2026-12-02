@@ -33,7 +33,10 @@ established.
 - Port `COM6`, 115200 8N1, no flow control, receive-only; `GND→P1`, `RXD→P3`, adapter `TXD`
   floating
 - `capture/uart-COM6-115200-20261202-084704.log` — 154,737 B, timestamped lines plus hex heads
-- `capture/uart-COM6-115200-20261202-084704.bin` — 112,933 B of raw bytes
+- `capture/uart-COM6-115200-20261202-084704.bin.gz` — 112,933 B of raw bytes, gzip'd to 2,756 B
+  because the repo ignores `*.bin` as a build output. `gzip -dc` reproduces
+  `300a4258645ab7db3761259584a24d88ccdfd613a23e2a7afbc1df378815c0b4` uncompressed; `SHA256SUMS.txt`
+  lists the `.gz` file itself
 - 260 chunks, first byte `+7.861 s`, last byte `+57.848 s`
 - `verdict.txt` — unedited output of `tools/h700-firstboot-verdict.ps1 -LogPath`
 
