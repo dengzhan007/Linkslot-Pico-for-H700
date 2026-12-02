@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Heuristic whole-payload scan for CPU/SoC MMIO candidates in matched BL31.
+"""Heuristic whole-payload scan for CPU/SoC MMIO and BL33 memory candidates in matched BL31.
 
 The scanner uses overlapping AArch64 decode windows at every aligned word.
 Data and literal-pool bytes may decode as instructions, so results are leads,
@@ -327,7 +327,7 @@ def main() -> int:
         hit for hit in iommu_control_hits if hit["primary_entry_reachable"]
     ]
     report = {
-        "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v1",
+        "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v2",
         "monitor": {"size": len(raw), "sha256": digest, "base": "0x48000000"},
         "method": "all aligned overlapping AArch64 decode windows, max %d instructions" % WINDOW,
         "literal_word_hits": literals,
@@ -375,10 +375,10 @@ def main() -> int:
         cpu_region_listing, encoding="utf-8"
     )
     lines = [
-        "# BL31 whole-image CPU/MMIO candidate scan", "",
+        "# BL31 whole-image CPU/MMIO and BL33 memory candidate scan", "",
         "- Monitor: %d bytes, SHA-256 %s." % (len(raw), digest),
         "- Method: all aligned overlapping AArch64 decode windows, max %d instructions per window." % WINDOW,
-        "- Literal-pool words in peripheral windows: %d." % len(literals),
+        "- Literal-pool words in marked MMIO/BL33 ranges: %d." % len(literals),
         "- Decoded memory-operation candidates: %d." % len(accesses), "",
         "## Candidate counts by window", "",
     ]
