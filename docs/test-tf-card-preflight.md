@@ -1,6 +1,6 @@
 # RG34XX 专用测试 TF 镜像：写卡前检查清单
 
-**状态：** UART-enabled 候选已由 CI 端到端重建、读回校验并上传压缩 artifact（见 §3.5）。**2026-12-01 已完成两次授权冷启动**（§6、§7），结果：入口 marker 达成，但候选在 capsule 协议下一次性、第二次按 stock 分派。`bootable=false`、`installable=false`、`hardware_qualified=false` 不变；BL33 slot memory ownership gate 未闭合，**任何进一步上机仍需另行授权**。此清单与 §4.5 记录操作条件，授权本身须逐次取得。
+**状态：** 历史 UART 候选见 §3.5，2026-12-01 两次冷启动见 §6、§7。**当前 P0 watchdog 候选见 §3.6**：CI 已完成同代 native loader/SPL/capsule/整卡镜像构建，整盘声明范围与读回检查通过；用户于 2026-12-02 授予该精确 SHA 的一次实机冷启动授权，现待专用测试卡写入/读回与 UART 采集。`bootable=false`、`installable=false`、`hardware_qualified=false` 不变；BL33 slot memory ownership gate 未闭合，**任何进一步上机仍需另行授权**。此清单与 §4.5 记录操作条件，授权本身须逐次取得。
 
 ## 1. 输入要求
 
@@ -117,6 +117,45 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 判定分类，且区分「工具没通」与「板子静默」：`PASS_MINIMAL_LK_ENTRY`（exit 0，命中 marker 且其后无 stock 标记）、`PASS_WITH_FALLBACK_BOOT`（exit 6，命中 marker 但之后 stock 链重新启动到 Linux/login，**记为入口 PASS + 启动权未建立**）、`FAIL_BL33_NOT_REPLACED`（exit 1，无 marker 却出现 U-Boot proper banner / `Linux version 4.9.170` / `rg34xx login:`）、`FAIL_BL33_ENTERED_NO_OUTPUT`（exit 2，SPL 与 BL31 打印后彻底静默）、`SILENT_NO_BYTES`（exit 3）、`UNKNOWN_TEXT_NO_KNOWN_MARKER`（exit 4）、端口打不开（exit 5）。各分支均已用历史 BaseOS 采集、本次实机采集与合成样本验证过。
 
+## 3.6 当前 P0 watchdog 一次性实机测试候选（2026-12-02）
+
+候选镜像已由 host CI 构建并独立复核，**仅用于本节指定的一次性诊断测试**。
+
+| 项 | 值 |
+|---|---|
+| 文件 | `rg34xx-h700-test-candidate.img.zst` |
+| 解压后镜像大小 | 1,498,415,104 B（2,926,592 × 512 B） |
+| **解压后整卡镜像 SHA-256** | `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6` |
+| 压缩文件大小 | 93,877,574 B |
+| 压缩文件 SHA-256 | `8e0afb86907d7067171b25a70cbef4844d5c9444a441172429cd3d364cc88101` |
+| 源整卡镜像 SHA-256 | `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0` |
+| P0 LK raw | 7,924 B；SHA-256 `26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f` |
+| P0 参数 | feed count = **8**；CPU delay iterations = **750,000,000**（迭代数，不是秒数） |
+| 同代 firmware SHA-256 | `26c823a8d1642455f2fd374db34707387398d9b7f1c14573868f5d6408bea2da` |
+| 同代 capsule SHA-256 | `5603b38683438cf091da174004fe4f5489275d7bd606ab948de5853e5bde8020` |
+| generation | `b32ac527b8247e2a24fb2507ec778d70dc05883486c485b3a6b112aadac30f55` |
+| CI 复现 | [run #36](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46793571144)，commit `2984d8b5b52f47d2515aba274c13bd9658034302`，artifact #15562654261 |
+| `readback_checks` | capsule exact / secondary Boot0 unchanged / BOL4 unchanged / firmware exact / all outside declared ranges unchanged：**全部 true** |
+| 源镜像 | `source_unchanged=true`；改动仅为 LBA16 128 KiB capsule 与 p4+40 MiB 287,232 B firmware |
+| 资格标志 | `bootable=false` / `installable=false` / `hardware_qualified=false` / `device_io_performed=false` / `payload_execution_authorized=false` / `H700_MEMORY_LAYOUT_APPROVED=false` |
+
+独立复核已对压缩文件执行 `zstd -t`，并将压缩文件解码后重算整卡 SHA，均与上述值相同。artifact 内 `candidate-artifact.json` 与 `preflight.json` 的 hash、generation、参数和五项读回检查一致。
+
+**本次唯一验收目标：** 在一次冷启动中观测到从 `H700_WDT_HEARTBEAT=0x00000001` 连续递增到 `H700_WDT_HEARTBEAT=0x00000008`。750,000,000 是有界 CPU delay 迭代数，不能按迭代数推导实际秒数。完整 8 条序列若能出现，说明喂狗动作在本次运行中跨越了多个 watchdog 窗口；最后一次喂狗后进入 `platform_halt()`，预期 watchdog 再复位到 stock 启动链。UART chunk 时间只作粗略观测，不是校准时钟。
+
+**本次授权范围（已授予、待执行）：** 仅对上表整卡 SHA `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`，RG34XX 非 SP，专用可牺牲测试 TF，receive-only UART（GND→P1、RXD→P3、TXD 悬空，115200 8N1），执行**一次**冷启动，最长采集 120 秒。不得换镜像、换卡后重复启动、不得进行第二次冷启动、不得写内存 canary/RTC/GP 寄存器。原系统卡必须物理拔出并保留。授权只绑定此 SHA，不提升全局 memory ownership 或产品资格标志。
+
+**执行步骤：**
+
+1. 下载 run #36 的 artifact `h700-p0-wdt-minimal-lk-candidate-46793571144`，取其中 `candidate/rg34xx-h700-test-candidate.img.zst`；先核对压缩 SHA，再解压并核对整卡镜像 SHA。
+2. 将原系统卡物理拔出并保存。只把解压后的整卡镜像写入专用牺牲测试卡；写卡后整盘读回镜像长度字节并校验 SHA 必须等于 `4935c4e5…`，不相同不得上机。
+3. USB-UART 只接 GND→P1、RXD→P3，TXD 悬空；先启动采集，再给掌机上电。COM 端口号按本机设备管理器实际编号替换：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COM3 -Baud 115200 -Seconds 120 -Dir "F:\uart" -ExpectedHeartbeatCount 8
+   ```
+4. 等采集结束，保存并上传对应的 `.log` 与原始 `.bin`。不要为了“确认结果”再重启一次。若 stock fallback 启动后运行 `baseos-update` 并还原测试卡，是既有回退机制；本次观测结束后关机并移除测试卡，不再用这张卡进行第二次启动。
+
+判读：P0 心跳序列合格时打印 `P0 verdict: PASS_HEARTBEATS_ONLY`；若 boot fallback 随后出现，整体 boot verdict 仍可能是 `PASS_WITH_FALLBACK_BOOT`（exit 6），这表示 P0 序列通过但没有取得持续启动权；心跳缺失、跳号或 feed error 则为 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。任何结果都不代表 BL33 内存所有权已获批准。
 ## 4. 写卡前人工检查
 
 - [ ] 确认设备是 RG34XX **非 SP**，不是 RG34XX SP / RG353PS。
@@ -177,7 +216,7 @@ $h.TransformFinalBlock($buf, 0, 0) | Out-Null
 
 ## 5. 当前禁止事项与剩余门槛
 
-**当前不得据此镜像直接上机启动。** 组装器验证的是文件和布局，不等于实机 BootROM 执行证明。当前 capsule 位于 stock primary LBA16（8 KiB）；独立 H700-family ROM 分析报告支持 128 KiB image load，并在 primary checksum failure 时回退 LBA512。该报告涉及 RG34XX-SP 与 RG40XX V，但原始 ROM dumps 未公开，因此对本机 RG34XX 非 SP 仍属家族级佐证，不是直接硅片资格化。通用 Allwinner 文档中的 LBA256 位置不能覆盖这份 H700-specific LBA512 证据，也不是把候选移位的理由。真正未闭合的门仍包括 BL33 槽硅片侧 ownership、跨 RMR3 的物理 WDT 保持，以及 BL33 入口处 UART0 的 clock/SPC/fuse 可访问性（P3/PH0/TX 板级 net 已实机确认；本机入口 access 仍未证实）。
+**一般性/重复启动仍不得进行。** 仅 §3.6 精确 SHA 的 P0 候选已获一次性冷启动授权，且必须严格遵循该节的专用测试卡、整盘读回和 receive-only UART 条件；其他镜像、其他卡或第二次冷启动均未获授权。组装器验证的是文件和布局，不等于实机 BootROM 执行证明。当前 capsule 位于 stock primary LBA16（8 KiB）；独立 H700-family ROM 分析报告支持 128 KiB image load，并在 primary checksum failure 时回退 LBA512。该报告涉及 RG34XX-SP 与 RG40XX V，但原始 ROM dumps 未公开，因此对本机 RG34XX 非 SP 仍属家族级佐证，不是直接硅片资格化。通用 Allwinner 文档中的 LBA256 位置不能覆盖这份 H700-specific LBA512 证据，也不是把候选移位的理由。真正未闭合的门仍包括 BL33 槽硅片侧 ownership、跨 RMR3 的物理 WDT 保持，以及 BL33 入口处 UART0 的 clock/SPC/fuse 可访问性（P3/PH0/TX 板级 net 已实机确认；本机入口 access 仍未证实）。
 
 因此当前状态仍为：
 
@@ -190,7 +229,7 @@ payload_execution_authorized=false
 H700_MEMORY_LAYOUT_APPROVED=false
 ```
 
-“原卡不碰、测试卡可换”接受的是测试介质可恢复性，不等于 DRAM ownership 批准，也不等于允许上机执行。真正首测前仍须完成独立 memory/observation/execution gates，并由现场操作者取得明确的该次启动授权。首测输出验收采用 **UART0 可读字符**，不再使用“亮灯/黑屏”作为替代验收。
+“原卡不碰、测试卡可换”只解决测试介质可恢复性，不等于 DRAM ownership 批准。§3.6 的一次性 P0 执行授权已经给出，但不提升 memory ownership / hardware qualification，也不延续到重复启动或其他候选。首测输出验收采用 **UART0 可读字符及 8 条连续 P0 heartbeat**，不使用“亮灯/黑屏”替代验收。
 
 ## 6. 2026-12-01 19:30 首次执行实测结果
 | 项 | 值 |

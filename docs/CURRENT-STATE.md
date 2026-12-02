@@ -92,7 +92,7 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门；见下方一次性授权记录)
-hardware_applied            = 2         (2026-12-02 candidate 91e08006…；此前 2026-12-01 88d6ec75…)
+hardware_applied            = 2         (2026-12-02 08:47 candidate 91e08006…；此前 2026-12-01 88d6ec75…；本次 P0 候选待执行)
 ```
 
 **一次性执行授权（已消费，`2026-12-01 19:30`）：** 用户授权对 SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918` 的候选镜像执行**一次**冷启动，范围仅限该镜像、该次上电、`GND→P1 + RXD→P3 + TXD 悬空` 的 receive-only 观测。该授权已随这次运行消费完毕，**不延续到第二次冷启动、不延续到任何其他镜像**。全局 `payload_execution_authorized` 仍为 false。
@@ -101,13 +101,14 @@ hardware_applied            = 2         (2026-12-02 candidate 91e08006…；此�
 
 Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UART0 可写已由 2026-12-01 执行证实（首字节范围）；marker 之后的复位机制已于 2026-12-02 由诊断块确认为 capsule watchdog。仍未闭合的是**启动权**：LK 在 BL33 入口能出字，但 32 KiB 槽位所有权未经批准，且候选在一次 watchdog 复位后被 stock 链接管。
 
+**一次性执行授权（待执行，`2026-12-02 10:03 +08`）：** 用户授权对 SHA-256 `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`（P0 watchdog 8-feed / 750,000,000-iteration delay）的测试镜像，使用专用可牺牲 TF 卡在 RG34XX 非 SP 上执行**一次**冷启动；范围仅限此镜像/此卡/这次上电及 receive-only UART 观测（GND→P1、RXD→P3、TXD 悬空、115200 8N1、最长 120 秒）。该授权尚未由实机上电消费；等待用户完成测试卡写入与整盘读回并进行这一次采集。**不授权**第二次冷启动、其他镜像或卡、内存 canary、RTC/GP 寄存器写入或任何额外硬件探测。全局 `payload_execution_authorized` 仍为 false。
 **禁止推断：** host build / link / Unicorn / synthetic MMIO / Linux-time PFN 快照均不能证明硅片内存 ownership。任何后续候选启动测试都必须针对精确 artifact、介质、观测线路、恢复方案重新 preflight，并另行取得对应的明确授权。
 
 ## 6. 当前工作边界与下一步
 
 Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**并已完成三次实机冷启动**：2026-12-01 19:30 打出 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；2026-12-01 19:51 同卡不再进入 native（`STOCK_DISPATCH_ATTEMPT_CONSUMED`，原因是 stock 侧 `baseos-update` 回写 pinned loader）；2026-12-02 08:47 诊断块完整捕获、看门狗 armed 确认（同为 `PASS_WITH_FALLBACK_BOOT`）。
 
-**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 的 host 前置判据已通过：minimal-link #61 / run 46789636564 @ `e7819f071d896746be94e2a6318bac220f3bec5c` / artifact #15561656287，opt-in A32 raw 7,920 B（SHA-256 `c655ba5df5cda7cdc6c2c42d839d49fce8e872b3ec813dd99372ee2fc23b32d8`），runtime `_end=0x4a003f14`，槽尾 `0x4a008000`，无未解析符号；Make dry-run #58 / run 46789013031 验证默认关闭、合法 opt-in 与非法配置 fail-closed；Unicorn 合成模型精确观测 heartbeat 1、2 和两次 `WDT_CTRL=0x14af` 写入，没有其他 SoC 写；firstboot 判读器增加 `-ExpectedHeartbeatCount`，Windows fixture #2634 / run 46791343801 @ `b6f633ba1a5073371c50e4b6a15c5ea7e9ce5cd4` 通过有效序列、跳号失败与 legacy capture 兼容测试。AArch32/AArch64 compile check #815 / run 46789636399 同一 commit 成功。以上均为 host/CI 证据；P0 硅片喂狗、实际 delay 时长、两次冷启动仍未验证，需新的独立授权。P1 必须先取得只读 ownership 证据，未获批前不能写 canary。P4 之前不得把 B 的服务塞进 32 KiB extent；卡“首启后被 baseos-update 回写”属 P5 要定的开发循环问题，不是产品行为。
+**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 的 host 前置判据已通过：minimal-link #61 / run 46789636564 @ `e7819f071d896746be94e2a6318bac220f3bec5c` / artifact #15561656287，opt-in A32 raw 7,920 B（SHA-256 `c655ba5df5cda7cdc6c2c42d839d49fce8e872b3ec813dd99372ee2fc23b32d8`），runtime `_end=0x4a003f14`，槽尾 `0x4a008000`，无未解析符号；Make dry-run #58 / run 46789013031 验证默认关闭、合法 opt-in 与非法配置 fail-closed；Unicorn 合成模型精确观测 heartbeat 1、2 和两次 `WDT_CTRL=0x14af` 写入，没有其他 SoC 写；firstboot 判读器增加 `-ExpectedHeartbeatCount`，Windows fixture #2634 / run 46791343801 @ `b6f633ba1a5073371c50e4b6a15c5ea7e9ce5cd4` 通过有效序列、跳号失败与 legacy capture 兼容测试。AArch32/AArch64 compile check #815 / run 46789636399 同一 commit 成功。扩展的 8/750M 硬件候选 raw 与整卡镜像也已通过 host/CI：minimal-link #63 / run 46793246290 @ `d15107d9a45f3cde4717e1386acb66898e500127` / artifact #15562548337，raw 7,924 B、SHA-256 `26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f`，`_end=0x4a003f1c`，feed count 8、delay iterations 750,000,000；full candidate #36 / run 46793571144 / artifact #15562654261 / commit `2984d8b5b52f47d2515aba274c13bd9658034302`，整卡 SHA-256 `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`，压缩 SHA-256 `8e0afb86907d7067171b25a70cbef4844d5c9444a441172429cd3d364cc88101`；五项读回全 true、源镜像未变、范围外字节零差异。用户已于 2026-12-02 10:03 +08 授权该精确 SHA 进行一次 receive-only 实机冷启动（详见本节）；设备测试尚未执行，等待测试卡写入/读回和 UART capture。P0 硅片 feed cadence/loop 实际时间与重复冷启动仍未验证；本次单次授权不覆盖重复冷启动。P1 必须先取得只读 ownership 证据，未获批前不能写 canary。P4 之前不得把 B 的服务塞进 32 KiB extent；卡“首启后被 baseos-update 回写”属 P5 要定的开发循环问题，不是产品行为。
 
 **不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
 

@@ -2,7 +2,7 @@
 <#
   h700-firstboot-verdict.ps1 - capture + classify one UART cold-boot run for the
   Milestone A candidate image (rg34xx-h700-test-candidate.img, 1,498,415,104 B,
-  SHA-256 91e08006d9f1bd84667041b338339b7522c22ba588ad5bacf396daf5e9595e4b).
+  SHA-256 4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6).
   Any other image reports its own hash in the capture header; the classifier does
   not gate on it, so state the image sha when reporting a run.
 
@@ -16,17 +16,17 @@
   A later stock BOOT0/login sequence is classified as fallback, not clean ownership.
 
   Usage
-    # capture then classify (40 s is enough for the SPL -> BL31 -> BL33 path)
+    # capture and classify the one-time P0 8-feed hardware test (120 s; replace COM3 with the current port)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
-        -Capture -Port COM3 -Seconds 40 -Dir "F:\uart"
+        -Capture -Port COM3 -Seconds 120 -Dir "F:\uart"
 
     # -Port implies -Capture; -Baud defaults to 115200
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
-        -Port COM3 -Baud 115200 -Seconds 40
+        -Port COM3 -Baud 115200 -Seconds 120
 
-    # classify an existing P0 capture and require exactly two heartbeats
+    # classify an existing P0 capture and require exactly eight heartbeats
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
-        -LogPath "F:\uart\p0-capture.log" -ExpectedHeartbeatCount 2
+        -LogPath "F:\uart\p0-capture.log" -ExpectedHeartbeatCount 8
 
     # classify an existing legacy diagnostic capture (P0 heartbeat check auto-disabled)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
