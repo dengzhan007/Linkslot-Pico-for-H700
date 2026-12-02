@@ -164,6 +164,40 @@ static void h700_diag_emit(const char *prefix, unsigned int value)
  * repeatability result. Nothing here touches the loader extent, RTC/GP, CPUCFG
  * or any PSCI service.
  */
+/*
+ * P2 step 1: read-only system registers.
+ *
+ * SCTLR tells us whether the MMU (M) and caches (C/I) are on when BL33 runs and
+ * therefore what BL31 left behind; CTR gives the data-cache line geometry that a
+ * later bounded cache test inside the approved scratch window would need;
+ * CNTFRQ reports whether the generic timer has a frequency programmed.
+ *
+ * Nothing here writes a system register, performs cache maintenance, or touches
+ * memory. Values are printed raw; no bit-level conclusion is drawn from them.
+ */
+#if defined(H700_P2_SYSTEM_REG_ENABLE) && H700_P2_SYSTEM_REG_ENABLE
+static unsigned int h700_p2_sctlr(void)
+{
+    unsigned int value;
+    __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(value));
+    return value;
+}
+
+static unsigned int h700_p2_ctr(void)
+{
+    unsigned int value;
+    __asm__ volatile("mrc p15, 0, %0, c0, c0, 1" : "=r"(value));
+    return value;
+}
+
+static unsigned int h700_p2_cntfrq(void)
+{
+    unsigned int value;
+    __asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(value));
+    return value;
+}
+#endif /* H700_P2_SYSTEM_REG_ENABLE */
+
 #if defined(H700_SCRATCH_TEST_ENABLE) && H700_SCRATCH_TEST_ENABLE
 #define H700_SCRATCH_BASE 0x7f000000u
 #define H700_SCRATCH_WORDS 1024u /* 4 KiB */
@@ -249,6 +283,16 @@ void h700_minimal_boot(void)
      * before BL33, which gates the Milestone B GIC work. */
     H700_DIAG_READ("DIAG_GICD_CTLR", 0x03021000u);
     H700_DIAG_READ("DIAG_GICD_TYPER", 0x03021004u);
+
+#if defined(H700_P2_SYSTEM_REG_ENABLE) && H700_P2_SYSTEM_REG_ENABLE
+    /* Read-only CP15 reads: no MMIO, no writes, no cache maintenance. */
+    (void)_dputs("DIAG_SCTLR?\n");
+    h700_diag_emit("DIAG_SCTLR", h700_p2_sctlr());
+    (void)_dputs("DIAG_CTR?\n");
+    h700_diag_emit("DIAG_CTR", h700_p2_ctr());
+    (void)_dputs("DIAG_CNTFRQ?\n");
+    h700_diag_emit("DIAG_CNTFRQ", h700_p2_cntfrq());
+#endif
 
     /* Last on purpose: this is the only access here whose bus behaviour has
      * never been exercised from BL33. If a capture ends right after its

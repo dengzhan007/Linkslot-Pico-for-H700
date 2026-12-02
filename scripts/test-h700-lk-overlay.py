@@ -469,7 +469,7 @@ void thread_preempt(void) { }
          "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_WDT_P0_ENABLE=1",
          f"-DH700_WDT_P0_FEED_COUNT={P0_HW_FEED_COUNT}",
          f"-DH700_WDT_P0_DELAY_ITERATIONS={P0_HW_DELAY_ITERATIONS}",
-         "-DH700_SCRATCH_TEST_ENABLE=1",
+         "-DH700_SCRATCH_TEST_ENABLE=1", "-DH700_P2_SYSTEM_REG_ENABLE=1",
          "-std=c11", "-c", str(target_init_c), "-o", str(target_init_wdt_p0_hardware_obj)],
         out / "target-init-wdt-p0-hardware-optin-compile.log",
     )
