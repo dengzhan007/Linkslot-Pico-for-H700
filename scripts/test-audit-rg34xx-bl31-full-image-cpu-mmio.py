@@ -71,6 +71,11 @@ def main() -> int:
     assert module.label(0x09010000) == "C0_CPUX_CFG"
     assert module.label(0x090100C4) == "C0_CPUX_CFG"
     assert module.label(0x09020000) is None
+    assert module.label(0x4A000000) == "BL33_ACTIVE_32K_LOADER_EXTENT"
+    assert module.label(0x4A007FFF) == "BL33_ACTIVE_32K_LOADER_EXTENT"
+    assert module.label(0x4A008000) == "BL33_NOMINAL_SLOT_REMAINDER"
+    assert module.label(0x4A0FFFFF) == "BL33_NOMINAL_SLOT_REMAINDER"
+    assert module.label(0x4A100000) is None
     assert module.label(0x030F0000) == "IOMMU"
     assert module.label(0x030F0FFF) == "IOMMU"
     assert module.label(0x03100000) is None
@@ -147,7 +152,35 @@ def main() -> int:
     assert ("ldr", "IOMMU_TTB") in identities, iommu_hits
     assert all(item["window"] == "IOMMU" for item in iommu_hits), iommu_hits
 
-    print("PASS: whole-payload BL31 DMA/IOMMU MMIO candidate tests")
+    # BL33 loader-extent candidate scan: one direct store into the active
+    # 32 KiB extent and one into the nominal slot remainder. This is a synthetic
+    # host test of address tracking, not evidence of a real monitor access.
+    bl33_raw = b"".join(struct.pack("<I", word) for word in (
+        0xD2A94001,  # movz x1, #0x4a00, lsl #16 -> 0x4a000000
+        0xB9001020,  # str w0, [x1, #0x10] -> active loader extent
+        0x91404021,  # add x1, x1, #0x10000 -> 0x4a010000
+        0xB9000020,  # str w0, [x1] -> nominal slot remainder
+        0xD65F03C0,
+    ))
+    bl33_hits = module.instruction_hits(bl33_raw)
+    active_hit = next(
+        item for item in bl33_hits
+        if item["address"] == "0x4a000010"
+        and item["window"] == "BL33_ACTIVE_32K_LOADER_EXTENT"
+    )
+    remainder_hit = next(
+        item for item in bl33_hits
+        if item["address"] == "0x4a010000"
+        and item["window"] == "BL33_NOMINAL_SLOT_REMAINDER"
+    )
+    assert active_hit["mnemonic"] == "str", active_hit
+    assert remainder_hit["mnemonic"] == "str", remainder_hit
+    bl33_literals = module.literal_hits(struct.pack("<II", 0x4A000040, 0x4A009000))
+    assert {item["window"] for item in bl33_literals} == {
+        "BL33_ACTIVE_32K_LOADER_EXTENT", "BL33_NOMINAL_SLOT_REMAINDER"
+    }, bl33_literals
+
+    print("PASS: whole-payload BL31 DMA/IOMMU/BL33 reference candidate tests")
     return 0
 
 if __name__ == "__main__":
