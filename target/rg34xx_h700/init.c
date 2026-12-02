@@ -81,12 +81,13 @@ static void h700_wdt_p0_bounded_delay(uint32_t iterations)
  *
  * Why the diagnostic set stops where it does
  * ------------------------------------------
- * platform_init_mmu_mappings() installs exactly three identity sections before
+ * platform_init_mmu_mappings() installs exactly four identity sections before
  * this code runs (platform/h700/arch/h700_pio_mmu_mapping.c):
  *
  *   0x40000000 .. 0x80000000   1 GiB DRAM, normal write-back
  *   0x03000000 .. 0x03100000   SYS_CFG / PIO / CCU / GIC / timer, Device/XN
  *   0x05000000 .. 0x05100000   UART0 aperture, Device/XN
+ *   0x09000000 .. 0x09100000   CPUCFG cluster, Device/XN (read-only probe)
  *
  * Anything outside those three windows is unmapped, and a read there takes a
  * data abort that would destroy the very evidence this path exists to produce.
@@ -175,6 +176,29 @@ void h700_minimal_boot(void)
      * image, which must equal the first four bytes the loader copied in. */
     H700_DIAG_READ("DIAG_DRAM0", 0x40000000u);
     H700_DIAG_READ("DIAG_SELF0", 0x4a000000u);
+
+    /*
+     * P1 owner probe: are CPU1-CPU3 still held at reset when BL33 runs?
+     *
+     * These are raw CPUCFG words, printed without interpretation. Nothing here
+     * writes CPUCFG, releases a core, starts a core, or calls a PSCI/SMC path;
+     * the AFFINITY_INFO implementation in this monitor has side effects, so the
+     * register file is read directly instead of through that callable service.
+     * If the capture stops after an announce line, that register read is the
+     * cause and the address is named by the last line.
+     */
+    H700_DIAG_READ("DIAG_CPUCFG0", 0x09010000u);
+    H700_DIAG_READ("DIAG_CPUCFG40", 0x09010040u);
+    H700_DIAG_READ("DIAG_CPUCFG60", 0x09010060u);
+    H700_DIAG_READ("DIAG_CPUCFG64", 0x09010064u);
+    H700_DIAG_READ("DIAG_CPUCFG68", 0x09010068u);
+    H700_DIAG_READ("DIAG_CPUCFG6C", 0x0901006cu);
+
+    /* GIC distributor: already inside the mapped SoC section, so this needs no
+     * new mapping. Read-only; it tells whether the distributor is initialized
+     * before BL33, which gates the Milestone B GIC work. */
+    H700_DIAG_READ("DIAG_GICD_CTLR", 0x03021000u);
+    H700_DIAG_READ("DIAG_GICD_TYPER", 0x03021004u);
 
     /* Last on purpose: this is the only access here whose bus behaviour has
      * never been exercised from BL33. If a capture ends right after its

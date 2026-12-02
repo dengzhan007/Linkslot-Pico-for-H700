@@ -33,6 +33,8 @@ INITIAL_CPSR = 0x1D3  # AArch32 SVC, IRQ/FIQ/async abort masked (matched BL31 tu
 # so a read there must still count as a violation here.
 SOC_MMIO_BASE = 0x03000000
 SOC_MMIO_BYTES = 0x10000
+CPUCFG_BASE = 0x09000000
+CPUCFG_BYTES = 0x10000
 WDT_CTRL_ADDRESS = 0x030090B0
 WDT_RESTART_VALUE = 0x000014AF
 P0_EXPECTED_FEED_COUNT = 2
@@ -56,6 +58,15 @@ DIAG_REQUIRED_TOKENS = (
     b"DIAG_WDT_MODE=",
     b"DIAG_DRAM0=",
     b"DIAG_SELF0=",
+    b"DIAG_CPUCFG0?",
+    b"DIAG_CPUCFG0=",
+    b"DIAG_CPUCFG40=",
+    b"DIAG_CPUCFG60=",
+    b"DIAG_CPUCFG64=",
+    b"DIAG_CPUCFG68=",
+    b"DIAG_CPUCFG6C=",
+    b"DIAG_GICD_CTLR=",
+    b"DIAG_GICD_TYPER=",
     b"DIAG_SYSCFG?",
     b"DIAG_SYSCFG=",
     DIAG_END,
@@ -110,6 +121,7 @@ def main() -> None:
     uc.mem_write(BASE, image)
     uc.mem_map(SOC_MMIO_BASE, SOC_MMIO_BYTES)
     uc.mem_map(DRAM_BASE, DRAM_PROBE_BYTES)
+    uc.mem_map(CPUCFG_BASE, CPUCFG_BYTES)
     if args.uart0_model:
         uc.mem_map(UART0_BASE, UART0_BYTES)
         uc.mem_write(UART0_BASE + UART0_USR, UART0_USR_TFNF.to_bytes(4, "little"))
@@ -127,6 +139,7 @@ def main() -> None:
     stack_boundary_hits: dict[str, int] = {name: 0 for name in ("kmain", "h700_minimal_boot", "_dputs", "platform_halt")}
     soc_mmio_reads: list[int] = []
     dram_reads: list[int] = []
+    cpucfg_reads: list[int] = []
 
     by_address = {syms[name]: name for name in required}
 
@@ -170,6 +183,15 @@ def main() -> None:
             return
         if DRAM_BASE <= address and address + size <= DRAM_BASE + DRAM_PROBE_BYTES and access == UC_MEM_READ:
             dram_reads.append(address)
+            return
+        if CPUCFG_BASE <= address and address + size <= CPUCFG_BASE + CPUCFG_BYTES:
+            if access == UC_MEM_READ:
+                cpucfg_reads.append(address)
+                return
+            violations.append(
+                f"unapproved CPUCFG write access={access} address={address:#x} size={size} value={value:#x}"
+            )
+            machine.emu_stop()
             return
         if args.uart0_model and access == UC_MEM_READ and address == UART0_BASE + UART0_USR and size == 4:
             uart_usr_reads.append({"address": address, "size": size})
@@ -259,13 +281,19 @@ def main() -> None:
             raise RuntimeError(
                 f"UART0 poll/write count mismatch: reads={len(uart_usr_reads)} writes={len(uart_thr_writes)}"
             )
-    # Every MMIO read must land inside the three windows the board maps, and the
+    # Every MMIO read must land inside the four windows the board maps, and the
     # exact address set is part of the contract.
-    expected_soc = {0x030090B0, 0x030090B4, 0x030090B8, 0x03000024}
+    expected_soc = {0x030090B0, 0x030090B4, 0x030090B8, 0x03000024, 0x03021000, 0x03021004}
     if set(soc_mmio_reads) != expected_soc:
         raise RuntimeError(
             "unexpected SoC MMIO read set: "
             + ", ".join(f"{address:#x}" for address in sorted(set(soc_mmio_reads)))
+        )
+    expected_cpucfg = {0x09010000, 0x09010040, 0x09010060, 0x09010064, 0x09010068, 0x0901006C}
+    if set(cpucfg_reads) != expected_cpucfg:
+        raise RuntimeError(
+            "unexpected CPUCFG read set: "
+            + ", ".join(f"{address:#x}" for address in sorted(set(cpucfg_reads)))
         )
     if set(dram_reads) != {DRAM_BASE}:
         raise RuntimeError(
@@ -299,6 +327,7 @@ def main() -> None:
             "mapped_windows": {
                 "soc": [hex(SOC_MMIO_BASE), hex(SOC_MMIO_BASE + SOC_MMIO_BYTES)],
                 "dram": [hex(DRAM_BASE), hex(DRAM_BASE + DRAM_PROBE_BYTES)],
+        "cpucfg": [hex(CPUCFG_BASE), hex(CPUCFG_BASE + CPUCFG_BYTES)],
             },
             "rtc_block_reachable": False,
         },

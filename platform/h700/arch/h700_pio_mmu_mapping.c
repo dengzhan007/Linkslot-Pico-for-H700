@@ -10,8 +10,9 @@
  *   1. initialize the LK section translation table;
  *   2. map the verified RG34XX 1 GiB DRAM range as normal write-back memory;
  *   3. map the H700 SYS_CFG/PIO/CCU window as shared Device memory;
- *   4. map the UART0 peripheral section as shared Device memory;
- *   5. enable the MMU only after all identity mappings are installed.
+ *   4. map the CPUCFG cluster window as shared Device memory (read-only probe);
+ *   5. map the UART0 peripheral section as shared Device memory;
+ *   6. enable the MMU only after all identity mappings are installed.
  *
  * DRAM base/size are the live RG34XX inventory values. These mappings do
  * not allocate or reserve memory and do not authorize any BL33 heap/stack,
@@ -31,6 +32,9 @@
 #define H700_SYS_CFG_VER_REG 0x03000024u
 #define H700_RG34XX_PIO_BASE 0x0300b000u
 
+#define H700_CPUCFG_MMIO_WINDOW_BASE 0x09000000u
+#define H700_CPUCFG_BASE 0x09010000u
+
 #define H700_UART0_MMIO_WINDOW_BASE 0x05000000u
 #define H700_UART0_BASE 0x05000000u
 #define H700_UART0_SIZE 0x00000400u
@@ -41,6 +45,9 @@ _Static_assert((H700_SYS_CFG_VER_REG & ~(H700_MMU_SECTION_SIZE - 1u)) ==
 _Static_assert((H700_RG34XX_PIO_BASE & ~(H700_MMU_SECTION_SIZE - 1u)) ==
                    H700_SOC_MMIO_WINDOW_BASE,
                "RG34XX PIO must remain inside the mapped SoC MMIO section");
+_Static_assert((H700_CPUCFG_BASE & ~(H700_MMU_SECTION_SIZE - 1u)) ==
+                   H700_CPUCFG_MMIO_WINDOW_BASE,
+               "CPUCFG cluster base must remain inside its mapped Device section");
 _Static_assert((H700_UART0_BASE & ~(H700_MMU_SECTION_SIZE - 1u)) ==
                    H700_UART0_MMIO_WINDOW_BASE,
                "UART0 must remain inside its mapped Device section");
@@ -70,6 +77,21 @@ void platform_init_mmu_mappings(void)
     arm_mmu_map_section(
         H700_SOC_MMIO_WINDOW_BASE,
         H700_SOC_MMIO_WINDOW_BASE,
+        MMU_MEMORY_TYPE_DEVICE_SHARED |
+            MMU_MEMORY_AP_READ_WRITE |
+            MMU_MEMORY_XN);
+
+    /*
+     * CPUCFG cluster window. Added for the P1 read-only probe that reports the
+     * raw per-core configuration words at BL33 entry, which is the only owner
+     * question the current observation window can still answer.
+     *
+     * This is a translation-only change. Nothing here writes CPUCFG, releases a
+     * core from reset, starts a core or touches a reset/clamp register.
+     */
+    arm_mmu_map_section(
+        H700_CPUCFG_MMIO_WINDOW_BASE,
+        H700_CPUCFG_MMIO_WINDOW_BASE,
         MMU_MEMORY_TYPE_DEVICE_SHARED |
             MMU_MEMORY_AP_READ_WRITE |
             MMU_MEMORY_XN);
