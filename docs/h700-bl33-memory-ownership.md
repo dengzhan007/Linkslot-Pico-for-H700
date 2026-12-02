@@ -486,8 +486,11 @@ named `pll1_tun` (PLL1/CPUX tuning), `0x404..0x4ff` are reserved, and
 `0xa0a0a0a0` store at `0x03001400` targets family-named `PLL1_TUN`; the
 following seven stores target family-reserved words, while the `0xffffffff`
 store at `0x03001080` targets a reserved gap. This is only family-layout
-evidence, not an exact stock RG34XX source/silicon match: the `PLL1_TUN` bit
-effect and reserved-area hardware behavior remain unknown. These stores
+evidence, not an exact stock RG34XX source/silicon match. The corresponding
+family `clock_sun50iw9.c` has no `pll1_tun` programming reference, and the
+U-Boot/SPL structure headers provide no bit masks or programming sequence.
+The effect of writing `0xa0a0a0a0` to `PLL1_TUN` and any behavior of the
+reserved words therefore remain unknown. These stores
 must not be relabelled as DMA channel register activity. They are also
 request-driven and are not initial-handoff evidence.
 
