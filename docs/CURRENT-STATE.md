@@ -255,3 +255,11 @@ v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费
 - **P1 硅片读数（2026-12-02 20:58，镜像 `9630d926…`，第六次实机冷启动）：** 48/48 心跳连续、跨度 163.145 s，末条心跳后 16.789 s 出现 stock `BOOT0`，判定 `PASS_WITH_FALLBACK_BOOT`。新增只读探针首次取得：`CPUCFG0=0x13000100`、`CPUCFG40=0x00000000`、`CPUCFG60=0x00000107`、`CPUCFG64/68/6C=0x00000106`、`GICD_CTLR=0x00000001`、`GICD_TYPER=0x0000fc65`，随后 `DIAG_SYSCFG=0x00003b02` 正常返回，证明 CPUCFG/GICD 两个窗口从 BL33 可读且不挂总线。per-core 字出现 CPU0 (`0x107`) 与 CPU1–3 (`0x106`) 的结构化差异，但**位语义仍 UNKNOWN**，不得据此宣称副核被 park。写卡 95.5 s、整盘读回 SHA 精确匹配后才上电。
 - **P1 隔离 scratch 首轮结果（2026-12-02 21:30，镜像 `f27f0b2a…`，第七次实机冷启动）：** 在 `0x7f000000` 写入 4 KiB 地址派生模式，`SCRATCH_WRITE_BAD=0`；48/48 心跳跨 166.776 s 后，`SCRATCH_RECHECK_BAD=0`（写入后约 170.3 s），零不一致，序列未被干扰。狼判 `PASS_WITH_FALLBACK_BOOT`（循环结束后 halt → 看门狗复位 → stock，符合设计）。CPUCFG/GICD 读数与 20:58 那次逐值相同，构成跨镜像一致性数据。**边界：**仅一次该镜像冷启动，未证明排他所有权；P1 补充判据要求两次冷启动一致，故仍需重刷同镜像再跑一次。写卡 95.9 s、读回 SHA 精确匹配。
 - **P1 scratch 重复性成立（2026-12-02 21:41，同镜像 `f27f0b2a…` 第二次冷启动）：** 48/48 心跳、跨度 166.839 s、`SCRATCH_WRITE_BAD=0`、`SCRATCH_RECHECK_BAD=0`，CPUCFG/GICD/SYSCFG 全部与首轮逐值相同。两次独立冷启动（各 96 s 整盘重写 + 读回校验）一致 → roadmap P1 的补充判据（独立 scratch ≥60 s 零不一致 + 两次冷启动一致）**已满足**。**仍不成立：**32 KiB extent 排他所有权、启动权、canary 许可；`H700_MEMORY_LAYOUT_APPROVED` 保持 false。证据：`F:\uart\uart-COM3-115200-20261202-214158.log/.bin`。
+- **P2 第一步已就绪（2026-12-02，待硅片读数）：** 硬件变体新增三条只读 CP15 读取 `DIAG_SCTLR` / `DIAG_CTR` / `DIAG_CNTFRQ`（MRC，无写入、无 cache 维护、无内存访问），raw 9,212 B / `527cfcee…`，minimal-link CI run 46897210270 通过。整卡镜像由 `e53a446c` 触发构建；**本轮不刷写**，故 P2 尚无硅片证据。
+## 待做（下一次接手，按顺序）
+
+1. **P2 第一步取数**：等 `e53a446c` 的整卡产物（`h700-p0-wdt-minimal-lk-candidate-<run>`）→ 下载 → 独立校验 → 写卡（`mountvol /N` → `diskpart clean` → 整盘写 → 读回比对 → 只读钳制）→ 一次 receive-only 冷启动，读 `DIAG_SCTLR` / `DIAG_CTR` / `DIAG_CNTFRQ`。**需要新的、绑定该镜像 SHA 的一次性实机授权**（此前授权均已消费）。
+2. **由 SCTLR 的 M/C 位决定 P2 下一步形态**：M=0 说明入口无 MMU 映射、cache 关闭，则"scratch 稳定"要按物理直写直读解释，后续先谈开 MMU；M=1 则在 `0x7f000000` 范围内做 clean/invalidate 对照。两种分支都只允许在该 scratch 窗口内操作。
+3. **P3 前置（纯 host）**：SDC0 `0x04020000` 寄存器契约、CID/CSD 期望值与只读初始化顺序；P3 需要 MMU 映射 `0x04000000` section，届时单独评审。
+4. **仍未闭合、不得声称闭合**：32 KiB BL33 extent 的排他所有权（`H700_MEMORY_LAYOUT_APPROVED=false`）、启动权（每次仍是 16.8 s 看门狗复位后 stock 接管）、canary 许可（仍禁止）、CPU1–CPU3 的寄存器位语义（数值已取得，语义 UNKNOWN）。
+5. **硬件现场状态**：TF 卡内容为 scratch 镜像 `f27f0b2a…`（已只读钳制，需先解除才能写）；USB-TTL 在 COM3（CH340）；reproduction 侧已改为按 run id + 产物名解析，不再需要人工提供 artifact id。
