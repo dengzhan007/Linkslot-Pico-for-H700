@@ -1,0 +1,153 @@
+{
+  "schema": "rg34xx-matched-bl31-psci-dma-irq-audit-v1",
+  "date": "2026-12-02",
+  "target": "RG34XX non-SP / Allwinner H700",
+  "monitor": {
+    "size_bytes": 107216,
+    "sha256": "676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31"
+  },
+  "workflow": {
+    "run_number": 624,
+    "run_id": 46848297251,
+    "conclusion": "success",
+    "artifact_id": 15587203174
+  },
+  "family_reference": {
+    "repository": "qiaoweibiao/T507_Kernel",
+    "commit": "98fcc7d3f112e51b0edfb71536da89cb2115106f",
+    "file": "drivers/dma/sunxi-dma.c",
+    "compatible": "CONFIG_ARCH_SUN50IW9",
+    "registers": {
+      "DMA_IRQ_EN": "base + 0x000 + 4*x",
+      "DMA_ENABLE": "base + 0x100 + 0x40*channel",
+      "DMA_LLI_ADDR": "base + 0x108 + 0x40*channel"
+    },
+    "caveat": "H700-family reference only; exact RG34XX kernel source revision is not recovered."
+  },
+  "dma_base": "0x03002000",
+  "callbacks": [
+    {
+      "ops_slot": 2,
+      "name": "pwr_domain_off",
+      "entry": "0x4800264c",
+      "call_pc": "0x48002670",
+      "helper": "0x48002a04",
+      "predicate": "common off helper result != -35"
+    },
+    {
+      "ops_slot": 3,
+      "name": "pwr_domain_suspend",
+      "entry": "0x48002878",
+      "call_pc": "0x480028ac",
+      "helper": "0x48002a04",
+      "predicate": "affinity level matches and target state != 2"
+    },
+    {
+      "ops_slot": 4,
+      "name": "pwr_domain_on_finish",
+      "entry": "0x48002680",
+      "call_pc": "0x480026a8",
+      "helper": "0x480029e8",
+      "predicate": "common on-finish helper result != -35"
+    },
+    {
+      "ops_slot": 5,
+      "name": "pwr_domain_suspend_finish",
+      "entry": "0x480026c4",
+      "call_pc": "0x480026f0",
+      "helper": "0x48002bd0 -> 0x48002b24",
+      "predicate": "target state == 2 and target Aff0 == 0"
+    }
+  ],
+  "operations": {
+    "irq_en0_update": {
+      "helper": "0x48002a04",
+      "address": "0x03002000",
+      "instructions": {
+        "0x48002a08": "ldr w1,[x0]",
+        "0x48002a0c": "and w1,w1,#0xfffffffc",
+        "0x48002a10": "orr w1,w1,#0x1e0",
+        "0x48002a14": "str w1,[x0]"
+      },
+      "effect": "IRQ_EN0 RMW: old & 0xfffffffc | 0x1e0"
+    },
+    "on_finish_irq_restore": {
+      "helper": "0x480029e8",
+      "writes": [
+        {
+          "address": "0x03002004",
+          "family_register": "DMA_IRQ_EN(1)",
+          "value": "0xff"
+        },
+        {
+          "address": "0x03002000",
+          "family_register": "DMA_IRQ_EN(0)",
+          "value": "0x1e9"
+        }
+      ]
+    },
+    "suspend_finish_irq_reset": {
+      "helper": "0x48002b24",
+      "writes": [
+        {
+          "address": "0x03002000",
+          "family_register": "DMA_IRQ_EN(0)",
+          "value": "0x0",
+          "effect": "transient initial clear"
+        },
+        {
+          "address": "0x03001180",
+          "family_register": null,
+          "value": "0xffff0000",
+          "effect": "unclassified non-DMA-map write"
+        },
+        {
+          "address": "0x03001100",
+          "family_register": null,
+          "value": "0xffff",
+          "effect": "unclassified non-DMA-map write"
+        },
+        {
+          "address": "0x03001400..0x0300141c",
+          "family_register": null,
+          "value": "0xa0a0a0a0",
+          "effect": "eight unclassified writes"
+        },
+        {
+          "address": "0x03002004",
+          "family_register": "DMA_IRQ_EN(1)",
+          "value": "0xf0"
+        },
+        {
+          "address": "0x03002000",
+          "family_register": "DMA_IRQ_EN(0)",
+          "value": "0x0b",
+          "effect": "final IRQ_EN0 write"
+        }
+      ]
+    }
+  },
+  "channel_enable_and_descriptors": {
+    "DMA_ENABLE": "no access observed in pinned callback/helper windows",
+    "DMA_LLI_ADDR": "no access observed in pinned callback/helper windows",
+    "interpretation": "No LLI submission or DMA channel START write is evidenced by the traced PM code paths."
+  },
+  "limits": [
+    "The previous whole-image MMIO scan did not propagate the caller-supplied DMA base through these helper calls; its zero channel-address count did not include these dynamic-base IRQ_EN accesses.",
+    "The family driver maps offsets 0x000/0x004 to IRQ_EN registers. Exact H700 bit semantics for masks 0x1e0, 0x1e9, 0xf0 and 0x0b are not qualified.",
+    "The callbacks are request-driven PSCI power-state paths; no evidence shows any ran during initial BL31-to-BL33 handoff.",
+    "No DMA transfer, descriptor ownership, BL33 extent access, or overall DMA/IOMMU quiescence is established.",
+    "The additional writes in the 0x03001100/0x03001400 region are not assigned meanings by the cited DMA driver."
+  ],
+  "p1_disposition": {
+    "matched_bl31_psci_pm_callbacks_write_dma_irq_en": true,
+    "matched_bl31_pm_callbacks_write_channel_enable": false,
+    "matched_bl31_pm_callbacks_write_lli": false,
+    "initial_bl33_handoff_execution_evidenced": false,
+    "overall_dma_iommu_ownership": "UNKNOWN",
+    "cpu1_cpu3_at_bl33_entry": "UNKNOWN",
+    "H700_MEMORY_LAYOUT_APPROVED": false,
+    "scratch_or_canary_authorized": false,
+    "hardware_io_performed": false
+  }
+}
