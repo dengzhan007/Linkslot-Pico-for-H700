@@ -243,7 +243,11 @@ if (-not [string]::IsNullOrWhiteSpace($PriorLog)) {
     if (Test-Path -LiteralPath $priorBin -PathType Leaf) {
         $priorText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($priorBin))
     } else {
-        $priorText = (Get-Content -LiteralPath $PriorLog | Where-Object { $_ -match '^\+\d' }) -join "`n"
+        $priorLines = @()
+        foreach ($priorLine in (Get-Content -LiteralPath $PriorLog)) {
+            if ($priorLine.StartsWith("+")) { $priorLines += $priorLine }
+        }
+        $priorText = $priorLines -join [Environment]::NewLine
     }
     $priorHasMarker = $priorText.Contains($markerToken)
     if ($priorHasMarker -and $markerIndex -lt 0) {
