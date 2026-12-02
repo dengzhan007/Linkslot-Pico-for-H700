@@ -2,6 +2,10 @@
 
 ## Index
 
+### 2026-12-02 — P0 feed v3 on silicon: 47 heartbeats across 159.7 s, the strobe reloads the timer
+
+- [`p0-wdt-heartbeat-v3-20261202/`](p0-wdt-heartbeat-v3-20261202/README.md) — the third and decisive authorised cold boot: image `9733a861…` (1,498,415,104 B, 48 feeds × 4,000,000 iterations), card read back twice at the exact disk SHA before power-on, receive-only UART on COM6. Heartbeats `0x00000001` … `0x0000002f` printed contiguously from +16.962 s to +176.636 s at a steady 3.429-3.522 s spacing, **with no stock marker behind them**. Classifier `PASS_P0_FEED_EXTENDS_WINDOW` (exit 9, truncated tier, boot verdict `PASS_MINIMAL_LK_ENTRY`). Reasoning: an unfed armed watchdog resets within 16.7 s of the first feed, so nothing past +33.7 s could have printed; the run instead kept executing for nearly ten windows. This closes P0 and retroactively explains v1/v2 — at the measured ~1.15 M iterations/s, their 150 M and 750 M delays needed ~130 s and ~650 s before heartbeat 2, so both were under-sampled, not negative. The count is 47 of 48 only because the 180 s capture window ends 3.5 s before the last line; that truncation is recorded, never inferred, and the truncated tier exists so a correct run is not scored as a reset. One boot, no MMIO from the host, every safety gate still false.
+
 ### 2026-12-02 — P0 v2 candidate build and authorisation (superseded by the run record below)
 
 - [`p0-v2-candidate-20261202/`](p0-v2-candidate-20261202/README.md) — host-side build and integrity record for the second P0 candidate: run [#46800952488](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46800952488) at `e93c447f`, artifact `15567615837`, raw LK 7,924 B (`933c1057…`), whole-card `0279d25d…` (1,498,415,104 B), inner `.img.zst` `3c26436c…`. Written before the boot, so it states that hardware execution had not occurred; the single authorised boot it was written for is recorded in `p0-wdt-heartbeat-v2-20261202/` below.

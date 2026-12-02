@@ -11,4 +11,5 @@
 # its own SHA256SUMS.txt entry; both directories are pinned from now on.
 reports/p0-wdt-heartbeat-20261202/** -text
 reports/p0-wdt-heartbeat-v2-20261202/** -text
+reports/p0-wdt-heartbeat-v3-20261202/** -text
 reports/uart-diag-watchdog-20261202/** -text
