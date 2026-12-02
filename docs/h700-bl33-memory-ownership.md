@@ -324,6 +324,27 @@ submit registers. If the exact implementation cannot be matched, leave those
 owners UNKNOWN. Do not compensate with a speculative MMIO sweep or canary.
 
 
+### 2026-12-02 Whole-image matched-BL31 scan of the loader slot
+
+Workflow [#591](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46840179359)
+ran the extended scanner and synthetic regressions against the matched monitor
+(107,216 bytes, SHA-256
+`676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`).
+The scanner separates the active loader input extent `[0x4a000000,0x4a008000)`
+from the remaining nominal 1 MiB slot `[0x4a008000,0x4a100000)`.
+
+Results:
+- Active 32 KiB extent: **0 decoded memory-operation candidates**, 0 raw-word-value candidates.
+- Remaining nominal slot: **0 decoded memory-operation candidates**, 2 raw-word-value candidates.
+- The two raw words are `0x4a010000` at BL31 PC `0x48003fdc` and `0x4a060106` at `0x480162b8`; single-word decoding identifies them as `EOR` instructions (`eor w0,w0,w1` and `eor w6,w8,w6`), not pointers or memory accesses. The latter instruction PC also appears in the primary-entry reachable disassembly.
+- Across the wider scan, DMA channel-register candidates remain 0 and IOMMU aperture/control candidates remain 0. The single DMA hit remains the primary-entry-reachable `DMA_SEC=0x03002020` store at `0x48002cc0`; this configures security attribution, not a DMA transfer.
+
+The scanner now distinguishes decoded load/store effective-address candidates from raw aligned 32-bit word values. Synthetic tests cover direct stores into both BL33 ranges and instruction words that resemble DRAM addresses. The report artifact is [#15583387827](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46840179359).
+
+**Limits:** this is all-aligned overlapping AArch64 decoding with a 40-instruction window and local register-constant tracking. It is not a complete control-flow graph, runtime trace, or bus monitor. A zero direct-reference candidate count does not exclude indirect addressing, dynamic callbacks, other boot stages, DMA-capable engines, cache aliases or asynchronous secure-world accesses. It does not prove ownership or authorize reuse.
+
+**P1 disposition:** the matched BL31 image has no decoded direct load/store candidate into the active 32 KiB loader extent or the rest of the nominal BL33 slot under this scanner's coverage. That is useful negative static evidence, but it does not close lifetime/ownership. CPU1–CPU3, DMA/IOMMU runtime before BL33, secure-world and other masters remain UNKNOWN; `H700_MEMORY_LAYOUT_APPROVED=false`. No canary/scratch is approved.
+
 ### 2026-12-02 Linux-time runtime inventory — driver bindings observed, BL33 ownership unchanged
 
 The second root-ADB read-only capture is archived at
