@@ -2,9 +2,9 @@
 
 ## Result
 
-The captured RG34XX Boot0 primary image contains a 48 KiB SPL2 component selected by the reviewed normal clean-cold Boot0 selector path. Its AArch64 MMC data-transfer routine moves data with CPU loads/stores between the caller buffer and the MMC controller FIFO. The inspected routine does not submit a system-DMA LLI/descriptor chain.
+The captured RG34XX Boot0 primary image contains a 48 KiB **stock clean-cold SPL2** component selected by the reviewed Boot0 selector path. Its AArch64 MMC data-transfer routine moves data with CPU loads/stores between the caller buffer and the MMC controller FIFO. The inspected routine does not submit a system-DMA LLI/descriptor chain.
 
-This independently corroborates the pinned U-Boot v2026.10 `sunxi_mmc` source finding for the native SPL `blk_dread()` path. It narrows **one specific suspected DMA owner**; it does not close P1 or establish that the complete SPL, BL31, secure world, or other peripherals are DMA-free.
+This is binary-level evidence for the stock SPL2 MMC path and is consistent with the pinned U-Boot v2026.10 `sunxi_mmc` implementation used in the native SPL source analysis. **It is not the project-built BaseOS native SPL payload itself**, so it does not independently prove the latter's exact binary composition or compile configuration; that caller/driver chain remains established by the pinned BaseOS and U-Boot source. This narrows **one specific suspected DMA owner**; it does not close P1 or establish that the complete SPL, BL31, secure world, or other peripherals are DMA-free.
 
 ## Capture identity
 
