@@ -4,7 +4,7 @@
 
 ### 2026-12-02 — P1 DMA / IOMMU owner source audit
 
-- [`p1-dma-iommu-source-audit-20261202/`](p1-dma-iommu-source-audit-20261202/README.md) — cross-checks the RG34XX `sun50iw9p1` runtime identity against H700-family DMA/IOMMU driver sources; extends the exact matched-BL31 static scanner to the IOMMU aperture; CI #586 passes. No DMA-channel or IOMMU access candidate was decoded; the only DMA hit remains the primary-entry-reachable DMA_SEC store. This is host-only candidate evidence, not proof that hardware masters are inactive; all memory ownership gates remain closed.
+- [`p1-dma-iommu-source-audit-20261202/`](p1-dma-iommu-source-audit-20261202/README.md) — maps H700-family DMA/IOMMU submit and control paths; extends matched-BL31 scanning to the IOMMU aperture (CI #586); records the RG34XX exact-kernel-source gap and adds a root-ADB read-only provenance collector (CI #2644). A pinned U-Boot v2026.10 source review narrows native SPL SD transfers to CPU/FIFO for the `sunxi_mmc` path only. No physical bus ownership is inferred; CPU1–CPU3, DMA/IOMMU outside that one path, secure-world and all memory gates remain UNKNOWN/closed.
 
 
 ### 2026-12-02 — P0 feed v3 on silicon: 47 heartbeats across 159.7 s, the strobe reloads the timer
