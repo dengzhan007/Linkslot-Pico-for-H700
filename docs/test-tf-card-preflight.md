@@ -172,7 +172,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 > 本节只描述动作顺序。是否执行、何时执行由现场操作者在当次决定；仓库内的 `device_io_performed=false` 指**手持设备**未被读写，写测试卡属于可恢复的介质操作，但不因此获得上机执行授权。
 
-1. **先算源与候选的 hash**（在 PC 上，不碰卡）：`Get-FileHash <img> -Algorithm SHA256` 必须等于 §3.5 表里的候选 SHA-256。
+1. **先算源与候选的 hash**（在 PC 上，不碰卡）：当前 P0 watchdog 8-feed 测试使用 §3.6 的整卡 SHA-256；§3.5 只保留为历史 UART 候选，不得混用其旧 hash。
 2. **确认整盘设备**：Windows 用 `Get-Disk | Format-Table Number,FriendlyName,Size,BusType` 找到测试卡对应的 `PhysicalDriveN`（`BusType` 应为 `USB` 或 `SD`），核对容量 ≥ 1.4 GB 且不是系统盘。**只用整盘号，不用分区号**。
 3. **写卡**：Win32DiskImager 选择该 `.img` 与上述物理盘写入；不勾选“仅读取”。balenaEtcher 等效。
 4. **整盘读回校验**（只读，等价于 Python 侧 `O_RDONLY` 纪律）：以管理员 PowerShell 执行，逐块读取前 `Length` 字节并计算 SHA-256，必须等于候选镜像 hash。若卡容量大于镜像，读满镜像长度即停。
