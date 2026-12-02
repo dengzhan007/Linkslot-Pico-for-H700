@@ -253,6 +253,33 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         self.assertNotIn('insmod ', self.source)
         self.assertNotRegex(self.source, r"(?m)^\s*sunxi_get_soc_ver\s*\(")
 
+    def test_dma_iommu_cpucfg_runtime_capture_is_sysfs_and_procfs_only(self):
+        start = self.source.index('== DMA / IOMMU / CPUCFG build configuration (read-only) ==')
+        end = self.source.index('== PMIC / AXP kernel symbol names', start)
+        block = self.source[start:end]
+        for required in (
+            'CONFIG_ARCH_SUN50IW9',
+            'CONFIG_DMA_SUNXI',
+            'CONFIG_SUNXI_IOMMU',
+            'CONFIG_OF_IOMMU',
+            'CONFIG_IOMMU_DMA',
+            '/sys/bus/platform/devices/*dma*',
+            '/sys/bus/platform/devices/*iommu*',
+            '/sys/bus/platform/devices/*cpucfg*',
+            '/sys/bus/platform/drivers/*dma*',
+            '/sys/bus/platform/drivers/*iommu*',
+            '/proc/modules',
+            'dmesg 2>/dev/null | grep -iE',
+            'safety=no_mmio_no_devmem_no_smc_no_psci_call_no_register_write',
+        ):
+            self.assertIn(required, block)
+        self.assertNotIn('/dev/mem', block)
+        self.assertNotIn('/dev/kmem', block)
+        self.assertNotRegex(block, r'(?im)^\\s*(?:devmem|busybox\\s+devmem|i2cdetect|i2cget|i2cset)\\b')
+        self.assertNotRegex(block, r'>\\s*/sys/')
+        self.assertNotRegex(block, r'\\b(?:readl|writel|ioremap|mmap)\\s*\\(')
+        self.assertNotRegex(block, r'(?im)^\\s*(?:smc|psci|reboot|poweroff)\\b')
+
     def test_tee_ion_runtime_capture_is_read_only(self):
         self.assertIn('> "$OUTDIR/tee-ion-runtime.txt"', self.source)
         self.assertIn('/proc/config.gz', self.source)
