@@ -249,7 +249,7 @@ def main() -> None:
                 for item in watchdog_ctrl_writes
             ):
                 raise RuntimeError(f"P0 watchdog writes were not the exact keyed CTRL restart: {watchdog_ctrl_writes!r}")
-            if not uart_output.endswith(expected_heartbeats[-1] + b"\\n"):
+            if not uart_output.endswith(expected_heartbeats[-1] + b"\n"):
                 raise RuntimeError(f"P0 UART output must end at the final bounded heartbeat; got {uart_output[-64:]!r}")
             print("PASS: finite P0 heartbeat sequence is exactly 1..2")
             print("PASS: P0 synthetic MMIO observes exactly two WDT_CTRL=0x14af writes and no other SoC writes")
