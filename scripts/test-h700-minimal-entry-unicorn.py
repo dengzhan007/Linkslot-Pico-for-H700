@@ -36,7 +36,9 @@ SOC_MMIO_BASE = 0x03000000
 # 0x03021000 lives inside that section and must be emulated as mapped.
 SOC_MMIO_BYTES = 0x100000
 CPUCFG_BASE = 0x09000000
-CPUCFG_BYTES = 0x10000
+# Same 1 MiB section as the board maps; the probed words start at 0x09010000,
+# which is outside a 64 KiB excerpt of this section.
+CPUCFG_BYTES = 0x100000
 WDT_CTRL_ADDRESS = 0x030090B0
 WDT_RESTART_VALUE = 0x000014AF
 P0_EXPECTED_FEED_COUNT = 2
