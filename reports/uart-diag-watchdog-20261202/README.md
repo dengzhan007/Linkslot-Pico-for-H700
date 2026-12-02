@@ -1,0 +1,75 @@
+# RG34XX H700 diagnostic BL33 on silicon — 2026-12-02
+
+This report archives the first capture in which the minimal LK printed its full read-only
+diagnostic block, and the conclusion it settles: the 16.7 s silence after the marker is the
+capsule-armed watchdog, not a fault.
+
+## Result
+
+| Question | Answer |
+| --- | --- |
+| Did the whole diagnostic block print? | Yes, `H700_DIAG_BEGIN` through `H700_DIAG_END`, nothing truncated |
+| Was the watchdog armed at BL33 entry? | **Yes** — `DIAG_WDT_MODE=0x000000b1`, bit0 = 1 |
+| Was the candidate loaded where expected? | Yes — `DIAG_SELF0=0xea000407` equals the image's first instruction word |
+| Does the candidate own the boot? | **No** — it ends in `platform_halt()`, the watchdog resets the SoC after 16.756 s, then the stock BOOT0 chain reaches `rg34xx login:` |
+
+Classifier verdict: `PASS_WITH_FALLBACK_BOOT` (exit 6). Entry PASS only; boot ownership is not
+established.
+
+## Provenance
+
+- Image: `rg34xx-h700-test-candidate.img`, 1,498,415,104 B,
+  SHA-256 `91e08006d9f1bd84667041b338339b7522c22ba588ad5bacf396daf5e9595e4b`
+- Capsule inside it: `ea8c4eaef8045b90c6b318c216709ca0655973e44462279841dc7701556ff0ba`
+- Firmware inside it: `a579cb745dcc5ffd22dc71826b03296f916a7cc9e9823ef2afa40b39113847fa`
+- Diagnostic LK raw: 7,436 B, `105b8cdc063e0c96b6446b2719ccddb8ad7643019ca5c2da7aefc8058bb2ff47`
+- Built by workflow **H700 UART native SPL capsule reproduction**, run `46662589734` at
+  `4997b95c`, artifact `15495349421`
+- Written to the TF card as a whole-disk image; read-only whole-card readback matched the image
+  hash before power-on
+
+## Capture
+
+- Port `COM6`, 115200 8N1, no flow control, receive-only; `GND→P1`, `RXD→P3`, adapter `TXD`
+  floating
+- `capture/uart-COM6-115200-20261202-084704.log` — 154,737 B, timestamped lines plus hex heads
+- `capture/uart-COM6-115200-20261202-084704.bin` — 112,933 B of raw bytes
+- 260 chunks, first byte `+7.861 s`, last byte `+57.848 s`
+- `verdict.txt` — unedited output of `tools/h700-firstboot-verdict.ps1 -LogPath`
+
+## Diagnostic values
+
+| Line | Value | Reading |
+| --- | --- | --- |
+| `DIAG_CPSR` | `0x600001d3` | AArch32 SVC, ARM state, I/F/A masked — the expected handoff mode |
+| `DIAG_SP` | `0x4a003cfc` | stack inside the 32 KiB extent, near its top |
+| `DIAG_WDT_CTRL` | `0x00000000` | control gate itself not set |
+| `DIAG_WDT_CFG` | `0x00000001` | config bit0 set |
+| `DIAG_WDT_MODE` | `0x000000b1` | **bit0 = 1 → armed at BL33 entry** |
+| `DIAG_DRAM0` | `0xffd6dfef` | DRAM readable; the value carries no meaning (LK never initialised DRAM) |
+| `DIAG_SELF0` | `0xea000407` | the image's own first instruction word |
+| `DIAG_SYSCFG` | `0x00003b02` | the risky SYS_CFG read completed |
+
+## Timeline
+
+| t | Event |
+| --- | --- |
+| `+7.861 s` | `U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)` |
+| `+8.506 s` | BL3-1 hands off; `H700_MINIMAL_LK_ENTRY` and the whole diagnostic block in the same chunk |
+| `+8.506 s` | `H700_DIAG_END`, then `platform_halt()` |
+| `+25.262 s` | stock `[278]HELLO! BOOT0 is starting!` — 16.756 s after the marker |
+| `+32.701 s` | `rg34xx login:` |
+
+The gap matches the 16.739 s measured on 2026-12-01. With `DIAG_WDT_MODE` bit0 set at entry and no
+feeder in `h700_minimal_boot()`, the reset is attributed to the capsule watchdog with a direct
+observation rather than a period coincidence.
+
+## Boundaries
+
+- One run. A second cold boot of the same card was not performed: `baseos-update` reinstalls the
+  pinned loader on every stock start, so the card reverted to the pinned configuration.
+- This does not prove the watchdog is the only reset source, nor that the DRAM value has meaning,
+  nor that the 32 KiB loader extent is owned by BL33.
+- No MMIO write, no watchdog feed, no change to the capsule, the SPL or the pinned LK.
+- Not bootable, not installable, not hardware-qualified; `payload_execution_authorized=false`,
+  `H700_MEMORY_LAYOUT_APPROVED=false`.

@@ -2,6 +2,10 @@
 
 ## Index
 
+### 2026-12-02 — Diagnostic BL33 on silicon: the 16.7 s reset is the capsule watchdog
+
+- [`uart-diag-watchdog-20261202/`](uart-diag-watchdog-20261202/README.md) — first capture in which the minimal LK printed its whole read-only diagnostic block (`H700_DIAG_BEGIN` … `H700_DIAG_END`, nothing truncated) on image `91e08006…`. `DIAG_WDT_MODE=0x000000b1` (bit0 = 1) means the capsule watchdog was still **armed at BL33 entry**, so the 16.756 s silence after the marker is the watchdog resetting the SoC, not a fault; `DIAG_SELF0=0xea000407` equals the image's own first instruction word, and `DIAG_SYSCFG=0x00003b02` shows the risky SYS_CFG read did not stall. Classifier verdict `PASS_WITH_FALLBACK_BOOT` (exit 6): entry PASS, boot ownership **not** established. Ships the timestamped log, the raw byte capture and the unedited verdict output; one run only, no MMIO write, no watchdog feed, all hardware gates still false.
+
 ### 2026-11-30 — Capsule 59-byte delta semantic classification
 
 - [`capsule-delta-semantic-audit-20261130/`](capsule-delta-semantic-audit-20261130/README.md) — all 59 changed bytes in 9 ranges are mapped to outer/inner eGON checksums, capsule native-FNV and generation-cookie literals, SPL generation-cookie and firmware-FNV MOVZ/MOVK literals, and the embedded 32-byte generation. The 64 KiB stock payload is byte-exact; both eGON checksums validate. Linkslot semantic auditor reports `HOST_SEMANTIC_AUDIT_PASS`; this is not bootability or hardware qualification. External host-only fixture run [#46338288190](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190), artifact [#15340029722](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/46338288190/artifacts/15340029722).

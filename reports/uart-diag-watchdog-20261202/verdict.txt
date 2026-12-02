@@ -1,0 +1,58 @@
+
+== evidence ==
+log        : F:\uart\uart-COM6-115200-20261202-084704.log
+bin        : F:\uart\uart-COM6-115200-20261202-084704.bin
+capture    : # capture start 2026-12-02T08:47:04.7715580+08:00  port=COM6 baud=115200 8N1 noflow
+bytes      : 112933
+chunks     : 260
+first chunk: +7.861 s
+last chunk : +57.848 s
+
+== markers ==
+  [x] u-boot-spl-banner
+  [x] dram-size
+  [x] bl31-notice
+  [x] bl31-next-image-address
+  [x] bl31-next-image-spsr
+  [x] lk-success-marker
+  [ ] stock-u-boot-proper
+  [x] linux-banner
+  [x] login-prompt
+
+== timeline ==
+  LK marker printed at +8.506 s
+  fallback boot observed after the marker at +25.262 s
+  silent gap marker -> fallback: 16.756 s
+    [x] after marker: boot0-restart
+    [x] after marker: linux-banner
+    [x] after marker: login-prompt
+
+== diagnostics ==
+  H700_DIAG_BEGIN
+  DIAG_CPSR=0x600001d3
+  DIAG_SP=0x4a003cfc
+  DIAG_WDT_CTRL?
+  DIAG_WDT_CTRL=0x00000000
+  DIAG_WDT_CFG?
+  DIAG_WDT_CFG=0x00000001
+  DIAG_WDT_MODE?
+  DIAG_WDT_MODE=0x000000b1
+  DIAG_DRAM0?
+  DIAG_DRAM0=0xffd6dfef
+  DIAG_SELF0?
+  DIAG_SELF0=0xea000407
+  DIAG_SYSCFG?
+  DIAG_SYSCFG=0x00003b02
+  H700_DIAG_END
+  watchdog armed at BL33 entry: True  (CTRL=0x00000000 CFG=0x00000001 MODE=0x000000b1)
+  armed means the capsule's handoff state is still live here: the 16.7 s reset is the watchdog, not a fault.
+
+== verdict ==
+  PASS_WITH_FALLBACK_BOOT
+  The candidate LK printed its marker: BL33 UART0 WAS writable at entry. That part is real.
+  The marker ends in LF while every BL31 line ends in CRLF, so it is LK's own writer, not a replay.
+  But the same capture then shows the stock chain running again and reaching login.
+  So the candidate does NOT own the boot: something reset or re-entered the ROM after the marker.
+  Record as entry PASS, boot ownership NOT established. Do not report a clean PASS.
+  Next: repeat one cold boot; the pre-fallback prefix must match byte for byte.
+
