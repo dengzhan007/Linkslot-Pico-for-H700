@@ -40,6 +40,14 @@ established.
 - 260 chunks, first byte `+7.861 s`, last byte `+57.848 s`
 - `verdict.txt` — unedited output of `tools/h700-firstboot-verdict.ps1 -LogPath`
 
+> **Checksum history (2026-12-02):** this directory predates the `-text` pin that
+> later evidence directories use. `verdict.txt` and the capture log had been
+> committed with normalised LF while `SHA256SUMS.txt` kept the CRLF hashes, so
+> clones that do not rewrite line endings failed three of four checks and the
+> CRLF manifest could not even be parsed by `sha256sum -c`. Commit `dc42e97a`
+> restores the recorded bytes and rewrites the manifest as LF with `*` markers;
+> every hash is the original one and the gzip/README blobs were not touched.
+
 ## Diagnostic values
 
 | Line | Value | Reading |

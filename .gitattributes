@@ -3,7 +3,11 @@
 *.yml text eol=lf
 *.ps1 text eol=lf
 
-# UART evidence must keep its exact bytes: this capture contains CRLF, lone LF and
-# raw binary, and that distinction is part of the evidence. Disabling eol
-# normalisation here keeps the recorded SHA-256 valid after a clone on any platform.
+# UART evidence must keep its exact bytes: these captures contain CRLF, lone LF
+# and raw binary, and that distinction is part of the evidence. Disabling eol
+# normalisation here keeps the recorded SHA-256 valid after a clone on any
+# platform. The 2026-12-02 diagnostic directory was archived before this rule
+# existed, so its README.md arrived here as normalised LF and no longer matched
+# its own SHA256SUMS.txt entry; both directories are pinned from now on.
 reports/p0-wdt-heartbeat-20261202/** -text
+reports/uart-diag-watchdog-20261202/** -text
