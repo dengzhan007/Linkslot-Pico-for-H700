@@ -235,7 +235,7 @@ def main() -> int:
     assert module.WORDS[0x48002B98] == 0xD65F03C0
     assert module.DMA_IRQ_EN0 == 0x03002000
     assert module.DMA_IRQ_EN1 == 0x03002004
-        dma_windows = {item[0] for item in module.DISASSEMBLY_WINDOWS}
+    dma_windows = {item[0] for item in module.DISASSEMBLY_WINDOWS}
     assert {
         "psci_off_dma_irq_mask_callback",
         "psci_on_finish_dma_irq_restore_callback",
