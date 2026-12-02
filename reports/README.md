@@ -2,6 +2,11 @@
 
 ## Index
 
+### 2026-12-02 — P1 DMA / IOMMU owner source audit
+
+- [`p1-dma-iommu-source-audit-20261202/`](p1-dma-iommu-source-audit-20261202/README.md) — cross-checks the RG34XX `sun50iw9p1` runtime identity against H700-family DMA/IOMMU driver sources; extends the exact matched-BL31 static scanner to the IOMMU aperture; CI #586 passes. No DMA-channel or IOMMU access candidate was decoded; the only DMA hit remains the primary-entry-reachable DMA_SEC store. This is host-only candidate evidence, not proof that hardware masters are inactive; all memory ownership gates remain closed.
+
+
 ### 2026-12-02 — P0 feed v3 on silicon: 47 heartbeats across 159.7 s, the strobe reloads the timer
 
 - [`p0-wdt-heartbeat-v3-20261202/`](p0-wdt-heartbeat-v3-20261202/README.md) — the third and decisive authorised cold boot: image `9733a861…` (1,498,415,104 B, 48 feeds × 4,000,000 iterations), card read back twice at the exact disk SHA before power-on, receive-only UART on COM6. Heartbeats `0x00000001` … `0x0000002f` printed contiguously from +16.962 s to +176.636 s at a steady 3.429-3.522 s spacing, **with no stock marker behind them**. Classifier `PASS_P0_FEED_EXTENDS_WINDOW` (exit 9, truncated tier, boot verdict `PASS_MINIMAL_LK_ENTRY`). Reasoning: an unfed armed watchdog resets within 16.7 s of the first feed, so nothing past +33.7 s could have printed; the run instead kept executing for nearly ten windows. This closes P0 and retroactively explains v1/v2 — at the measured ~1.15 M iterations/s, their 150 M and 750 M delays needed ~130 s and ~650 s before heartbeat 2, so both were under-sampled, not negative. The count is 47 of 48 only because the 180 s capture window ends 3.5 s before the last line; that truncation is recorded, never inferred, and the truncated tier exists so a correct run is not scored as a reset. One boot, no MMIO from the host, every safety gate still false.
