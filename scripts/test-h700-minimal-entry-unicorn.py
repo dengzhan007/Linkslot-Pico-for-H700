@@ -32,7 +32,9 @@ INITIAL_CPSR = 0x1D3  # AArch32 SVC, IRQ/FIQ/async abort masked (matched BL31 tu
 # The RTC block at 0x07000000 is deliberately NOT mapped on the device either,
 # so a read there must still count as a violation here.
 SOC_MMIO_BASE = 0x03000000
-SOC_MMIO_BYTES = 0x10000
+# Mirror the board's 1 MiB Device section, not a 64 KiB excerpt: GICD at
+# 0x03021000 lives inside that section and must be emulated as mapped.
+SOC_MMIO_BYTES = 0x100000
 CPUCFG_BASE = 0x09000000
 CPUCFG_BYTES = 0x10000
 WDT_CTRL_ADDRESS = 0x030090B0
