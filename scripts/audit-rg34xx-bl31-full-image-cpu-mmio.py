@@ -19,9 +19,13 @@ BASE = 0x48000000
 EXPECTED_SIZE = 107216
 EXPECTED_SHA = "676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31"
 WINDOW = 40
-# More-specific H700 ranges precede the broad SYS_CFG/SID window so
-# reports distinguish CCU and PIO candidates without losing other SYS reads.
+BL33_ACTIVE_LOADER_START = 0x4A000000
+BL33_ACTIVE_LOADER_END = 0x4A008000
+BL33_NOMINAL_SLOT_END = 0x4A100000
+# Separate the active 32 KiB loader input extent from the remaining nominal 1 MiB slot.
 RANGES = (
+    (BL33_ACTIVE_LOADER_START, BL33_ACTIVE_LOADER_END, "BL33_ACTIVE_32K_LOADER_EXTENT"),
+    (BL33_ACTIVE_LOADER_END, BL33_NOMINAL_SLOT_END, "BL33_NOMINAL_SLOT_REMAINDER"),
     (0x03001000, 0x03002000, "CPUX_CCU"),
     (0x03002000, 0x03003000, "DMA"),
     (0x0300B000, 0x0300B400, "PIO"),
@@ -291,6 +295,18 @@ def main() -> int:
         raw, 0x48002D00, 0x48003180
     )
     counts = {name: sum(1 for hit in accesses if hit["window"] == name) for _, _, name in RANGES}
+    bl33_active_extent_hits = [
+        hit for hit in accesses if hit["window"] == "BL33_ACTIVE_32K_LOADER_EXTENT"
+    ]
+    bl33_slot_remainder_hits = [
+        hit for hit in accesses if hit["window"] == "BL33_NOMINAL_SLOT_REMAINDER"
+    ]
+    bl33_active_extent_literals = [
+        hit for hit in literals if hit["window"] == "BL33_ACTIVE_32K_LOADER_EXTENT"
+    ]
+    bl33_slot_remainder_literals = [
+        hit for hit in literals if hit["window"] == "BL33_NOMINAL_SLOT_REMAINDER"
+    ]
     dma_security_hits = [
         hit for hit in accesses
         if hit["address"] == "0x%08x" % (DMA_BASE + DMA_SECURITY_OFFSET)
@@ -318,6 +334,10 @@ def main() -> int:
         "decoded_memory_access_candidates": accesses,
         "candidate_counts_by_window": counts,
         "reachable_disassembly_present": reachable_path.is_file(),
+        "bl33_active_loader_extent_reference_candidates": bl33_active_extent_hits,
+        "bl33_nominal_slot_remainder_reference_candidates": bl33_slot_remainder_hits,
+        "bl33_active_loader_extent_literal_word_candidates": bl33_active_extent_literals,
+        "bl33_nominal_slot_remainder_literal_word_candidates": bl33_slot_remainder_literals,
         "dma_security_register_candidates": dma_security_hits,
         "primary_entry_reachable_dma_security_candidates": reachable_dma_security_hits,
         "dma_channel_register_candidate_count": len(dma_channel_hits),
@@ -340,6 +360,8 @@ def main() -> int:
             "The 16-channel, 0x40-byte DMA layout is sourced from a CONFIG_ARCH_SUN50IW9 family driver; the exact RG34XX kernel build is not matched.",
             "The IOMMU map is from a sun50iw9p1 family driver; its presence does not establish enablement or a mapping for this BL33 slot.",
             "IOMMU/DMA candidates from overlapping decode are not proof of an executed path or of a transfer.",
+            "BL33 address candidates use the same overlapping decode and window-local constant tracker; they are not a complete CFG or proof that an unreported path never accesses the extent.",
+            "The active 32 KiB loader extent is distinct from the remaining nominal 1 MiB BL33 slot; neither is declared free by this scan.",
             "Use candidates only to guide a second control-flow/source review.",
             "No device MMIO, writes, flash or payload execution were performed.",
         ],
@@ -362,6 +384,23 @@ def main() -> int:
     ]
     for name, count in counts.items():
         lines.append("- %s: %d" % (name, count))
+    lines += [
+        "", "## BL33 loader-extent reference candidates", "",
+        "- Active 32 KiB loader extent `[0x4a000000,0x4a008000)`: %d decoded memory-operation candidates and %d literal-word candidates."
+        % (len(bl33_active_extent_hits), len(bl33_active_extent_literals)),
+        "- Remaining nominal 1 MiB slot `[0x4a008000,0x4a100000)`: %d decoded memory-operation candidates and %d literal-word candidates."
+        % (len(bl33_slot_remainder_hits), len(bl33_slot_remainder_literals)),
+        "- Static overlapping-decode candidates do not establish execution or prove absence of indirect accesses.",
+    ]
+    for hit in bl33_active_extent_hits[:40]:
+        lines.append("- Active extent candidate `%s`: `%s %s` -> `%s` (decode window `%s`)." % (
+            hit["pc"], hit["mnemonic"], hit["operands"], hit["address"], hit["decode_window_start"]
+        ))
+    if len(bl33_active_extent_hits) > 40:
+        lines.append("- Additional active-extent candidates omitted from this text summary: %d." % (
+            len(bl33_active_extent_hits) - 40
+        ))
+
     lines += ["", "## DMA security-attribute candidates", ""]
     if dma_security_hits:
         for hit in dma_security_hits:
