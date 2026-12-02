@@ -436,8 +436,7 @@ The matched callback/helper paths are:
   `0x03002000` (`DMA_IRQ_EN(0)`).
 - `pwr_domain_suspend_finish` (`0x480026c4`) calls `0x48002bd0` only
   when target state is `2` and target `Aff0` is `0`. Its helper writes
-  `0` transiently to `DMA_IRQ_EN(0)`, performs other unclassified writes
-  at `0x03001180`, `0x03001100` and `0x03001400..0x0300141c`, then writes
+  `0` transiently to `DMA_IRQ_EN(0)`, performs additional writes in the CPUX/CCU aperture at `0x03001180`, `0x03001100` and `0x03001400..0x0300141c` (field semantics remain unclassified; see the [GIC/CCU callback audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-gic-ccu-reinit-audit-20261202/README.md)), then writes
   `0xf0` to `DMA_IRQ_EN(1)` and finally `0x0b` to `DMA_IRQ_EN(0)`.
 
 These are request-driven power-state callback paths, not the matched
@@ -457,6 +456,38 @@ Report: [PSCI DMA IRQ_EN audit](https://github.com/dengzhan007/Linkslot-Pico-for
 machine-readable JSON: [dma-irq-paths.json](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-dma-irq-config-audit-20261202/dma-irq-paths.json).
 
 **P1 impact:** this closes one previously missed static call-argument path and narrows what the PSCI DMA power callbacks do. It does not close DMA/IOMMU owners in other BL31 paths, native SPL, other bus masters, secure world or Linux-to-BL33 lifetime; `H700_MEMORY_LAYOUT_APPROVED=false` remains.
+
+### 2026-12-02 PSCI GIC distributor and CCU/CPUX callback writes
+
+Workflow [#640](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199)
+and artifact [#15598275216](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199/artifacts/15598275216)
+extend the matched-BL31 PSCI path audit beyond the dynamic DMA IRQ_EN writes.
+
+`pwr_domain_suspend_finish` (ops slot 5) reaches `0x48002a1c` only when
+target state is 2 and target Aff0 is 0. Its base is `0x03021000`, matching
+`reg[0]` of the H700-family GIC node in `sun50iw9p1.dtsi`. Cross-checking the
+standard GICv2 offsets shows that the helper disables GICD, reads
+`GICD_TYPER`, then configures group, trigger, priority and target tables;
+it clears enable and active state for IDs 32..159, and finally writes
+`GICD_CTLR=3`. The TYPER-derived interrupt-count gate must exceed 146 for
+the main table-write path; the alternate shared helper's semantics are not
+asserted. This is a request-driven suspend-finish path, not evidence of GIC
+initialization during initial BL31→BL33 handoff.
+
+`pwr_domain_on_finish` (ops slot 4) separately calls `0x48002b9c` at
+`0x480026b4`, passing `0x03001000`. The 13-word helper writes
+`0xffffffff` at `0x03001080` and eight `0xa0a0a0a0` words at
+`0x03001400..0x0300141c`. The H700-family `allwinner,clk-init` DTS maps
+`0x03001000` as CPUX clock-controller space, but `clk-sun50iw9.h` does not
+name offsets `0x080` or `0x400..0x41c`; their field semantics therefore
+remain unclassified. These stores must not be relabelled as DMA channel
+register activity. They are also request-driven and are not initial-handoff
+evidence.
+
+Related report: [PSCI GIC/CCU reinitialization audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/p1-psci-gic-ccu-reinit-audit-20261202/README.md).
+**P1 disposition remains unchanged:** GIC/CCU callback code paths are better
+classified, but no initial-handoff execution is shown, no DMA transfer or
+BL33-extent access is established, and `H700_MEMORY_LAYOUT_APPROVED=false`.
 
 ## 4. Consequence for Linkslot and mGBA
 
