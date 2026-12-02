@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 **v2 判据：** 8 条心跳全部出现，且第 1 条与第 8 条首字节所属 chunk 的时间戳跨度 ≥ 16.7 s（`tools/h700-firstboot-verdict.ps1` 的 `-P0MinimumSequenceSpanSeconds`，默认 16.7；判读器按 raw `.bin` 字节偏移关联 chunk 长度，不要求完整心跳行落在单个串口读取块内）→ 阳性：喂狗确实在延展窗口。若心跳停在 8 条之前、且最后一次心跳到 stock BOOT0 的间隔约 16.7 s → 阴性：喂狗未生效，停在 P0，不得往 P1 推。跨度不足一个窗口时判读器一律拒绝，即使 8 条齐全。
 
-**产出 v2 之前必须完成的绑定（当前已开始但未完成）：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_DELAY_ITERATIONS = 150000000` 与 `target/rg34xx_h700/init.c` 的循环顺序已改，但 v2 的 LK raw、整卡镜像与三处 pin（`P0_ARTIFACT_ID`、`P0_RAW_SHA256`、`P0_RAW_BYTES`）都必须由新的 minimal-link 与 candidate 构建重新产生并回填；在 pin 完成前，`.github/workflows/h700-uart-native-reproduction.yml` 会因 manifest 的 `delay_iterations` 不符而 fail-closed，这是预期行为。写卡前仍需一次新的"仅此 SHA"授权。
+**产出 v2 之前必须完成的绑定：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_DELAY_ITERATIONS = 150000000` 与 `target/rg34xx_h700/init.c` 的循环顺序已改。三处 raw pin 已核实并更新：artifact ID `15566075429`（minimal-link #64 / run 46798747027 @ `695a12b68fd6b0e1e76523acaf55f602511a1b35`），raw `7924 B`，SHA-256 `933c1057bee83753682df63a6c355fa387334ceac68218eac42f6c60f7cc7f5b`。manifest 确认 feed_count=8、delay_iterations=150000000、raw fits 32 KiB、runtime_end `0x4a003f1c`，limits 全部保持 false。workflow 现在可对该精确 raw 做 pin 验证并构建全新整卡候选；候选 SHA 出炉后仍需新的“仅此 SHA”实机授权。写卡前仍需一次新的"仅此 SHA"授权。
 
 ## 4. 写卡前人工检查
 

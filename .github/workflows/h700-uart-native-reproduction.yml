@@ -21,15 +21,13 @@ env:
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
   SOURCE_IMAGE_SHA256: 6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0
-  P0_RAW_SHA256: 26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f
+  P0_RAW_SHA256: 933c1057bee83753682df63a6c355fa387334ceac68218eac42f6c60f7cc7f5b
   P0_RAW_BYTES: "7924"
-  P0_ARTIFACT_ID: "15562548337"
-  # P0 v2 timing. One step must stay far inside the 16.7 s capsule window so the
-  # next heartbeat can still be printed, while all eight steps together must
-  # outlast it, otherwise a full sequence proves nothing about the strobe.
-  # The three P0_* pins below describe the previous 750M-iteration build and go
-  # stale as soon as this branch rebuilds the link artifact; update all of them
-  # together from the new minimal-link run before producing another candidate.
+  P0_ARTIFACT_ID: "15566075429"
+  # P0 v2 link-only source: minimal LK link regression #64 / run 46798747027
+  # @ 695a12b68fd6b0e1e76523acaf55f602511a1b35. The raw, manifest, and build
+  # settings were independently read back from the uploaded artifact before
+  # updating these pins. This artifact is not executed or installable.
   P0_FEED_COUNT: "8"
   P0_DELAY_ITERATIONS: "150000000"
 
