@@ -46,9 +46,9 @@ established.
 | --- | --- | --- |
 | `DIAG_CPSR` | `0x600001d3` | AArch32 SVC, ARM state, I/F/A masked — the expected handoff mode |
 | `DIAG_SP` | `0x4a003cfc` | stack inside the 32 KiB extent, near its top |
-| `DIAG_WDT_CTRL` | `0x00000000` | control gate itself not set |
-| `DIAG_WDT_CFG` | `0x00000001` | config bit0 set |
-| `DIAG_WDT_MODE` | `0x000000b1` | **bit0 = 1 → armed at BL33 entry** |
+| `DIAG_WDT_CTRL` | `0x00000000` | restart-strobe register readback; zero does **not** mean watchdog disabled |
+| `DIAG_WDT_CFG` | `0x00000001` | `WDOG_CONFIG=01`: timeout resets the whole system |
+| `DIAG_WDT_MODE` | `0x000000b1` | **bit0 = 1 → enabled; bits [7:4] = 0xb → 16 s interval** |
 | `DIAG_DRAM0` | `0xffd6dfef` | DRAM readable; the value carries no meaning (LK never initialised DRAM) |
 | `DIAG_SELF0` | `0xea000407` | the image's own first instruction word |
 | `DIAG_SYSCFG` | `0x00003b02` | the risky SYS_CFG read completed |
@@ -66,6 +66,21 @@ established.
 The gap matches the 16.739 s measured on 2026-12-01. With `DIAG_WDT_MODE` bit0 set at entry and no
 feeder in `h700_minimal_boot()`, the reset is attributed to the capsule watchdog with a direct
 observation rather than a period coincidence.
+
+## Register interpretation correction (2026-12-02)
+
+The original `DIAG_WDT_CTRL=0` reading above was previously described as a "control gate not set".
+That interpretation is withdrawn: `WDOG_CTRL` is the restart-strobe register, not the watchdog
+enable register. The T5 Series User Manual v1.3 §3.6.6.11 specifies key `0xA57` in bits [12:1]
+and W1S restart in bit 0; the Linux sunxi watchdog driver writes
+`WDT_CTRL_RELOAD = (0x0a57 << 1) | 1 = 0x000014af`. Watchdog enable is `WDOG_MODE.bit0`;
+`WDOG_CFG[1:0]=01` selects whole-system reset. The Linux driver maps `WDOG_MODE[7:4]=0xb`
+to 16 seconds. Sources: [Allwinner T5 Series User Manual v1.3, pp. 158–163](https://dl.linux-sunxi.org/T507/Allwinner_T5_Series_User_Manual-v1.3.pdf),
+[Linux sunxi watchdog driver](https://github.com/torvalds/linux/blob/master/drivers/watchdog/sunxi_wdt.c).
+
+This correction changes only the register interpretation. It does not add evidence of silicon
+watchdog feeding: the 2026-12-02 capture performed read-only accesses, and the restart write has
+not yet been executed on hardware.
 
 ## Boundaries
 
