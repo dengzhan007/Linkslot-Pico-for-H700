@@ -975,6 +975,14 @@ def main() -> int:
         0x48002F04: 0xB9000061,  # write DBG_REG0
         0x48002F20: 0xB9400023,  # load C0_RST_CTRL at 0x09010000
         0x48002F28: 0xB9000020,  # write C0_RST_CTRL
+        0x48002F10: 0xB9400061,  # read AON clamp-side register
+        0x48002F18: 0xB9000061,  # write AON clamp-side register
+        0x48002F30: 0x52880300,  # start of auxiliary per-core address calculation
+        0x48002F40: 0xB9400060,  # read 0x09010060 + 4*core
+        0x48002F48: 0xB9000060,  # write 0x09010060 + 4*core
+        0x48002F58: 0xB9400001,  # read 0x70000450 + 4*core
+        0x48002F60: 0xB9000001,  # conditional write 0x70000450 + 4*core
+        0x48002F80: 0xB9400001,  # final per-core word read
     }
     for address, expected in affinity_cpu_state_register_sites.items():
         if read_word(raw, address) != expected:
