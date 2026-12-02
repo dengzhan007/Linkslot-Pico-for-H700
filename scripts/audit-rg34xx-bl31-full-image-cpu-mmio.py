@@ -136,18 +136,24 @@ def shift(operand) -> int:
     except (AttributeError, TypeError, ValueError):
         return 0
 
-def literal_hits(raw: bytes) -> list[dict]:
+def raw_word_value_hits(raw: bytes) -> list[dict]:
+    """Find aligned words in labelled ranges; a hit may be an instruction encoding."""
+    md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
     result = []
     for off in range(0, len(raw) - 3, 4):
         value = struct.unpack_from("<I", raw, off)[0]
         name = label(value)
         if name:
-            result.append({
+            item = {
                 "file_offset": "0x%08x" % off,
                 "image_address": "0x%08x" % (BASE + off),
                 "value": "0x%08x" % value,
                 "window": name,
-            })
+            }
+            decoded = next(md.disasm(raw[off:off + 4], BASE + off, count=1), None)
+            if decoded is not None and decoded.size == 4:
+                item["single_word_decode"] = {"mnemonic": decoded.mnemonic, "operands": decoded.op_str}
+            result.append(item)
     return result
 
 def instruction_hits(raw: bytes) -> list[dict]:
@@ -278,7 +284,7 @@ def main() -> int:
     digest = hashlib.sha256(raw).hexdigest()
     if len(raw) != EXPECTED_SIZE or digest != EXPECTED_SHA:
         raise RuntimeError("monitor payload identity mismatch; refusing whole-image scan")
-    literals = literal_hits(raw)
+    raw_words = raw_word_value_hits(raw)
     accesses = instruction_hits(raw)
     out = args.out.resolve()
     reachable_path = out / "bl31-reachable-disassembly.txt"
@@ -288,6 +294,8 @@ def main() -> int:
     )
     for hit in accesses:
         hit["primary_entry_reachable"] = int(hit["pc"], 16) in reachable_pcs
+    for hit in raw_words:
+        hit["address_in_primary_entry_reachable_disassembly"] = int(hit["image_address"], 16) in reachable_pcs
     # The full-image candidate pass identified a dense cluster of CPUCFG
     # accesses here. Save a contiguous linear listing so reviewers can inspect
     # function shape and direct calls; it remains a candidate region, not CFG proof.
@@ -301,11 +309,11 @@ def main() -> int:
     bl33_slot_remainder_hits = [
         hit for hit in accesses if hit["window"] == "BL33_NOMINAL_SLOT_REMAINDER"
     ]
-    bl33_active_extent_literals = [
-        hit for hit in literals if hit["window"] == "BL33_ACTIVE_32K_LOADER_EXTENT"
+    bl33_active_extent_words = [
+        hit for hit in raw_words if hit["window"] == "BL33_ACTIVE_32K_LOADER_EXTENT"
     ]
-    bl33_slot_remainder_literals = [
-        hit for hit in literals if hit["window"] == "BL33_NOMINAL_SLOT_REMAINDER"
+    bl33_slot_remainder_words = [
+        hit for hit in raw_words if hit["window"] == "BL33_NOMINAL_SLOT_REMAINDER"
     ]
     dma_security_hits = [
         hit for hit in accesses
@@ -327,17 +335,17 @@ def main() -> int:
         hit for hit in iommu_control_hits if hit["primary_entry_reachable"]
     ]
     report = {
-        "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v2",
+        "schema": "rg34xx-bl31-whole-image-cpu-mmio-candidates-v3",
         "monitor": {"size": len(raw), "sha256": digest, "base": "0x48000000"},
         "method": "all aligned overlapping AArch64 decode windows, max %d instructions" % WINDOW,
-        "literal_word_hits": literals,
+        "raw_word_value_candidates": raw_words,
         "decoded_memory_access_candidates": accesses,
         "candidate_counts_by_window": counts,
         "reachable_disassembly_present": reachable_path.is_file(),
         "bl33_active_loader_extent_reference_candidates": bl33_active_extent_hits,
         "bl33_nominal_slot_remainder_reference_candidates": bl33_slot_remainder_hits,
-        "bl33_active_loader_extent_literal_word_candidates": bl33_active_extent_literals,
-        "bl33_nominal_slot_remainder_literal_word_candidates": bl33_slot_remainder_literals,
+        "bl33_active_loader_extent_raw_word_candidates": bl33_active_extent_words,
+        "bl33_nominal_slot_remainder_raw_word_candidates": bl33_slot_remainder_words,
         "dma_security_register_candidates": dma_security_hits,
         "primary_entry_reachable_dma_security_candidates": reachable_dma_security_hits,
         "dma_channel_register_candidate_count": len(dma_channel_hits),
@@ -360,7 +368,8 @@ def main() -> int:
             "The 16-channel, 0x40-byte DMA layout is sourced from a CONFIG_ARCH_SUN50IW9 family driver; the exact RG34XX kernel build is not matched.",
             "The IOMMU map is from a sun50iw9p1 family driver; its presence does not establish enablement or a mapping for this BL33 slot.",
             "IOMMU/DMA candidates from overlapping decode are not proof of an executed path or of a transfer.",
-            "BL33 address candidates use the same overlapping decode and window-local constant tracker; they are not a complete CFG or proof that an unreported path never accesses the extent.",
+            "BL33 memory-operation candidates use the same overlapping decode and window-local constant tracker; they are not a complete CFG or proof that an unreported path never accesses the extent.",
+            "Raw 32-bit word-value candidates may be instruction encodings; only the separate memory-operation candidate list represents decoded load/store references.",
             "The active 32 KiB loader extent is distinct from the remaining nominal 1 MiB BL33 slot; neither is declared free by this scan.",
             "Use candidates only to guide a second control-flow/source review.",
             "No device MMIO, writes, flash or payload execution were performed.",
@@ -378,7 +387,7 @@ def main() -> int:
         "# BL31 whole-image CPU/MMIO and BL33 memory candidate scan", "",
         "- Monitor: %d bytes, SHA-256 %s." % (len(raw), digest),
         "- Method: all aligned overlapping AArch64 decode windows, max %d instructions per window." % WINDOW,
-        "- Literal-pool words in marked MMIO/BL33 ranges: %d." % len(literals),
+        "- Raw aligned 32-bit words whose values fall in marked ranges: %d (not necessarily pointers or literal-pool entries)." % len(raw_words),
         "- Decoded memory-operation candidates: %d." % len(accesses), "",
         "## Candidate counts by window", "",
     ]
@@ -386,12 +395,18 @@ def main() -> int:
         lines.append("- %s: %d" % (name, count))
     lines += [
         "", "## BL33 loader-extent reference candidates", "",
-        "- Active 32 KiB loader extent `[0x4a000000,0x4a008000)`: %d decoded memory-operation candidates and %d literal-word candidates."
-        % (len(bl33_active_extent_hits), len(bl33_active_extent_literals)),
-        "- Remaining nominal 1 MiB slot `[0x4a008000,0x4a100000)`: %d decoded memory-operation candidates and %d literal-word candidates."
-        % (len(bl33_slot_remainder_hits), len(bl33_slot_remainder_literals)),
+        "- Active 32 KiB loader extent `[0x4a000000,0x4a008000)`: %d decoded memory-operation candidates and %d raw-word-value candidates."
+        % (len(bl33_active_extent_hits), len(bl33_active_extent_words)),
+        "- Remaining nominal 1 MiB slot `[0x4a008000,0x4a100000)`: %d decoded memory-operation candidates and %d raw-word-value candidates."
+        % (len(bl33_slot_remainder_hits), len(bl33_slot_remainder_words)),
         "- Static overlapping-decode candidates do not establish execution or prove absence of indirect accesses.",
     ]
+    for hit in bl33_slot_remainder_words[:40]:
+        decode = hit.get("single_word_decode", {})
+        lines.append("- Slot-remainder raw word `%s` at `%s` (`%s %s`; primary-entry disassembly=%s); not by itself a memory reference." % (
+            hit["value"], hit["image_address"], decode.get("mnemonic", "undecoded"), decode.get("operands", ""),
+            hit["address_in_primary_entry_reachable_disassembly"]
+        ))
     for hit in bl33_active_extent_hits[:40]:
         lines.append("- Active extent candidate `%s`: `%s %s` -> `%s` (decode window `%s`)." % (
             hit["pc"], hit["mnemonic"], hit["operands"], hit["address"], hit["decode_window_start"]
