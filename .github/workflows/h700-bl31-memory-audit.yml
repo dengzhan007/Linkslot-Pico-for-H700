@@ -18,6 +18,8 @@ on:
       - "scripts/test-audit-rg34xx-boot0-cpu-reset.py"
       - "scripts/audit-rg34xx-bl31-full-image-cpu-mmio.py"
       - "scripts/test-audit-rg34xx-bl31-full-image-cpu-mmio.py"
+      - "scripts/audit-rg34xx-bl31-caller-arg-propagation.py"
+      - "scripts/test-audit-rg34xx-bl31-caller-arg-propagation.py"
       - "scripts/audit-rg34xx-bl31-psci-cpu-on.py"
       - "scripts/test-audit-rg34xx-bl31-psci-cpu-on.py"
       - "scripts/audit-rg34xx-dram-window-ownership.py"
@@ -123,6 +125,16 @@ jobs:
             --reports-root .ci/reports/reports \
             --out build/rg34xx-bl31-static-audit
 
+      - name: Test BL31 caller-argument propagation audit
+        run: |
+          python3 scripts/test-audit-rg34xx-bl31-caller-arg-propagation.py
+
+      - name: Audit BL31 callback argument propagation for DMA/IOMMU windows
+        run: |
+          python3 scripts/audit-rg34xx-bl31-caller-arg-propagation.py \
+            --monitor .ci/reports/reports/rg34xx-inventory-20261126-timer/toc1-extracted/items/monitor.bin \
+            --out build/rg34xx-bl31-static-audit
+
       - name: Test DRAM retention source-page ownership classifier
         run: |
           python3 scripts/test-audit-rg34xx-dram-window-ownership.py
@@ -208,6 +220,9 @@ jobs:
           fi
           if [ -f build/rg34xx-bl31-static-audit/PSCI-CPU-ON.md ]; then
             cat build/rg34xx-bl31-static-audit/PSCI-CPU-ON.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f build/rg34xx-bl31-static-audit/BL31-CALLER-ARG-PROPAGATION.md ]; then
+            cat build/rg34xx-bl31-static-audit/BL31-CALLER-ARG-PROPAGATION.md >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ -f build/rg34xx-bl31-static-audit/DRAM-WINDOW-OWNERSHIP.md ]; then
             cat build/rg34xx-bl31-static-audit/DRAM-WINDOW-OWNERSHIP.md >> "$GITHUB_STEP_SUMMARY"
