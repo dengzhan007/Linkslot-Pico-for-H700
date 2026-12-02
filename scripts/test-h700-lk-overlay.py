@@ -782,6 +782,101 @@ SECTIONS
         encoding="utf-8",
     )
 
+    # P0 finite-watchdog path: link the actual opt-in target hook, UART writer
+    # and keyed WDT writer together under the same 32 KiB slot linker assertion.
+    # This is deliberately a non-executed link-only variant with tiny test bounds.
+    p0_elf = out / "lk-bl33-overlay-wdt-p0-optin-link-only.elf"
+    p0_map = out / "lk-bl33-overlay-wdt-p0-optin-link-only.map"
+    run(
+        [
+            "ld.lld", "-m", "armelf", "-static", "--no-undefined", "--gc-sections",
+            "-T", str(ld_script), "-Map=" + str(p0_map), "-o",
+            str(p0_elf), str(crt_obj), str(exc_obj),
+            str(minimal_kmain_obj), str(target_init_wdt_p0_obj),
+            str(h700_debug_uart0_obj), str(arch_ops_obj),
+            str(h700_generic_debug_obj), str(stubs_obj),
+            str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
+            str(uart0_obj), str(wdt_p0_obj),
+        ],
+        out / "link-wdt-p0-optin-link-only.log",
+    )
+    p0_nm = run(["llvm-nm", "-n", str(p0_elf)])
+    p0_undefined = run(["llvm-nm", "-u", str(p0_elf)])
+    if p0_undefined.strip():
+        raise RuntimeError("P0 opt-in minimal LK link has unresolved symbols:\\n" + p0_undefined)
+    p0_symbols = {line.split()[-1] for line in p0_nm.splitlines() if line.split()}
+    for required in ("h700_minimal_boot", "h700_watchdog_p0_restart_once",
+                     "h700_uart0_putc_inherited", "_dputs", "platform_halt"):
+        if required not in p0_symbols:
+            raise RuntimeError("P0 opt-in link is missing required runtime symbol: " + required)
+    p0_end = symbol_address(p0_nm, "_end")
+    active_slot_end = IMAGE_BASE + ACTIVE_LOADER_EXTENT_BYTES
+    if p0_end > active_slot_end:
+        raise RuntimeError(
+            f"P0 opt-in runtime/BSS exceeds active 32 KiB slot: "
+            f"_end={p0_end:#x}, slot_end={active_slot_end:#x}"
+        )
+    p0_raw = out / "lk-bl33-overlay-wdt-p0-optin-link-only.bin"
+    run(["llvm-objcopy", "-O", "binary", str(p0_elf), str(p0_raw)])
+    if p0_raw.stat().st_size > ACTIVE_LOADER_EXTENT_BYTES:
+        raise RuntimeError(
+            f"P0 opt-in raw file exceeds active 32 KiB slot: "
+            f"{p0_raw.stat().st_size} > {ACTIVE_LOADER_EXTENT_BYTES}"
+        )
+    p0_manifest = {
+        "schema": "h700-wdt-p0-optin-link-only-v1",
+        "scope": "A32 compile/link + extent checks only; never executed or packaged",
+        "pinned_lk_commit": LK_PIN,
+        "configuration": {
+            "uart0_debug_enable": True,
+            "wdt_p0_enable": True,
+            "feed_count": 2,
+            "delay_iterations": 16,
+            "values_are_test_bounds_not_hardware_calibration": True,
+        },
+        "elf": {
+            "name": p0_elf.name,
+            "bytes": p0_elf.stat().st_size,
+            "sha256": sha256(p0_elf.read_bytes()),
+        },
+        "map": {
+            "name": p0_map.name,
+            "bytes": p0_map.stat().st_size,
+            "sha256": sha256(p0_map.read_bytes()),
+        },
+        "raw": {
+            "name": p0_raw.name,
+            "bytes": p0_raw.stat().st_size,
+            "sha256": sha256(p0_raw.read_bytes()),
+        },
+        "runtime_end": f"0x{p0_end:08x}",
+        "active_slot_end": f"0x{active_slot_end:08x}",
+        "checks": {
+            "uart_writer_linked": True,
+            "watchdog_writer_linked": True,
+            "no_undefined_symbols": True,
+            "raw_fits_active_32k_loader_extent": True,
+            "runtime_bss_fits_active_32k_loader_extent": True,
+        },
+        "limits": {
+            "executed": False,
+            "packaged": False,
+            "installable": False,
+            "hardware_qualified": False,
+            "device_io_performed": False,
+            "payload_execution_authorized": False,
+        },
+    }
+    (out / "wdt-p0-optin-link-only-manifest.json").write_text(
+        json.dumps(p0_manifest, indent=2) + "\\n", encoding="utf-8"
+    )
+    (out / "wdt-p0-optin-link-only-status.txt").write_text(
+        "linked=true\\nexecuted=false\\npackaged=false\\ninstallable=false\\n"
+        "hardware_qualified=false\\ndevice_io_performed=false\\n"
+        f"raw_bytes={p0_raw.stat().st_size}\\nruntime_end=0x{p0_end:08x}\\n",
+        encoding="utf-8",
+    )
+
     for required in ("target_early_init", "target_init"):
         if required not in linked_symbols:
             raise RuntimeError("real H700 target lifecycle hook is missing: " + required)
