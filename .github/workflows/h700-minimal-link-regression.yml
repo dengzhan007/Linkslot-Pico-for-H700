@@ -78,6 +78,15 @@ jobs:
           --raw build/minimal-link/result/lk-bl33-overlay-layout.bin
           --output build/minimal-link/result/minimal-entry-unicorn.json
 
+      - name: Execute the finite P0 watchdog loop with synthetic UART0 and WDT_CTRL MMIO
+        run: >-
+          python3 scripts/test-h700-minimal-entry-unicorn.py
+          --elf build/minimal-link/result/lk-bl33-overlay-wdt-p0-optin-link-only.elf
+          --raw build/minimal-link/result/lk-bl33-overlay-wdt-p0-optin-link-only.bin
+          --output build/minimal-link/result/wdt-p0-optin-unicorn.json
+          --uart0-model
+          --watchdog-p0-model
+
       - name: Fetch pinned read-only RG34XX TOC1 header source
         run: |
           git fetch --filter=blob:none --no-tags --depth=1 origin refs/heads/reports:refs/remotes/origin/reports

@@ -33,6 +33,9 @@ INITIAL_CPSR = 0x1D3  # AArch32 SVC, IRQ/FIQ/async abort masked (matched BL31 tu
 # so a read there must still count as a violation here.
 SOC_MMIO_BASE = 0x03000000
 SOC_MMIO_BYTES = 0x10000
+WDT_CTRL_ADDRESS = 0x030090B0
+WDT_RESTART_VALUE = 0x000014AF
+P0_EXPECTED_FEED_COUNT = 2
 DRAM_BASE = 0x40000000
 DRAM_PROBE_BYTES = 0x1000
 
@@ -76,7 +79,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--uart0-model", action="store_true",
                         help="map synthetic UART0 MMIO; allow only USR reads and THR writes")
+    parser.add_argument("--watchdog-p0-model", action="store_true",
+                        help="allow only the synthetic keyed WDT_CTRL restart write and verify the finite P0 loop")
     args = parser.parse_args()
+    if args.watchdog_p0_model and not args.uart0_model:
+        raise RuntimeError("--watchdog-p0-model requires --uart0-model for observable heartbeats")
 
     image = args.raw.read_bytes()
     syms = symbols(args.elf)
@@ -116,6 +123,7 @@ def main() -> None:
     stack_samples: list[int] = []
     uart_usr_reads: list[dict[str, int]] = []
     uart_thr_writes: list[int] = []
+    watchdog_ctrl_writes: list[dict[str, int]] = []
     stack_boundary_hits: dict[str, int] = {name: 0 for name in ("kmain", "h700_minimal_boot", "_dputs", "platform_halt")}
     soc_mmio_reads: list[int] = []
     dram_reads: list[int] = []
@@ -148,9 +156,19 @@ def main() -> None:
         if BASE <= address and address + size <= BASE + SLOT_BYTES:
             return
         if SOC_MMIO_BASE <= address and address + size <= SOC_MMIO_BASE + SOC_MMIO_BYTES:
-            soc_mmio_reads.append(address)
+            if access == UC_MEM_READ:
+                soc_mmio_reads.append(address)
+                return
+            if (args.watchdog_p0_model and access == UC_MEM_WRITE
+                    and address == WDT_CTRL_ADDRESS and size == 4):
+                watchdog_ctrl_writes.append({"address": address, "value": value & 0xFFFFFFFF})
+                return
+            violations.append(
+                f"unapproved SoC MMIO access access={access} address={address:#x} size={size} value={value:#x}"
+            )
+            machine.emu_stop()
             return
-        if DRAM_BASE <= address and address + size <= DRAM_BASE + DRAM_PROBE_BYTES:
+        if DRAM_BASE <= address and address + size <= DRAM_BASE + DRAM_PROBE_BYTES and access == UC_MEM_READ:
             dram_reads.append(address)
             return
         if args.uart0_model and access == UC_MEM_READ and address == UART0_BASE + UART0_USR and size == 4:
@@ -207,7 +225,35 @@ def main() -> None:
         for token in DIAG_REQUIRED_TOKENS:
             if token not in uart_output:
                 raise RuntimeError(f"UART0 output is missing {token!r}; got {uart_output!r}")
-        if not uart_output.endswith(DIAG_END):
+        if args.watchdog_p0_model:
+            expected_heartbeats = [
+                f"H700_WDT_HEARTBEAT=0x{sequence:08x}".encode("ascii")
+                for sequence in range(1, P0_EXPECTED_FEED_COUNT + 1)
+            ]
+            observed_heartbeats = [
+                line for line in uart_output.splitlines()
+                if line.startswith(b"H700_WDT_HEARTBEAT=")
+            ]
+            if observed_heartbeats != expected_heartbeats:
+                raise RuntimeError(
+                    f"P0 heartbeat sequence mismatch: expected={expected_heartbeats!r}, "
+                    f"observed={observed_heartbeats!r}"
+                )
+            if len(watchdog_ctrl_writes) != P0_EXPECTED_FEED_COUNT:
+                raise RuntimeError(
+                    f"P0 must issue exactly {P0_EXPECTED_FEED_COUNT} watchdog restart writes; "
+                    f"observed={len(watchdog_ctrl_writes)}"
+                )
+            if any(
+                item["address"] != WDT_CTRL_ADDRESS or item["value"] != WDT_RESTART_VALUE
+                for item in watchdog_ctrl_writes
+            ):
+                raise RuntimeError(f"P0 watchdog writes were not the exact keyed CTRL restart: {watchdog_ctrl_writes!r}")
+            if not uart_output.endswith(expected_heartbeats[-1] + b"\\n"):
+                raise RuntimeError(f"P0 UART output must end at the final bounded heartbeat; got {uart_output[-64:]!r}")
+            print("PASS: finite P0 heartbeat sequence is exactly 1..2")
+            print("PASS: P0 synthetic MMIO observes exactly two WDT_CTRL=0x14af writes and no other SoC writes")
+        elif not uart_output.endswith(DIAG_END):
             raise RuntimeError(f"UART0 output must end with H700_DIAG_END; got {uart_output[-48:]!r}")
         if len(uart_usr_reads) != len(uart_thr_writes):
             raise RuntimeError(
@@ -245,9 +291,10 @@ def main() -> None:
             "sampled_function_entries": stack_boundary_hits,
         },
         "symbol_hits": hits,
-        "external_memory_or_mmio_accesses": len(uart_usr_reads) + len(uart_thr_writes),
+        "external_memory_or_mmio_accesses": len(uart_usr_reads) + len(uart_thr_writes) + len(watchdog_ctrl_writes),
         "diagnostics": {
             "soc_mmio_reads": [hex(address) for address in sorted(set(soc_mmio_reads))],
+            "soc_mmio_writes": watchdog_ctrl_writes,
             "dram_probe_reads": [hex(address) for address in sorted(set(dram_reads))],
             "mapped_windows": {
                 "soc": [hex(SOC_MMIO_BASE), hex(SOC_MMIO_BASE + SOC_MMIO_BYTES)],
@@ -264,6 +311,15 @@ def main() -> None:
             "captured_output": uart_output.decode("ascii", errors="replace"),
             "only_allowed_accesses": args.uart0_model,
         } if args.uart0_model else None),
+        "watchdog_p0_model": ({
+            "mode": "synthetic-mmio",
+            "expected_feed_count": P0_EXPECTED_FEED_COUNT,
+            "restart_value": hex(WDT_RESTART_VALUE),
+            "ctrl_writes": watchdog_ctrl_writes,
+            "finite_heartbeat_sequence": True,
+            "no_other_soc_mmio_writes": True,
+            "executed_on_hardware": False,
+        } if args.watchdog_p0_model else None),
         "hardware_qualified": False,
         "installable": False,
         "bootable": False,
