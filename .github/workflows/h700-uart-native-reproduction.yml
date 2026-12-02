@@ -21,11 +21,11 @@ env:
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
   SOURCE_IMAGE_SHA256: 6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0
-  P0_RAW_SHA256: c655ba5df5cda7cdc6c2c42d839d49fce8e872b3ec813dd99372ee2fc23b32d8
-  P0_RAW_BYTES: "7920"
-  P0_ARTIFACT_ID: "15561656287"
-  P0_FEED_COUNT: "2"
-  P0_DELAY_ITERATIONS: "16"
+  P0_RAW_SHA256: 26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f
+  P0_RAW_BYTES: "7924"
+  P0_ARTIFACT_ID: "15562548337"
+  P0_FEED_COUNT: "8"
+  P0_DELAY_ITERATIONS: "750000000"
 
 jobs:
   reproduce:
@@ -130,16 +130,16 @@ jobs:
             -H "Authorization: Bearer ${GITHUB_TOKEN}" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${P0_ARTIFACT_ID}/zip" \
             -o build/p0/host-link-artifact.zip
-          unzip -p build/p0/host-link-artifact.zip result/lk-bl33-overlay-wdt-p0-optin-link-only.bin \
+          unzip -p build/p0/host-link-artifact.zip result/lk-bl33-overlay-wdt-p0-hardware-optin.bin \
             > .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw
           test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw)" = "${P0_RAW_BYTES}"
           echo "${P0_RAW_SHA256}  .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw" | sha256sum --check
-          unzip -p build/p0/host-link-artifact.zip result/wdt-p0-optin-link-only-manifest.json > build/p0/wdt-p0-optin-manifest.json
+          unzip -p build/p0/host-link-artifact.zip result/wdt-p0-hardware-optin-link-only-manifest.json > build/p0/wdt-p0-optin-manifest.json
           python3 - <<'PY'
           import hashlib, json, os, pathlib
           raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw")
           manifest = json.loads(pathlib.Path("build/p0/wdt-p0-optin-manifest.json").read_text())
-          assert manifest["schema"] == "h700-wdt-p0-optin-link-only-v1"
+          assert manifest["schema"] == "h700-wdt-p0-hardware-optin-link-only-v1"
           assert manifest["configuration"]["feed_count"] == int(os.environ["P0_FEED_COUNT"])
           assert manifest["configuration"]["delay_iterations"] == int(os.environ["P0_DELAY_ITERATIONS"])
           assert manifest["raw"]["bytes"] == int(os.environ["P0_RAW_BYTES"])
