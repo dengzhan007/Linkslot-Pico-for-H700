@@ -285,7 +285,8 @@ def main() -> int:
     assert module.WORDS[0x48002BC0] == 0x6B00003F
     assert module.WORDS[0x48002BC4] == 0xB9000043
     assert module.WORDS[0x48002BC8] == 0x54FFFF81
-    assert module.WORDS[0x48002BCC] == 0xD65F03C0    on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
+    assert module.WORDS[0x48002BCC] == 0xD65F03C0
+    on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
     assert on_finish_reinit_window[1] == 0x48002B9C and on_finish_reinit_window[2] == 0x34
     assert module.ON_FINISH_SOC_REINIT_WORD_ADDRESSES == tuple(range(0x48002B9C, 0x48002BD0, 4))
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
