@@ -390,6 +390,32 @@ loader extent. Continue with source-constrained review of matched BL31/SPL
 CPUCFG/PSCI and DMA/IOMMU paths; do not repeat the inventory, perform
 speculative MMIO reads, or use a canary as an ownership probe.
 
+### 2026-12-02 PSCI AFFINITY_INFO CPU-state helper — callable path with writes
+
+Workflow [#614](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46844534953)
+and artifact [#15586280716](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46844534953/artifacts/15586280716)
+pin the matched monitor's SMC64 FID `0xC4000004` dispatch and full CPU-state
+helper. The standard PSCI name is `AFFINITY_INFO`; the matched monitor routes
+it through table index 3 / byte `0x04` to handler `0x480097e0`, then on a
+valid affinity request extracts MPIDR Aff0 and calls
+`0x48002eb8–0x48002f98`.
+
+This is not a passive probe. The helper polls `C0_CPU_STATUS` at
+`0x09010080` using `1 << (Aff0 + 0x10)`. Depending on the selector result
+from `0x48002d18`, it performs one of two per-core update branches:
+
+- read/modify/write `DBG_REG0` (`0x090100c0`), `AON_CLAMP` (`0x07000444`)
+  and `C0_RST_CTRL` (`0x09010000`); or
+- clear bit 8 and set bit 0 in `0x09010060 + 4*Aff0`, set bit 1 in
+  `0x07000470 + 4*Aff0`, and conditionally write `0xff` to
+  `0x70000450 + 4*Aff0`.
+
+The computed addresses and instruction effects are established by the
+matched binary; exact H700 field semantics for those three per-core words
+remain unclassified. Do not invoke this SMC as a way to read secondary-core
+state. It is a callable request path, not proof the firmware executed it
+during initial BL31→BL33 handoff. CPU1–CPU3 remain UNKNOWN at BL33 entry.
+
 ## 4. Consequence for Linkslot and mGBA
 
 The namespaced AArch32 mGBA static archive is approximately 1.78 MiB, larger than the current 896 KiB BL33 package ceiling. It should not be linked into the BL33 image under the current size policy.
