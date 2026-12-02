@@ -53,6 +53,16 @@ def main() -> int:
     assert module.label(0x03003000) == "SID_SYS"
     assert module.dma_register(0x03002020) == ("DMA_SEC", "per-channel security attribution")
     assert module.dma_register(0x0300201C) is None
+    assert module.dma_register(0x03002100) == (
+        "DMA_CH0_ENABLE", "channel enable/control"
+    )
+    assert module.dma_register(0x03002108) == (
+        "DMA_CH0_LLI_ADDR", "linked-list descriptor address"
+    )
+    assert module.dma_register(0x030024C8) == (
+        "DMA_CH15_LLI_ADDR", "linked-list descriptor address"
+    )
+    assert module.dma_register(0x03002500) is None
     assert module.label(0x0300B000) == "PIO"
     assert module.label(0x0300B124) == "PIO"
     assert module.label(0x0300B130) == "PIO"
@@ -61,6 +71,22 @@ def main() -> int:
     assert module.label(0x09010000) == "C0_CPUX_CFG"
     assert module.label(0x090100C4) == "C0_CPUX_CFG"
     assert module.label(0x09020000) is None
+    assert module.label(0x030F0000) == "IOMMU"
+    assert module.label(0x030F0FFF) == "IOMMU"
+    assert module.label(0x03100000) is None
+    assert module.iommu_register(0x030F0010) == (
+        "IOMMU_RESET", "IOMMU reset control"
+    )
+    assert module.iommu_register(0x030F0020) == (
+        "IOMMU_ENABLE", "IOMMU enable"
+    )
+    assert module.iommu_register(0x030F0030) == (
+        "IOMMU_BYPASS", "per-master IOMMU bypass mask"
+    )
+    assert module.iommu_register(0x030F0050) == (
+        "IOMMU_TTB", "translation-table base"
+    )
+    assert module.iommu_register(0x030F00F0) is None
     assert module.pio_register(0x0300B100) == ("PH_CFG1", "PH8-PH15 mux fields")
     assert module.pio_register(0x0300B110) == ("PH_DRV0", "PH0-PH7 drive fields")
     assert module.pio_register(0x0300B118) == ("PH_PUL0", "PH0-PH7 pull fields")
@@ -100,7 +126,28 @@ def main() -> int:
     )
     assert any("mov x4, #0xb100" in row for row in long_context), long_context
 
-    print("PASS: whole-payload BL31 overlapping decode and literal-word MMIO tests")
+    # sun50iw9p1-family IOMMU source-map regression. The exact RG34XX
+    # kernel/BL31 build is not claimed to match this sibling driver.
+    iommu_raw = b"".join(struct.pack("<I", word) for word in (
+        0xD2800000,  # movz x0, #0
+        0xF2A061E0,  # movk x0, #0x30f, lsl #16 -> 0x030f0000
+        0x52800021,  # movz w1, #1
+        0xB9002001,  # str w1, [x0, #0x20] -> IOMMU_ENABLE
+        0xB9003001,  # str w1, [x0, #0x30] -> IOMMU_BYPASS
+        0xB9405002,  # ldr w2, [x0, #0x50] -> IOMMU_TTB
+        0xD65F03C0,  # ret
+    ))
+    iommu_hits = module.instruction_hits(iommu_raw)
+    identities = {
+        (item["mnemonic"], item.get("iommu_register"))
+        for item in iommu_hits
+    }
+    assert ("str", "IOMMU_ENABLE") in identities, iommu_hits
+    assert ("str", "IOMMU_BYPASS") in identities, iommu_hits
+    assert ("ldr", "IOMMU_TTB") in identities, iommu_hits
+    assert all(item["window"] == "IOMMU" for item in iommu_hits), iommu_hits
+
+    print("PASS: whole-payload BL31 DMA/IOMMU MMIO candidate tests")
     return 0
 
 if __name__ == "__main__":
