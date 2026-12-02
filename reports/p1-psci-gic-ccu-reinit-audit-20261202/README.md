@@ -41,7 +41,9 @@ The instruction words are pinned in the audit workflow:
 0x48002bcc  0xd65f03c0
 ```
 
-The H700-family `sun50iw9p1-clk.dtsi` `allwinner,clk-init` node maps the CPUX clock-controller space at `0x03001000`, size `0x1000`; the family `clk-sun50iw9.c` driver maps this node as its clock base. Thus both write ranges lie inside the CPUX clock-controller aperture. However, the public `clk-sun50iw9.h` register list does not name offsets `0x080` or `0x400..0x41c`. Keep them as **unclassified CCU/CPUX-space writes**; do not infer which clock, reset, bus or DMA gate fields they control. This remains a family-level source mapping, not an exact source match for the stock RG34XX monitor.
+The H700-family `sun50iw9p1-clk.dtsi` `allwinner,clk-init` node maps CPUX clock-controller space at `0x03001000`, size `0x1000`; the family `clk-sun50iw9.c` driver maps this node as its clock base. A second public family source provides more register-layout detail: U-Boot [`clock_sun50iw9.h`](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/brandy-2.0/u-boot-2018/arch/arm/include/asm/arch-sunxi/clock_sun50iw9.h) and SPL [`arch/clock.h`](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/brandy-2.0/spl/include/arch/clock.h) both identify offset `0x400` as `pll1_tun` (PLL1/CPUX tuning) and reserve `0x404..0x4ff`; the same structure places `0x080` inside the reserved gap `0x07c..0x10f`.
+
+Accordingly, the eight `0xa0a0a0a0` stores split into one write to family-named `PLL1_TUN` at `0x03001400`, followed by seven writes to family-reserved words at `0x03001404..0x0300141c`. The `0xffffffff` write at `0x03001080` targets a family-reserved gap. This is more specific than calling all eight words unknown, but it remains **family-layout evidence only**: the public headers are not an exact source match for the stock RG34XX monitor/silicon, `PLL1_TUN` bit semantics are not established here, and reserved-area hardware behavior is unknown. Do not infer the electrical/tuning effect of the write or treat reserved words as harmless.
 
 ## 2. `pwr_domain_suspend_finish`: GICv2 distributor path
 
