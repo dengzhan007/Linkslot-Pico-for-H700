@@ -117,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 判定分类，且区分「工具没通」与「板子静默」：`PASS_MINIMAL_LK_ENTRY`（exit 0，命中 marker 且其后无 stock 标记）、`PASS_WITH_FALLBACK_BOOT`（exit 6，命中 marker 但之后 stock 链重新启动到 Linux/login，**记为入口 PASS + 启动权未建立**）、`FAIL_BL33_NOT_REPLACED`（exit 1，无 marker 却出现 U-Boot proper banner / `Linux version 4.9.170` / `rg34xx login:`）、`FAIL_BL33_ENTERED_NO_OUTPUT`（exit 2，SPL 与 BL31 打印后彻底静默）、`SILENT_NO_BYTES`（exit 3）、`UNKNOWN_TEXT_NO_KNOWN_MARKER`（exit 4）、端口打不开（exit 5）。各分支均已用历史 BaseOS 采集、本次实机采集与合成样本验证过。
 
-## 3.6 当前 P0 watchdog 一次性实机测试候选（2026-12-02）
+## 3.6 P0 v1 watchdog 一次性实机测试候选（2026-12-02，已消费）
 
 候选镜像已由 host CI 构建并独立复核，**仅用于本节指定的一次性诊断测试**。
 
@@ -130,7 +130,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 | 压缩文件 SHA-256 | `8e0afb86907d7067171b25a70cbef4844d5c9444a441172429cd3d364cc88101` |
 | 源整卡镜像 SHA-256 | `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0` |
 | P0 LK raw | 7,924 B；SHA-256 `26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f` |
-| P0 参数 | feed count = **8**；CPU delay iterations = **750,000,000**（迭代数，不是秒数） |
+| P0 参数（v1，缺陷配置） | feed count = **8**；CPU delay iterations = **750,000,000**（迭代数，不是秒数；≈ 一个完整窗口，见 §3.7） |
 | 同代 firmware SHA-256 | `26c823a8d1642455f2fd374db34707387398d9b7f1c14573868f5d6408bea2da` |
 | 同代 capsule SHA-256 | `5603b38683438cf091da174004fe4f5489275d7bd606ab948de5853e5bde8020` |
 | generation | `b32ac527b8247e2a24fb2507ec778d70dc05883486c485b3a6b112aadac30f55` |
@@ -143,7 +143,9 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 **本次唯一验收目标：** 在一次冷启动中观测到从 `H700_WDT_HEARTBEAT=0x00000001` 连续递增到 `H700_WDT_HEARTBEAT=0x00000008`。750,000,000 是有界 CPU delay 迭代数，不能按迭代数推导实际秒数。完整 8 条序列若能出现，说明喂狗动作在本次运行中跨越了多个 watchdog 窗口；最后一次喂狗后进入 `platform_halt()`，预期 watchdog 再复位到 stock 启动链。UART chunk 时间只作粗略观测，不是校准时钟。
 
-**本次授权范围（已授予、待执行）：** 仅对上表整卡 SHA `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`，RG34XX 非 SP，专用可牺牲测试 TF，receive-only UART（GND→P1、RXD→P3、TXD 悬空，115200 8N1），执行**一次**冷启动，最长采集 120 秒。不得换镜像、换卡后重复启动、不得进行第二次冷启动、不得写内存 canary/RTC/GP 寄存器。原系统卡必须物理拔出并保留。授权只绑定此 SHA，不提升全局 memory ownership 或产品资格标志。
+**v1 执行结果（2026-12-02 10:37 +08，已消费，未通过）：** 只观测到 1 条心跳（`+16.927 s`），随后静默 16.806 s，stock BOOT0 在 `+33.733 s` 出现；判读 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。原因已定位到循环时序：v1 先打印心跳再喂狗，最后执行 750,000,000 次延迟（实测 ≥16.79 s，约等于一个窗口），于是第 2 条心跳永远来不及打印，捕获无法区分"喂狗延展了窗口"与"喂狗无效"。证据归档在 reports 分支 `reports/p0-wdt-heartbeat-20261202/`。修复见 §3.7。
+
+**本次授权范围（v1，已消费）：** 仅对上表整卡 SHA `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`，RG34XX 非 SP，专用可牺牲测试 TF，receive-only UART（GND→P1、RXD→P3、TXD 悬空，115200 8N1），执行**一次**冷启动，最长采集 120 秒。不得换镜像、换卡后重复启动、不得进行第二次冷启动、不得写内存 canary/RTC/GP 寄存器。原系统卡必须物理拔出并保留。授权只绑定此 SHA，不提升全局 memory ownership 或产品资格标志。
 
 **执行步骤：**
 
@@ -156,6 +158,20 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 4. 等采集结束，保存并上传对应的 `.log` 与原始 `.bin`。不要为了“确认结果”再重启一次。若 stock fallback 启动后运行 `baseos-update` 并还原测试卡，是既有回退机制；本次观测结束后关机并移除测试卡，不再用这张卡进行第二次启动。
 
 判读：P0 心跳序列合格时打印 `P0 verdict: PASS_HEARTBEATS_ONLY`；若 boot fallback 随后出现，整体 boot verdict 仍可能是 `PASS_WITH_FALLBACK_BOOT`（exit 6），这表示 P0 序列通过但没有取得持续启动权；心跳缺失、跳号或 feed error 则为 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。任何结果都不代表 BL33 内存所有权已获批准。
+
+## 3.7 P0 v2：时序修复后的候选（参数已定，镜像待构建，**未授权**）
+
+修复后的循环顺序固定为 **喂狗 → 打印本轮心跳 → 有界延迟**，因此"心跳 N"等价于"第 N 次喂狗已返回"。参数取值必须同时满足两个方向：
+
+| 约束 | 取值 | 理由 |
+|---|---|---|
+| 单步延迟 | 150,000,000 次迭代（按 2026-12-02 实测 ≈44.7 M 次/秒，约 3.4 s） | 必须远小于 16.7 s 窗口，否则下一条心跳来不及打印（v1 的错误） |
+| 序列整体 | 8 × 约 3.4 s ≈ 27 s | 必须大于 16.7 s 窗口，否则"喂狗无效"也会跑完 8 条 |
+
+**v2 判据：** 8 条心跳全部出现，且第 1 条与第 8 条的 chunk 时间戳跨度 ≥ 16.7 s（`tools/h700-firstboot-verdict.ps1` 的 `-P0MinimumSequenceSpanSeconds`，默认 16.7，现已纳入 fixture 回归）→ 阳性：喂狗确实在延展窗口。若心跳停在 8 条之前、且最后一次心跳到 stock BOOT0 的间隔约 16.7 s → 阴性：喂狗未生效，停在 P0，不得往 P1 推。跨度不足一个窗口时判读器一律拒绝，即使 8 条齐全。
+
+**产出 v2 之前必须完成的绑定（当前已开始但未完成）：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_DELAY_ITERATIONS = 150000000` 与 `target/rg34xx_h700/init.c` 的循环顺序已改，但 v2 的 LK raw、整卡镜像与三处 pin（`P0_ARTIFACT_ID`、`P0_RAW_SHA256`、`P0_RAW_BYTES`）都必须由新的 minimal-link 与 candidate 构建重新产生并回填；在 pin 完成前，`.github/workflows/h700-uart-native-reproduction.yml` 会因 manifest 的 `delay_iterations` 不符而 fail-closed，这是预期行为。写卡前仍需一次新的"仅此 SHA"授权。
+
 ## 4. 写卡前人工检查
 
 - [ ] 确认设备是 RG34XX **非 SP**，不是 RG34XX SP / RG353PS。

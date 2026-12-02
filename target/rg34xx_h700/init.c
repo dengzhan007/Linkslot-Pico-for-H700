@@ -189,12 +189,29 @@ void h700_minimal_boot(void)
     {
         uint32_t sequence;
 
+        /*
+         * Ordering is the whole experiment, not an implementation detail.
+         *
+         * The 2026-12-02 run emitted heartbeat 1, then fed, then delayed for a
+         * single bounded loop counted at >= 16.79 s, which is the capsule
+         * window itself. The SoC reset inside that delay, so heartbeat 2 could
+         * never appear and the capture could not distinguish "feed reloads the
+         * timer" from "feed does nothing": both end in a ~16.7 s silence.
+         *
+         * So each iteration now feeds first and only then reports, and the
+         * caller must size H700_WDT_P0_DELAY_ITERATIONS so that one step stays
+         * well inside the window while the whole sequence spans beyond it.
+         * Heartbeat N therefore means "feed N returned", and a full 1..N
+         * sequence whose timestamps straddle the window is positive evidence
+         * that the strobe reloads the timer. A sequence that stops early at
+         * roughly one window after entry is the negative result.
+         */
         for (sequence = 1u; sequence <= (uint32_t)H700_WDT_P0_FEED_COUNT; ++sequence) {
-            h700_wdt_p0_emit_heartbeat(sequence);
             if (h700_watchdog_p0_restart_once() != 0) {
                 (void)_dputs("H700_WDT_P0_FEED_ERROR\n");
                 break;
             }
+            h700_wdt_p0_emit_heartbeat(sequence);
             h700_wdt_p0_bounded_delay((uint32_t)H700_WDT_P0_DELAY_ITERATIONS);
         }
     }

@@ -24,8 +24,14 @@ env:
   P0_RAW_SHA256: 26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f
   P0_RAW_BYTES: "7924"
   P0_ARTIFACT_ID: "15562548337"
+  # P0 v2 timing. One step must stay far inside the 16.7 s capsule window so the
+  # next heartbeat can still be printed, while all eight steps together must
+  # outlast it, otherwise a full sequence proves nothing about the strobe.
+  # The three P0_* pins below describe the previous 750M-iteration build and go
+  # stale as soon as this branch rebuilds the link artifact; update all of them
+  # together from the new minimal-link run before producing another candidate.
   P0_FEED_COUNT: "8"
-  P0_DELAY_ITERATIONS: "750000000"
+  P0_DELAY_ITERATIONS: "150000000"
 
 jobs:
   reproduce:

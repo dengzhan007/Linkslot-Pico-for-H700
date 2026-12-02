@@ -11,8 +11,12 @@
 
   Success marker: the diagnostic UART opt-in LK prints H700_MINIMAL_LK_ENTRY and
   its read-only diagnostic block. In P0 builds, optional H700_WDT_HEARTBEAT lines
-  expose the bounded feed sequence. The classifier verifies sequence/count only;
-  it does not derive physical feed timing from host or UART chunk timestamps.
+  expose the bounded feed sequence. The classifier verifies sequence/count, and
+  for a complete sequence it also requires the first-to-last heartbeat span to
+  reach -P0MinimumSequenceSpanSeconds (default 16.7, the capsule window). A full
+  sequence shorter than one window proves nothing about the strobe: the feed may
+  simply be unnecessary. Chunk timestamps are used only for that span and are not
+  a calibrated clock.
   A later stock BOOT0/login sequence is classified as fallback, not clean ownership.
 
   Usage
@@ -57,7 +61,11 @@ param(
     [string]$CaptureScript,
     [string]$PriorLog,
     [ValidateRange(0,8)]
-    [int]$ExpectedHeartbeatCount = 0
+    [int]$ExpectedHeartbeatCount = 0,
+    # 0 disables the span check (legacy/短序列 fixtures); any positive value is
+    # the minimum first-to-last heartbeat span in seconds a P0 PASS must cover.
+    [ValidateRange(0, 600)]
+    [double]$P0MinimumSequenceSpanSeconds = 16.7
 )
 
 $ErrorActionPreference = "Stop"
@@ -261,6 +269,22 @@ if ($p0Requested) {
     if ($p0ExpectedCount -eq 0) {
         $p0Issues += 'P0 was requested but no heartbeat count was available'
     }
+
+    # A complete sequence is not evidence by itself. If the whole 1..N run fits
+    # inside one capsule window, the SoC would have survived it with the strobe
+    # removed, so the capture cannot show that the feed reloads the timer.
+    $timedHeartbeatTimes = @($heartbeatTimes | Where-Object { $null -ne $_ })
+    $p0SequenceSpan = $null
+    if ($timedHeartbeatTimes.Count -ge 2) {
+        $p0SequenceSpan = $timedHeartbeatTimes[-1] - $timedHeartbeatTimes[0]
+    }
+    if ($P0MinimumSequenceSpanSeconds -gt 0 -and $heartbeatMatches.Count -ge 2) {
+        if ($null -eq $p0SequenceSpan) {
+            $p0Issues += 'heartbeat chunk timestamps are unavailable, so the sequence span cannot be shown to cover one watchdog window'
+        } elseif ($p0SequenceSpan -lt $P0MinimumSequenceSpanSeconds) {
+            $p0Issues += ('heartbeat 1..{0} spans only {1:N3}s, below the {2:N1}s window; an unnecessary feed would also pass' -f $heartbeatMatches.Count, $p0SequenceSpan, $P0MinimumSequenceSpanSeconds)
+        }
+    }
 }
 
 # ------------------------------- optional comparison against an earlier run
@@ -389,6 +413,11 @@ if ($p0Requested) {
         for ($i = 1; $i -lt $timedHeartbeatValues.Count; $i++) {
             Write-Host ("  heartbeat chunk spacing {0}: {1:N3}s (capture chunk timestamps; not a calibrated WDT interval)" -f $i, ($timedHeartbeatValues[$i] - $timedHeartbeatValues[$i - 1]))
         }
+        $span = $timedHeartbeatValues[-1] - $timedHeartbeatValues[0]
+        $spanRule = if ($P0MinimumSequenceSpanSeconds -gt 0) {
+            "must reach {0:N1}s (one capsule window)" -f $P0MinimumSequenceSpanSeconds
+        } else { "span check disabled" }
+        Write-Host ("  heartbeat 1 -> {0}: {1:N3}s, {2}" -f $timedHeartbeatValues.Count, $span, $spanRule)
     }
     if ($heartbeatTimes.Count -gt 0 -and $null -ne $heartbeatTimes[-1] -and $null -ne $fallbackTime) {
         Write-Host ("  last heartbeat -> fallback: {0:N3}s (capture chunk timestamps; includes post-loop halt/watchdog interval)" -f ($fallbackTime - $heartbeatTimes[-1]))

@@ -32,6 +32,12 @@ VECTOR_OFFSET = 0x1000
 IMAGE_END = 0x4A0E0000
 ACTIVE_LOADER_EXTENT_BYTES = 0x8000
 
+# Silicon P0 variant. feed_count steps of delay_iterations must stay inside one
+# capsule watchdog window (~16.7 s) while the whole sequence outlasts it; the
+# values come from the 2026-12-02 measured rate of ~44.7 M iterations/s.
+P0_HW_FEED_COUNT = 8
+P0_HW_DELAY_ITERATIONS = 150000000
+
 
 def run(command: list[str], log: Path | None = None) -> str:
     proc = subprocess.run(
@@ -446,14 +452,20 @@ void thread_preempt(void) { }
         out / "target-init-wdt-p0-optin-compile.log",
     )
 
-    # Separate silicon diagnostic variant: enough bounded work between feeds
-    # to make the complete 1..8 sequence span multiple seconds. The loop count
-    # is not treated as a time unit; physical UART timestamps will be measured.
+    # Separate silicon diagnostic variant. Two bounds matter and they pull in
+    # opposite directions: one step must stay far inside the capsule window
+    # (~16.7 s) so the next heartbeat can still be printed, while all eight
+    # steps together must span beyond it, otherwise a complete sequence would
+    # prove nothing about the strobe. 150,000,000 iterations is ~3.4 s per step
+    # at the 2026-12-02 measured rate (~44.7 M iterations/s), so 8 steps span
+    # ~27 s. The loop count is not treated as a time unit; physical UART
+    # timestamps decide the verdict.
     target_init_wdt_p0_hardware_obj = out / "rg34xx-h700-init-wdt-p0-hardware-optin.o"
     run(
         ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
          "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_WDT_P0_ENABLE=1",
-         "-DH700_WDT_P0_FEED_COUNT=8", "-DH700_WDT_P0_DELAY_ITERATIONS=750000000",
+         f"-DH700_WDT_P0_FEED_COUNT={P0_HW_FEED_COUNT}",
+         f"-DH700_WDT_P0_DELAY_ITERATIONS={P0_HW_DELAY_ITERATIONS}",
          "-std=c11", "-c", str(target_init_c), "-o", str(target_init_wdt_p0_hardware_obj)],
         out / "target-init-wdt-p0-hardware-optin-compile.log",
     )
@@ -936,10 +948,10 @@ SECTIONS
         "configuration": {
             "uart0_debug_enable": True,
             "wdt_p0_enable": True,
-            "feed_count": 8,
-            "delay_iterations": 750000000,
+            "feed_count": P0_HW_FEED_COUNT,
+            "delay_iterations": P0_HW_DELAY_ITERATIONS,
             "values_are_test_bounds_not_hardware_time_calibration": True,
-            "sequence_duration_target": "multiple seconds; measured from the device capture only",
+            "sequence_duration_target": "each step inside one capsule window, whole sequence beyond it; measured from the device capture only",
         },
         "elf": {"name": p0_hw_elf.name, "bytes": p0_hw_elf.stat().st_size,
                 "sha256": sha256(p0_hw_elf.read_bytes())},

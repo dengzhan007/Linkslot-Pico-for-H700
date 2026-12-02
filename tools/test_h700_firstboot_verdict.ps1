@@ -23,7 +23,8 @@ $root = Join-Path ([System.IO.Path]::GetTempPath()) ("h700-firstboot-test-" + [g
 function New-CaptureFixture {
     param(
         [Parameter(Mandatory=$true)][string]$Name,
-        [Parameter(Mandatory=$true)][string[]]$Payload
+        [Parameter(Mandatory=$true)][string[]]$Payload,
+        [double]$LineSpacingSeconds = 0.100
     )
 
     $dir = Join-Path $root $Name
@@ -39,7 +40,7 @@ function New-CaptureFixture {
     foreach ($line in $Payload) {
         $byteLength = [System.Text.Encoding]::ASCII.GetByteCount($line)
         $logLines += ("+{0:F3}s [{1}B] {2}" -f $time, $byteLength, $line)
-        $time += 0.100
+        $time += $LineSpacingSeconds
     }
     [System.IO.File]::WriteAllLines($logPath, [string[]]$logLines, [System.Text.Encoding]::ASCII)
 
@@ -49,7 +50,8 @@ function New-CaptureFixture {
 function Invoke-Classifier {
     param(
         [Parameter(Mandatory=$true)]$Fixture,
-        [int]$ExpectedHeartbeatCount = 0
+        [int]$ExpectedHeartbeatCount = 0,
+        [double]$P0MinimumSpanSeconds = 0
     )
 
     $arguments = @(
@@ -60,6 +62,9 @@ function Invoke-Classifier {
     )
     if ($ExpectedHeartbeatCount -gt 0) {
         $arguments += @('-ExpectedHeartbeatCount', [string]$ExpectedHeartbeatCount)
+    }
+    if ($P0MinimumSpanSeconds -gt 0) {
+        $arguments += @('-P0MinimumSequenceSpanSeconds', [string]$P0MinimumSpanSeconds)
     }
 
     $quotedArguments = foreach ($argument in $arguments) {
@@ -115,7 +120,9 @@ try {
         "rg34xx login:"
     )
     $validFixture = New-CaptureFixture -Name "valid-p0" -Payload $validPayload
-    $valid = Invoke-Classifier -Fixture $validFixture -ExpectedHeartbeatCount 2
+    # The fixture spaces lines 0.1 s apart, so a deliberately tiny span rule
+    # keeps this case about sequence acceptance rather than window coverage.
+    $valid = Invoke-Classifier -Fixture $validFixture -ExpectedHeartbeatCount 2 -P0MinimumSpanSeconds 0.05
     if ($valid.ExitCode -ne 6) { throw "Valid P0/fallback fixture expected exit 6; got $($valid.ExitCode). Output: $($valid.Output)" }
     Assert-Contains $valid.Output "P0 heartbeat sequence: PASS" "Valid P0 heartbeat sequence was not accepted."
     Assert-Contains $valid.Output "observed count: 2" "Valid P0 heartbeat count was not reported."
@@ -157,6 +164,35 @@ try {
     Write-Host "PASS: non-contiguous P0 heartbeat sequence is rejected with exit 8."
     Write-Host "PASS: legacy diagnostic capture without P0 heartbeats keeps its original verdict."
     Write-Host "PASS: watchdog CTRL readback semantics are described without RTC attempt-state claims."
+
+    # Sequence completeness alone is not evidence: eight heartbeats squeezed
+    # into a fraction of one window would also pass without any working feed.
+    $tightPayload = @($base) + @(
+        "H700_WDT_HEARTBEAT=0x00000001",
+        "H700_WDT_HEARTBEAT=0x00000002",
+        "H700_WDT_HEARTBEAT=0x00000003",
+        "H700_WDT_HEARTBEAT=0x00000004",
+        "H700_WDT_HEARTBEAT=0x00000005",
+        "H700_WDT_HEARTBEAT=0x00000006",
+        "H700_WDT_HEARTBEAT=0x00000007",
+        "H700_WDT_HEARTBEAT=0x00000008",
+        "HELLO! BOOT0 is starting!",
+        "Linux version 4.9.170",
+        "rg34xx login:"
+    )
+    $tightFixture = New-CaptureFixture -Name "tight-span-p0" -Payload $tightPayload
+    $tight = Invoke-Classifier -Fixture $tightFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7
+    if ($tight.ExitCode -ne 8) { throw "Tight-span P0 fixture expected exit 8; got $($tight.ExitCode). Output: $($tight.Output)" }
+    Assert-Contains $tight.Output "below the 16.7s window" "P0 span check did not explain the short sequence."
+    Assert-Contains $tight.Output "FAIL_P0_HEARTBEAT_SEQUENCE" "Tight-span P0 capture did not use the dedicated verdict."
+
+    # The same sequence, this time spread past one capsule window, must pass.
+    $spreadFixture = New-CaptureFixture -Name "spread-span-p0" -Payload $tightPayload -LineSpacingSeconds 3.0
+    $spread = Invoke-Classifier -Fixture $spreadFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7
+    if ($spread.ExitCode -ne 6) { throw "Spread-span P0 fixture expected exit 6; got $($spread.ExitCode). Output: $($spread.Output)" }
+    Assert-Contains $spread.Output "P0 heartbeat sequence: PASS" "Window-spanning P0 sequence was not accepted."
+    Assert-Contains $spread.Output "heartbeat 1 -> 8:" "P0 span was not reported."
+    Write-Host "PASS: a complete sequence inside one window is rejected; the same sequence spanning beyond it passes."
 }
 finally {
     if (Test-Path -LiteralPath $root) {
