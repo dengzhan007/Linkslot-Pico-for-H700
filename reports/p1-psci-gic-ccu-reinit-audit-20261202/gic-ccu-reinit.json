@@ -1,0 +1,177 @@
+{
+  "schema": "rg34xx-matched-bl31-psci-gic-ccu-reinit-audit-v1",
+  "date": "2026-12-02",
+  "target": "RG34XX non-SP / Allwinner H700",
+  "monitor": {
+    "size_bytes": 107216,
+    "sha256": "676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31"
+  },
+  "workflow": {
+    "run_number": 640,
+    "run_id": 46868736199,
+    "conclusion": "success",
+    "artifact_id": 15598275216
+  },
+  "pwr_domain_on_finish_ccu": {
+    "callback_entry": "0x48002680",
+    "callsite": "0x480026b4",
+    "helper": "0x48002b9c",
+    "helper_end_exclusive": "0x48002bd0",
+    "condition": "preceding common on-finish helper result != -35",
+    "base_argument": "0x03001000",
+    "base_source": "H700-family sun50iw9p1-clk.dtsi allwinner,clk-init CPUX space 0x03001000 size 0x1000",
+    "writes": [
+      {
+        "pc": "0x48002bac",
+        "address": "0x03001080",
+        "value": "0xffffffff"
+      },
+      {
+        "pc": "0x48002bc4",
+        "address_range": "0x03001400..0x0300141c",
+        "count": 8,
+        "stride": 4,
+        "value": "0xa0a0a0a0"
+      }
+    ],
+    "instruction_words": [
+      [
+        "0x48002b9c",
+        "0x11020001"
+      ],
+      [
+        "0x48002ba0",
+        "0x12800002"
+      ],
+      [
+        "0x48002ba4",
+        "0x52941403"
+      ],
+      [
+        "0x48002ba8",
+        "0x72b41403"
+      ],
+      [
+        "0x48002bac",
+        "0xb9000022"
+      ],
+      [
+        "0x48002bb0",
+        "0x11100001"
+      ],
+      [
+        "0x48002bb4",
+        "0x11108000"
+      ],
+      [
+        "0x48002bb8",
+        "0x2a0103e2"
+      ],
+      [
+        "0x48002bbc",
+        "0x11001021"
+      ],
+      [
+        "0x48002bc0",
+        "0x6b00003f"
+      ],
+      [
+        "0x48002bc4",
+        "0xb9000043"
+      ],
+      [
+        "0x48002bc8",
+        "0x54ffff81"
+      ],
+      [
+        "0x48002bcc",
+        "0xd65f03c0"
+      ]
+    ],
+    "field_semantics": "offsets +0x80 and +0x400..+0x41c are not named in the public sun50iw9 CCU header; remain unclassified",
+    "initial_handoff_invocation": "not evidenced"
+  },
+  "pwr_domain_suspend_finish_gic": {
+    "callback_entry": "0x480026c4",
+    "wrapper": "0x48002bd0",
+    "helper": "0x48002a1c",
+    "condition": "target state == 2 and Aff0 == 0",
+    "gicd_base": "0x03021000",
+    "base_source": "H700-family sun50iw9p1.dtsi GIC reg[0]; compatible arm,cortex-a15-gic / arm,cortex-a9-gic",
+    "reference_header": "qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f:include/linux/irqchip/arm-gic.h",
+    "register_offsets": {
+      "GICD_CTLR": "0x000",
+      "GICD_TYPER": "0x004",
+      "GICD_IGROUPR": "0x080",
+      "GICD_ICENABLER": "0x180",
+      "GICD_ICACTIVER": "0x380",
+      "GICD_IPRIORITYR": "0x400",
+      "GICD_ITARGETSR": "0x800",
+      "GICD_ICFGR": "0xc00"
+    },
+    "gate": {
+      "read": "GICD_TYPER.ITLinesNumber",
+      "formula": "(ITLinesNumber << 5) + 32",
+      "condition": "must be >146",
+      "else_branch": "0x4800a710 (semantics unverified)"
+    },
+    "operations": [
+      {
+        "register": "GICD_CTLR",
+        "address": "0x03021000",
+        "value": "0x00000000",
+        "effect": "disable distributor"
+      },
+      {
+        "register": "GICD_IGROUPR0..9",
+        "address_range": "0x03021080..0x030210a4",
+        "value": "0xffffffff",
+        "coverage": "IDs 0..319"
+      },
+      {
+        "register": "GICD_ICFGR0..9",
+        "address_range": "0x03021c00..0x03021c24",
+        "value": "0x00000000",
+        "coverage": "IDs 0..159; level-sensitive"
+      },
+      {
+        "register": "GICD_IPRIORITYR",
+        "address_range": "0x03021420..0x03021490",
+        "value": "0xa0a0a0a0",
+        "coverage": "29 words beginning at IRQ32"
+      },
+      {
+        "register": "GICD_ITARGETSR",
+        "address_range": "0x03021820..0x03021890",
+        "value": "0x01010101",
+        "coverage": "29 words beginning at IRQ32"
+      },
+      {
+        "register": "GICD_ICENABLER1..4",
+        "address_range": "0x03021184..0x03021190",
+        "value": "0xffffffff",
+        "effect": "clear enable state IDs 32..159"
+      },
+      {
+        "register": "GICD_ICACTIVER1..4",
+        "address_range": "0x03021384..0x03021390",
+        "value": "0xffffffff",
+        "effect": "clear active state IDs 32..159"
+      },
+      {
+        "register": "GICD_CTLR",
+        "address": "0x03021000",
+        "value": "0x00000003",
+        "effect": "enable Group 0 and Group 1"
+      }
+    ],
+    "initial_handoff_invocation": "not evidenced"
+  },
+  "p1_disposition": {
+    "hardware_io_performed": false,
+    "initial_handoff_path": false,
+    "H700_MEMORY_LAYOUT_APPROVED": false,
+    "canary_or_scratch_authorized": false,
+    "cpu1_cpu3_at_bl33_entry": "UNKNOWN"
+  }
+}
