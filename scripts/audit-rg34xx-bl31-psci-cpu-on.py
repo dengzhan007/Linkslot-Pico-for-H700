@@ -938,6 +938,33 @@ def main() -> int:
         raise RuntimeError("legacy PSCI platform-ops member count changed")
     if table[8] != 0x48002544:
         raise RuntimeError("get_sys_suspend_power_state slot 8 pointer changed")
+
+    # The AArch64 fast-call dispatcher routes PSCI_AFFINITY_INFO (0xc4000004)
+    # through fast-table index 3 to 0x48009980 -> 0x480097e0. That handler
+    # calls the CPU-state helper through a branch trampoline at 0x480029b8.
+    affinity_index = (PSCI_AFFINITY_INFO_AARCH64 + 0x3BFFFFFF) & 0xFFFFFFFF
+    if affinity_index != PSCI_AFFINITY_INFO_FAST_TABLE_INDEX:
+        raise RuntimeError("PSCI_AFFINITY_INFO fast-table index changed")
+    affinity_table_offset = PSCI_AFFINITY_INFO_FAST_TABLE - BASE
+    if raw[affinity_table_offset + affinity_index] != 0x04:
+        raise RuntimeError("PSCI_AFFINITY_INFO fast-table byte changed")
+    if decode_bl_target(PSCI_AFFINITY_INFO_DISPATCH_ENTRY,
+                        read_word(raw, PSCI_AFFINITY_INFO_DISPATCH_ENTRY)) != PSCI_AFFINITY_INFO_HANDLER:
+        raise RuntimeError("PSCI_AFFINITY_INFO dispatch target changed")
+    if decode_bl_target(0x48009830, read_word(raw, 0x48009830)) != 0x480029B8:
+        raise RuntimeError("PSCI_AFFINITY_INFO CPU-state helper call changed")
+    if decode_b_target(0x480029B8, read_word(raw, 0x480029B8)) != PSCI_AFFINITY_INFO_CPU_STATE_HELPER:
+        raise RuntimeError("PSCI_AFFINITY_INFO CPU-state helper trampoline changed")
+    affinity_cpu_state_register_sites = {
+        0x48002ED0: 0xB9400061,  # load C0_CPU_STATUS at 0x09010080
+        0x48002EFC: 0xB9400061,  # load DBG_REG0 at 0x090100c0
+        0x48002F04: 0xB9000061,  # write DBG_REG0
+        0x48002F20: 0xB9400023,  # load C0_RST_CTRL at 0x09010000
+        0x48002F28: 0xB9000020,  # write C0_RST_CTRL
+    }
+    for address, expected in affinity_cpu_state_register_sites.items():
+        if read_word(raw, address) != expected:
+            raise RuntimeError("PSCI_AFFINITY_INFO CPUCFG helper changed at 0x%08x" % address)
     suspend_level_table = list(struct.unpack_from(
         "<3Q", raw, SUSPEND_LEVEL_TABLE - BASE
     ))
