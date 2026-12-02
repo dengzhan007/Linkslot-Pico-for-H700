@@ -752,6 +752,7 @@ DISASSEMBLY_WINDOWS = (
     ("psci_suspend_finish_soc_reinit_helper_48002a1c", 0x48002a1c, 0x108),
     ("dma_suspend_resume_helper_48002bd0", 0x48002bd0, 0x24),
     ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x78),
+    ("pwr_domain_on_finish_soc_reinit_48002b9c", 0x48002b9c, 0x140),
     ("psci_suspend_finish_soc_reinit_helper_48002a1c", 0x48002a1c, 0x108),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
