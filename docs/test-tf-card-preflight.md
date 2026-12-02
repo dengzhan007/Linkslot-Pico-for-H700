@@ -176,7 +176,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 
 **写卡后采集命令：**
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\h700-firstboot-verdict.ps1 -Capture -Port COMx -Baud 115200 -Seconds 120 -Dir \"<输出目录>\" -ExpectedHeartbeatCount 8
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Capture -Port COMx -Baud 115200 -Seconds 120 -Dir "<输出目录>" -ExpectedHeartbeatCount 8
 ```
 仅在整卡读回 SHA 成功且串口端口唯一确认后运行；采集开始后手动上电一次。保存原始 `.log` 和 `.bin`，采集结束即停止，不为确认结果再次启动。
 

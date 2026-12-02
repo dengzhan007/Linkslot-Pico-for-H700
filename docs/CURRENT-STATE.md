@@ -104,6 +104,8 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 **一次性执行授权（已消费，`2026-12-02 10:03 +08` 授予、`10:37` 执行，未通过）：** 用户授权对 SHA-256 `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`（P0 watchdog 8-feed / 750,000,000-iteration delay）的测试镜像，使用专用可牺牲 TF 卡在 RG34XX 非 SP 上执行**一次**冷启动；范围仅限此镜像/此卡/这次上电及 receive-only UART 观测（GND→P1、RXD→P3、TXD 悬空、115200 8N1、最长 120 秒）。这次授权已随运行消费：只出现 1 条心跳，判读 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8），证据在 reports 分支 `reports/p0-wdt-heartbeat-20261202/`。**不延续**到第二次冷启动、其他镜像或卡、内存 canary、RTC/GP 寄存器写入或任何额外硬件探测。全局 `payload_execution_authorized` 仍为 false。
 
 **一次性实机验证授权（已授予，待执行，2026-12-02）：** 用户已授权对 P0 v2 整卡候选 SHA-256 `0279d25daabcc19edfae0de511bf0c3955999d29141e466035a1c792faa22003`（1,498,415,104 B）执行一次 RG34XX **非 SP** 冷启动。授权仅覆盖该精确镜像、一个专用可牺牲 TF 卡及一次冷启动；写卡后必须读取整盘前 1,498,415,104 B，SHA-256 精确匹配后才可上机。观测仅限 receive-only UART：GND→P1、RXD→P3、TXD 悬空、115200 8N1、最多 120 秒；先确认采集已开始，再由操作者手动上电一次。设备/卡/串口身份或读回哈希有歧义即停止。禁止第二次启动、换镜像或卡、写内存 canary、写 RTC/GP 或其他 MMIO。此授权不批准 BL33 槽位所有权、不打开全局 `payload_execution_authorized`，也不改变 `bootable/installable/hardware_qualified/H700_MEMORY_LAYOUT_APPROVED`；实际冷启动发生前 `hardware_applied` 仍为 3。
+
+
 **禁止推断：** host build / link / Unicorn / synthetic MMIO / Linux-time PFN 快照均不能证明硅片内存 ownership。任何后续候选启动测试都必须针对精确 artifact、介质、观测线路、恢复方案重新 preflight，并另行取得对应的明确授权。
 
 ## 6. 当前工作边界与下一步
