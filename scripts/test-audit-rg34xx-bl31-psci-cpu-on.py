@@ -225,8 +225,17 @@ def main() -> int:
     assert module.WORDS[0x480029F8] == 0x52803D21
     assert module.WORDS[0x480029FC] == 0xB9000001
     # System suspend-finish path clears IRQ_EN(0), then runs adjacent SoC setup.
-    assert module.WORDS[0x48002B38] == 0xB900003F
-    dma_windows = {item[0] for item in module.DISASSEMBLY_WINDOWS}
+    assert module.WORDS[0x48002B38] == 0xB900003F  # transient DMA_IRQ_EN(0) clear
+    assert module.WORDS[0x48002B80] == 0xD2840080
+    assert module.WORDS[0x48002B84] == 0xF2A06040
+    assert module.WORDS[0x48002B88] == 0x52801E02
+    assert module.WORDS[0x48002B8C] == 0xB9000002  # DMA_IRQ_EN(1) = 0xf0
+    assert module.WORDS[0x48002B90] == 0x52800160
+    assert module.WORDS[0x48002B94] == 0xB9000020  # DMA_IRQ_EN(0) = 0x0b
+    assert module.WORDS[0x48002B98] == 0xD65F03C0
+    assert module.DMA_IRQ_EN0 == 0x03002000
+    assert module.DMA_IRQ_EN1 == 0x03002004
+        dma_windows = {item[0] for item in module.DISASSEMBLY_WINDOWS}
     assert {
         "psci_off_dma_irq_mask_callback",
         "psci_on_finish_dma_irq_restore_callback",
