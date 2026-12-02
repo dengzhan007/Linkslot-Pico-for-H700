@@ -1,0 +1,70 @@
+# capture start 2026-12-02T13:24:49.8038201+08:00  port=COM6 baud=115200 8N1 noflow
++26.092s [53B] ..U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)..
+        hex: 0d 0a 55 2d 42 6f 6f 74 20 53 50 4c 20 32 30 32 36 2e 31 30 20 28 4f 63 74 20 30 32 20 32 30 32 36 20 2d 20 30 30 3a 30 30 3a 30 30 20 2b 30 30
++26.165s [16B] DRAM: 1024 MiB..
+        hex: 44 52 41 4d 3a 20 31 30 32 34 20 4d 69 42 0d 0a
++26.662s [224B] NOTICE:  BL3-1: v1.0(debug):f30a720..NOTICE:  BL3-1: Built : 16:02:57, 2024-06-26..NOTICE:  BL3-1 commit: 8..NOTICE:  cpuidle init version V2.0..ERROR:   tsp_ep_info->pc is NULL..ERROR:   Error initializing runtime service t
+        hex: 4e 4f 54 49 43 45 3a 20 20 42 4c 33 2d 31 3a 20 76 31 2e 30 28 64 65 62 75 67 29 3a 66 33 30 61 37 32 30 0d 0a 4e 4f 54 49 43 45 3a 20 20 42 4c
++26.663s [32B] spd_fast..NOTICE:  BL3-1: Prepar
+        hex: 73 70 64 5f 66 61 73 74 0d 0a 4e 4f 54 49 43 45 3a 20 20 42 4c 33 2d 31 3a 20 50 72 65 70 61 72
++26.724s [468B] ing for EL3 exit to normal world..NOTICE:  BL3-1: Next image address = 0x4a000000..NOTICE:  BL3-1: Next image spsr = 0x1d3..H700_MINIMAL_LK_ENTRY.H700_DIAG_BEGIN.DIAG_CPSR=0x600001d3.DIAG_SP=0x4a003edc.DIAG_WDT_CTRL?.DIAG_WDT_CTRL=0x00000000.DIAG_WDT_CFG?.DIAG_WDT_CFG=0x00000001.DIAG_WDT_MODE?.DIAG_WDT_MODE=0x000000b1.DIAG_DRAM0?.DIAG_DRAM0=0xfff6dfef.DIAG_SELF0?.DIAG_SELF0=0xea000407.DIAG_SYSCFG?.DIAG_SYSCFG=0x00003b02.H700_DIAG_END.H700_WDT_HEARTBEAT=0x00000001.
+        hex: 69 6e 67 20 66 6f 72 20 45 4c 33 20 65 78 69 74 20 74 6f 20 6e 6f 72 6d 61 6c 20 77 6f 72 6c 64 0d 0a 4e 4f 54 49 43 45 3a 20 20 42 4c 33 2d 31
++43.498s [32B] [280]HELLO! BOOT0 is starting!..
+        hex: 5b 32 38 30 5d 48 45 4c 4c 4f 21 20 42 4f 4f 54 30 20 69 73 20 73 74 61 72 74 69 6e 67 21 0d 0a
++43.559s [408B] [283]BOOT0 commit : ac58e911-dirty..[286]set pll start..[289]periph0 has been enabled..[292]set pll end..[294][pmu]: bus read error..[296][pmu]: bus read error..[299]PMU: AXP2202..[307]vaild para:16  select dram para15..[311]board init ok..[313]rtc[2] value = 0xf..[315]DRAM BOOT DRIVE INFO: V0.651..[319]the chip id is 0x6c00..[321]chip id check OK..[324]DRAM_VCC set to 1100 mv..[327][DST] Dram DST Loop1..
+        hex: 5b 32 38 33 5d 42 4f 4f 54 30 20 63 6f 6d 6d 69 74 20 3a 20 61 63 35 38 65 39 31 31 2d 64 69 72 74 79 0d 0a 5b 32 38 36 5d 73 65 74 20 70 6c 6c
++43.621s [120B] [351]read_calibration error ..[365]read_calibration error ..[379]read_calibration error ..[393]read_calibration error ..
+        hex: 5b 33 35 31 5d 72 65 61 64 5f 63 61 6c 69 62 72 61 74 69 6f 6e 20 65 72 72 6f 72 20 0d 0a 5b 33 36 35 5d 72 65 61 64 5f 63 61 6c 69 62 72 61 74
++43.683s [150B] [407]read_calibration error ..[421]read_calibration error ..[435]read_calibration error ..[448]read_calibration error ..[462]read_calibration error ..
+        hex: 5b 34 30 37 5d 72 65 61 64 5f 63 61 6c 69 62 72 61 74 69 6f 6e 20 65 72 72 6f 72 20 0d 0a 5b 34 32 31 5d 72 65 61 64 5f 63 61 6c 69 62 72 61 74
++43.745s [110B] [476]read_calibration error ..[479]retraining final error ..[495][AUTO DEBUG]32bit,1 ranks training success!..
+        hex: 5b 34 37 36 5d 72 65 61 64 5f 63 61 6c 69 62 72 61 74 69 6f 6e 20 65 72 72 6f 72 20 0d 0a 5b 34 37 39 5d 72 65 74 72 61 69 6e 69 6e 67 20 66 69
++43.931s [83B] [656][DST] Lclk,0x00008888,Memtest Pass..[660][DST] Clk =672 MHz..[662][DST] R_2d..
+        hex: 5b 36 35 36 5d 5b 44 53 54 5d 20 4c 63 6c 6b 2c 30 78 30 30 30 30 38 38 38 38 2c 4d 65 6d 74 65 73 74 20 50 61 73 73 0d 0a 5b 36 36 30 5d 5b 44
++45.112s [123B] [1879][DST] R_2d_hv_D2:0x18-0x60,0x49(314mV),0..[1884][DST] R_2d_hv_D2:0x34~0x44,0x3c..[1887][DST] R_2d tpr6 = 0x3c808080..
+        hex: 5b 31 38 37 39 5d 5b 44 53 54 5d 20 52 5f 32 64 5f 68 76 5f 44 32 3a 30 78 31 38 2d 30 78 36 30 2c 30 78 34 39 28 33 31 34 6d 56 29 2c 30 0d 0a
++45.173s [133B] [1898][DST] R_1st..[1914][DST] DB0 R_1st:3,0~25,26,0x06..[1932][DST] DB1 R_1st:3,0~25,26,0x06..[1950][DST] DB2 R_1st:3,0~26,27,0x07..
+        hex: 5b 31 38 39 38 5d 5b 44 53 54 5d 20 52 5f 31 73 74 0d 0a 5b 31 39 31 34 5d 5b 44 53 54 5d 20 44 42 30 20 52 5f 31 73 74 3a 33 2c 30 7e 32 35 2c
++45.236s [95B] [1967][DST] DB3 R_1st:3,0~24,25,0x06..[1971][DST] R_1st Tpr12 = 0x06070606..[1974][DST] W_2st..
+        hex: 5b 31 39 36 37 5d 5b 44 53 54 5d 20 44 42 33 20 52 5f 31 73 74 3a 33 2c 30 7e 32 34 2c 32 35 2c 30 78 30 36 0d 0a 5b 31 39 37 31 5d 5b 44 53 54
++45.298s [39B] [2029][DST] DB0 W_2st:0,24~49,26,0x24..
+        hex: 5b 32 30 32 39 5d 5b 44 53 54 5d 20 44 42 30 20 57 5f 32 73 74 3a 30 2c 32 34 7e 34 39 2c 32 36 2c 30 78 32 34 0d 0a
++45.360s [39B] [2086][DST] DB1 W_2st:0,28~53,26,0x28..
+        hex: 5b 32 30 38 36 5d 5b 44 53 54 5d 20 44 42 31 20 57 5f 32 73 74 3a 30 2c 32 38 7e 35 33 2c 32 36 2c 30 78 32 38 0d 0a
++45.424s [39B] [2146][DST] DB2 W_2st:0,26~53,28,0x27..
+        hex: 5b 32 31 34 36 5d 5b 44 53 54 5d 20 44 42 32 20 57 5f 32 73 74 3a 30 2c 32 36 7e 35 33 2c 32 38 2c 30 78 32 37 0d 0a
++45.485s [134B] [2210][DST] DB3 W_2st:0,24~49,26,0x24..[2214][DST] W_2st Tpr11 = 0x24272824..[2217][DST] R_2st..[2253][DST] DB0 R_2st:3,2~24,23,0x07..
+        hex: 5b 32 32 31 30 5d 5b 44 53 54 5d 20 44 42 33 20 57 5f 32 73 74 3a 30 2c 32 34 7e 34 39 2c 32 36 2c 30 78 32 34 0d 0a 5b 32 32 31 34 5d 5b 44 53
++45.547s [76B] [2286][DST] DB1 R_2st:3,3~23,21,0x07..[2321][DST] DB2 R_2st:3,3~23,21,0x07..
+        hex: 5b 32 32 38 36 5d 5b 44 53 54 5d 20 44 42 31 20 52 5f 32 73 74 3a 33 2c 33 7e 32 33 2c 32 31 2c 30 78 30 37 0d 0a 5b 32 33 32 31 5d 5b 44 53 54
++45.609s [76B] [2358][DST] DB3 R_2st:3,1~22,22,0x05..[2361][DST] R_2st Tpr12 = 0x05070707..
+        hex: 5b 32 33 35 38 5d 5b 44 53 54 5d 20 44 42 33 20 52 5f 32 73 74 3a 33 2c 31 7e 32 32 2c 32 32 2c 30 78 30 35 0d 0a 5b 32 33 36 31 5d 5b 44 53 54
++45.798s [42B] [2526][DST] RV_C, VW:0x36-0x42, DW:120ps..
+        hex: 5b 32 35 32 36 5d 5b 44 53 54 5d 20 52 56 5f 43 2c 20 56 57 3a 30 78 33 36 2d 30 78 34 32 2c 20 44 57 3a 31 32 30 70 73 0d 0a
++45.861s [173B] [2623][DST] Dram DST Success..[2625]DRAM CLK =672 MHZ..[2628]DRAM Type =8 (3:DDR3,4:DDR4,7:LPDDR3,8:LPDDR4)..[2640]Actual DRAM SIZE =1024 M..[2643]DRAM SIZE =1024 MBytes, pa
+        hex: 5b 32 36 32 33 5d 5b 44 53 54 5d 20 44 72 61 6d 20 44 53 54 20 53 75 63 63 65 73 73 0d 0a 5b 32 36 32 35 5d 44 52 41 4d 20 43 4c 4b 20 3d 36 37
++45.925s [353B] ra1 = 30fa, para2 = 4000000, dram_tpr13 = 2008c60..[2657]DRAM simple test OK...[2659]rtc standby flag is 0x0, super standby flag is 0x0..[2665]dram size =1024..[2668]card no is 0..[2670]sdcard 0 line count 4..[2672][mmc]: mmc driver ver 2021-10-12 13:56..[2677][mmc]: b mmc 0 bias 0..[2685][mmc]: Wrong media type 0x0..[2688][mmc]: ***Try SD card 0***..
+        hex: 72 61 31 20 3d 20 33 30 66 61 2c 20 70 61 72 61 32 20 3d 20 34 30 30 30 30 30 30 2c 20 64 72 61 6d 5f 74 70 72 31 33 20 3d 20 32 30 30 38 63 36
++45.926s [32B] [2708][mmc]: HSSDR52/SDR25 4 bit
+        hex: 5b 32 37 30 38 5d 5b 6d 6d 63 5d 3a 20 48 53 53 44 52 35 32 2f 53 44 52 32 35 20 34 20 62 69 74
++45.986s [91B] ..[2711][mmc]: 50000000 Hz..[2713][mmc]: 30436 MB..[2716][mmc]: ***SD/MMC 0 init OK!!!***..
+        hex: 0d 0a 5b 32 37 31 31 5d 5b 6d 6d 63 5d 3a 20 35 30 30 30 30 30 30 30 20 48 7a 0d 0a 5b 32 37 31 33 5d 5b 6d 6d 63 5d 3a 20 33 30 34 33 36 20 4d
++46.048s [32B] [2829]Loading boot-pkg Succeed(i
+        hex: 5b 32 38 32 39 5d 4c 6f 61 64 69 6e 67 20 62 6f 6f 74 2d 70 6b 67 20 53 75 63 63 65 65 64 28 69
++46.050s [32B] ndex=0)...[2833][mmc]: b mmc 0 b
+        hex: 6e 64 65 78 3d 30 29 2e 0d 0a 5b 32 38 33 33 5d 5b 6d 6d 63 5d 3a 20 62 20 6d 6d 63 20 30 20 62
++46.110s [487B] ias 0..[2835]Entry_name        = u-boot..[2846]Entry_name        = monitor..[2850]Entry_name        = dtbo..[2853]Entry_name        = dtb..[2857]Jump to second Boot...NOTICE:  BL3-1: v1.0(debug):f30a720..NOTICE:  BL3-1: Built : 16:02:57, 2024-06-26..NOTICE:  BL3-1 commit: 8..NOTICE:  cpuidle init version V2.0..ERROR:   tsp_ep_info->pc is NULL..ERROR:   Error initializing runtime service tspd_fast..NOTICE:  BL3-1: Preparing for EL3 exit to normal world..NOTICE:  BL3-1: Next image add
+        hex: 69 61 73 20 30 0d 0a 5b 32 38 33 35 5d 45 6e 74 72 79 5f 6e 61 6d 65 20 20 20 20 20 20 20 20 3d 20 75 2d 62 6f 6f 74 0d 0a 5b 32 38 34 36 5d 45
++46.111s [32B] ress = 0x4a000000..NOTICE:  BL3-
+        hex: 72 65 73 73 20 3d 20 30 78 34 61 30 30 30 30 30 30 0d 0a 4e 4f 54 49 43 45 3a 20 20 42 4c 33 2d
++46.186s [28B] 1: Next image spsr = 0x1d3.?
+        hex: 31 3a 20 4e 65 78 74 20 69 6d 61 67 65 20 73 70 73 72 20 3d 20 30 78 31 64 33 0d ff
++47.690s [160B] [    0.000000] Booting Linux on physical CPU 0x0..[    0.000000] Linux version 4.9.170 (flower@flower-B85M-D2V) (gcc version 5.3.1 20160412 (Linaro GCC 5.3-2016
+        hex: 5b 20 20 20 20 30 2e 30 30 30 30 30 30 5d 20 42 6f 6f 74 69 6e 67 20 4c 69 6e 75 78 20 6f 6e 20 70 68 79 73 69 63 61 6c 20 43 50 55 20 30 78 30
++47.691s [32B] .05) ) #19 SMP PREEMPT Tue May 2
+        hex: 2e 30 35 29 20 29 20 23 31 39 20 53 4d 50 20 50 52 45 45 4d 50 54 20 54 75 65 20 4d 61 79 20 32
++47.752s [124B] 6 13:58:08 CST 2026..[    0.000000] Boot CPU: AArch64 Processor [410fd034]..[    0.000000] bootconsole [earlycon0] enabled..
+        hex: 36 20 31 33 3a 35 38 3a 30 38 20 43 53 54 20 32 30 32 36 0d 0a 5b 20 20 20 20 30 2e 30 30 30 30 30 30 5d 20 42 6f 6f 74 20 43 50 55 3a 20 41 41
++50.995s [17B] ...rg34xx login:
+        hex: 0d 0d 0a 72 67 33 34 78 78 20 6c 6f 67 69 6e 3a 20
+# capture end total=4085B chunks=34 last_rx=+50.995s
