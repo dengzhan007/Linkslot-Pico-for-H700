@@ -24,7 +24,8 @@ function New-CaptureFixture {
     param(
         [Parameter(Mandatory=$true)][string]$Name,
         [Parameter(Mandatory=$true)][string[]]$Payload,
-        [double]$LineSpacingSeconds = 0.100
+        [double]$LineSpacingSeconds = 0.100,
+        [switch]$SplitHeartbeatLines
     )
 
     $dir = Join-Path $root $Name
@@ -38,9 +39,19 @@ function New-CaptureFixture {
     $logLines = @("# capture start 2026-12-02T10:00:00.0000000+08:00 port=COMTEST baud=115200 8N1 noflow")
     $time = 0.100
     foreach ($line in $Payload) {
-        $byteLength = [System.Text.Encoding]::ASCII.GetByteCount($line)
-        $logLines += ("+{0:F3}s [{1}B] {2}" -f $time, $byteLength, $line)
-        $time += $LineSpacingSeconds
+        $wireLine = $line + "`n"
+        if ($SplitHeartbeatLines -and $line -match '^H700_WDT_HEARTBEAT=') {
+            $splitAt = [Math]::Min(17, $wireLine.Length - 1)
+            $segments = @($wireLine.Substring(0, $splitAt), $wireLine.Substring($splitAt))
+        } else {
+            $segments = @($wireLine)
+        }
+        foreach ($segment in $segments) {
+            $segmentBytes = [System.Text.Encoding]::ASCII.GetBytes($segment)
+            $display = ([System.Text.Encoding]::ASCII.GetString($segmentBytes) -replace '[^\x20-\x7E\t]', '.').TrimEnd()
+            $logLines += ("+{0:F3}s [{1}B] {2}" -f $time, $segmentBytes.Length, $display)
+            $time += $LineSpacingSeconds
+        }
     }
     [System.IO.File]::WriteAllLines($logPath, [string[]]$logLines, [System.Text.Encoding]::ASCII)
 
@@ -187,12 +198,16 @@ try {
     Assert-Contains $tight.Output "FAIL_P0_HEARTBEAT_SEQUENCE" "Tight-span P0 capture did not use the dedicated verdict."
 
     # The same sequence, this time spread past one capsule window, must pass.
-    $spreadFixture = New-CaptureFixture -Name "spread-span-p0" -Payload $tightPayload -LineSpacingSeconds 3.0
+    $spreadFixture = New-CaptureFixture -Name "spread-span-p0-fragmented" -Payload $tightPayload -LineSpacingSeconds 3.0 -SplitHeartbeatLines
     $spread = Invoke-Classifier -Fixture $spreadFixture -ExpectedHeartbeatCount 8 -P0MinimumSpanSeconds 16.7
     if ($spread.ExitCode -ne 6) { throw "Spread-span P0 fixture expected exit 6; got $($spread.ExitCode). Output: $($spread.Output)" }
     Assert-Contains $spread.Output "P0 heartbeat sequence: PASS" "Window-spanning P0 sequence was not accepted."
     Assert-Contains $spread.Output "heartbeat 1 -> 8:" "P0 span was not reported."
-    Write-Host "PASS: a complete sequence inside one window is rejected; the same sequence spanning beyond it passes."
+    Assert-Contains $spread.Output "heartbeat 1: sequence=1, capture-chunk=+" "A fragmented heartbeat did not inherit its first-byte chunk timestamp."
+    if ($spread.Output.Contains("capture-chunk timestamp unavailable")) {
+        throw "A fragmented heartbeat lost its timestamp even though the raw .bin and chunk byte lengths match."
+    }
+    Write-Host "PASS: a complete sequence inside one window is rejected; a fragmented sequence spanning beyond it passes."
 }
 finally {
     if (Test-Path -LiteralPath $root) {

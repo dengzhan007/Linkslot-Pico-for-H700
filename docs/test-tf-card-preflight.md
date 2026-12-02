@@ -166,9 +166,9 @@ powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 -Cap
 | 约束 | 取值 | 理由 |
 |---|---|---|
 | 单步延迟 | 150,000,000 次迭代（按 2026-12-02 实测 ≈44.7 M 次/秒，约 3.4 s） | 必须远小于 16.7 s 窗口，否则下一条心跳来不及打印（v1 的错误） |
-| 序列整体 | 8 × 约 3.4 s ≈ 27 s | 必须大于 16.7 s 窗口，否则"喂狗无效"也会跑完 8 条 |
+| 心跳首末跨度 | 7 × 约 3.4 s ≈ 23.8 s（8 次延迟全部完成约 27.2 s） | 必须大于 16.7 s 窗口，否则"喂狗无效"也会跑完 8 条 |
 
-**v2 判据：** 8 条心跳全部出现，且第 1 条与第 8 条的 chunk 时间戳跨度 ≥ 16.7 s（`tools/h700-firstboot-verdict.ps1` 的 `-P0MinimumSequenceSpanSeconds`，默认 16.7，现已纳入 fixture 回归）→ 阳性：喂狗确实在延展窗口。若心跳停在 8 条之前、且最后一次心跳到 stock BOOT0 的间隔约 16.7 s → 阴性：喂狗未生效，停在 P0，不得往 P1 推。跨度不足一个窗口时判读器一律拒绝，即使 8 条齐全。
+**v2 判据：** 8 条心跳全部出现，且第 1 条与第 8 条首字节所属 chunk 的时间戳跨度 ≥ 16.7 s（`tools/h700-firstboot-verdict.ps1` 的 `-P0MinimumSequenceSpanSeconds`，默认 16.7；判读器按 raw `.bin` 字节偏移关联 chunk 长度，不要求完整心跳行落在单个串口读取块内）→ 阳性：喂狗确实在延展窗口。若心跳停在 8 条之前、且最后一次心跳到 stock BOOT0 的间隔约 16.7 s → 阴性：喂狗未生效，停在 P0，不得往 P1 推。跨度不足一个窗口时判读器一律拒绝，即使 8 条齐全。
 
 **产出 v2 之前必须完成的绑定（当前已开始但未完成）：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_DELAY_ITERATIONS = 150000000` 与 `target/rg34xx_h700/init.c` 的循环顺序已改，但 v2 的 LK raw、整卡镜像与三处 pin（`P0_ARTIFACT_ID`、`P0_RAW_SHA256`、`P0_RAW_BYTES`）都必须由新的 minimal-link 与 candidate 构建重新产生并回填；在 pin 完成前，`.github/workflows/h700-uart-native-reproduction.yml` 会因 manifest 的 `delay_iterations` 不符而 fail-closed，这是预期行为。写卡前仍需一次新的"仅此 SHA"授权。
 

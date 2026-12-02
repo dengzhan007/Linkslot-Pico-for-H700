@@ -158,10 +158,12 @@ $header = $logLines | Where-Object { $_ -like "# capture start*" } | Select-Obje
 
 $rawText = ""
 $byteCount = 0
+$hasRawBinary = $false
 if (Test-Path -LiteralPath $BinPath -PathType Leaf) {
     $bytes = [System.IO.File]::ReadAllBytes($BinPath)
     $byteCount = $bytes.Length
     $rawText = [System.Text.Encoding]::ASCII.GetString($bytes)
+    $hasRawBinary = $true
 } else {
     # Fall back to the printable payload recorded in the log itself.
     $rawText = ($logLines | Where-Object { $_ -match '^\+\d' }) -join "`n"
@@ -221,8 +223,49 @@ if ($markerIndex -ge 0) {
 }
 $fallbackAfterMarker = ($fallbackFound.Count -gt 0)
 
-# Chunk timestamp of the first line carrying a given token, for the timeline.
+# Map exact raw-byte intervals to the UART read chunk that first received them.
+# A serial line can straddle multiple SerialPort.Read calls: the P0 heartbeat in
+# the 2026-12-02 capture was split across two chunks. Searching for the whole
+# token in one printable log row therefore loses its timestamp.
+$chunkMap = @()
+$capturedByteOffset = 0
+if ($hasRawBinary) {
+    foreach ($line in $logLines) {
+        $chunkMatch = [regex]::Match($line, '^\+(?<t>[0-9]+\.[0-9]+)s \[(?<n>[0-9]+)B\]')
+        if ($chunkMatch.Success) {
+            $chunkBytes = [int]$chunkMatch.Groups['n'].Value
+            if ($chunkBytes -le 0) {
+                $chunkMap = @()
+                $capturedByteOffset = -1
+                break
+            }
+            $chunkMap += [pscustomobject]@{
+                StartByte = $capturedByteOffset
+                EndByte = ($capturedByteOffset + $chunkBytes)
+                Time = [double]$chunkMatch.Groups['t'].Value
+            }
+            $capturedByteOffset += $chunkBytes
+        }
+    }
+}
+$chunkMapValid = ($hasRawBinary -and $byteCount -gt 0 -and $capturedByteOffset -eq $byteCount)
+
+function Get-ChunkTimeAtByteOffset([int]$ByteOffset) {
+    if (-not $chunkMapValid) { return $null }
+    foreach ($chunk in $chunkMap) {
+        if ($ByteOffset -ge $chunk.StartByte -and $ByteOffset -lt $chunk.EndByte) {
+            return $chunk.Time
+        }
+    }
+    return $null
+}
+
+# For non-P0 tokens, retain whole-row lookup when no raw byte map exists.
+# P0 heartbeat timestamps use byte offsets directly and fail closed without it.
 function Get-ChunkTime([string]$Token) {
+    $index = $rawText.IndexOf($Token, [System.StringComparison]::Ordinal)
+    if ($index -lt 0) { return $null }
+    if ($chunkMapValid) { return Get-ChunkTimeAtByteOffset $index }
     foreach ($line in $logLines) {
         if ($line -match '^\+(?<t>[0-9]+\.[0-9]+)s \[[0-9]+B\]') {
             if ($line.Contains($Token)) { return [double]$matches['t'] }
@@ -244,7 +287,7 @@ $heartbeatValues = @()
 $heartbeatTimes = @()
 foreach ($match in $heartbeatMatches) {
     $heartbeatValues += [Convert]::ToUInt32($match.Groups['sequence'].Value, 16)
-    $heartbeatTimes += (Get-ChunkTime $match.Value)
+    $heartbeatTimes += (Get-ChunkTimeAtByteOffset $match.Index)
 }
 $p0Requested = ($ExpectedHeartbeatCount -gt 0 -or $heartbeatLineMatches.Count -gt 0 -or $rawText.Contains('H700_WDT_P0_FEED_ERROR'))
 $p0ExpectedCount = $heartbeatLineMatches.Count
@@ -395,6 +438,11 @@ if ($p0Requested) {
     Write-Section "P0 watchdog heartbeat"
     Write-Host ("  expected count: {0}" -f $p0ExpectedCount)
     Write-Host ("  observed count: {0}" -f $heartbeatMatches.Count)
+    if (-not $chunkMapValid -and $hasRawBinary) {
+        Write-Host "  capture chunk map: unavailable (logged chunk byte counts do not match the raw .bin length)"
+    } elseif (-not $hasRawBinary) {
+        Write-Host "  capture chunk map: unavailable (raw .bin is missing; P0 span validation remains fail-closed)"
+    }
     if ($p0Issues.Count -eq 0) {
         Write-Host "  P0 heartbeat sequence: PASS"
     } else {

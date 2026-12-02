@@ -29,7 +29,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；2026-12-02 实机完整诊断确认 capsule watchdog 在 BL33 入口仍 armed，16.756 s 后回退；stock 的 `baseos-update` 会回写 pinned loader；32 KiB 槽位 ownership 与重复冷启动仍未闭合，P0–P5 按 roadmap 推进 |
+| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；2026-12-02 实机诊断确认 capsule watchdog 在 BL33 入口仍 armed，P0 v1 仅打印 1/8 心跳且因延迟顺序缺陷未能判定喂狗效果；P0 v2 时序修复与分块安全判读已落地，镜像待重建；32 KiB 槽位 ownership 与重复冷启动仍未闭合，按 roadmap P0–P5 推进 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -44,7 +44,7 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门)
-hardware_applied            = 2         (2026-12-01 88d6ec75…；2026-12-02 91e08006…；两次一次性授权均已消费)
+hardware_applied            = 3         (2026-12-01 88d6ec75…；2026-12-02 91e08006…、4935c4e5…；三份镜像的一次性授权均已消费)
 ```
 
 任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权。2026-12-01 那次一次性执行授权**不延续**到第二次冷启动，也不延续到任何其他镜像。
@@ -120,7 +120,7 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 
 按具体改动检查对应 workflow，不要无差别重跑全部 CI。paths 只列出 job 实际读取、编译或测试的输入；纯文档修改不触发固件、交叉编译或静态审计，文档链接与格式检查应由轻量文档检查单独承担：
 
-- `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 heartbeat 序列判读、非法序列失败和 legacy capture 兼容 fixture。
+- `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 心跳序列、窗口跨度、跨串口读取块的字节偏移时间戳和 legacy capture fixture。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型。
 - `h700-uart-native-reproduction.yml`：native / SPL / capsule 配对和候选镜像 host artifact。
@@ -140,12 +140,6 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - **"BL33 入口 UART0 到底能不能写"这一类推测**：2026-12-01 实机已证首字节可写，只需查 [journal/2026-12-01.md](journal/2026-12-01.md)，不要再用静态审计去论证它；
 - **"RTC attempt 状态决定 native 能否进入"这一整条线**：已完全关闭。2026-12-01 21:42 在"刷入候选后首次启动"这一条件下重刷实测，marker 重现且与 19:30 **逐字节相同**（3737 B vs 3739 B，差的就是开头一个噪声字节）。状态从来不是阻断点。
 
-**里程碑 A 已达成且可复现（2026-12-01 21:42）。** `H700_MINIMAL_LK_ENTRY` 在两次独立刷入、两次冷启动中都在 `+2.600 s` 出现，两次采集逐字节一致。随后 16.739 s 静默**不是故障**：`target/rg34xx_h700/init.c` 的 `h700_minimal_boot()` 就是 `_dputs(marker); platform_halt();`，capsule 布防的看门狗 16.7 s 后复位 → BOOT0 → stock boot-pkg → Linux。这是设计的 fail-closed 恢复路径。
-
-**"一次机会"的机制：每次 stock 启动都会把候选换回 pinned。** 执行者是 `/usr/sbin/baseos-update`（rcS 的 `baseos-update boot-check` 触发），它先备份再写回。设备上 `/data/boot-native-v1/` 留有字节级证据：`firmware-before.bin` = `37af672c…`（= 候选镜像 firmware）、`primary-before.bin` = `a7ede232…`（= 候选镜像 capsule）、`secondary-before.bin` = `b6edbf39…`（stock boot0，未改）；`install.log` 逐行记录了 `writing firmware / capsule body / capsule header` 与 `stock latch held (f7bed1c8 42535031)`。
-
-**因此 `GP14/GP15` 是 `baseos-update` 写卡期间的瞬时互锁，不是"已消耗"标记。** 20:55 读到 `(0,0)` 是它写完清除后的正常状态。"一次性 capsule""掉电后成垃圾非零 pair""写 GP14/GP15 恢复 native"三条结论全部作废，**不要再写任何 RTC/GP 寄存器，也不要再拔电池**。
-
-**下一步（真正有价值的）**：让 `h700_minimal_boot()` 从"打印后停机"变成"在 16.7 s 窗口内输出诊断"，即扩展 minimal LK 的观测能力；若需要更长窗口，再考虑在 LK 内喂狗。要重复一次 marker 不必重刷 1.5 GB 镜像——`/data/boot-native-v1/{firmware,primary}-before.bin` 就是候选原件，`dd` 回原位即可重新武装（写卡，需单独授权）。详见 [journal/2026-12-01.md](journal/2026-12-01.md) 21:42 条目。
+> **已作废（2026-12-02）：** 本节旧结论“Milestone A 已达成且可复现”“16.739 s 复位即完成验收”及基于设备侧 `dd` 的重复启动建议，已被后续实机观察推翻或收紧。当前只能确认 BL33 入口可出字、watchdog armed 和 P0 v1 的 1/8 失败；A 仍未闭合。实际状态、安全门和下一步以 [CURRENT-STATE.md](CURRENT-STATE.md) 为准；2026-12-01 原始过程留在当日日志。RTC/GP 写入与拔电池路线已作废，不得复用。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
