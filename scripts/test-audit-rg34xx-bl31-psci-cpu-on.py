@@ -264,7 +264,17 @@ def main() -> int:
     assert module.WORDS[0x48002AF0] == 0xB9000020
     assert module.WORDS[0x48002B00] == 0xB9020020
     assert module.WORDS[0x48002B1C] == 0xB9000001
-    assert any(window[0] == "psci_suspend_finish_soc_reinit_helper_48002a1c" for window in module.DISASSEMBLY_WINDOWS)
+    assert module.GICD_BASE == 0x03021000
+    assert module.GICD_REGISTER_OFFSETS == {
+        "GICD_CTLR": 0x000, "GICD_TYPER": 0x004, "GICD_IGROUPR": 0x080,
+        "GICD_ICENABLER": 0x180, "GICD_ICACTIVER": 0x380,
+        "GICD_IPRIORITYR": 0x400, "GICD_ITARGETSR": 0x800, "GICD_ICFGR": 0xC00,
+    }
+    assert any(window[0] == "psci_suspend_finish_gic_distributor_reinit_48002a1c" for window in module.DISASSEMBLY_WINDOWS)
+    assert module.decode_bl_target(0x480026B4, module.WORDS[0x480026B4]) == 0x48002B9C
+    on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
+    assert on_finish_reinit_window[1] == 0x48002B9C and on_finish_reinit_window[2] == 0x34
+    assert module.ON_FINISH_SOC_REINIT_WORD_ADDRESSES == tuple(range(0x48002B9C, 0x48002BD0, 4))
 
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
