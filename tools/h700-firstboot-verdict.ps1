@@ -231,7 +231,43 @@ foreach ($tok in @('HELLO! BOOT0 is starting!', 'Linux version 4.9.170', 'rg34xx
 
 # ----------------------------------------------------- P0 heartbeat validation
 $heartbeatLineMatches = [regex]::Matches($rawText, '(?m)^H700_WDT_HEARTBEAT=[^\r\n]*')
-$heartbeatMatches = [regex]::Matches($rawText, '(?m)^H700_WDT_HEARTBEAT=0x(?<sequence>[0-9a-fA-F]{8})$priorText = $null
+$heartbeatMatches = [regex]::Matches($rawText, '(?m)^H700_WDT_HEARTBEAT=0x(?<sequence>[0-9a-fA-F]{8})\r?$')
+$heartbeatValues = @()
+$heartbeatTimes = @()
+foreach ($match in $heartbeatMatches) {
+    $heartbeatValues += [Convert]::ToUInt32($match.Groups['sequence'].Value, 16)
+    $heartbeatTimes += (Get-ChunkTime $match.Value)
+}
+$p0Requested = ($ExpectedHeartbeatCount -gt 0 -or $heartbeatLineMatches.Count -gt 0 -or $rawText.Contains('H700_WDT_P0_FEED_ERROR'))
+$p0ExpectedCount = $heartbeatLineMatches.Count
+if ($ExpectedHeartbeatCount -gt 0) { $p0ExpectedCount = $ExpectedHeartbeatCount }
+$p0Issues = @()
+if ($p0Requested) {
+    if ($rawText.Contains('H700_WDT_P0_FEED_ERROR')) {
+        $p0Issues += 'H700_WDT_P0_FEED_ERROR marker was emitted'
+    }
+    if ($heartbeatLineMatches.Count -ne $heartbeatMatches.Count) {
+        $p0Issues += 'one or more heartbeat lines have invalid syntax'
+    }
+    if ($heartbeatMatches.Count -ne $p0ExpectedCount) {
+        $p0Issues += ('expected {0} heartbeat lines, observed {1}' -f $p0ExpectedCount, $heartbeatMatches.Count)
+    }
+    for ($i = 0; $i -lt [Math]::Min($heartbeatValues.Count, $p0ExpectedCount); $i++) {
+        $expectedSequence = [uint32]($i + 1)
+        if ($heartbeatValues[$i] -ne $expectedSequence) {
+            $p0Issues += ('heartbeat {0} must be sequence {1}, observed {2}' -f ($i + 1), $expectedSequence, $heartbeatValues[$i])
+        }
+    }
+    if ($p0ExpectedCount -eq 0) {
+        $p0Issues += 'P0 was requested but no heartbeat count was available'
+    }
+}
+
+# ------------------------------- optional comparison against an earlier run
+# A byte-identical SPL/BL31 prefix with no current LK marker means the current
+# run followed the stock path. This comparison does not prove the cause:
+# BaseOS userspace baseos-update can restore pinned capsule/firmware blobs.
+$priorText = $null
 $priorHasMarker = $false
 $prefixIdentical = $false
 if (-not [string]::IsNullOrWhiteSpace($PriorLog)) {
