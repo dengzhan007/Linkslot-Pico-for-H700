@@ -2,6 +2,10 @@
 
 ## Index
 
+### 2026-12-02 — P0 v2 candidate build and authorisation (superseded by the run record below)
+
+- [`p0-v2-candidate-20261202/`](p0-v2-candidate-20261202/README.md) — host-side build and integrity record for the second P0 candidate: run [#46800952488](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46800952488) at `e93c447f`, artifact `15567615837`, raw LK 7,924 B (`933c1057…`), whole-card `0279d25d…` (1,498,415,104 B), inner `.img.zst` `3c26436c…`. Written before the boot, so it states that hardware execution had not occurred; the single authorised boot it was written for is recorded in `p0-wdt-heartbeat-v2-20261202/` below.
+
 ### 2026-12-02 — P0 feed v2 on silicon: same 1 of 8 heartbeats, and it bounds the loop rate
 
 - [`p0-wdt-heartbeat-v2-20261202/`](p0-wdt-heartbeat-v2-20261202/README.md) — the second authorised cold boot of the P0 feed variant, this time with the loop reordered to **feed → heartbeat → delay** and resized to 8 feeds × 150,000,000 iterations (image `0279d25d…`, LK raw 7,924 B). Whole-card readback matched before power-on. Result is identical to v1: `H700_WDT_HEARTBEAT=0x00000001` at +26.724 s, 16.774 s of silence, stock BOOT0 at +43.498 s, `rg34xx login:` at +50.995 s; classifier `FAIL_P0_HEARTBEAT_SEQUENCE` (exit 8), boot verdict `PASS_WITH_FALLBACK_BOOT`. What v2 adds is a measurement: because each step now feeds before reporting, one step that never returns inside the window means 150,000,000 iterations ≥ 16.774 s, so the loop rate is **≤ 8.94 M iterations/s** — the ~44.7 M/s used to size v2 was a lower bound inverted into a rate, which is why the resize did nothing. The run still **cannot** say whether `CTRL=0x000014af` reloads the timer. v3 (48 × 4,000,000) is derived from this bound but is not built or authorised. One boot, receive-only UART, no MMIO from the host; all gates still false.
