@@ -1090,7 +1090,7 @@ No target bus trace or hardware access occurred. This is source-level exclusion 
 
 ### Matched captured SPL2 binary corroboration (2026-12-02)
 
-A separate offline decode of the captured RG34XX outer Boot0 primary image independently corroborates the pinned-source result above. The primary capture is 131,072 B (SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`). Its 48 KiB SPL2 component begins at outer offset `0x11000`, has SHA-256 `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`, and embeds the build string `U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)`. The normal clean-cold Boot0 selector audit identifies this SPL2 component as the selected path; the inner Boot0 is the resume/recovery alternative.
+A separate offline decode of the captured RG34XX outer Boot0 primary image provides binary-level corroboration for the stock clean-cold SPL2 MMC path and is consistent with the pinned-source result above. This captured stock SPL2 is **not** the project-built BaseOS native SPL payload; the native payload's `blk_dread()` caller/driver mapping remains established by the pinned BaseOS and U-Boot source chain. The primary capture is 131,072 B (SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`). Its 48 KiB SPL2 component begins at outer offset `0x11000`, has SHA-256 `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`, and embeds the build string `U-Boot SPL 2026.10 (Oct 02 2026 - 00:00:00 +0000)`. The normal clean-cold Boot0 selector audit identifies this SPL2 component as the selected path; the inner Boot0 is the resume/recovery alternative.
 
 In the AArch64 decode (region begins at SPL2 offset `0x188`, VMA `0x20188`):
 
@@ -1099,7 +1099,7 @@ In the AArch64 decode (region begins at SPL2 offset `0x188`, VMA `0x20188`):
 - Write direction: `0x29f20` loads from the caller buffer and `0x29f2c` stores to controller offset `+0x200`.
 - Read direction: `0x29f54` loads from controller offset `+0x200` and `0x29f58` stores to the caller buffer.
 
-This is direct instruction-level evidence of CPU/FIFO data movement in the captured SPL2 MMC routine, with no LLI or system-DMA channel submission in that routine. It does not prove that other SPL helpers, BL31, secure-world, Linux drivers or other bus masters never use DMA. Raw-binary disassembly has no ELF symbols/relocations and is not a physical bus trace.
+This is direct instruction-level evidence of CPU/FIFO data movement in the captured stock SPL2 MMC routine, with no LLI or system-DMA channel submission in that routine. It is a binary corroboration of the driver behavior, not a disassembly of the separate project-built native SPL payload. It does not prove that other SPL helpers, BL31, secure-world, Linux drivers or other bus masters never use DMA. Raw-binary disassembly has no ELF symbols/relocations and is not a physical bus trace.
 
 Reproducible evidence bundle: [captured SPL2 MMC PIO audit](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-spl2-mmc-pio-20261202/README.md), based on read-only capture artifact [#15578122281](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608).
 
