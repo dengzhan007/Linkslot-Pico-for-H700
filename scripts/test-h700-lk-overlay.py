@@ -913,7 +913,7 @@ SECTIONS
     p0_hw_nm = run(["llvm-nm", "-n", str(p0_hw_elf)])
     p0_hw_undefined = run(["llvm-nm", "-u", str(p0_hw_elf)])
     if p0_hw_undefined.strip():
-        raise RuntimeError("P0 hardware opt-in minimal LK link has unresolved symbols:\\n" + p0_hw_undefined)
+        raise RuntimeError("P0 hardware opt-in minimal LK link has unresolved symbols:\n" + p0_hw_undefined)
     p0_hw_symbols = {line.split()[-1] for line in p0_hw_nm.splitlines() if line.split()}
     for required in ("h700_minimal_boot", "h700_watchdog_p0_restart_once",
                      "h700_uart0_putc_inherited", "_dputs", "platform_halt"):
@@ -967,7 +967,7 @@ SECTIONS
     }
     p0_hw_manifest_path = out / "wdt-p0-hardware-optin-link-only-manifest.json"
     p0_hw_manifest_path.write_text(
-        json.dumps(p0_hw_manifest, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(p0_hw_manifest, indent=2) + "\n", encoding="utf-8"
     )
     if json.loads(p0_hw_manifest_path.read_text(encoding="utf-8")) != p0_hw_manifest:
         raise RuntimeError("P0 hardware opt-in link-only manifest did not round-trip as valid JSON")
