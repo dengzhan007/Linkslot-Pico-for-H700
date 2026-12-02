@@ -72,6 +72,19 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         offenders = [line for line in source.splitlines() if forbidden.search(line)]
         self.assertEqual(offenders, [])
 
+
+    def test_kernel_notes_build_id_is_decoded_after_read_only_pull(self):
+        runner = SCRIPT.parent / "run-rg34xx-inventory.ps1"
+        source = runner.read_text(encoding="utf-8")
+        self.assertIn('tools\\inspect_linux_kernel_notes.py', source)
+        self.assertIn('$KernelNotesInspector', source)
+        self.assertIn('$kernelProvenance = Join-Path $OutputDirectory "kernel-driver-provenance.txt"', source)
+        self.assertIn('& $pythonExe @pythonArgs $KernelNotesInspector --input $kernelProvenance', source)
+        self.assertIn('"kernel-build-id.json"', source)
+        self.assertIn('sha256sum /sys/kernel/notes', self.source)
+        self.assertIn('[kernel_notes_first_256_bytes_hex]', self.source)
+        self.assertIn('od -An -v -tx1 -N256 /sys/kernel/notes', self.source)
+
     def test_bl31_retention_pfn_collector_reads_both_source_pages_without_writing(self):
         source = PFN_SCRIPT.read_text(encoding="utf-8")
         lines = source.splitlines()
