@@ -175,7 +175,8 @@ def main() -> int:
     assert module.WORDS[0x48002F18] == 0xB9000061  # AON clamp-side write
     assert module.WORDS[0x48002F40] == 0xB9400060  # per-core CPUX_CFG read
     assert module.WORDS[0x48002F48] == 0xB9000060  # per-core CPUX_CFG write
-    assert module.WORDS[0x48002F58] == 0xB9400001  # per-core AON read
+    assert module.WORDS[0x48002F64] == 0xB9400060  # second per-core CPUX_CFG read
+    assert module.WORDS[0x48002F6C] == 0xB9000060  # per-core CPUX_CFG bit0 write    assert module.WORDS[0x48002F58] == 0xB9400001  # per-core AON read
     assert module.WORDS[0x48002F5C] == 0x321F0021  # per-core AON bit1
     assert module.WORDS[0x48002F60] == 0xB9000001  # per-core AON write
     assert module.WORDS[0x48002F80] == 0xB9400001  # per-core system read
@@ -187,6 +188,8 @@ def main() -> int:
         assert 0x70000450 + 4 * core == (0x70000450, 0x70000454, 0x70000458, 0x7000045C)[core]
     for label in ("psci_affinity_info_cpu_state_helper", "psci_affinity_info_handler", "psci_affinity_info_smc_dispatch"):
         assert any(window[0] == label for window in module.DISASSEMBLY_WINDOWS)
+    affinity_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "psci_affinity_info_cpu_state_helper")
+    assert affinity_window[2] == 0xE4, affinity_window
 
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
