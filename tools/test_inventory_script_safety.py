@@ -258,11 +258,9 @@ class InventoryScriptSafetyTests(unittest.TestCase):
         end = self.source.index('== PMIC / AXP kernel symbol names', start)
         block = self.source[start:end]
         for required in (
-            'CONFIG_ARCH_SUN50IW9',
-            'CONFIG_DMA_SUNXI',
-            'CONFIG_SUNXI_IOMMU',
-            'CONFIG_OF_IOMMU',
-            'CONFIG_IOMMU_DMA',
+            'CONFIG_(ARCH_SUN50IW9|ARCH_SUN50IW9P1|',
+            '|DMA_SUNXI|',
+            '|OF_IOMMU|IOMMU_DMA|SUNXI_IOMMU|',
             '/sys/bus/platform/devices/*dma*',
             '/sys/bus/platform/devices/*iommu*',
             '/sys/bus/platform/devices/*cpucfg*',
