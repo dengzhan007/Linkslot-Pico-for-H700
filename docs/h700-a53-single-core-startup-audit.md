@@ -268,6 +268,44 @@ or assume shared-core quiescence) until trusted pre-BL33 or otherwise
 time-correlated evidence establishes the state and its lifetime. This Linux
 inventory does not change the gate.
 
+## 6.2 2026-12-02 whole-image CPUCFG callback cross-check
+
+Workflow [#591](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46840179359)
+re-ran the matched-BL31 full-image scanner (monitor SHA
+`676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`).
+The candidate report contains 20 C0 CPUX_CFG and 4 CPU_SUBSYSTEM decoded
+memory-operation candidates; these are overlapping-decode candidate counts,
+not unique transactions or runtime observations.
+
+The primary-entry reachable disassembly narrows the initial CPUCFG path to
+the CPU0 mode-selection helper at `0x48002f9c`–`0x48002fd0`. It reads
+`VER_REG[2:0]` via `0x48002d18` and selects one of two CPU0 mode-control
+register paths: `C0_CTRL_REG0` at `0x09010010` (set bit 24 when low3 is zero),
+or `CPU_SUBSYS_CTRL` at `0x08100020` (set bit 0 when low3 is nonzero).
+This is a CPU0 execution-mode setup path. It is **not** a readback of
+`C0_RST_CTRL`, `C0_CPU_STATUS`, or CPU1–CPU3 reset/RVBAR state.
+
+The separate PSCI `affinst_on` table member at `0x4800254c` calls the
+low-level CPU_ON sequence at `0x48002d78`. That request-driven function
+programs the selected per-core RVBAR and changes target-core reset, power,
+clamp, mode and debug-control registers, including `C0_RST_CTRL`,
+`C0_CTRL_REG0`, `AON_POWERON_RESET`, `AON_CLAMP` and `DBG_REG0`. Its
+presence proves a later PSCI request can alter a secondary core's state;
+it does not show that the callback ran during initial BL31→BL33 handoff.
+
+Other non-entry CPUCFG candidate instructions occur around
+`0x48002ed0` (`C0_CPU_STATUS`), `0x48002efc` (`DBG_REG0`) and
+`0x48002f20`–`0x48002f28` (`C0_RST_CTRL`). They are outside the direct
+first-entry reachable set. The current static audit has not tied every one
+of these sites to a specific registered PSCI member or proven that any ran;
+do not label them as observed CPU_OFF/suspend activity.
+
+**Updated CPU-state conclusion:** the scan strengthens the distinction
+between CPU0's initial mode setup and later CPU-management callbacks, but it
+does not determine CPU1–CPU3 state at BL33 entry. Keep CPU1–CPU3 UNKNOWN;
+do not enable SMP, issue PSCI CPU_ON, or assume all secondary cores are
+quiescent. No device MMIO, new payload execution or boot-media write occurred.
+
 ## 7. Required proof before executing diagnostic BL33
 
 Collect a read-only snapshot from a trusted **pre-BL33** environment (not from
