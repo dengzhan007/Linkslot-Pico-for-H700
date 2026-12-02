@@ -266,8 +266,11 @@ class InventoryScriptSafetyTests(unittest.TestCase):
             '/sys/bus/platform/devices/*dma*',
             '/sys/bus/platform/devices/*iommu*',
             '/sys/bus/platform/devices/*cpucfg*',
+            '/sys/bus/platform/devices/*cpuscfg*',
             '/sys/bus/platform/drivers/*dma*',
             '/sys/bus/platform/drivers/*iommu*',
+            '/sys/bus/platform/drivers/*cpucfg*',
+            '/sys/bus/platform/drivers/*cpuscfg*',
             '/proc/modules',
             'dmesg 2>/dev/null | grep -iE',
             'safety=no_mmio_no_devmem_no_smc_no_psci_call_no_register_write',
@@ -275,11 +278,20 @@ class InventoryScriptSafetyTests(unittest.TestCase):
             self.assertIn(required, block)
         self.assertNotIn('/dev/mem', block)
         self.assertNotIn('/dev/kmem', block)
-        self.assertNotRegex(block, r'(?im)^\\s*(?:devmem|busybox\\s+devmem|i2cdetect|i2cget|i2cset)\\b')
-        self.assertNotRegex(block, r'>\\s*/sys/')
-        self.assertNotRegex(block, r'\\b(?:readl|writel|ioremap|mmap)\\s*\\(')
-        self.assertNotRegex(block, r'(?im)^\\s*(?:smc|psci|reboot|poweroff)\\b')
-
+        forbidden_command_pattern = r'(?im)^\s*(?:devmem|busybox\s+devmem|i2cdetect|i2cget|i2cset)\b'
+        sysfs_write_pattern = r'>\s*/sys/'
+        mmio_api_pattern = r'\b(?:readl|writel|ioremap|mmap)\s*\('
+        forbidden_control_pattern = r'(?im)^\s*(?:smc|psci|reboot|poweroff)\b'
+        # Prove each regex catches representative unsafe input; this prevents
+        # accidental double-escaping from silently disabling the guard.
+        self.assertRegex('    devmem 0x03002000', forbidden_command_pattern)
+        self.assertRegex('echo 1 > /sys/bus/platform/devices/foo/enable', sysfs_write_pattern)
+        self.assertRegex('writel(1, 0x03002020)', mmio_api_pattern)
+        self.assertRegex('    psci cpu_on', forbidden_control_pattern)
+        self.assertNotRegex(block, forbidden_command_pattern)
+        self.assertNotRegex(block, sysfs_write_pattern)
+        self.assertNotRegex(block, mmio_api_pattern)
+        self.assertNotRegex(block, forbidden_control_pattern)
     def test_tee_ion_runtime_capture_is_read_only(self):
         self.assertIn('> "$OUTDIR/tee-ion-runtime.txt"', self.source)
         self.assertIn('/proc/config.gz', self.source)
