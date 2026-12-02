@@ -18,9 +18,6 @@ ifeq ($(H700_WDT_P0_ENABLE),yes)
 ifneq ($(H700_MINIMAL_BOOT),yes)
 $(error H700_WDT_P0_ENABLE requires H700_MINIMAL_BOOT=yes)
 endif
-ifneq ($(H700_UART0_DEBUG_ENABLE),yes)
-$(error H700_WDT_P0_ENABLE requires H700_UART0_DEBUG_ENABLE=yes)
-endif
 H700_WDT_P0_FEED_COUNT_VALID := $(shell printf '%s\n' '$(strip $(H700_WDT_P0_FEED_COUNT))' | grep -Eq '^[1-8]$' && echo yes)
 ifneq ($(H700_WDT_P0_FEED_COUNT_VALID),yes)
 $(error H700_WDT_P0_FEED_COUNT must be an integer from 1 to 8)
