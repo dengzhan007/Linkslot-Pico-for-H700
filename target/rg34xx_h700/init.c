@@ -23,15 +23,28 @@ extern void platform_halt(void);
 /* UART heartbeat is separate from the WDT-only restart primitive. */
 static void h700_wdt_p0_emit_heartbeat(uint32_t sequence)
 {
-    static const char hex[] = "0123456789abcdef";
-    char line[] = "H700_WDT_HEARTBEAT=0x00000000\n";
-    unsigned int digit;
+    /*
+     * Keep this pre-runtime path scalar-only. A normal local-array string
+     * initializer was vectorized into NEON loads/stores, but BL33 minimal mode
+     * has not qualified CP10/CP11 access yet. Volatile byte accesses prevent
+     * the compiler from introducing a VFP/NEON dependency here.
+     */
+    static const volatile char prefix[] = "H700_WDT_HEARTBEAT=0x";
+    static const volatile char hex[] = "0123456789abcdef";
+    volatile char line[31];
+    unsigned int i;
 
-    for (digit = 0u; digit < 8u; ++digit) {
-        unsigned int shift = (7u - digit) * 4u;
-        line[21u + digit] = hex[(sequence >> shift) & 0x0fu];
+    for (i = 0u; i < 21u; ++i)
+        line[i] = prefix[i];
+
+    for (i = 0u; i < 8u; ++i) {
+        unsigned int shift = (7u - i) * 4u;
+        line[21u + i] = hex[(sequence >> shift) & 0x0fu];
     }
-    (void)_dputs(line);
+
+    line[29] = '\n';
+    line[30] = '\0';
+    (void)_dputs((const char *)line);
 }
 
 /* Finite CPU-only delay: iteration count is calibration input, not seconds. */
