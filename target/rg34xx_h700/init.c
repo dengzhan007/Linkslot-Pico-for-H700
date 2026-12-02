@@ -5,6 +5,45 @@
 extern int _dputs(const char *str);
 extern void platform_halt(void);
 
+#if defined(H700_WDT_P0_ENABLE) && H700_WDT_P0_ENABLE
+#include "../../platform/h700/power/h700_watchdog_p0.h"
+#ifndef H700_WDT_P0_FEED_COUNT
+#error "H700_WDT_P0_FEED_COUNT must be set for the opt-in P0 path"
+#endif
+#ifndef H700_WDT_P0_DELAY_ITERATIONS
+#error "H700_WDT_P0_DELAY_ITERATIONS must be set for the opt-in P0 path"
+#endif
+#if H700_WDT_P0_FEED_COUNT < 1 || H700_WDT_P0_FEED_COUNT > 8
+#error "H700_WDT_P0_FEED_COUNT must be between 1 and 8"
+#endif
+#if H700_WDT_P0_DELAY_ITERATIONS < 1 || H700_WDT_P0_DELAY_ITERATIONS > 999999999
+#error "H700_WDT_P0_DELAY_ITERATIONS must be between 1 and 999999999"
+#endif
+
+/* UART heartbeat is separate from the WDT-only restart primitive. */
+static void h700_wdt_p0_emit_heartbeat(uint32_t sequence)
+{
+    static const char hex[] = "0123456789abcdef";
+    char line[] = "H700_WDT_HEARTBEAT=0x00000000\n";
+    unsigned int digit;
+
+    for (digit = 0u; digit < 8u; ++digit) {
+        unsigned int shift = (7u - digit) * 4u;
+        line[21u + digit] = hex[(sequence >> shift) & 0x0fu];
+    }
+    (void)_dputs(line);
+}
+
+/* Finite CPU-only delay: iteration count is calibration input, not seconds. */
+static void h700_wdt_p0_bounded_delay(uint32_t iterations)
+{
+    while (iterations != 0u) {
+        __asm__ volatile("nop" ::: "memory");
+        --iterations;
+    }
+}
+#endif
+
 /*
  * RG34XX H700 target lifecycle hooks.
  *
@@ -131,6 +170,21 @@ void h700_minimal_boot(void)
     /* Host compile and link checks build this file too; there is no MMU
      * contract to honour off-target, so the diagnostic set is not emitted. */
     (void)_dputs("H700_DIAG_HOST_BUILD\n");
+#endif
+
+#if defined(H700_WDT_P0_ENABLE) && H700_WDT_P0_ENABLE
+    {
+        uint32_t sequence;
+
+        for (sequence = 1u; sequence <= (uint32_t)H700_WDT_P0_FEED_COUNT; ++sequence) {
+            h700_wdt_p0_emit_heartbeat(sequence);
+            if (h700_watchdog_p0_restart_once() != 0) {
+                (void)_dputs("H700_WDT_P0_FEED_ERROR\n");
+                break;
+            }
+            h700_wdt_p0_bounded_delay((uint32_t)H700_WDT_P0_DELAY_ITERATIONS);
+        }
+    }
 #endif
 
     platform_halt();

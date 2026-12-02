@@ -1,16 +1,20 @@
 # Handoff: diagnostic minimal BL33 (2026-12-01 late evening)
 
-Everything below is factual state as of **2026-12-01 22:50 +08:00**. Read this file first;
-it supersedes every earlier claim about a "one-shot capsule attempt state".
+This is a **historical snapshot** as of **2026-12-01 22:50 (+08)**. It was superseded on
+2026-12-02 by [CURRENT-STATE.md](CURRENT-STATE.md), which is the sole current status source.
+Keep this file only for its original diagnostic procedure and evidence trail; do not treat
+its milestone summary or build instructions as current without rechecking the active branch.
 
 ## 1. Where things actually stand
 
-Milestone A is **done and reproducible**, and the long-running mystery is **closed with a
-positive mechanism**, not with "cause unknown".
+Milestone A is **not closed**. The entry marker was observed, but the later 2026-12-02
+diagnostic capture still ended in watchdog reset and stock fallback; slot lifetime and
+repeatable cold-boot acceptance remain open. The original 2026-12-01 observations below
+are historical evidence, not the current milestone verdict.
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
-| Does the minimal LK reach BL33 and write UART0? | Yes, deterministically | Two independent flashes, two cold boots, captures byte-identical (3737 B) |
+| Does the minimal LK reach BL33 and write UART0? | Yes, observed on silicon; repeatability is not yet accepted | 2026-12-01/02 entry captures; latest result remains PASS_WITH_FALLBACK_BOOT |
 | Why 16.7 s of silence after the marker? | `h700_minimal_boot()` ends in `platform_halt()`; the capsule-armed watchdog resets the SoC | `target/rg34xx_h700/init.c`; 16.739 s measured |
 | Why did later boots stop showing the marker? | `/usr/sbin/baseos-update` reinstalls the *pinned* fast loader on every stock start | `/data/boot-native-v1/install.log` + byte-matching `-before.bin` backups |
 | Is there an RTC "attempt" state to clear? | **No.** `GP14/GP15` is a transient interlock held while `baseos-update` writes the card | `stock latch held (f7bed1c8 42535031)`, `42535031` = ASCII `BSP1` |
@@ -177,9 +181,9 @@ last `+57.848 s`. Classifier exit **6 → `PASS_WITH_FALLBACK_BOOT`**.
 | --- | --- | --- |
 | `DIAG_CPSR` | `0x600001d3` | AArch32 SVC, ARM state, I/F/A masked — the expected handoff mode |
 | `DIAG_SP` | `0x4a003cfc` | stack inside the 32 KiB extent, near its top |
-| `DIAG_WDT_CTRL` | `0x00000000` | control gate itself not set |
-| `DIAG_WDT_CFG` | `0x00000001` | config bit0 set |
-| `DIAG_WDT_MODE` | `0x000000b1` | **bit0 = 1 → armed at BL33 entry** |
+| `DIAG_WDT_CTRL` | `0x00000000` | restart strobe register readback; zero does not mean watchdog disabled |
+| `DIAG_WDT_CFG` | `0x00000001` | timeout action selects whole-system reset |
+| `DIAG_WDT_MODE` | `0x000000b1` | **bit0 = 1 → enabled; [7:4] = 0xb → 16 s interval** |
 | `DIAG_DRAM0` | `0xffd6dfef` | DRAM readable; the value carries no meaning (LK never initialised DRAM) |
 | `DIAG_SELF0` | `0xea000407` | exactly the image's first instruction word — loader placed BL33 where expected |
 | `DIAG_SYSCFG` | `0x00003b02` | the risky SYS_CFG read completed; sequence not truncated |

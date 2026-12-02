@@ -3,7 +3,7 @@
 **更新：** 2026-12-02  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名；已验证 overlay 仍基于 main 1.0.49，最新 1.1.15/1.1.18 快照待定向导入）
 
-> **接手请先读：[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md)。** 它是当前状态的唯一权威摘要：里程碑 A 的**入口**验收（BL33 能自己出字）已达成且可复现、诊断版 LK 已构建并在 2026-12-02 实机抓到完整诊断块、镜像 sha 与重刷/重新武装步骤、以及"卡在首次启动后会自行还原成 pinned"这一机制。**启动权未取得**：候选结束于 `platform_halt()`，16.7 s 后被 capsule 看门狗复位、由 stock 链接管。本文件其余段落是历史索引，若与交接文档冲突，以交接文档为准。
+> **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
 ## 30 秒项目概览
 
@@ -29,7 +29,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；2026-12-01 两次冷启动：第一次打出 `H700_MINIMAL_LK_ENTRY`（入口 PASS）后复位回退，第二次同卡按 stock 分派（capsule attempt 状态跨断电保持）→ **候选一次性，重复实验需先解决状态清除** |
+| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；2026-12-02 实机完整诊断确认 capsule watchdog 在 BL33 入口仍 armed，16.756 s 后回退；stock 的 `baseos-update` 会回写 pinned loader；32 KiB 槽位 ownership 与重复冷启动仍未闭合，P0–P5 按 roadmap 推进 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -44,7 +44,7 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门)
-hardware_applied            = 1         (2026-12-01 candidate 88d6ec75…，一次性授权已消费)
+hardware_applied            = 2         (2026-12-01 88d6ec75…；2026-12-02 91e08006…；两次一次性授权均已消费)
 ```
 
 任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权。2026-12-01 那次一次性执行授权**不延续**到第二次冷启动，也不延续到任何其他镜像。
@@ -122,7 +122,7 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 
 - `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
-- `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归。
+- `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；同时执行 P0 WDT 单次写入 host test 与 A32/A64 交叉编译检查。
 - `h700-uart-native-reproduction.yml`：native / SPL / capsule 配对和候选镜像 host artifact。
 - `linkslot-lk-rust-feasibility.yml`：Linkslot / LK / mGBA 的 host 与交叉编译可行性；Linkslot 上游按集中 SHA 固定检出。
 - `h700-linkslot-runtime.yml`：H700 no_std 业务层、渲染 overlay、完整 Frontend 编译、三平台可见性与 C input ABI host 回归。

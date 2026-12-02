@@ -11,6 +11,26 @@ ifeq ($(H700_MINIMAL_BOOT),yes)
 DEFINES += H700_MINIMAL_BOOT
 endif
 
+# P0 is a one-off diagnostic mode, never a default production behavior.
+# It requires the minimal path, observable UART heartbeats and caller-supplied
+# finite bounds. No timeout/clock value is inferred from a host build.
+ifeq ($(H700_WDT_P0_ENABLE),yes)
+ifneq ($(H700_MINIMAL_BOOT),yes)
+$(error H700_WDT_P0_ENABLE requires H700_MINIMAL_BOOT=yes)
+endif
+ifneq ($(H700_UART0_DEBUG_ENABLE),yes)
+$(error H700_WDT_P0_ENABLE requires H700_UART0_DEBUG_ENABLE=yes)
+endif
+H700_WDT_P0_FEED_COUNT_VALID := $(shell printf '%s\n' '$(strip $(H700_WDT_P0_FEED_COUNT))' | grep -Eq '^[1-8]$' && echo yes)
+ifneq ($(H700_WDT_P0_FEED_COUNT_VALID),yes)
+$(error H700_WDT_P0_FEED_COUNT must be an integer from 1 to 8)
+endif
+H700_WDT_P0_DELAY_VALID := $(shell printf '%s\n' '$(strip $(H700_WDT_P0_DELAY_ITERATIONS))' | grep -Eq '^[1-9][0-9]{0,8}$' && echo yes)
+ifneq ($(H700_WDT_P0_DELAY_VALID),yes)
+$(error H700_WDT_P0_DELAY_ITERATIONS must be an integer from 1 to 999999999)
+endif
+endif
+
 # This is an intentional hard stop, not a default memory map. A separate
 # board-level review must approve the exact range before a real LK build.
 ifneq ($(strip $(H700_MEMORY_LAYOUT_APPROVED)),yes)

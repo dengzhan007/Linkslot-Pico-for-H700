@@ -20,6 +20,13 @@ DEFINES += H700_UART0_DEBUG_ENABLE
 OBJS += $(LOCAL_DIR)/uart0_inherited.o
 endif
 
+ifeq ($(H700_WDT_P0_ENABLE),yes)
+DEFINES += H700_WDT_P0_ENABLE=1
+DEFINES += H700_WDT_P0_FEED_COUNT=$(H700_WDT_P0_FEED_COUNT)
+DEFINES += H700_WDT_P0_DELAY_ITERATIONS=$(H700_WDT_P0_DELAY_ITERATIONS)
+OBJS += $(LOCAL_DIR)/power/h700_watchdog_p0.o
+endif
+
 # Policy-only CPU performance service and its static owner.
 # These objects have no MMIO, PMIC, PLL or thermal-sensor access. They are
 # linked now so the real LK target can resolve the C ABI when a future,

@@ -426,6 +426,56 @@ void thread_preempt(void) { }
     default_target_undefined = run(["llvm-nm", "-u", str(target_init_obj)])
     if "h700_rg34xx_power_led_early_init" in default_target_undefined:
         raise RuntimeError("default minimal LK path unexpectedly enables PI12 MMIO")
+    if "h700_watchdog_p0_restart_once" in default_target_undefined:
+        raise RuntimeError("default minimal LK path unexpectedly enables watchdog feeding")
+
+    # P0 is compiled only in a separate opt-in variant with explicit tiny
+    # bounds. This proves target C integration without executing MMIO.
+    watchdog_dir = repo_root / "platform/h700/power"
+    watchdog_source = watchdog_dir / "h700_watchdog_p0.c"
+    watchdog_test = watchdog_dir / "tests/h700_watchdog_p0_test.c"
+    if not watchdog_source.is_file() or not watchdog_test.is_file():
+        raise RuntimeError("P0 watchdog source or host test is missing")
+
+    target_init_wdt_p0_obj = out / "rg34xx-h700-init-wdt-p0-optin.o"
+    run(
+        ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
+         "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_WDT_P0_ENABLE=1",
+         "-DH700_WDT_P0_FEED_COUNT=2", "-DH700_WDT_P0_DELAY_ITERATIONS=16",
+         "-std=c11", "-c", str(target_init_c), "-o", str(target_init_wdt_p0_obj)],
+        out / "target-init-wdt-p0-optin-compile.log",
+    )
+    wdt_p0_obj = out / "h700-watchdog-p0-a32.o"
+    run(
+        ["clang", *flags, "-I", str(watchdog_dir), "-std=c11",
+         "-c", str(watchdog_source), "-o", str(wdt_p0_obj)],
+        out / "h700-watchdog-p0-a32-compile.log",
+    )
+    wdt_p0_symbols = run(["llvm-nm", "-g", "--defined-only", str(wdt_p0_obj)])
+    if not any(line.split() and line.split()[-1] == "h700_watchdog_p0_restart_once"
+               for line in wdt_p0_symbols.splitlines()):
+        raise RuntimeError("AArch32 P0 watchdog object does not export its restart primitive")
+    wdt_p0_undefined = run(["llvm-nm", "-u", str(target_init_wdt_p0_obj)])
+    if "h700_watchdog_p0_restart_once" not in wdt_p0_undefined:
+        raise RuntimeError("opt-in P0 target path does not call the watchdog restart primitive")
+
+    # Compile the primitive for AArch64 and run the host-only MMIO seam.
+    wdt_p0_a64_obj = out / "h700-watchdog-p0-a64.o"
+    run(
+        ["clang", "--target=aarch64-none-elf", "-mcpu=cortex-a53",
+         "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
+         "-I", str(watchdog_dir), "-std=c11", "-c", str(watchdog_source),
+         "-o", str(wdt_p0_a64_obj)],
+        out / "h700-watchdog-p0-a64-compile.log",
+    )
+    wdt_p0_host_test = out / "h700-watchdog-p0-host-test"
+    run(
+        ["clang", "-Wall", "-Wextra", "-Werror", "-DH700_WATCHDOG_P0_HOST_TEST=1",
+         "-I", str(watchdog_dir), "-std=c11", str(watchdog_source),
+         str(watchdog_test), "-o", str(wdt_p0_host_test)],
+        out / "h700-watchdog-p0-host-test-build.log",
+    )
+    run([str(wdt_p0_host_test)], out / "h700-watchdog-p0-host-test.log")
 
     target_init_pi12_obj = out / "rg34xx-h700-init-pi12-optin.o"
     run(

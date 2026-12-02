@@ -43,7 +43,9 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 - **实机第二次冷启动（2026-12-01 19:51，同一张卡未重写）：** 前 450 字节与第一次逐字节一致，第 450 字节处直接接内核 banner，**无 marker、无 BOOT0**，判定 `STOCK_DISPATCH_ATTEMPT_CONSUMED`。说明 SPL/BL31 路径确定，但该卡已按 stock 分派。（更正于 2026-12-02：当时归因为「capsule 一次性 / attempt pair 已提交」，该归因已作废；实测机制是 stock 启动时 `/usr/sbin/baseos-update` 把 pinned loader 写回，见 §4。证据与字节边界见 [journal/2026-12-01.md](journal/2026-12-01.md)。）
 - **诊断块实机捕获（2026-12-02 08:47，镜像 `91e08006…`，COM6）：** marker 之后完整输出 `H700_DIAG_BEGIN … H700_DIAG_END`，无截断；`DIAG_WDT_MODE=0x000000b1`（bit0=1，看门狗在 BL33 入口仍 armed）、`DIAG_SELF0=0xea000407`（镜像自身首字，装载位置正确）、`DIAG_SYSCFG=0x00003b02`（最危险的 SYS_CFG 读未卡死）、`DIAG_DRAM0=0xffd6dfef`（DRAM 可读，值本身无语义）。marker 后静默 16.756 s 后 stock BOOT0 重启，`+32.701 s` 到达 `rg34xx login:`，判定 `PASS_WITH_FALLBACK_BOOT`（采集 112,933 B / 260 chunk）。结论：16.7 s 复位**就是** capsule 布防的看门狗，已从 BL33 侧正向确认；启动权仍未取得。
 
-因此可以表述为：**候选 LK 已在实机执行并成功出字（A 的核心验收点达成）**；但不得表述为「候选已接管启动」或「A 已闭合」，因为同一采集后半段是 stock 链重新启动到 login。
+因此可以表述为：**候选 LK 已在实机执行并成功出字（A 的入口观测点达成）**；但不得表述为「候选已接管启动」或「A 已闭合」，因为同一采集后半段是 stock 链重新启动到 login。
+
+**看门狗寄存器解释（2026-12-02 源码/手册交叉核对）：** `WDT_CTRL`（本项目物理地址 `0x030090b0`）是重启触发寄存器：`[12:1]` 写入密钥 `0xA57`，bit 0 为 W1S restart；单次喂狗写值为 `0x000014af`。因此实测 `DIAG_WDT_CTRL=0` **不能**解读为 watchdog 未启用。`WDT_CFG=1` 表示 watchdog 超时动作是复位整个系统；`WDT_MODE=0xb1` 中 bit 0 表示已启用，`[7:4]=0xb` 对应 16 s 档。P0 不得改写 CFG/MODE，也不得对 CTRL 做读改写。依据：[Allwinner T5 Series User Manual v1.3, §3.6.6.11–13](https://dl.linux-sunxi.org/T507/Allwinner_T5_Series_User_Manual-v1.3.pdf) 与 [Linux sunxi watchdog driver](https://github.com/torvalds/linux/blob/master/drivers/watchdog/sunxi_wdt.c)；具体重启值还须在新 P0 硅片试验中验证，host test 只验证本项目发出的地址和值。
 
 ## 4. 未闭合阻断项
 
@@ -103,7 +105,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**并已完成三次实机冷启动**：2026-12-01 19:30 打出 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；2026-12-01 19:51 同卡不再进入 native（`STOCK_DISPATCH_ATTEMPT_CONSUMED`，原因是 stock 侧 `baseos-update` 回写 pinned loader）；2026-12-02 08:47 诊断块完整捕获、看门狗 armed 确认（同为 `PASS_WITH_FALLBACK_BOOT`）。
 
-**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** 要点只有三条：P0 是有界喂狗（16.7 s 只够打印，不够做任何真实工作）；P4 之前不得把 B 的服务塞进 32 KiB extent；卡"首启后被 `baseos-update` 回写"属 P5 要定的开发循环问题，不是产品行为。
+**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 的默认关闭代码路径已加入：喂狗原语仅对 WDT_CTRL 做单次 keyed write，心跳由独立 UART 输出，循环次数与 CPU 延迟均需显式构建参数；当前只完成源码和 host/A32/A64 检查设计，尚未在硅片执行。P4 之前不得把 B 的服务塞进 32 KiB extent；卡"首启后被 `baseos-update` 回写"属 P5 要定的开发循环问题，不是产品行为。
 
 **不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
 
