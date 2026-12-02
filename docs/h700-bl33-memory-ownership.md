@@ -1033,3 +1033,38 @@ $LASTEXITCODE
 4. 两组数据都不能改变 H700_MEMORY_LAYOUT_APPROVED=false、hardware_qualified=false、bootable=false、installable=false 或 payload 执行授权状态。
 
 以上待办是 root ADB 下的 Linux 只读采集，不是写卡、候选镜像测试或硬件执行授权。
+
+## 2026-12-02 P1 — exact kernel provenance gap and bounded Linux-time collector
+
+### Source lineage
+
+The current RG34XX inventory identifies Linux `4.9.170 #19`, built on 2026-05-26, and live FDT compatibility `arm,sun50iw9p1` / `allwinner,h616`. The saved provenance does not pin the full kernel source revision, build ID, or unfiltered config.
+
+KNULLI's RG34XX developer notes state that Anbernic has not published this model's kernel/U-Boot source and that KNULLI ships those components as stock-extracted binaries: [KNULLI RG34XX source note](https://knulli.org/pl/devices/anbernic/rg34xx/). The public [`qiaoweibiao/T507_Kernel`](https://github.com/qiaoweibiao/T507_Kernel/tree/98fcc7d3f112e51b0edfb71536da89cb2115106f) tree is a useful H700-family reference with `sun50iw9p1` and a 4.9.170 lineage, but it is not identified as the source for this exact May-2026 stock build.
+
+### Family-only DMA/IOMMU implementation details
+
+In that pinned family source:
+
+- `drivers/dma/sunxi-dma.c` selects 16 channels for `CONFIG_ARCH_SUN50IW9`, with `0x40` per-channel stride. The channel register offsets are ENABLE `0x100`, PAUSE `0x104`, LLI `0x108`, CFG `0x10c`, CUR_SRC `0x110`, CUR_DST `0x114`, CNT `0x118` and PARA `0x11c`.
+- Its descriptor submit path writes the first LLI physical address, then writes `CHAN_START` to the channel ENABLE register. Under `CONFIG_SUNXI_SMC`, a separate hardware-init path calls the SMC write helper for `DMA_SECU`; this is not evidence that the RG34XX runtime selected this config or executed that path.
+- `sun50iw9p1.dtsi` declares DMA aperture `0x03002000/0x1000` and IOMMU aperture `0x030f0000/0x1000`. The IOMMU source registers an OF IOMMU provider / platform bus ops; family device-tree nodes associate several display/video/camera masters with IOMMU specifiers.
+- The family source's CPUCFG reset helpers are not promoted to H700 target register semantics here. The target CPU1–CPU3 state remains UNKNOWN.
+
+These details explain why a DMA owner review must include channel ENABLE/LLI/submit paths and the IOMMU provider, not just a narrow literal scan. They do not show that the target's Linux driver is bound, a channel is enabled, a descriptor references the BL33 slot, or that BL31 submitted DMA. The family driver's `DMA_SECU=0xff` path must not be conflated with the matched BL31 `DMA_SEC=0x00000fff` store; their bitfield semantics and execution contexts remain unreconciled.
+
+### New read-only collection path
+
+`scripts/collect-rg34xx-readonly-inventory.sh` now adds to `kernel-driver-provenance.txt`:
+
+- exported kernel config flags for DMA, IOMMU, PSCI, CPUCFG-family, TEE and CMA;
+- sysfs platform-device/driver bindings and `of_node` links for DMA, IOMMU, CPUCFG and CPUSCFG;
+- filtered module names and existing dmesg lines.
+
+The new block reads only `/proc`, `/sys` and existing `dmesg`; it does not use `/dev/mem`, `ioremap`, `mmap`, `readl`/`writel`, SMC, PSCI calls or register writes. Host safety regressions enforce this boundary. `H700 boot audit tools #2644` passed on Linux and Windows: [run 46831493654](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46831493654).
+
+### Decision and evidence boundary
+
+The next useful observation is to run the existing root-ADB inventory on the normal Linux system and inspect the resulting `kernel-driver-provenance.txt`. This can close or narrow the *Linux-time build/config/driver-binding* question only. It cannot reconstruct pre-BL33 CPU reset state, BL31/secure-world activity before or after ERET, or DMA ownership during the P0 run.
+
+No target-side collection has been performed by this change. No MMIO, `/dev/mem`, SMC/PSCI, media write, payload execution, canary or scratch access occurred. CPU1–CPU3, DMA/IOMMU and secure-world ownership remain UNKNOWN. `H700_MEMORY_LAYOUT_APPROVED=false`; the 32 KiB loader extent remains non-allocatable.
