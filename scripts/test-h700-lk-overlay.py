@@ -803,7 +803,7 @@ SECTIONS
     p0_nm = run(["llvm-nm", "-n", str(p0_elf)])
     p0_undefined = run(["llvm-nm", "-u", str(p0_elf)])
     if p0_undefined.strip():
-        raise RuntimeError("P0 opt-in minimal LK link has unresolved symbols:\\n" + p0_undefined)
+        raise RuntimeError("P0 opt-in minimal LK link has unresolved symbols:\n" + p0_undefined)
     p0_symbols = {line.split()[-1] for line in p0_nm.splitlines() if line.split()}
     for required in ("h700_minimal_boot", "h700_watchdog_p0_restart_once",
                      "h700_uart0_putc_inherited", "_dputs", "platform_halt"):
@@ -867,13 +867,16 @@ SECTIONS
             "payload_execution_authorized": False,
         },
     }
-    (out / "wdt-p0-optin-link-only-manifest.json").write_text(
-        json.dumps(p0_manifest, indent=2) + "\\n", encoding="utf-8"
+    p0_manifest_path = out / "wdt-p0-optin-link-only-manifest.json"
+    p0_manifest_path.write_text(
+        json.dumps(p0_manifest, indent=2) + "\n", encoding="utf-8"
     )
+    if json.loads(p0_manifest_path.read_text(encoding="utf-8")) != p0_manifest:
+        raise RuntimeError("P0 opt-in link-only manifest did not round-trip as valid JSON")
     (out / "wdt-p0-optin-link-only-status.txt").write_text(
-        "linked=true\\nexecuted=false\\npackaged=false\\ninstallable=false\\n"
-        "hardware_qualified=false\\ndevice_io_performed=false\\n"
-        f"raw_bytes={p0_raw.stat().st_size}\\nruntime_end=0x{p0_end:08x}\\n",
+        "linked=true\nexecuted=false\npackaged=false\ninstallable=false\n"
+        "hardware_qualified=false\ndevice_io_performed=false\n"
+        f"raw_bytes={p0_raw.stat().st_size}\nruntime_end=0x{p0_end:08x}\n",
         encoding="utf-8",
     )
 
