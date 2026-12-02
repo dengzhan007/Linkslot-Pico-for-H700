@@ -1861,7 +1861,7 @@ def main() -> int:
             "handler_validation": "check requested affinity level; resolve target affinity state; on a valid path extract Aff0 with UXTB at 0x4800982c and call the per-core state helper",
             "helper_core_argument": "W0 = target_affinity[7:0] (MPIDR Aff0)",
             "cpu_state_helper_trampoline": "0x480029b8",
-            "cpu_state_helper": "0x%08x" % PSCI_AFFINITY_INFO_CPU_STATE_HELPER
+            "cpu_state_helper": "0x%08x" % PSCI_AFFINITY_INFO_CPU_STATE_HELPER,
             "cpu_cfg_accesses": [
                 {"pc": "0x48002ed0", "operation": "read", "register": "C0_CPU_STATUS", "address": "0x09010080"},
                 {"pc": "0x48002efc", "operation": "read", "register": "DBG_REG0", "address": "0x090100c0"},
