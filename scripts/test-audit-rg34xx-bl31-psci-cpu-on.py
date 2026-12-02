@@ -176,7 +176,8 @@ def main() -> int:
     assert module.WORDS[0x48002F40] == 0xB9400060  # per-core CPUX_CFG read
     assert module.WORDS[0x48002F48] == 0xB9000060  # per-core CPUX_CFG write
     assert module.WORDS[0x48002F64] == 0xB9400060  # second per-core CPUX_CFG read
-    assert module.WORDS[0x48002F6C] == 0xB9000060  # per-core CPUX_CFG bit0 write    assert module.WORDS[0x48002F58] == 0xB9400001  # per-core AON read
+    assert module.WORDS[0x48002F6C] == 0xB9000060  # per-core CPUX_CFG bit0 write
+    assert module.WORDS[0x48002F58] == 0xB9400001  # per-core AON read
     assert module.WORDS[0x48002F5C] == 0x321F0021  # per-core AON bit1
     assert module.WORDS[0x48002F60] == 0xB9000001  # per-core AON write
     assert module.WORDS[0x48002F80] == 0xB9400001  # per-core system read
@@ -190,6 +191,52 @@ def main() -> int:
         assert any(window[0] == label for window in module.DISASSEMBLY_WINDOWS)
     affinity_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "psci_affinity_info_cpu_state_helper")
     assert affinity_window[2] == 0xE4, affinity_window
+
+    # PSCI power-management callbacks also configure DMA interrupt-enable words
+    # through a dynamic base argument. This is distinct from channel ENABLE/LLI.
+    assert module.DMA_CONTROLLER_BASE == 0x03002000
+    assert module.DMA_IRQ_EN0 == 0x03002000
+    assert module.DMA_IRQ_EN1 == 0x03002004
+    assert module.OPS_MEMBER_NAMES[2:6] == (
+        "affinst_off", "affinst_suspend", "affinst_on_finish", "affinst_suspend_finish"
+    )
+    dma_pm_calls = {
+        0x48002670: 0x48002A04,
+        0x480028AC: 0x48002A04,
+        0x480026A8: 0x480029E8,
+        0x480026F0: 0x48002BD0,
+        0x48002BE0: 0x48002B24,
+    }
+    for pc, target in dma_pm_calls.items():
+        assert module.decode_bl_target(pc, module.WORDS[pc]) == target
+    assert module.decode_cond_branch_target(0x480028A0, module.WORDS[0x480028A0]) == 0x480028C4
+    assert module.decode_cond_branch_target(0x48002664, module.WORDS[0x48002664]) == 0x48002674
+    assert module.decode_cond_branch_target(0x48002698, module.WORDS[0x48002698]) == 0x480026B8
+    assert module.decode_cond_branch_target(0x480026E4, module.WORDS[0x480026E4]) == 0x4800285C
+    assert module.decode_imm19_branch_target(0x480026EC, module.WORDS[0x480026EC]) == 0x4800285C
+    assert module.decode_b_target(0x48002BF0, module.WORDS[0x48002BF0]) == 0x48002A1C
+    # Dynamic-base read/modify/write helper 0x48002a04 targets DMA_IRQ_EN(0).
+    assert module.WORDS[0x48002A08] == 0xB9400001
+    assert module.WORDS[0x48002A0C] == 0x121E7421
+    assert module.WORDS[0x48002A10] == 0x321B0C21
+    assert module.WORDS[0x48002A14] == 0xB9000001
+    # Resume/on-finish path restores IRQ_EN(1) and IRQ_EN(0).
+    assert module.WORDS[0x480029F4] == 0xB9000022
+    assert module.WORDS[0x480029F8] == 0x52803D21
+    assert module.WORDS[0x480029FC] == 0xB9000001
+    # System suspend-finish path clears IRQ_EN(0), then runs adjacent SoC setup.
+    assert module.WORDS[0x48002B38] == 0xB900003F
+    dma_windows = {item[0] for item in module.DISASSEMBLY_WINDOWS}
+    assert {
+        "psci_off_dma_irq_mask_callback",
+        "psci_on_finish_dma_irq_restore_callback",
+        "psci_suspend_dma_irq_mask_callback",
+        "psci_suspend_finish_dma_irq_reinit_callback",
+        "dma_irq_restore_helper_480029e8",
+        "dma_irq_mask_helper_48002a04",
+        "dma_suspend_finish_reinit_helper_48002bd0",
+        "dma_resume_irq_reset_and_soc_setup_48002b24",
+    }.issubset(dma_windows)
 
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
     # selector classes 0 and 2; all other low-three-bit values mismatch.
