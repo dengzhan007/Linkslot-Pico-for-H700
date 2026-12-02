@@ -105,7 +105,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**并已完成三次实机冷启动**：2026-12-01 19:30 打出 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；2026-12-01 19:51 同卡不再进入 native（`STOCK_DISPATCH_ATTEMPT_CONSUMED`，原因是 stock 侧 `baseos-update` 回写 pinned loader）；2026-12-02 08:47 诊断块完整捕获、看门狗 armed 确认（同为 `PASS_WITH_FALLBACK_BOOT`）。
 
-**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 默认关闭实现已通过 host 回归：minimal-link #55 / run 46787987574 @ c89c64b820f86c6c78ff4a3ed13e5d97fdf875d1 成功链接 opt-in A32 变体；raw 7,868 B（SHA-256 4ad48dd5b1404bfc08dae008eb100c326463ac5c418edc9a58c97c62a1379aa1），_end=0x4a003ee4，槽尾 0x4a008000，无未解析符号；host seam 证明每次 restart 恰好单写 WDT_CTRL 0x000014af，默认路径仍不引用 WDT writer。artifact #15559453892 的 manifest 已由 CI 自校验为合法 JSON。此变体只链接、不执行、不打包；feed cadence、CPU delay 实际时长及重复冷启动仍待独立授权实测。P1 必须先取得只读 ownership 证据，未获批前不能写 canary。P4 之前不得把 B 的服务塞进 32 KiB extent；卡“首启后被 baseos-update 回写”属 P5 要定的开发循环问题，不是产品行为。
+**下一步 = [roadmap.md](roadmap.md) 的「A → B 过渡」P0–P5，判据写在那张表里，这里不复述。** P0 的 host 前置判据已通过：minimal-link #61 / run 46789636564 @ `e7819f071d896746be94e2a6318bac220f3bec5c` / artifact #15561656287，opt-in A32 raw 7,920 B（SHA-256 `c655ba5df5cda7cdc6c2c42d839d49fce8e872b3ec813dd99372ee2fc23b32d8`），runtime `_end=0x4a003f14`，槽尾 `0x4a008000`，无未解析符号；Make dry-run #58 / run 46789013031 验证默认关闭、合法 opt-in 与非法配置 fail-closed；Unicorn 合成模型精确观测 heartbeat 1、2 和两次 `WDT_CTRL=0x14af` 写入，没有其他 SoC 写。AArch32/AArch64 compile check #815 / run 46789636399 同一 commit 成功。以上均为 host/CI 证据；P0 硅片喂狗、实际 delay 时长、两次冷启动仍未验证，需新的独立授权。P1 必须先取得只读 ownership 证据，未获批前不能写 canary。P4 之前不得把 B 的服务塞进 32 KiB extent；卡“首启后被 baseos-update 回写”属 P5 要定的开发循环问题，不是产品行为。
 
 **不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
 
