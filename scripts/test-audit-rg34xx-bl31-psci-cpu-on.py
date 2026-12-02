@@ -271,8 +271,21 @@ def main() -> int:
         "GICD_IPRIORITYR": 0x400, "GICD_ITARGETSR": 0x800, "GICD_ICFGR": 0xC00,
     }
     assert any(window[0] == "psci_suspend_finish_gic_distributor_reinit_48002a1c" for window in module.DISASSEMBLY_WINDOWS)
+    assert module.WORDS[0x480026B4] == 0x9400013A
     assert module.decode_bl_target(0x480026B4, module.WORDS[0x480026B4]) == 0x48002B9C
-    on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
+    assert module.WORDS[0x48002B9C] == 0x11020001
+    assert module.WORDS[0x48002BA0] == 0x12800002
+    assert module.WORDS[0x48002BA4] == 0x52941403
+    assert module.WORDS[0x48002BA8] == 0x72B41403
+    assert module.WORDS[0x48002BAC] == 0xB9000022
+    assert module.WORDS[0x48002BB0] == 0x11100001
+    assert module.WORDS[0x48002BB4] == 0x11108000
+    assert module.WORDS[0x48002BB8] == 0x2A0103E2
+    assert module.WORDS[0x48002BBC] == 0x11001021
+    assert module.WORDS[0x48002BC0] == 0x6B00003F
+    assert module.WORDS[0x48002BC4] == 0xB9000043
+    assert module.WORDS[0x48002BC8] == 0x54FFFF81
+    assert module.WORDS[0x48002BCC] == 0xD65F03C0    on_finish_reinit_window = next(window for window in module.DISASSEMBLY_WINDOWS if window[0] == "pwr_domain_on_finish_soc_reinit_48002b9c")
     assert on_finish_reinit_window[1] == 0x48002B9C and on_finish_reinit_window[2] == 0x34
     assert module.ON_FINISH_SOC_REINIT_WORD_ADDRESSES == tuple(range(0x48002B9C, 0x48002BD0, 4))
     # SPL and BL31 CPU_ON RVBAR selection must agree only for known-safe
