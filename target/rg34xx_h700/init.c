@@ -147,6 +147,56 @@ static void h700_diag_emit(const char *prefix, unsigned int value)
         (void)_dputs(tag "?\n");                        \
         h700_diag_emit(tag, h700_diag_read32(address)); \
     } while (0)
+
+/*
+ * P1 isolated-scratch experiment (compile-time opt-in, hardware variant only).
+ *
+ * The window is 0x7f000000, i.e. the last 4 KiB below the top of the mapped
+ * 1 GiB DRAM section. It is outside the active 32 KiB BL33 loader extent
+ * [0x4a000000,0x4a008000) that holds this image's code, stack and BSS, and
+ * outside the range the matched BL31 was observed to touch
+ * ([0x48000000,0x49000000) in the first-ERET trace).
+ *
+ * What this does and does not establish: a matching read-back over a sustained
+ * interval shows the window stays readable and retains the written pattern
+ * while the BL33 path keeps running. It is NOT proof of exclusive ownership -
+ * another bus master could write the same values, and a single boot is not a
+ * repeatability result. Nothing here touches the loader extent, RTC/GP, CPUCFG
+ * or any PSCI service.
+ */
+#if defined(H700_SCRATCH_TEST_ENABLE) && H700_SCRATCH_TEST_ENABLE
+#define H700_SCRATCH_BASE 0x7f000000u
+#define H700_SCRATCH_WORDS 1024u /* 4 KiB */
+
+static unsigned int h700_scratch_pattern(unsigned int index)
+{
+    /* Address-derived, so an unchanged value cannot come from reading back
+     * whatever happened to be there before the write. */
+    return 0xa5a50000u | (index & 0xffffu);
+}
+
+static void h700_scratch_write(void)
+{
+    volatile unsigned int *base = (volatile unsigned int *)H700_SCRATCH_BASE;
+    unsigned int index;
+
+    for (index = 0u; index < H700_SCRATCH_WORDS; ++index)
+        base[index] = h700_scratch_pattern(index);
+}
+
+static unsigned int h700_scratch_count_bad(void)
+{
+    volatile unsigned int *base = (volatile unsigned int *)H700_SCRATCH_BASE;
+    unsigned int index;
+    unsigned int bad = 0u;
+
+    for (index = 0u; index < H700_SCRATCH_WORDS; ++index) {
+        if (base[index] != h700_scratch_pattern(index))
+            ++bad;
+    }
+    return bad;
+}
+#endif /* H700_SCRATCH_TEST_ENABLE */
 #endif /* __arm__ */
 
 void h700_minimal_boot(void)
@@ -206,6 +256,12 @@ void h700_minimal_boot(void)
     H700_DIAG_READ("DIAG_SYSCFG", 0x03000024u);
 
     (void)_dputs("H700_DIAG_END\n");
+
+#if defined(H700_SCRATCH_TEST_ENABLE) && H700_SCRATCH_TEST_ENABLE
+    (void)_dputs("H700_SCRATCH_BEGIN\n");
+    h700_scratch_write();
+    h700_diag_emit("SCRATCH_WRITE_BAD", h700_scratch_count_bad());
+#endif
 #else
     /* Host compile and link checks build this file too; there is no MMU
      * contract to honour off-target, so the diagnostic set is not emitted. */
@@ -251,6 +307,13 @@ void h700_minimal_boot(void)
             h700_wdt_p0_bounded_delay((uint32_t)H700_WDT_P0_DELAY_ITERATIONS);
         }
     }
+#endif
+
+#if defined(__arm__) && defined(H700_SCRATCH_TEST_ENABLE) && H700_SCRATCH_TEST_ENABLE
+    /* Re-read after the heartbeat loop: the interval between the write and this
+     * line is the sustained-retention interval the capture measures. */
+    h700_diag_emit("SCRATCH_RECHECK_BAD", h700_scratch_count_bad());
+    (void)_dputs("H700_SCRATCH_END\n");
 #endif
 
     platform_halt();
