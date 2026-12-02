@@ -272,6 +272,46 @@ proving that every possible H700 DMA channel or every DMA-capable master is
 inactive. Likewise, BL31's reachable write to `DMA_SEC=0x03002020` remains a
 security-attribution setting, not evidence of an enabled channel or transfer.
 
+**Driver-source cross-check (2026-12-02):** the same public H700-family
+vendor tree contains a matching `CONFIG_ARCH_SUN50IW9` branch in
+`drivers/dma/sunxi-dma.c`:
+
+- `NR_MAX_CHAN=16` under `CONFIG_ARCH_SUN50IW9` (lines 44–59).
+- Each channel uses a `0x40`-byte stride; `ENABLE/PAUSE/LLI/CFG/CUR_SRC/CUR_DST/CNT/PARA`
+  are at offsets `0x100/0x104/0x108/0x10c/0x110/0x114/0x118/0x11c`
+  from the DMA base (lines 92–100).
+- `DMA_SECU` is at offset `0x20` (lines 66–75); that driver initializes
+  it with `0xff` in `sunxi_dma_hw_init()` (line 1161). This is not assumed
+  equivalent to the matched BL31's `0x00000fff` write; field semantics and
+  firmware/runtime handoff remain unresolved.
+
+Thus the old window `[0x03002100,0x03002500)` exactly spans the 16 channel
+blocks defined by this family driver. The DTS still has no explicit
+`dma-channels` property; the count comes from the driver conditional, not
+from `#dma-cells`. However, the RG34XX runtime inventory pins Linux to
+`4.9.170 #19` and FDT compatible to `arm,sun50iw9p1`, but the saved
+provenance does not contain the complete kernel config/source revision, so
+the exact driver build/configuration is not yet proven identical.
+
+The IOMMU family driver/header identifies the control offsets used by the
+scanner (`ENABLE=0x20`, `BYPASS=0x30`, `TTB=0x50`, and TLB/interrupt
+controls) and maps sun50iw9p1 masters DE, DI, VE_R, VE, CSI0, CSI1 and G2D to
+IDs 0–6. The DTS also attaches IOMMU specifiers to multiple engines. This
+establishes plausible family-level IOMMU-capable bus masters, not that any
+were enabled or submitted work during the measured boot.
+
+**Updated host-only BL31 scan:** the scanner now includes the IOMMU aperture
+`[0x030f0000,0x03100000)` and labels source-known DMA channel/IOMMU control
+register candidates. Workflow
+[#586](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608)
+passed, producing artifact
+[#15577419190](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46827522608/artifacts/15577419190).
+For the matched monitor SHA above: DMA channel-register candidates **0**;
+IOMMU aperture/control-register candidates **0**; the sole DMA hit remains
+the primary-entry-reachable `DMA_SEC` store at `0x48002cc0`. The report's
+`IOMMU: 0` and DMA: 1 counts are candidate counts from overlapping
+disassembly, not proof that the hardware engines are disabled or absent.
+
 **Next source-only P1 action:** identify the exact H700 DMA IP revision and
 driver/register contract used by the RG34XX firmware; then trace BL31/SPL
 writes to channel enable, descriptor, IOMMU context and master-specific
