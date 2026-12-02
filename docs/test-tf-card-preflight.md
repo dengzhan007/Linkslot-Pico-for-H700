@@ -187,7 +187,7 @@ v2 给出了速率上界：150,000,000 次迭代 ≥16.774 s，故 **≤8.94 M �
 
 **产出 v3 的绑定状态（2026-12-02 13:47 +08 已回填 pin）：** `scripts/test-h700-lk-overlay.py` 的 `P0_HW_FEED_COUNT = 48` / `P0_HW_DELAY_ITERATIONS = 4000000`、`init.c` 的 feed count 上限（1..64）、判读器 `-ExpectedHeartbeatCount` 范围（0..64）与 workflow `P0_FEED_COUNT` / `P0_DELAY_ITERATIONS` 已同步改好。三处 pin 已指向 v3 link-only artifact（run 46817897984 @ `42a13697`，artifact #15574297077，raw 7,924 B，SHA-256 `76ad3226…`），独立下载核对的 manifest 报 `feed_count=48`、`delay_iterations=4000000`、六项 limit 全 false。第一次 reproduction run 46817898007 之所以失败，正是因为 pin 还在 v2、被 step 7 的 manifest 断言拦住 fail-closed，只上传了诊断包——不是构建损坏。新一轮 run 46819655137 正在构建整卡镜像。
 
-**v3 候选已产出并核验（2026-12-02 14:02 +08，**未授权**）：** reproduction run 46819655137 @ `3600fc8b` success，candidate artifact #15575043481（93,737,099 B）。artifact ZIP SHA-256 `9502ffe558f8cee1b19162319a6d874ab29bb79c25a8215cc0dd89fb3334919f`；内层 `.img.zst` 93,877,574 B、SHA-256 `f45d3f0e5d6cd6ceccbcd61ae5e04179e543773f62eb5c6244e6ace923ec1e11`，`zstd -t` 通过；解压整卡 1,498,415,104 B、SHA-256 `9733a8611e9e9a657ccb95583ce1ea542e8d250cc404cc51aa4c8d29334a0698`；`p0.feed_count=48`、`delay_iterations=4000000`，五项 readback 全 true，六个安全门全 false。
+**v3 候选已产出并核验（2026-12-02 14:02 +08）：** reproduction run 46819655137 @ `3600fc8b` success，candidate artifact #15575043481（93,737,099 B）。artifact ZIP SHA-256 `9502ffe558f8cee1b19162319a6d874ab29bb79c25a8215cc0dd89fb3334919f`；内层 `.img.zst` 93,877,574 B、SHA-256 `f45d3f0e5d6cd6ceccbcd61ae5e04179e543773f62eb5c6244e6ace923ec1e11`，`zstd -t` 通过；解压整卡 1,498,415,104 B、SHA-256 `9733a8611e9e9a657ccb95583ce1ea542e8d250cc404cc51aa4c8d29334a0698`；`p0.feed_count=48`、`delay_iterations=4000000`，五项 readback 全 true，六个安全门全 false。
 
 | 校验层级 | 值 | 用途 |
 |---|---|---|
