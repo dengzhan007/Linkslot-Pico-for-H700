@@ -95,7 +95,7 @@ WORDS = {
     0x48002f50: 0x72bfbfe0, 0x48002f54: 0x0b000060,
     0x48002f58: 0xb9400001, 0x48002f5c: 0x321f0021,
     0x48002f60: 0xb9000001,
-    0x48002f64: 0xb9400060, 0x48002f6c: 0xb9000060, 0x48002f64: 0xb9400060,
+    0x48002f64: 0xb9400060,
     0x48002f68: 0x32000000, 0x48002f6c: 0xb9000060,
     0x48002f70: 0x52802280, 0x48002f74: 0x72a03800,
     0x48002f78: 0x0b000040, 0x48002f7c: 0xd37e7400,
@@ -712,7 +712,8 @@ DISASSEMBLY_WINDOWS = (
     ("dma_irq_restore_helper_480029e8", 0x480029e8, 0x18),
     ("dma_irq_mask_helper_48002a04", 0x48002a04, 0x18),
     ("dma_suspend_resume_helper_48002bd0", 0x48002bd0, 0x24),
-    ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x60),    ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
+    ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x78),
+    ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
     ("system_off_twi_slave_address_global", 0x48001c50, 0x160),
     ("pmu0_reg_and_parent_twi_reg_discovery", 0x48001db8, 0x100),
@@ -1093,7 +1094,12 @@ def main() -> int:
         0x480029F4: 0xB9000022,  # write 0xff to DMA_IRQ_EN(1)
         0x480029F8: 0x52803D21,  # mov w1,#0x1e9
         0x480029FC: 0xB9000001,  # write 0x1e9 to DMA_IRQ_EN(0)
-        0x48002B38: 0xB900003F,  # write 0 to DMA_IRQ_EN(0)
+        0x48002B38: 0xB900003F,  # transient write 0 to DMA_IRQ_EN(0)
+        0x48002B80: 0xD2840080,  # construct DMA_IRQ_EN(1) address
+        0x48002B84: 0xF2A06040,
+        0x48002B8C: 0xB9000002,  # write 0xf0 to DMA_IRQ_EN(1)
+        0x48002B94: 0xB9000020,  # write 0x0b to DMA_IRQ_EN(0)
+        0x48002B98: 0xD65F03C0,  # resume IRQ reset helper return
     }
     for address, expected in dma_pm_words.items():
         if read_word(raw, address) != expected:
@@ -1116,17 +1122,17 @@ def main() -> int:
         "writes": {
             "0x48002a04": {"target": "DMA_IRQ_EN(0)", "address": "0x%08x" % DMA_IRQ_EN0, "sequence": "read old; AND 0xfffffffc; OR 0x1e0; write back"},
             "0x480029e8": {"targets": ["DMA_IRQ_EN(1)", "DMA_IRQ_EN(0)"], "addresses": ["0x%08x" % DMA_IRQ_EN1, "0x%08x" % DMA_IRQ_EN0], "values": ["0xff", "0x1e9"]},
-            "0x48002b24": {"target": "DMA_IRQ_EN(0)", "address": "0x%08x" % DMA_IRQ_EN0, "value": "0"},
+            "0x48002b24": {"sequence": [{"target": "DMA_IRQ_EN(0)", "address": "0x%08x" % DMA_IRQ_EN0, "value": "0", "effect": "transient initial clear"}, {"target": "DMA_IRQ_EN(1)", "address": "0x%08x" % DMA_IRQ_EN1, "value": "0xf0"}, {"target": "DMA_IRQ_EN(0)", "address": "0x%08x" % DMA_IRQ_EN0, "value": "0x0b", "effect": "final write"}]},
             "0x48002b24_other_writes": {"addresses": ["0x03001180", "0x03001100", "0x03001400..0x0300141c"], "note": "adjacent SoC control/clock-window writes; not classified as DMA registers here"},
         },
         "channel_registers": {
             "DMA_ENABLE": "no access observed in the pinned callback/helper windows",
             "DMA_LLI_ADDR": "no access observed in the pinned callback/helper windows",
-            "interpretation": "These traced PM paths configure/clear DMA interrupt-enable words; they do not show an LLI submission or channel START write.",
+            "interpretation": "These traced PM paths modify DMA interrupt-enable words only; the suspend-finish helper transiently clears IRQ_EN0 and later writes 0x0b. They do not show an LLI submission or channel START write.",
         },
         "limits": [
             "The whole-image scanner did not propagate the caller-supplied DMA base through these helper calls; its zero channel-address count did not include these dynamic-base IRQ_EN accesses.",
-            "The family driver defines the offsets as IRQ enable registers; exact target silicon bit semantics and masks 0x1e0/0x1e9 are not independently qualified for this monitor.",
+            "The family driver defines offsets 0x000/0x004 as IRQ enable registers; exact target silicon bit semantics and masks 0x1e0/0x1e9/0xf0/0x0b are not independently qualified for this monitor.",
             "No DMA transfer, descriptor ownership, BL33-extent access, or callback invocation during initial handoff is established.",
         ],
     }
