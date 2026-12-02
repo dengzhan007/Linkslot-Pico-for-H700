@@ -10,7 +10,20 @@
     "run_number": 640,
     "run_id": 46868736199,
     "conclusion": "success",
-    "artifact_id": 15598275216
+    "artifact_id": 15598275216,
+    "register_layout_verification_run": {
+      "run_number": 642,
+      "run_id": 46870030511,
+      "conclusion": "success",
+      "artifact_id": 15598260784
+    },
+    "source_provenance_verification_run": {
+      "run_number": 646,
+      "run_id": 46871415330,
+      "conclusion": "success",
+      "artifact_id": 15597238301
+    },
+    "report_generation_note": "Run #646 regenerated the PSCI report JSON with family U-Boot/SPL header blob identities and an explicit false value for PLL1_TUN programming-reference availability in the public family clock implementation."
   },
   "pwr_domain_on_finish_ccu": {
     "callback_entry": "0x48002680",
