@@ -25,6 +25,11 @@ PSCI_AFFINITY_INFO_HANDLER = 0x480097e0
 PSCI_AFFINITY_INFO_CPU_STATE_HELPER = 0x48002eb8
 DMA_CONTROLLER_BASE = 0x03002000
 GICD_BASE = 0x03021000
+CCU_PLL1_TUN_OFFSET = 0x400
+CCU_PLL1_TUN_RESERVED_START = 0x404
+CCU_PLL1_TUN_RESERVED_END = 0x500
+CCU_RESERVED_GAP_START = 0x07C
+CCU_RESERVED_GAP_END = 0x110
 GICD_REGISTER_OFFSETS = {
     "GICD_CTLR": 0x000, "GICD_TYPER": 0x004, "GICD_IGROUPR": 0x080,
     "GICD_ICENABLER": 0x180, "GICD_ICACTIVER": 0x380,
@@ -1217,12 +1222,13 @@ def main() -> int:
         "caller": "pwr_domain_on_finish (PSCI ops slot 4)",
         "call_condition": "the preceding common on-finish helper result is not -35",
         "base_argument": "0x03001000",
-        "base_source": "sun50iw9p1-clk.dtsi allwinner,clk-init node maps CPUX clock-controller space at 0x03001000, size 0x1000 (family-level source mapping)",
+        "base_source": "sun50iw9p1-clk.dtsi allwinner,clk-init node maps CPUX clock-controller space at 0x03001000, size 0x1000 (family-level source mapping); U-Boot clock_sun50iw9.h and SPL arch/clock.h at CrealityTech/sonic_pad_os@7f37a7fbf4ad59907034715e3d967b9177de1cd4 describe its CCU register layout",
         "writes": [
-            {"pc": "0x48002bac", "address": "0x03001080", "value": "0xffffffff"},
-            {"pc": "0x48002bc4", "address_range": "0x03001400..0x0300141c", "stride": 4, "count": 8, "value": "0xa0a0a0a0"}
+            {"pc": "0x48002bac", "address": "0x03001080", "offset": "0x080", "value": "0xffffffff", "family_layout": "inside reserved gap 0x07c..0x10f; no named field"},
+            {"pc": "0x48002bc4", "address": "0x03001400", "offset": "0x400", "register": "PLL1_TUN (PLL1/CPUX tuning)", "value": "0xa0a0a0a0", "family_layout": "named in U-Boot/SPL sun50iw9 CCU layout"},
+            {"pc": "0x48002bc4", "address_range": "0x03001404..0x0300141c", "offset_range": "0x404..0x41c", "stride": 4, "count": 7, "value": "0xa0a0a0a0", "family_layout": "inside reserved area 0x404..0x4ff"}
         ],
-        "field_semantics": "The public sun50iw9 CCU header does not name offsets 0x080 or 0x400..0x41c; retain as unclassified CCU/CPUX-space register writes.",
+        "field_semantics": "Family U-Boot clock_sun50iw9.h and SPL arch/clock.h both identify offset 0x400 as pll1_tun (PLL1/CPUX tuning) and reserve 0x404..0x4ff; offset 0x080 is within reserved_0x07c[148]. This is a family-level structure definition, not an exact stock RG34XX monitor/silicon source match; PLL1_TUN bit semantics and reserved-area hardware behavior are unqualified.",
         "instruction_words": [
             {"pc": "0x%08x" % address, "word": "0x%08x" % read_word(raw, address)}
             for address in ON_FINISH_SOC_REINIT_WORD_ADDRESSES
@@ -2824,7 +2830,7 @@ def main() -> int:
         "- Slots 0–5 are selected by dispatcher loads at table offsets +0x00, +0x08, +0x10, +0x18, +0x20 and +0x28; their load/call sites are pinned in the JSON report.",
         "- SMC64 FID `0xC4000004` maps through the fast-call table to `PSCI_AFFINITY_INFO` handler `0x480097e0` (the standard PSCI SMC64 function ID). The common dispatcher maps SMC `X1/X2` to handler `X0/X1`; after affinity validation, the handler truncates target MPIDR Aff0 at `0x4800982c` and passes that core index to CPU-state helper `0x48002eb8` via trampoline `0x480029b8`. The helper polls `C0_CPU_STATUS` at `0x09010080`, then reads/writes `DBG_REG0` (`0x090100c0`), AON clamp-side state (`0x07000444`) and `C0_RST_CTRL` (`0x09010000`). It also clears bit 8 and later sets bit 0 in a per-core word at `0x09010060 + 4*core`, sets bit 1 at `0x07000470 + 4*core`, and conditionally writes `0xff` at `0x70000450 + 4*core`; the H700 field semantics of these per-core words are not established. This is a callable SMC path, not initial-handoff activity, and it is not a passive register probe.",
         "- Slot 1 affinst_on reaches CPU_ON helper `0x48002d78`; slot 3 affinst_suspend saves CCU state through `0x48001790`; slot 4 pwr_domain_on_finish calls `0x48002b9c` after its DMA IRQ_EN restore; slot 5 affinst_suspend_finish runs its DMA IRQ_EN update then calls the GICv2 distributor reinitialization helper `0x48002a1c`.",
-        "- The on-finish helper `0x48002b9c` is passed `0x03001000` and writes `0xffffffff` at `0x03001080`, then eight `0xa0a0a0a0` words at `0x03001400..0x0300141c`. These addresses lie in the H700-family `allwinner,clk-init` CPUX clock-controller aperture, but the public `clk-sun50iw9.h` does not name offsets `0x080` or `0x400..0x41c`; the fields remain unclassified.",
+        "- The on-finish helper `0x48002b9c` is passed `0x03001000` and writes `0xffffffff` at `0x03001080` (offset `0x080`, family-layout reserved gap), then eight `0xa0a0a0a0` words at `0x03001400..0x0300141c`. Public H700-family U-Boot `clock_sun50iw9.h` and SPL `arch/clock.h` both name offset `0x400` as `pll1_tun` (PLL1/CPUX tuning); offsets `0x404..0x4ff` are reserved in those layouts, and offset `0x080` lies inside the reserved `0x07c..0x10f` gap. The first word therefore hits the family-defined CPU PLL tuning register; the next seven target family-reserved addresses. This is not an exact stock RG34XX source/bit-field match, so do not infer the tuning effect or reserved-word semantics.",
         "- The suspend-finish helper `0x48002a1c` directly targets the GIC distributor at `0x03021000` from the H700-family GIC DT node. It disables GICD, reads GICD_TYPER, configures GICD group/config/priority/target tables, clears enable/active state for IDs 32..159, and finally writes GICD_CTLR=3. This is a callable suspend-finish path, not initial-handoff evidence.",
         "- Slot 7 system_reset references `Sunxi System Reset` messages and calls helper `0x48001ec8`; slot 6 system_off calls helper `0x48001ed8`.",
         "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
