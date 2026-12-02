@@ -749,11 +749,11 @@ DISASSEMBLY_WINDOWS = (
     ("psci_suspend_finish_callback_dma_reinit", 0x480026c4, 0x34),
     ("dma_irq_restore_helper_480029e8", 0x480029e8, 0x18),
     ("dma_irq_en0_update_helper_48002a04", 0x48002a04, 0x18),
-    ("psci_suspend_finish_soc_reinit_helper_48002a1c", 0x48002a1c, 0x108),
+    ("psci_suspend_finish_gic_distributor_reinit_48002a1c", 0x48002a1c, 0x108),
     ("dma_suspend_resume_helper_48002bd0", 0x48002bd0, 0x24),
     ("dma_resume_irq_reset_and_soc_setup_48002b24", 0x48002b24, 0x78),
     ("pwr_domain_on_finish_soc_reinit_48002b9c", 0x48002b9c, 0x140),
-    ("psci_suspend_finish_soc_reinit_helper_48002a1c", 0x48002a1c, 0x108),
+    ("psci_suspend_finish_gic_distributor_reinit_48002a1c", 0x48002a1c, 0x108),
     ("system_off_callback_and_pm_sequence", 0x480025a0, 0x100),
     ("system_reset_callback_and_pm_sequence", 0x48002574, 0x100),
     ("system_off_twi_slave_address_global", 0x48001c50, 0x160),
@@ -1146,17 +1146,62 @@ def main() -> int:
         raise RuntimeError("SoC reinit selector branch changed")
     soc_reinit_info = {
         "helper": "0x48002a1c",
-        "base_argument_from_suspend_finish": "0x03001000",
-        "gate": {"read_pc": "0x48002a28", "address": "0x03001004", "branch_pc": "0x48002a3c", "branch_target": "0x48002a50", "condition": "W1 > 0x92 takes table-write path; otherwise branches to 0x4800a710"},
-        "table_write_path": [
-            {"address_range": "0x03001080..0x030010a4", "stride": 4, "value": "0xffffffff"},
-            {"address_range": "0x03001c00..0x03001c24", "stride": 4, "value": "0x00000000"},
-            {"address_range": "0x03001420..0x03001490", "stride": 4, "value": "0xa0a0a0a0"},
-            {"address_range": "0x03001820..0x03001890", "stride": 4, "value": "0x01010101"},
-            {"address_range": "0x03001184..0x03001190 and 0x03001384..0x03001390", "stride": 4, "value": "0xffffffff"},
-            {"address": "0x03001000", "value": "0x00000003"}
+        "controller": "ARM GICv2 distributor",
+        "controller_base": "0x03021000",
+        "controller_base_source": "sun50iw9p1.dtsi GIC node reg[0], compatible arm,cortex-a15-gic / arm,cortex-a9-gic (H700-family reference)",
+        "register_offset_contract": {
+            "GICD_CTLR": "0x000",
+            "GICD_TYPER": "0x004",
+            "GICD_IGROUPR": "0x080",
+            "GICD_ICENABLER": "0x180",
+            "GICD_ICACTIVER": "0x380",
+            "GICD_IPRIORITYR": "0x400",
+            "GICD_ITARGETSR": "0x800",
+            "GICD_ICFGR": "0xc00",
+            "header_source": "qiaoweibiao/T507_Kernel@98fcc7d3f112e51b0edfb71536da89cb2115106f:include/linux/irqchip/arm-gic.h"
+        },
+        "entry_operations": [
+            {"pc": "0x48002a24", "address": "0x03021000", "register": "GICD_CTLR", "value": "0x00000000", "effect": "disable distributor"},
+            {"pc": "0x48002a28", "address": "0x03021004", "register": "GICD_TYPER", "effect": "read ITLinesNumber"},
+            {"pc": "0x48002b1c", "address": "0x03021000", "register": "GICD_CTLR", "value": "0x00000003", "effect": "enable Group 0 and Group 1"}
         ],
-        "scope": "Separate SoC reinitialization helper reached after the suspend-finish DMA IRQ_EN update; these addresses are outside the cited DMA controller aperture and their field semantics are unclassified.",
+        "interrupt_count_gate": {
+            "formula": "(GICD_TYPER.ITLinesNumber << 5) + 32",
+            "required_condition": "computed interrupt count > 0x92 (146)",
+            "below_threshold_branch": "0x48002a40..0x48002a4c -> shared helper 0x4800a710; exact logger/error semantics not asserted"
+        },
+        "table_write_path": [
+            {"address_range": "0x03021080..0x030210a4", "stride": 4, "register": "GICD_IGROUPR0..GICD_IGROUPR9", "value": "0xffffffff", "coverage": "interrupt IDs 0..319"},
+            {"address_range": "0x03021c00..0x03021c24", "stride": 4, "register": "GICD_ICFGR0..GICD_ICFGR9", "value": "0x00000000", "coverage": "interrupt IDs 0..159; level-sensitive encoding"},
+            {"address_range": "0x03021420..0x03021490", "stride": 4, "register": "GICD_IPRIORITYR word range", "value": "0xa0a0a0a0", "coverage": "29 words beginning at IRQ 32"},
+            {"address_range": "0x03021820..0x03021890", "stride": 4, "register": "GICD_ITARGETSR word range", "value": "0x01010101", "coverage": "29 words beginning at IRQ 32"},
+            {"address_range": "0x03021184..0x03021190", "stride": 4, "register": "GICD_ICENABLER1..4", "value": "0xffffffff", "effect": "clear enable state for interrupt IDs 32..159"},
+            {"address_range": "0x03021384..0x03021390", "stride": 4, "register": "GICD_ICACTIVER1..4", "value": "0xffffffff", "effect": "clear active state for interrupt IDs 32..159"}
+        ],
+        "scope": "Request-driven pwr_domain_suspend_finish path only; this does not show GIC initialization during initial BL31-to-BL33 handoff."
+    }
+    on_finish_soc_reinit_word_addresses = (
+        0x48002B9C, 0x48002BA0, 0x48002BA4, 0x48002BA8, 0x48002BAC,
+        0x48002BB0, 0x48002BB4, 0x48002BB8, 0x48002BBC, 0x48002BC0,
+        0x48002BC4, 0x48002BC8, 0x48002BCC,
+    )
+    on_finish_soc_reinit_info = {
+        "helper": "0x48002b9c",
+        "callsite": "0x480026b4",
+        "caller": "pwr_domain_on_finish (PSCI ops slot 4)",
+        "call_condition": "the preceding common on-finish helper result is not -35",
+        "base_argument": "0x03001000",
+        "base_source": "sun50iw9p1-clk.dtsi allwinner,clk-init node maps CPUX clock-controller space at 0x03001000, size 0x1000 (family-level source mapping)",
+        "writes": [
+            {"pc": "0x48002bac", "address": "0x03001080", "value": "0xffffffff"},
+            {"pc": "0x48002bc4", "address_range": "0x03001400..0x0300141c", "stride": 4, "count": 8, "value": "0xa0a0a0a0"}
+        ],
+        "field_semantics": "The public sun50iw9 CCU header does not name offsets 0x080 or 0x400..0x41c; retain as unclassified CCU/CPUX-space register writes.",
+        "instruction_words": [
+            {"pc": "0x%08x" % address, "word": "0x%08x" % read_word(raw, address)}
+            for address in on_finish_soc_reinit_word_addresses
+        ],
+        "scope": "Request-driven pwr_domain_on_finish callback only; no evidence this helper ran during initial BL31-to-BL33 handoff."
     }
     dma_pm_words = {
         0x48002A08: 0xB9400001,  # ldr w1,[x0] => DMA_IRQ_EN(0)
@@ -2058,7 +2103,8 @@ def main() -> int:
         },
         "disassembly_file": "PSCI-CALLBACK-DISASSEMBLY.txt",
         "dma_pm_irq_configuration": dma_pm_info,
-        "psci_suspend_finish_soc_reinit": soc_reinit_info,
+        "psci_suspend_finish_gic_reinit": soc_reinit_info,
+        "psci_on_finish_ccu_reinit": on_finish_soc_reinit_info,
         "psci_affinity_info": {
             "function_id": "0x%08x" % PSCI_AFFINITY_INFO_AARCH64,
             "standard_member": "PSCI_AFFINITY_INFO (SMC64)",
@@ -2751,7 +2797,9 @@ def main() -> int:
         "- Platform-ops table `0x480165f8` has nine 64-bit entries: affinst_standby, affinst_on, affinst_off, affinst_suspend, affinst_on_finish, affinst_suspend_finish, system_off, system_reset, get_sys_suspend_power_state.",
         "- Slots 0–5 are selected by dispatcher loads at table offsets +0x00, +0x08, +0x10, +0x18, +0x20 and +0x28; their load/call sites are pinned in the JSON report.",
         "- SMC64 FID `0xC4000004` maps through the fast-call table to `PSCI_AFFINITY_INFO` handler `0x480097e0` (the standard PSCI SMC64 function ID). The common dispatcher maps SMC `X1/X2` to handler `X0/X1`; after affinity validation, the handler truncates target MPIDR Aff0 at `0x4800982c` and passes that core index to CPU-state helper `0x48002eb8` via trampoline `0x480029b8`. The helper polls `C0_CPU_STATUS` at `0x09010080`, then reads/writes `DBG_REG0` (`0x090100c0`), AON clamp-side state (`0x07000444`) and `C0_RST_CTRL` (`0x09010000`). It also clears bit 8 and later sets bit 0 in a per-core word at `0x09010060 + 4*core`, sets bit 1 at `0x07000470 + 4*core`, and conditionally writes `0xff` at `0x70000450 + 4*core`; the H700 field semantics of these per-core words are not established. This is a callable SMC path, not initial-handoff activity, and it is not a passive register probe.",
-        "- Slot 1 affinst_on reaches CPU_ON helper `0x48002d78`; slot 3 affinst_suspend saves CCU state through `0x48001790`; slot 5 affinst_suspend_finish restores via `0x480018d8` and tail-branches to slot 4 affinst_on_finish.",
+        "- Slot 1 affinst_on reaches CPU_ON helper `0x48002d78`; slot 3 affinst_suspend saves CCU state through `0x48001790`; slot 4 pwr_domain_on_finish calls `0x48002b9c` after its DMA IRQ_EN restore; slot 5 affinst_suspend_finish runs its DMA IRQ_EN update then calls the GICv2 distributor reinitialization helper `0x48002a1c`.",
+        "- The on-finish helper `0x48002b9c` is passed `0x03001000` and writes `0xffffffff` at `0x03001080`, then eight `0xa0a0a0a0` words at `0x03001400..0x0300141c`. These addresses lie in the H700-family `allwinner,clk-init` CPUX clock-controller aperture, but the public `clk-sun50iw9.h` does not name offsets `0x080` or `0x400..0x41c`; the fields remain unclassified.",
+        "- The suspend-finish helper `0x48002a1c` directly targets the GIC distributor at `0x03021000` from the H700-family GIC DT node. It disables GICD, reads GICD_TYPER, configures GICD group/config/priority/target tables, clears enable/active state for IDs 32..159, and finally writes GICD_CTLR=3. This is a callable suspend-finish path, not initial-handoff evidence.",
         "- Slot 7 system_reset references `Sunxi System Reset` messages and calls helper `0x48001ec8`; slot 6 system_off calls helper `0x48001ed8`.",
         "- Both PSCI power paths call `0x48001db8`, which resolves `/aliases/pmu0`, reads its `reg` property into runtime global `0x4801b684`, resolves the parent TWI node, reads its `reg` property and publishes the controller base via `0x4801b68c` → `0x4801b300`.",
         "- The exact matched TOC1 DTB resolves PMU `reg=0x34` for `x-powers,axp2202`; its parent node is `twi5` with `reg` cells `[0,0x07081400,0,0x400]`. The controller base is therefore `0x07081400` (R-TWI0), and the low-level helper loads that base from `0x4801b300`. This is static FDT/dataflow evidence, not a live TWI transaction.",
