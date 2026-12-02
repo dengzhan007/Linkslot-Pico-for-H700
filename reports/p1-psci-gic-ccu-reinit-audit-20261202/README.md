@@ -8,9 +8,10 @@ Scope: host-only static analysis of the captured vendor monitor, with H700-famil
 
 - Matched monitor: 107,216 bytes
 - Monitor SHA-256: `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`
-- Workflow: [H700 boot audit tools #640](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199), success
-- Artifact: [rg34xx-bl31-static-audit #15598275216](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199/artifacts/15598275216)
-- The workflow pins the on-finish helper call target and all 13 machine words from helper entry through `RET`, plus GIC distributor helper instruction checks.
+- Primary workflow: [H700 boot audit tools #640](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46868736199), success; it classifies the matched PSCI/GIC/CCU callbacks.
+- Register-layout/source verification: [#642](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46870030511), success; it pins the PLL1_TUN family-layout offsets.
+- Source-provenance/semantic-gap verification: [#646](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46871415330), success; its artifact [rg34xx-bl31-static-audit #15597238301](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46871415330/artifacts/15597238301) confirms the family header blobs and that the family clock implementation has no PLL1_TUN programming reference.
+- The audit pins the on-finish helper call target and all 13 machine words from helper entry through `RET`, plus GIC distributor checks and the source-provenance boundary.
 
 ## 1. `pwr_domain_on_finish`: CCU/CPUX-space writes
 
