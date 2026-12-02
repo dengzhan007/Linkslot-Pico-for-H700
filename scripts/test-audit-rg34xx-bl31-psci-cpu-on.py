@@ -166,6 +166,20 @@ def main() -> int:
     assert module.WORDS[0x48002F04] == 0xB9000061  # DBG_REG0 write
     assert module.WORDS[0x48002F20] == 0xB9400023  # C0_RST_CTRL read
     assert module.WORDS[0x48002F28] == 0xB9000020  # C0_RST_CTRL write
+    assert module.WORDS[0x48002F10] == 0xB9400061  # AON clamp-side read
+    assert module.WORDS[0x48002F18] == 0xB9000061  # AON clamp-side write
+    assert module.WORDS[0x48002F40] == 0xB9400060  # per-core CPUX_CFG read
+    assert module.WORDS[0x48002F48] == 0xB9000060  # per-core CPUX_CFG write
+    assert module.WORDS[0x48002F58] == 0xB9400001  # per-core AON read
+    assert module.WORDS[0x48002F5C] == 0x321F0021  # per-core AON bit1
+    assert module.WORDS[0x48002F60] == 0xB9000001  # per-core AON write
+    assert module.WORDS[0x48002F80] == 0xB9400001  # per-core system read
+    assert module.WORDS[0x48002F90] == 0xB9000001  # conditional per-core system write
+    assert module.WORDS[0x48002F98] == 0xD65F03C0  # helper return
+    for core in range(4):
+        assert 0x09010060 + 4 * core == (0x09010060, 0x09010064, 0x09010068, 0x0901006C)[core]
+        assert 0x07000470 + 4 * core == (0x07000470, 0x07000474, 0x07000478, 0x0700047C)[core]
+        assert 0x70000450 + 4 * core == (0x70000450, 0x70000454, 0x70000458, 0x7000045C)[core]
     for label in ("psci_affinity_info_cpu_state_helper", "psci_affinity_info_handler", "psci_affinity_info_smc_dispatch"):
         assert any(window[0] == label for window in module.DISASSEMBLY_WINDOWS)
 
