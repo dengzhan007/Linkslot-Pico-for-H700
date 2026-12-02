@@ -28,7 +28,7 @@
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
         -LogPath "F:\uart\p0-capture.log" -ExpectedHeartbeatCount 2
 
-    # classify an existing legacy diagnostic capture (P0 heartbeat check is auto-disabled)
+    # classify an existing legacy diagnostic capture (P0 heartbeat check auto-disabled)
     powershell -ExecutionPolicy Bypass -File .\tools\h700-firstboot-verdict.ps1 `
         -LogPath "F:\uart\legacy-capture.log"
 
@@ -231,43 +231,7 @@ foreach ($tok in @('HELLO! BOOT0 is starting!', 'Linux version 4.9.170', 'rg34xx
 
 # ----------------------------------------------------- P0 heartbeat validation
 $heartbeatLineMatches = [regex]::Matches($rawText, '(?m)^H700_WDT_HEARTBEAT=[^\r\n]*')
-$heartbeatMatches = [regex]::Matches($rawText, '(?m)^H700_WDT_HEARTBEAT=0x(?<sequence>[0-9a-fA-F]{8})\r?$')
-$heartbeatValues = @()
-$heartbeatTimes = @()
-foreach ($match in $heartbeatMatches) {
-    $heartbeatValues += [Convert]::ToUInt32($match.Groups['sequence'].Value, 16)
-    $heartbeatTimes += (Get-ChunkTime $match.Value)
-}
-$p0Requested = ($ExpectedHeartbeatCount -gt 0 -or $heartbeatLineMatches.Count -gt 0 -or $rawText.Contains('H700_WDT_P0_FEED_ERROR'))
-$p0ExpectedCount = $heartbeatLineMatches.Count
-if ($ExpectedHeartbeatCount -gt 0) { $p0ExpectedCount = $ExpectedHeartbeatCount }
-$p0Issues = @()
-if ($p0Requested) {
-    if ($rawText.Contains('H700_WDT_P0_FEED_ERROR')) {
-        $p0Issues += 'H700_WDT_P0_FEED_ERROR marker was emitted'
-    }
-    if ($heartbeatLineMatches.Count -ne $heartbeatMatches.Count) {
-        $p0Issues += 'one or more heartbeat lines have invalid syntax'
-    }
-    if ($heartbeatMatches.Count -ne $p0ExpectedCount) {
-        $p0Issues += ('expected {0} heartbeat lines, observed {1}' -f $p0ExpectedCount, $heartbeatMatches.Count)
-    }
-    for ($i = 0; $i -lt [Math]::Min($heartbeatValues.Count, $p0ExpectedCount); $i++) {
-        $expectedSequence = [uint32]($i + 1)
-        if ($heartbeatValues[$i] -ne $expectedSequence) {
-            $p0Issues += ('heartbeat {0} must be sequence {1}, observed {2}' -f ($i + 1), $expectedSequence, $heartbeatValues[$i])
-        }
-    }
-    if ($p0ExpectedCount -eq 0) {
-        $p0Issues += 'P0 was requested but no heartbeat count was available'
-    }
-}
-
-# ------------------------------- optional comparison against an earlier run
-# A byte-identical SPL/BL31 prefix with no current LK marker means the current
-# run followed the stock path. This comparison does not prove the cause:
-# BaseOS userspace baseos-update can restore pinned capsule/firmware blobs.
-$priorText = $null
+$heartbeatMatches = [regex]::Matches($rawText, '(?m)^H700_WDT_HEARTBEAT=0x(?<sequence>[0-9a-fA-F]{8})\r?$priorText = $null
 $priorHasMarker = $false
 $prefixIdentical = $false
 if (-not [string]::IsNullOrWhiteSpace($PriorLog)) {
@@ -416,7 +380,7 @@ if ($diagLines.Count -gt 0) {
         Write-Host "  CTRL is the keyed restart-strobe register: CTRL=0 does not mean watchdog disabled."
         Write-Host "  MODE.bit0 is enable; CFG[1:0]=01 selects whole-system reset on timeout."
         if ($armed) {
-            Write-Host "  The observed 16.7 s fallback interval matches the enabled watchdog; this read-only capture does not test feeding."
+            Write-Host "  The observed fallback interval matches the enabled watchdog; this read-only capture does not test feeding."
         }
     }
     if ($diagLines -notcontains 'H700_DIAG_END') {
@@ -427,7 +391,11 @@ if ($diagLines.Count -gt 0) {
 Write-Section "verdict"
 if ($p0Requested) {
     Write-Host ("  boot verdict: {0}" -f $bootVerdict)
-    Write-Host ("  P0 verdict  : {0}" -f $(if ($p0Issues.Count -eq 0) { "PASS_HEARTBEATS_ONLY" } else { "FAIL_P0_HEARTBEAT_SEQUENCE" }))
+    if ($p0Issues.Count -eq 0) {
+        Write-Host "  P0 verdict  : PASS_HEARTBEATS_ONLY"
+    } else {
+        Write-Host "  P0 verdict  : FAIL_P0_HEARTBEAT_SEQUENCE"
+    }
 }
 Write-Host "  $verdict"
 switch ($verdict) {
@@ -487,26 +455,27 @@ foreach ($match in $heartbeatMatches) {
     $heartbeatTimes += (Get-ChunkTime $match.Value)
 }
 $p0Requested = ($ExpectedHeartbeatCount -gt 0 -or $heartbeatLineMatches.Count -gt 0 -or $rawText.Contains('H700_WDT_P0_FEED_ERROR'))
-$p0ExpectedCount = if ($ExpectedHeartbeatCount -gt 0) { $ExpectedHeartbeatCount } else { $heartbeatLineMatches.Count }
+$p0ExpectedCount = $heartbeatLineMatches.Count
+if ($ExpectedHeartbeatCount -gt 0) { $p0ExpectedCount = $ExpectedHeartbeatCount }
 $p0Issues = @()
 if ($p0Requested) {
     if ($rawText.Contains('H700_WDT_P0_FEED_ERROR')) {
-        $p0Issues += "H700_WDT_P0_FEED_ERROR marker was emitted"
+        $p0Issues += 'H700_WDT_P0_FEED_ERROR marker was emitted'
     }
     if ($heartbeatLineMatches.Count -ne $heartbeatMatches.Count) {
-        $p0Issues += "one or more heartbeat lines have invalid syntax"
+        $p0Issues += 'one or more heartbeat lines have invalid syntax'
     }
     if ($heartbeatMatches.Count -ne $p0ExpectedCount) {
-        $p0Issues += ("expected {0} heartbeat lines, observed {1}" -f $p0ExpectedCount, $heartbeatMatches.Count)
+        $p0Issues += ('expected {0} heartbeat lines, observed {1}' -f $p0ExpectedCount, $heartbeatMatches.Count)
     }
     for ($i = 0; $i -lt [Math]::Min($heartbeatValues.Count, $p0ExpectedCount); $i++) {
         $expectedSequence = [uint32]($i + 1)
         if ($heartbeatValues[$i] -ne $expectedSequence) {
-            $p0Issues += ("heartbeat {0} must be sequence {1}, observed {2}" -f ($i + 1), $expectedSequence, $heartbeatValues[$i])
+            $p0Issues += ('heartbeat {0} must be sequence {1}, observed {2}' -f ($i + 1), $expectedSequence, $heartbeatValues[$i])
         }
     }
     if ($p0ExpectedCount -eq 0) {
-        $p0Issues += "P0 was requested but no heartbeat count was available"
+        $p0Issues += 'P0 was requested but no heartbeat count was available'
     }
 }
 
