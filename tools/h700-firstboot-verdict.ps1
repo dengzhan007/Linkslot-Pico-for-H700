@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
-  h700-firstboot-verdict.ps1 - capture + classify one UART cold-boot run for the
-  Milestone A candidate image (rg34xx-h700-test-candidate.img, 1,498,415,104 B,
-  SHA-256 4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6).
-  Any other image reports its own hash in the capture header; the classifier does
-  not gate on it, so state the image sha when reporting a run.
+  h700-firstboot-verdict.ps1 - capture + classify one UART cold-boot run.
+  This tool is image-agnostic and does not authorize or gate a candidate SHA.
+  Before hardware use, obtain the exact image SHA and one-shot scope from
+  docs/CURRENT-STATE.md §5 and docs/test-tf-card-preflight.md §3.7; report the
+  captured image hash alongside the UART result.
 
   What this script does NOT do: it never opens, writes, or even looks at a block
   device. Serial capture is receive-only; the adapter TXD must stay floating.
