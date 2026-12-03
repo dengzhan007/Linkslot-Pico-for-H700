@@ -740,7 +740,12 @@ mod h700_product_platform_visibility_tests {
     if "mod h700_product_platform_visibility_tests" in app:
         raise RuntimeError("H700 App visibility tests already exist")
     app += chr(10) + app_tests
-    if "Platform::ALL" in app:
+    # Documentation may still name Platform::ALL; only code must be filtered.
+    remaining = [
+        line for line in app.split("\n")
+        if "Platform::ALL" in line and not line.lstrip().startswith("///")
+    ]
+    if remaining:
         raise RuntimeError("unfiltered Platform::ALL remains in the H700 App")
     app_path.write_text(app, encoding="utf-8")
 
