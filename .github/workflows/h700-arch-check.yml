@@ -30,6 +30,7 @@ on:
       - "scripts/test-h700-pio-mmu-mapping.sh"
       - "scripts/test-h700-gicv2.sh"
       - "scripts/test-h700-irq-vector.sh"
+      - "scripts/test-h700-vector-base.sh"
       - "scripts/test-h700-data-abort-recovery.sh"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
       - "tools/test_inventory_script_safety.py"
@@ -89,6 +90,7 @@ on:
       - "scripts/test-h700-pio-mmu-mapping.sh"
       - "scripts/test-h700-gicv2.sh"
       - "scripts/test-h700-irq-vector.sh"
+      - "scripts/test-h700-vector-base.sh"
       - "scripts/test-h700-data-abort-recovery.sh"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
       - "tools/test_inventory_script_safety.py"
@@ -232,6 +234,8 @@ jobs:
           sh scripts/build-h700-shim-image.sh --out build/shim-demo --demo
       - name: Verify the AArch32 IRQ entry and bridge
         run: sh scripts/test-h700-irq-vector.sh
+      - name: Verify the VBAR contract and AArch32 mcr/mrc
+        run: sh scripts/test-h700-vector-base.sh
 
       - name: Install Unicorn for the shim entry check
         run: python3 -m pip install --quiet unicorn

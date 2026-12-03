@@ -65,3 +65,12 @@ H700_FAULT data translation-page write fsr=0x00000807 far=0x40001000
 并断言卸载 reporter 后不再写任何字节。
 
 这让"故障 → 分类 → 一行诊断 → UART"在 host 上完整闭环；仍未包含的是真实 UART 时序（轮询上限、FIFO 背压）与向量页安装。
+
+## 7. VBAR 安装契约（2026-12-03）
+
+`platform/h700/arch/h700_vector_base.{h,c}` 把"装向量表"这一步单独隔离出来：
+
+- `h700_vector_base_install(base)`：VBAR 的 bits[4:0] 是 RES0，所以要求 base 非零且 **32 字节对齐**；不满足返回 `EINVAL`，AArch32 上满足后才写 `mcr p15, 0, rX, c12, c0, 0`，其他目标返回 `ENOTSUP`（契约与对齐规则因此可以在 host 上测试）。
+- `h700_vector_base_read()`：AArch32 读回 VBAR，其他目标返回 0。
+
+**没有任何启动路径调用它**：向量页必须先被映射、且 board bring-up 单独批准。CI 在 freestanding 作业里断言 AArch32 目标确实生成 `mcr/mrc p15, ..., c12, c0, 0`，并用 host 用例锁定零基址/未对齐基址的拒绝行为。
