@@ -17,6 +17,18 @@ uint64_t h700_arch_timer_us_to_ticks(uint64_t microseconds, uint32_t frequency_h
     if (frequency_hz == 0u)
         return 0u;
 
+    /*
+     * Common case (24 MHz HOSC, 48 MHz and friends): the frequency is a whole
+     * number of MHz, so the microsecond scale cancels exactly and no 64-bit
+     * division or ABI helper is needed.
+     */
+    if ((frequency_hz % 1000000u) == 0u) {
+        uint64_t per_us = (uint64_t)(frequency_hz / 1000000u);
+        if (microseconds > (UINT64_MAX / per_us))
+            return UINT64_MAX;
+        return microseconds * per_us;
+    }
+
     whole_seconds = microseconds / 1000000u;
     remainder = microseconds % 1000000u;
 

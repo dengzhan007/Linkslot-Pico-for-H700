@@ -42,7 +42,8 @@ if [ "$VARIANT" = "b-demo" ]; then
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/runtime/h700_arch_timer_deadline.c" -o "$OUT/timer.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_gicv2.c" -o "$OUT/gic.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_gicv2_dispatch.c" -o "$OUT/dispatch.o"
-    OBJECTS="$OUT/start.o $OUT/main.o $OUT/timer.o $OUT/gic.o $OUT/dispatch.o $OUT/uart.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_demo_divmod.S" -o "$OUT/divmod.o"
+    OBJECTS="$OUT/start.o $OUT/main.o $OUT/timer.o $OUT/gic.o $OUT/dispatch.o $OUT/divmod.o $OUT/uart.o"
 else
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_main.c" -o "$OUT/main.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/h700_shim_payload.c" -o "$OUT/payload.o"
