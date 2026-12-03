@@ -71,6 +71,14 @@ jobs:
         env:
           H700_LINKSLOT_ALLOW_UNPINNED: "1"
         run: python3 scripts/apply-linkslot-input-poll-into.py --source .ci/next
+      - name: Materialize the no_std slot-i18n package (probe)
+        continue-on-error: true
+        run: |
+          python3 scripts/audit-slot-i18n-nostd.py \
+            --source .ci/next \
+            --out build/slot-i18n \
+            --persist-crate-root integration/linkslot/h700-frontend-core/slot-i18n
+
       - name: Probe render-core, frontend-core and app-router (informational)
         continue-on-error: true
         env:
