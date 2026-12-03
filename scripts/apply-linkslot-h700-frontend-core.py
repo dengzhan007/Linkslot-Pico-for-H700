@@ -183,8 +183,10 @@ def patch_frontend(source: Path) -> None:
 
     slot_ui_lib_path = source / "crates/slot-ui/src/lib.rs"
     slot_ui_lib = slot_ui_lib_path.read_text(encoding="utf-8")
-    export_anchor = "QuickMenuFaces, QuickRow, QuickValue, QUICK_CARD_H,"
-    export_new = "QuickMenuFaces, QuickRow, QuickValue, ResumeAction, QUICK_CARD_H,"
+    # 1.1.15 wraps the list between QuickValue and QUICK_CARD_H, so anchor on the
+    # shorter run that both snapshots contain.
+    export_anchor = "QuickMenuFaces, QuickRow, QuickValue,"
+    export_new = "QuickMenuFaces, QuickRow, QuickValue, ResumeAction,"
     if slot_ui_lib.count(export_anchor) != 1:
         raise RuntimeError("slot-ui QuickMenu re-export block changed")
     slot_ui_lib_path.write_text(slot_ui_lib.replace(export_anchor, export_new), encoding="utf-8")
