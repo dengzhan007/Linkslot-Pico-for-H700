@@ -92,7 +92,7 @@ def main() -> int:
     captured = bytearray()
     unexpected_writes = []
     ram_writes = []
-    state = {"jumped": False}
+    state = {"jumped": False, "pc": 0, "last_write": None}
 
     def on_write(uc, access, address, size, value, user):
         if address == UART_THR:
@@ -101,9 +101,11 @@ def main() -> int:
             unexpected_writes.append(address)
         elif len(ram_writes) < 8:
             ram_writes.append([hex(address), value])
+        state["last_write"] = hex(address)
         return True
 
     def on_code(uc, address, size, user):
+        state["pc"] = address
         if address == WINDOW_BASE:
             state["jumped"] = True
             uc.emu_stop()
@@ -124,7 +126,8 @@ def main() -> int:
     try:
         emulator.emu_start(LOAD_BASE, 0, 0, 400000)
     except Exception as exc:  # unicorn raises UcError on unmapped/invalid access
-        emulator_error = str(exc)
+        emulator_error = "%s at pc=0x%08x last_write=%s" % (
+            exc, state["pc"], state["last_write"])
 
     failures = []
     if emulator_error:
@@ -154,6 +157,8 @@ def main() -> int:
         "eoir": eoir,
         "unexpected_writes": unexpected_writes[:4],
         "ram_writes": ram_writes,
+        "last_pc": "0x%08x" % state["pc"],
+        "last_write": state["last_write"],
         "ok": not failures,
     }
     if args.output:
