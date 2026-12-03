@@ -180,3 +180,19 @@ CI 实测（arch-check 同一步骤，clang 18 + lld）：
 判定口径：marker 逐字节匹配、无模拟器异常、除 THR 外无 UART 寄存器写；plain 模式要求**没有**跳转，demo 模式要求**必须**到达 `0x50000000`。
 
 **边界：** demo 的"payload"只是 4 字节的无限循环，它证明的是读取、CRC 校验、拷入窗口、跳转这条链，不证明任何真实 second-stage 的行为；数据源是合成的，不是 FAT、不是卡；窗口地址 `0x50000000` 只是 Unicorn 映射，不代表 DRAM 所有权已批准。
+
+## 12. B 阶段联调镜像（b-demo，2026-12-03）
+
+`--b-demo` 变体把 Timer + GICv2 + 分发放进同一个 ARM 镜像，在 Unicorn 的合成外设上跑一轮"到期 → 服务 → EOI"：
+
+1. 打印 `H700_B_ENTRY`
+2. 用内存映射计数器（`0x05001000`/`0x05001004`）编程 1 ms 截止
+3. 自驱计数器直到到期，打印 `H700_B_DUE`
+4. 读 `GICC_IAR`（合成值 14）→ `dispatch_once` → handler 打印 `H700_B_TICK`、把 IAR 置 1023、重编程下一个截止
+5. 再分派得到 spurious，打印 `H700_B_SPURIOUS` 与 `H700_B_DONE`
+
+CI 实测：镜像 `_end=0x4a001f00`、占 **7,936 B / 32,768**、raw **3,836 B**；Unicorn 三种模式（entry / demo / b-demo）全部 PASS，且 b-demo 额外断言 `EOIR == 14`。
+
+**一个真实的 ABI 坑：** 第一版 `__aeabi_uldivmod` 用 C 结构体返回，AAPCS 会传隐藏结果指针，而 RTABI 的该函数用 `r0-r3` 返回——运行时把除数低字当成了指针，写到了 `0x3e8`。现改为 AArch32 汇编桩（`r0-r3` 归零），并给 `us_to_ticks` 加了"频率是 1 MHz 整数倍"的无除法快路径（24 MHz 走这条），使镜像实际不会调用该桩。
+
+**边界：** 合成外设、无真实 IRQ 异常、无硅片证据；它证明的是软件路径在一个真实 ARM 镜像里能组合运行。
