@@ -127,3 +127,24 @@ exFAT 移除共省 **6,468 B**。两个变体都已包含入口胶水 `h700_shim
 **关于把 shim 链进 LK：** 勘察后不做。GK overlay 的布局链接使用 `IMAGE_END = 0x4A0E0000`（896 KiB 研究区），而 32 KiB 约束绑定的是**部署的 BL33 raw**；把 shim 对象塞进 LK 构建会让两个不同的尺寸口径混在一起，既测不出真实约束，也会让 LK 的既有断言失焦。所以 shim 按独立镜像处理，用 §7 的链接审计回答"装不装得下"。
 
 `h700_shim_boot.c` 的 host 回归 `platform/h700/boot/tests/h700_shim_boot_test.c` 覆盖：干净载荷跳转且不打印、坏魔数/坏 CRC 各打印一次对应名字且不跳转、失败时窗口写入不越过 payload 长度、report 为 NULL 时不崩。
+
+## 9. shim 镜像本体（2026-12-03，host/CI）
+
+shim 现在是可构建的独立 BL33 镜像，不再是"只有模块"：
+
+| 文件 | 作用 |
+|---|---|
+| `platform/h700/boot/shim/h700_shim_start.S` | 8 项异常向量（基址第一条是 `b reset`）+ CRT0：装栈、清 `.bss`、进入 C |
+| `platform/h700/boot/shim/h700_shim_main.c` | 通过既有 inherited-state UART0 writer 输出 `H700_SHIM_ENTRY`，然后 `wfi` 停住 |
+| `platform/h700/boot/shim/h700_shim_image.ld` | 向量固定在 `0x4a000000`、4 KiB `NOLOAD` 栈、丢弃 `.ARM.exidx`、`_end <= 0x4a008000` 断言 |
+| `scripts/build-h700-shim-image.sh` | 编译/链接/objcopy，校验入口与预算并输出 JSON |
+
+CI 实测（arch-check「Build the standalone P4 shim image」步骤，clang 18 + lld）：入口 `0x4a000000`，`_end = 0x4a001170`，占 **4,464 B / 32,768 B**，raw **364 B**。
+
+三个必须注意的细节（都已踩过）：
+
+1. **ELF 入口必须是向量基址**，不是 reset 标签——BL31 的 ERET 落在 `0x4a000000`，那里必须是分支指令（实测首字 `0xea000006`）。
+2. **`.ARM.exidx` 会被 clang 生成并抢占基址**，把向量挤到 `+0x10`；链接脚本必须 `/DISCARD/` 掉它，编译侧再加 `-fno-unwind-tables`。
+3. **栈要作为 `NOLOAD` 段**：它计入 `_end`（影响槽预算），但不进 raw（raw 只有 364 B）。若写成 `. = . + 0x1000` 的纯位置推进，段表里看不到它，测量会偏小。
+
+**边界：** 这是入口证明，不是 P4 功能。镜像里还没有装载路径（`h700_shim_boot` 需要合格的块设备源，取决于 P3），也还没做 Unicorn 合成执行；安全门不变。
