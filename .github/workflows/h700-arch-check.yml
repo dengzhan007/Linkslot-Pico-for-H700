@@ -7,6 +7,7 @@ on:
       - "target/rg34xx_h700/**"
       - "scripts/build-h700-objects.sh"
       - "scripts/audit-h700-shim-size.sh"
+      - "scripts/build-h700-shim-image.sh"
       - "scripts/test-h700-cpu-performance-policy.sh"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
@@ -59,6 +60,7 @@ on:
       - "target/rg34xx_h700/**"
       - "scripts/build-h700-objects.sh"
       - "scripts/audit-h700-shim-size.sh"
+      - "scripts/build-h700-shim-image.sh"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
       - "scripts/test-h700-rg34xx-power-led.sh"
@@ -204,3 +206,6 @@ jobs:
         run: H700_ARCH=aarch32 H700_A32_STATE=thumb bash scripts/build-h700-objects.sh
       - name: Gate the FAT32-only P4 shim stack against the 32 KiB slot
         run: sh scripts/audit-h700-shim-size.sh --gate
+
+      - name: Build the standalone P4 shim image
+        run: sh scripts/build-h700-shim-image.sh
