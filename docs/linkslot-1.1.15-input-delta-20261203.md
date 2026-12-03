@@ -64,7 +64,7 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 
 **仍未做：** 没有把 pin 移向 1.1.15；也没有把上游 `held` 的组合键语义实现进 overlay（当前行为与 1.0.49 一致，`held` 仅作为签名兼容被忽略）。导入前需要单独评审组合键移植。
 
-## 8. 组合键（chord）语义：已提取，未移植
+## 8. 组合键（chord）语义：已按形状移植（2026-12-03 更新）
 
 1.1.15 的 `controls_map` 在"自定义优先"之外新增了 chord 规则，顺序是 **chord → 自定义普通行 → 默认普通行**：
 
@@ -74,4 +74,11 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 
 `held` 是"当前已按住的物理键"列表；1.1.15 的 `feed_with` 调用点是 `controls_map(controls, key, &held)`。
 
-**为什么这轮不移植：** 移植需要以 1.1.15 为源编译并跑通 Rust 回归，而当前 CI 只有 1.0.49 的检查通道；在没有编译验证的情况下写进 overlay，等于交付未验证行为，违背本仓库"未验证不得写成结论"的规则。1.1.15 的 CI 验证通道（临时 checkout + 仅编译 + 定向用例）建立后再移植，规则已在上文固定，届时是机械工作。
+**移植方式（shape-gated）：** 补丁检测上游 `controls_map` 是否带 `held` 参数；带则生成 chord 优先的三段链（chord → 自定义 → 默认），并从 `Remap::held` 的固定 14 槽构造"当前按住的物理键"切片传入；不带则保持原三参版本。因此 **1.0.49 的生成结果逐字符不变**。
+
+**验证：**
+
+- Linkslot 1.1.15 overlay check **#6**（run 47049124389）：overlay 应用 + `cargo check -p slot --locked` **success**，证明 chord 代码在 1.1.15 上可编译；
+- H700 Linkslot 1.0.49 runtime slices **#207**（run 47049391850）：**success**，证明 pin 侧生成结果未被改变。
+
+**仍未做：** 没有针对 chord 的**行为用例**（需要构造带 modifier 的 Binding 并断言按下顺序）；`upstream-snapshot.sha` 仍未移动。行为回归应在真正导入前补上。
