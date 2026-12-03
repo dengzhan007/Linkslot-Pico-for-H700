@@ -31,6 +31,7 @@ on:
       - "scripts/test-h700-gicv2.sh"
       - "scripts/test-h700-irq-vector.sh"
       - "scripts/test-h700-vector-base.sh"
+      - "scripts/test-h700-p2-mmu-cache.sh"
       - "scripts/test-h700-data-abort-recovery.sh"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
       - "tools/test_inventory_script_safety.py"
@@ -91,6 +92,7 @@ on:
       - "scripts/test-h700-gicv2.sh"
       - "scripts/test-h700-irq-vector.sh"
       - "scripts/test-h700-vector-base.sh"
+      - "scripts/test-h700-p2-mmu-cache.sh"
       - "scripts/test-h700-data-abort-recovery.sh"
       - "scripts/collect-rg34xx-readonly-inventory.sh"
       - "tools/test_inventory_script_safety.py"
@@ -177,6 +179,7 @@ jobs:
           python3 scripts/test-h700-input-poller.py --cc cc --out /tmp/h700-input-poller
           sh scripts/test-h700-pio-mmu-mapping.sh
           sh scripts/test-h700-gicv2.sh
+          sh scripts/test-h700-p2-mmu-cache.sh
           sh scripts/test-h700-data-abort-recovery.sh
           python3 tools/test_inventory_script_safety.py
           python3 tools/test_inspect_h700_fdt.py
