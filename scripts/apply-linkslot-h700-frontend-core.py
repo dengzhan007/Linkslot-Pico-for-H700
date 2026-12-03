@@ -637,19 +637,25 @@ def patch_h700_platform_visibility(source: Path) -> None:
         # 1.1.15 moved enumeration behind platform_packs::available_platforms,
         # which builds the list from Platform::BUILTIN plus activated packs.
         # Filter the assembled list so the product only sees GBA/GB/GBC.
+        # The enumeration itself lives in platform_packs::available_platforms.
+        packs_path = source / "crates/slot-store/src/platform_packs.rs"
+        if not packs_path.is_file():
+            raise RuntimeError("Linkslot platform pack module is missing")
+        packs = packs_path.read_text(encoding="utf-8")
         enum_anchor = "    out.extend(active_platforms(root));\n    out\n"
-        if scan.count(enum_anchor) != 1:
+        if packs.count(enum_anchor) != 1:
             raise RuntimeError(
-                "Linkslot ROM scanner platform enumeration changed: "
+                "Linkslot platform enumeration changed: "
                 f"{scan_count} Platform::ALL references and no known BUILTIN list"
             )
-        scan = scan.replace(
+        packs = packs.replace(
             enum_anchor,
             "    out.extend(active_platforms(root));\n"
             "    out.retain(|platform| Platform::H700_VISIBLE.contains(platform));\n"
             "    out\n",
             1,
         )
+        packs_path.write_text(packs, encoding="utf-8")
     scan_tests = r"""
 
 #[cfg(test)]
