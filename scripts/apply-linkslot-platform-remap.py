@@ -95,6 +95,9 @@ impl Default for Remap {
         "fixed-capacity Remap storage",
     )
 
+    upstream_map = re.search(r"^fn controls_map\(([^)]*)\)", text, re.MULTILINE)
+    has_held = upstream_map is not None and "held:" in upstream_map.group(1)
+
     controls_start = text.find("fn controls_map(")
     controls_end = text.find("\n\nimpl Remap", controls_start)
     if controls_start < 0 or controls_end < 0:
@@ -127,6 +130,45 @@ impl Default for Remap {
                 .find_map(|button| matches(button, false))
         })
 }"""
+    if has_held:
+        # 1.1.15 adds a chord rule: a held modifier wins over the plain rows.
+        # Keep the upstream ordering (chord -> custom -> default) and the same
+        # Modifier arms; the overlay only scopes the rows to the console.
+        new_controls = new_controls.replace(
+            "    physical: Btn,\n    buttons: &[GameButton],",
+            "    physical: Btn,\n    held: &[Btn],\n    buttons: &[GameButton],",
+        )
+        chord = (
+            "    let chord = |button: GameButton| {\n"
+            "        let binding = controls.game(button)?;\n"
+            "        if device_btn(binding.button) != physical {\n"
+            "            return None;\n"
+            "        }\n"
+            "        let armed = match binding.modifier? {\n"
+            "            Modifier::Button(first) => {\n"
+            "                let first = device_btn(first);\n"
+            "                first != physical && held.contains(&first)\n"
+            "            }\n"
+            "            Modifier::Select => {\n"
+            "                physical != Btn::Select && held.contains(&Btn::Select)\n"
+            "            }\n"
+            "            Modifier::Menu => false,\n"
+            "        };\n"
+            "        armed.then(|| game_btn(button))\n"
+            "    };\n"
+        )
+        new_controls = new_controls.replace(
+            "    buttons\n        .iter()\n        .copied()\n        .find_map(|button| matches(button, true))",
+            chord
+            + "    buttons\n        .iter()\n        .copied()\n        .find_map(chord)\n"
+            "        .or_else(|| {\n"
+            "            buttons\n"
+            "                .iter()\n"
+            "                .copied()\n"
+            "                .find_map(|button| matches(button, true))\n"
+            "        })",
+        )
+
     text = text[:controls_start] + new_controls + text[controls_end:]
 
     method_start = text.find("    pub fn feed_with(")
@@ -216,6 +258,27 @@ impl Default for Remap {
             }
         }
     }"""
+    if has_held:
+        # Pass the currently held physical keys so the chord rule can arm.
+        new_methods = new_methods.replace(
+            "        let custom = if controls == &Controls::default() {\n"
+            "            None\n"
+            "        } else {\n"
+            "            h700_controls_map(controls, key, buttons)\n"
+            "        };",
+            "        let mut held_keys = [Btn::A; MAX_TRACKED_BUTTONS];\n"
+            "        let mut held_len = 0usize;\n"
+            "        for entry in self.held.iter().flatten() {\n"
+            "            held_keys[held_len] = entry.0;\n"
+            "            held_len += 1;\n"
+            "        }\n"
+            "        let custom = if controls == &Controls::default() {\n"
+            "            None\n"
+            "        } else {\n"
+            "            h700_controls_map(controls, key, &held_keys[..held_len], buttons)\n"
+            "        };",
+        )
+
     text = text[:method_start] + new_methods + text[impl_end:]
 
     tests = r"""
