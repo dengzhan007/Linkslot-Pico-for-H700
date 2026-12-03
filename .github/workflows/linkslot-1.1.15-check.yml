@@ -58,15 +58,12 @@ jobs:
         working-directory: .ci/next
         run: cargo check -p slot --locked
 
-      - name: Probe the input-poll overlay (informational)
-        continue-on-error: true
-        env:
-          H700_LINKSLOT_ALLOW_UNPINNED: "1"
-        run: |
-          git -C .ci/next reset --hard -q
-          git -C .ci/next clean -fdq
-          python3 scripts/apply-linkslot-input-poll-into.py --source .ci/next
 
       - name: Run the overlay's remap tests on the patched crate
         working-directory: .ci/next
         run: cargo test -p slot --lib h700_ --locked
+      - name: Probe the input-poll overlay (informational, runs last)
+        continue-on-error: true
+        env:
+          H700_LINKSLOT_ALLOW_UNPINNED: "1"
+        run: python3 scripts/apply-linkslot-input-poll-into.py --source .ci/next
