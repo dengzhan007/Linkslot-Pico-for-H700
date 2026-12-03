@@ -86,7 +86,7 @@ pwsh -NoProfile -File tools/make-h700-shim-payload.ps1 `
 ## 5. 仍未完成
 
 1. ~~**FAT 端到端回归**~~（已闭合，2026-12-03）：见 §4 的合成 FAT16 集成测试。
-2. ~~**LK 内链接尺寸**~~（已闭合，2026-12-03）：FAT32-only 变体 27,945 B，余量 4,823 B（CI），见 §7。
+2. ~~**LK 内链接尺寸**~~（口径已澄清，2026-12-03）：shim 是独立 BL33 镜像，不进 LK 构建；FAT32-only 栈 28,317 B、余 4,451 B，见 §7/§8。
 3. ~~**payload 生成工具**~~（已闭合，2026-12-03）：见 §6。
 4. **实机**：需要独立的 P4 授权；本轮不涉及任何写卡、上电或设备 I/O。
 
@@ -96,31 +96,34 @@ pwsh -NoProfile -File tools/make-h700-shim-payload.ps1 `
 
 CI 实测（GitHub Actions 的 clang 18 + lld，`--target=arm-none-eabi`，arch-check「Report P4 shim stack footprint」步骤）：
 
-| 指标 | 数值 |
-|---|---:|
-| `_end_audit` | `0x4a00866d` |
-| 占用 | **34,413 B** |
-| 32 KiB 槽预算 | 32,768 B |
-| 差额 | **超出 1,645 B** |
+
 
 拆掉 exFAT 之后（`h700_shim_noexfat_stubs.c` 的弱符号桩，boot 分区是 FAT32 时不需要它）：
 
 | 变体 | 占用 | 相对 32 KiB |
 |---|---:|---:|
-| full（含 exFAT） | 34,413 B | 超 1,645 B |
-| **fat32-only** | **27,945 B** | **余 4,823 B** |
+| full（含 exFAT） | 34,785 B | 超 2,017 B |
+| **fat32-only** | **28,317 B**（`_end=0x4a006e9d`） | **余 4,451 B** |
 
-`_end` 为 `0x4a006d29`，exFAT 移除共省 **6,468 B**。P4 shim 采用 fat32-only 配置；审计步骤已从报告模式改为 `--gate`，超预算会直接失败。
+exFAT 移除共省 **6,468 B**。两个变体都已包含入口胶水 `h700_shim_boot.c`（§8）。P4 shim 采用 fat32-only 配置；审计步骤已从报告模式改为 `--gate`，超预算会直接失败。
 
 参考：同一栈在 `-O0`、无 `--gc-sections` 下是 314,128 B（`fat_ro` 68,692 B、`fat_exfat` 86,103 B、`h700_shim_payload` 12,479 B、审计入口 2,644 B）。那个数字不代表 LK 构建口径，只用来说明"关掉优化会差一个数量级"。
 
-本地 zig 0.13 复测为 33,633 B（含 weak `__aeabi_uldivmod` 兜底，见下），与 CI 同一数量级但**以 CI 的 34,413 B 为准**：CI 不链接 compiler-rt，除法和 memset 由 LK 的 libgcc 提供，口径更接近真实镜像。
+本地 zig 0.13 复测为 33,633 B（含 weak `__aeabi_uldivmod` 兜底，见下），与 CI 同一数量级但**以 CI 的 34,785 B 为准**：CI 不链接 compiler-rt，除法和 memset 由 LK 的 libgcc 提供，口径更接近真实镜像。
 
-**结论（2026-12-03 更新）：**完整含 exFAT 的栈装不进 32 KiB（超 1,645 B），但 FAT32-only 变体装得下且余量 4,823 B，因此 shim 固定采用 FAT32-only。 可选方向（均未实现、未验证）：
+**结论（2026-12-03 更新）：**完整含 exFAT 的栈装不进 32 KiB（超 2,017 B），但 FAT32-only 变体装得下且余量 4,451 B，因此 shim 固定采用 FAT32-only。 可选方向（均未实现、未验证）：
 
 1. 去掉 exFAT 解析——boot 分区是 FAT32 时不需要，且它是单对象里最大的一块。
 2. 裁掉 LFN/长文件名与 exFAT 分支，把 FAT 读限定在 8.3 + FAT32。
-3. 改 `-Os` 再测（预计只能省几百字节，不足以覆盖 1,645 B）。
+3. 改 `-Os` 再测（预计只能省几百字节，不足以覆盖保留 exFAT 时 2,017 B 的缺口）。
 4. 把 FAT 解析整体移进二级 payload，让 shim 只保留"读固定扇区 → 校验 → 跳转"，这是最彻底但改动最大的一条。
 
 审计脚本默认是**报告模式**（始终 exit 0），加 `--gate` 才在超预算时失败；CI 里以报告模式运行，避免用一个已知超限的检查把流水线长期挂红。
+
+## 8. 入口胶水与"为什么不进 LK 构建"
+
+`h700_shim_boot.c` 是 shim 唯一的"main"：调用 `h700_shim_load_and_jump()`，成功则由跳转回调接管（实机不回返），失败则通过 report 回调打印**一行**稳定文本 `H700_SHIM_LOAD <reason>` 并返回错误码，让调用方 halt——绝不落入未装载的镜像。它不读 MMIO、不分配内存，窗口/数据源/跳转/打印全部由调用方注入。
+
+**关于把 shim 链进 LK：** 勘察后不做。GK overlay 的布局链接使用 `IMAGE_END = 0x4A0E0000`（896 KiB 研究区），而 32 KiB 约束绑定的是**部署的 BL33 raw**；把 shim 对象塞进 LK 构建会让两个不同的尺寸口径混在一起，既测不出真实约束，也会让 LK 的既有断言失焦。所以 shim 按独立镜像处理，用 §7 的链接审计回答"装不装得下"。
+
+`h700_shim_boot.c` 的 host 回归 `platform/h700/boot/tests/h700_shim_boot_test.c` 覆盖：干净载荷跳转且不打印、坏魔数/坏 CRC 各打印一次对应名字且不跳转、失败时窗口写入不越过 payload 长度、report 为 NULL 时不崩。
