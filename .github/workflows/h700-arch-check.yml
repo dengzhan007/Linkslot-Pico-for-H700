@@ -33,6 +33,9 @@ on:
       - "scripts/test-h700-sunxi-mmc-module-clock.sh"
       - "scripts/test-h700-sunxi-mmc-pio-read.sh"
       - "scripts/test-h700-sunxi-sd-csd.sh"
+      - "scripts/test-h700-sunxi-sd-cid.sh"
+      - "scripts/test-h700-shim-payload.sh"
+      - "scripts/test-h700-shim-fat-integration.sh"
       - "scripts/test-h700-sunxi-sd-card-init.sh"
       - "scripts/test-h700-h616-sdc0-platform.sh"
       - "scripts/test-h700-h616-sdc0-pins.sh"
@@ -79,6 +82,9 @@ on:
       - "scripts/test-h700-sunxi-mmc-module-clock.sh"
       - "scripts/test-h700-sunxi-mmc-pio-read.sh"
       - "scripts/test-h700-sunxi-sd-csd.sh"
+      - "scripts/test-h700-sunxi-sd-cid.sh"
+      - "scripts/test-h700-shim-payload.sh"
+      - "scripts/test-h700-shim-fat-integration.sh"
       - "scripts/test-h700-sunxi-sd-card-init.sh"
       - "scripts/test-h700-h616-sdc0-platform.sh"
       - "scripts/test-h700-h616-sdc0-pins.sh"
@@ -152,6 +158,9 @@ jobs:
           sh scripts/test-h700-sunxi-mmc-module-clock.sh
           sh scripts/test-h700-sunxi-mmc-pio-read.sh
           sh scripts/test-h700-sunxi-sd-csd.sh
+          sh scripts/test-h700-sunxi-sd-cid.sh
+          sh scripts/test-h700-shim-payload.sh
+          sh scripts/test-h700-shim-fat-integration.sh
           sh scripts/test-h700-sunxi-sd-card-init.sh
           sh scripts/test-h700-h616-sdc0-platform.sh
           sh scripts/test-h700-h616-sdc0-pins.sh

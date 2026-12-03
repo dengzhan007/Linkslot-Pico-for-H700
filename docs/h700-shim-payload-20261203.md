@@ -1,0 +1,91 @@
+# P4 shim 载荷契约（host-only，2026-12-03）
+
+**状态：** 进行中。核心加载/校验/跳转契约与 host 回归已实现；FAT 端到端、LK 内链接尺寸、实机运行均未开始。
+**位置：** `platform/h700/boot/h700_shim_payload.{h,c}`、`platform/h700/boot/tests/h700_shim_payload_test.c`、`scripts/test-h700-shim-payload.sh`。
+**为什么需要它：** 32 KiB BL33 loader extent `[0x4a000000,0x4a008000)` 装不下 B 阶段任何实质服务，P4 的结构出口就是让 BL33 退化为 shim：从 boot 分区 FAT 读第二级 payload 到固定 DRAM 窗口，校验通过再跳转。
+
+## 1. 契约
+
+payload 文件 = 64 B 头 + payload 本体。头为小端，字段固定：
+
+| 偏移 | 字段 | 约束 |
+|---:|---|---|
+| 0 | `magic` | `0x31594150`（`"PAY1"`） |
+| 4 | `header_size` | 必须为 64 |
+| 8 | `api_version` | 必须为 1 |
+| 12 | `arch` | 1 = ARMv7-A（A32） |
+| 16 | `load_addr` | 必须等于调用方给出的窗口 `base` |
+| 20 | `payload_size` | 非 0、4 字节对齐、不超过窗口尺寸 |
+| 24 | `entry_addr` | 落在 `[base, base+payload_size)` 内且 4 字节对齐 |
+| 28 | `header_crc32` | 覆盖 64 B 头，计算时本字段按 0 处理 |
+| 32 | `payload_crc32` | 覆盖 payload 本体 |
+| 36 | `flags` | 当前必须为 0（保留） |
+| 40..63 | `reserved[6]` | 保留 |
+
+`h700_shim_load_and_jump()` 的判定顺序固定：参数 → 窗口 → 文件尺寸 → 读头 → 魔数 → 头长度 → API 版本 → 架构 → 装载地址 → payload 尺寸 → 入口 → 头 CRC → 声明尺寸与文件实际尺寸 → 分块拷贝并计算 payload CRC → payload CRC → 跳转。任一失败返回独立错误码并**不调用** `jump`，`h700_shim_result_name()` 给出可直接打印的稳定名字。
+
+## 2. 窗口为什么由调用方给
+
+本模块不选、也不硬编码任何 DRAM 窗口。`load_addr` 必须与调用方窗口一致，窗口本身还要满足：4 字节对齐、`base+size` 不回绕、与 loader extent 完全不重叠。32 KiB 槽位与 DRAM 所有权的硅片证据仍未闭合（`H700_MEMORY_LAYOUT_APPROVED=false`），所以"哪个窗口可用"是板级 profile 的决定，不能由本模块替它猜。
+
+## 3. host 证据（已执行）
+
+`sh scripts/test-h700-shim-payload.sh` 在 CI 的 Ubuntu + `cc` 下运行；本轮同时在 Windows 上用 TCC 0.9.27 本地编译执行，11 个用例全通过：
+
+| 用例 | 断言 |
+|---|---|
+| `crc32_known_vector` | `"123456789"` → `0xCBF43926`，且分块计算与一次计算相等 |
+| `success` | 恰好跳转一次、入口正确、payload 逐字节正确、窗口尾部保护字节未被改写 |
+| `argument_validation` | 空 target / 空 jump / 空 window / 空 source / 空 size 回调均拒绝 |
+| `window_rejections` | 空目的指针、零尺寸、覆盖 loader extent、部分重叠、回绕、未对齐；且**在任何读之前**拒绝 |
+| `short_source` | 文件短于头 |
+| `header_field_rejections` | 魔数、头长度、API 版本、架构、装载地址、零/未对齐/超窗 payload、越界/未对齐入口共 10 组 |
+| `header_crc_mismatch` | 头部单比特损坏 |
+| `payload_crc_mismatch` | payload 单比特损坏，且不越界写 |
+| `declared_size_beyond_file` | 头声明尺寸大于文件实际尺寸 |
+| `read_failures` | 头读失败与 payload 读失败分别归因 |
+| `result_names` | 诊断名稳定，未知值返回 `unknown` |
+
+**证据边界：** 数据源是内存数组，不是 FAT 卷、不是 SD 卡、不是任何设备；这些用例证明的是加载/校验/跳转状态机、边界与失败归因，不证明文件系统行为、不证明槽位所有权、不构成 P4 验收。
+
+## 4. 与 FAT 的接法（端到端回归已闭合，更正于 2026-12-03）
+
+`struct h700_shim_source` 只要求两个回调，接现有只读 FAT 读取器时就是：
+
+```c
+static uint32_t shim_fat_size(void *ctx)
+{
+    return ((fat_file *)ctx)->size;
+}
+
+static int shim_fat_read(void *ctx, uint32_t off, void *dst, uint32_t len)
+{
+    return fat_read((fat_file *)ctx, off, dst, len) == len ? 0 : -1;
+}
+```
+
+`fat_read()` 的返回值语义（返回实际读到的字节数）已由既有 FAT 回归覆盖。整链现在由 `platform/h700/boot/tests/h700_shim_fat_integration_test.c` 覆盖：在内存里合成一个 FAT16 superfloppy（4200 扇区、1 扇区/簇、17 个 FAT 扇区、根目录一个 8.3 文件 `SHIMPAY.BIN`、300 B payload），走真实 `fat_mount` → `fat_open` → `fat_read` → `h700_shim_load_and_jump`。本地 TCC 执行结果：挂载成功、文件尺寸一致、payload 逐字节写入窗口、恰好跳转一次、窗口尾部保护字节不变；把数据区某一位翻转后重新打开，链路返回 `payload-crc-mismatch` 且**零跳转**。
+
+## 6. 打包工具
+
+`tools/make-h700-shim-payload.ps1` 把已经链接好的裸 payload 包成容器：
+
+```powershell
+pwsh -NoProfile -File tools/make-h700-shim-payload.ps1 `
+    -InputPath lk-payload.bin -OutputPath shim-payload.bin `
+    -LoadAddress 0x50000000 -EntryAddress 0x50000000
+```
+
+它会拒绝：空文件、长度非 4 字节对齐、装载/入口地址未对齐、入口落在窗口外、窗口与 `[0x4a000000,0x4a008000)` 重叠、窗口跨越 32 位地址空间、输出与输入同路径、输出已存在且未给 `-Force`。写入前完成全部校验，失败时**不产生输出文件**。CRC-32 由内联编译的 C# 实现（每字节一次查表等价运算），几 MB 的 payload 是毫秒级，不需要逐字节的 PowerShell 循环。
+
+回归 `tools/test_make_h700_shim_payload.ps1`（CI 的 Windows 作业执行）用**独立的逐位 CRC-32** 和手写小端读取器复核产物：25 项断言覆盖头字段、保留域全零、两个 CRC、payload 逐字节一致、`-Force` 覆盖、以及全部拒绝路径（拒绝时断言既有文件不被改动）。本地 pwsh 7 执行结果 `PASS`。
+
+**跨语言交叉验证：** 用工具生成 64 B payload 的容器（128 B；header CRC `0x9d59e324`，payload CRC `0xcbd9ecf0`），再把它喂给 `platform/h700/boot/h700_shim_payload.c` 的真实加载器（TCC 编译），得到 `result=0 (ok) jumps=1 entry=0x50000000 payload=64 crc=0xcbd9ecf0` —— 生产者与消费者对同一批字节的解释一致。
+
+**边界：** 工具只接受裸二进制，不解析 ELF；ELF → 裸二进制的抽取仍由现有链接流程完成。
+## 5. 仍未完成
+
+1. ~~**FAT 端到端回归**~~（已闭合，2026-12-03）：见 §4 的合成 FAT16 集成测试。
+2. **LK 内链接尺寸**：shim 自身必须能在 32 KiB 内完成 CRT0、异常向量、UART 输出与这套加载逻辑，并按现有 minimal-link 方式断言 `_end`；本轮只做了模块级 host 测试，没有链接进 LK。
+3. ~~**payload 生成工具**~~（已闭合，2026-12-03）：见 §6。
+4. **实机**：需要独立的 P4 授权；本轮不涉及任何写卡、上电或设备 I/O。

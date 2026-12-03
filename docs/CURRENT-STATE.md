@@ -260,6 +260,7 @@ v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费
 
 1. **P2 第一步取数**：等 `e53a446c` 的整卡产物（`h700-p0-wdt-minimal-lk-candidate-<run>`）→ 下载 → 独立校验 → 写卡（`mountvol /N` → `diskpart clean` → 整盘写 → 读回比对 → 只读钳制）→ 一次 receive-only 冷启动，读 `DIAG_SCTLR` / `DIAG_CTR` / `DIAG_CNTFRQ`。**需要新的、绑定该镜像 SHA 的一次性实机授权**（此前授权均已消费）。
 2. **由 SCTLR 的 M/C 位决定 P2 下一步形态**：M=0 说明入口无 MMU 映射、cache 关闭，则"scratch 稳定"要按物理直写直读解释，后续先谈开 MMU；M=1 则在 `0x7f000000` 范围内做 clean/invalidate 对照。两种分支都只允许在该 scratch 窗口内操作。
-3. **P3 前置（纯 host）**：SDC0 `0x04020000` 寄存器契约、CID/CSD 期望值与只读初始化顺序；P3 需要 MMU 映射 `0x04000000` section，届时单独评审。
+3. **P3 前置（纯 host，进行中）**：SDC0 `0x04020000` 寄存器契约、只读初始化顺序与 CSD 容量解码已有实现和 host 回归；2026-12-03 新增 CID 解码（含 CRC7 校验）与 `sunxi_sd_identity_check()` 板级身份比对契约，见 [MMC board profile](h700-mmc-board-profile.md)。**仍未闭合：**设备侧从未采集过 CID/CSD 原始字，期望值只能由后续实机读取填充，"CID 与板级 profile 一致"因此尚不可判定；P3 还需要 MMU 映射 `0x04000000` section，届时单独评审。
 4. **仍未闭合、不得声称闭合**：32 KiB BL33 extent 的排他所有权（`H700_MEMORY_LAYOUT_APPROVED=false`）、启动权（每次仍是 16.8 s 看门狗复位后 stock 接管）、canary 许可（仍禁止）、CPU1–CPU3 的寄存器位语义（数值已取得，语义 UNKNOWN）。
 5. **硬件现场状态**：TF 卡内容为 scratch 镜像 `f27f0b2a…`（已只读钳制，需先解除才能写）；USB-TTL 在 COM3（CH340）；reproduction 侧已改为按 run id + 产物名解析，不再需要人工提供 artifact id。
+6. **P4 host 契约（进行中，非 P4 验收）**：`h700_shim_payload` 已实现 64 B 头 + 双重 CRC32 的加载/校验/跳转状态机，窗口由调用方提供并强制不覆盖 32 KiB loader extent，11 项 host 回归在本机通过；FAT 端到端已由合成 FAT16 卷打通（损坏载荷拒绝跳转），payload 打包工具 `tools/make-h700-shim-payload.ps1` 已与 C 加载器交叉验证；LK 内 `_end` 断言与实机仍未做。详见 [P4 shim 载荷契约](h700-shim-payload-20261203.md)。
