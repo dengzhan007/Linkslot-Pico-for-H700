@@ -7,6 +7,7 @@ this patch to a temporary checkout and later exports the resulting source diff.
 from __future__ import annotations
 
 import argparse
+import os
 import hashlib
 import shutil
 import subprocess
@@ -54,7 +55,9 @@ def main() -> int:
     source = args.source.resolve()
     crate = args.crate.resolve()
     if run_git(source, "rev-parse", "HEAD") != EXPECTED_SOURCE:
-        raise SystemExit("refusing to patch an unexpected Linkslot source revision")
+        if os.environ.get("H700_LINKSLOT_ALLOW_UNPINNED") != "1":
+            raise SystemExit("refusing to patch an unexpected Linkslot source revision")
+        print("WARNING: probing an unexpected Linkslot source revision")
 
     root_manifest = source / "Cargo.toml"
     if 'version = "1.0.49"' not in root_manifest.read_text(encoding="utf-8"):

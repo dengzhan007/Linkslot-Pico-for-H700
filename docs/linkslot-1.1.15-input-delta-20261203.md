@@ -96,3 +96,18 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 `input-poll-into` 的"应用成功"只说明两版文本锚点都在；它注入的 `poll_into` 是本项目在 1.0.49 侧的扩展，1.1.15 是否具备对应 API 尚未验证，因此这一步保持 informational，不计入通过判据。
 
 **仍未做：** 三个需要持久 crate 目录的 overlay 的 1.1.15 探测；以及 1.1.15 的 H700 平台白名单与 Turbo 键确认。
+
+## 10. 其余 overlay 的 1.1.15 探测：三处结果（2026-12-03，run 47052185862）
+
+| overlay | 1.1.15 结果 | 性质 |
+|---|---|---|
+| `apply-linkslot-input-poll-into.py` | 应用成功 | 锚点全中 |
+| `apply-linkslot-render-core.py` | `refusing to patch an unexpected Linkslot source revision` | 版本门禁（已改为探测模式可绕过） |
+| `apply-linkslot-h700-frontend-core.py` | `source workspace is not Linkslot 1.0.49` | 版本门禁（已改为探测模式可绕过） |
+| `apply-linkslot-app-router.py` | `Shelf phase exit: expected one patch anchor, found 0` | **真实漂移** |
+
+**app-router 的漂移证据：** 1.1.15 的 `crates/slot/src/session.rs` 已没有 `Phase::Inserting { .. } if action == Action::Eject => self.eject(),` 这一行（`Plugin`/`Inserting` 的分派被重构，仅剩 `matches!(self.app.phase(), Phase::Inserting { .. })` 等查询）。这不是空白或转义差异，属于需要重新理解 phase 分派才能移植的部分。
+
+**已做的机械修复：** render-core 与 frontend-core 的版本门禁在 `H700_LINKSLOT_ALLOW_UNPINNED=1` 下只告警不退出，下一次探测会直接暴露它们真正的锚点兼容性。
+
+**边界：** 这些都是"能否应用补丁"的证据，不是"能否运行"的证据；`upstream-snapshot.sha` 仍未移动。

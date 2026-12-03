@@ -926,7 +926,9 @@ def apply(source: Path, crate_root: Path) -> None:
         print(f"WARNING: unpinned snapshot {actual} (probe mode)")
     workspace = (source / "Cargo.toml").read_text(encoding="utf-8")
     if 'version = "1.0.49"' not in workspace:
-        raise RuntimeError("source workspace is not Linkslot 1.0.49")
+        if os.environ.get("H700_LINKSLOT_ALLOW_UNPINNED") != "1":
+            raise RuntimeError("source workspace is not Linkslot 1.0.49")
+        print("WARNING: workspace version is not 1.0.49 (probe mode)")
     if 'members = ["crates/*"]' not in workspace:
         raise RuntimeError("Linkslot workspace no longer uses crates/* auto-members")
 
