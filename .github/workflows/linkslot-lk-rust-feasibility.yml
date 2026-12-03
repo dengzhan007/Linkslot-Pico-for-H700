@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/linkslot-lk-rust-feasibility.yml"
       - "scripts/ci-docs-only-gate.sh"
-  - "scripts/check-h700-build-wiring.sh"
+      - "scripts/check-h700-build-wiring.sh"
       - "scripts/test-ci-docs-only-gate.sh"
       - "scripts/test-h700-input-poller.py"
       - "tools/inspect_h700_boot0.py"
@@ -96,7 +96,7 @@ on:
     paths:
       - ".github/workflows/linkslot-lk-rust-feasibility.yml"
       - "scripts/ci-docs-only-gate.sh"
-  - "scripts/check-h700-build-wiring.sh"
+      - "scripts/check-h700-build-wiring.sh"
       - "scripts/test-ci-docs-only-gate.sh"
       - "scripts/test-h700-input-poller.py"
       - "tools/inspect_h700_boot0.py"
