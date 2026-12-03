@@ -6,6 +6,7 @@ on:
       - "platform/h700/**"
       - "target/rg34xx_h700/**"
       - "scripts/build-h700-objects.sh"
+      - "scripts/audit-h700-shim-size.sh"
       - "scripts/test-h700-cpu-performance-policy.sh"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
@@ -56,6 +57,7 @@ on:
       - "platform/h700/**"
       - "target/rg34xx_h700/**"
       - "scripts/build-h700-objects.sh"
+      - "scripts/audit-h700-shim-size.sh"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
       - "scripts/test-h700-rg34xx-power-led.sh"
@@ -197,3 +199,5 @@ jobs:
 
       - name: Compile freestanding AArch32 Thumb-2 Cortex-A53 H700 objects (GammaOS LK default C mode)
         run: H700_ARCH=aarch32 H700_A32_STATE=thumb bash scripts/build-h700-objects.sh
+      - name: Report P4 shim stack footprint against the 32 KiB slot
+        run: sh scripts/audit-h700-shim-size.sh
