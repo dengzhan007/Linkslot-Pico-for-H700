@@ -8,6 +8,7 @@ on:
       - "scripts/build-h700-objects.sh"
       - "scripts/audit-h700-shim-size.sh"
       - "scripts/build-h700-shim-image.sh"
+      - "scripts/build-h700-shim-package.sh"
       - "scripts/test-h700-shim-entry-unicorn.py"
       - "scripts/test-h700-cpu-performance-policy.sh"
       - "scripts/test-h700-cpu-performance-service.sh"
@@ -70,6 +71,7 @@ on:
       - "scripts/build-h700-objects.sh"
       - "scripts/audit-h700-shim-size.sh"
       - "scripts/build-h700-shim-image.sh"
+      - "scripts/build-h700-shim-package.sh"
       - "scripts/test-h700-shim-entry-unicorn.py"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
@@ -240,6 +242,13 @@ jobs:
         run: sh scripts/test-h700-irq-vector.sh
       - name: Verify the VBAR contract and AArch32 mcr/mrc
         run: sh scripts/test-h700-vector-base.sh
+
+      - name: Package the demo image and verify it with the real loader
+        run: |
+          sh scripts/build-h700-shim-package.sh \
+            --elf build/shim-demo/shim.elf \
+            --load 0x50000000 --entry 0x50000000 \
+            --out build/shim-package
 
       - name: Install Unicorn for the shim entry check
         run: python3 -m pip install --quiet unicorn
