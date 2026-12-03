@@ -16,6 +16,7 @@
 #include "h700_arch_timer_deadline.h"
 #include "h700_gicv2.h"
 #include "h700_gicv2_dispatch.h"
+#include "h700_p2_mmu_cache.h"
 #include "uart0_inherited.h"
 
 #define DEMO_COUNTER_ADDR 0x05001000u
@@ -25,6 +26,7 @@
 #define DEMO_TIMER_IRQ    14u
 #define DEMO_FREQ_HZ      24000000u
 #define DEMO_SPURIOUS_ID  1023u
+#define DEMO_SCTLR_ADDR   0x05001008u /* synthetic value, supplied by the model */
 static void demo_puts(const char *text)
 {
     while (*text != '\0') {
@@ -75,10 +77,19 @@ void h700_shim_main(void)
     struct h700_arch_timer_deadline_io timer_io;
     struct h700_gicv2_io gic_io;
     struct h700_gicv2 gic;
+    struct h700_p2_sctlr_state sctlr_state;
+    uint32_t sctlr;
     uint64_t deadline = 0u;
     uint32_t irq = 0u;
 
     demo_puts("H700_B_ENTRY\n");
+
+    /* P2 decision table: decode the entry SCTLR and name the branch. */
+    sctlr = *(volatile uint32_t *)(uintptr_t)DEMO_SCTLR_ADDR;
+    h700_p2_sctlr_decode(sctlr, &sctlr_state);
+    demo_puts("H700_B_MMU ");
+    demo_puts(h700_p2_branch_name(h700_p2_branch_for(&sctlr_state)));
+    demo_puts("\n");
 
     gic_io.context = 0;
     gic_io.read32 = gic_read;

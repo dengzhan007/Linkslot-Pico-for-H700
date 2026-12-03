@@ -39,7 +39,8 @@ MODES = {
         "expect_jump": True,
     },
     "b-demo": {
-        "expected": b"H700_B_ENTRY\nH700_B_DUE\nH700_B_TICK\nH700_B_SERVED\n"
+        "expected": b"H700_B_ENTRY\nH700_B_MMU cached\nH700_B_DUE\nH700_B_TICK\n"
+                    b"H700_B_SERVED\n"
                     b"H700_B_SPURIOUS\nH700_B_DONE\n",
         "expect_jump": False,
     },
@@ -88,6 +89,7 @@ def main() -> int:
         # TYPER says 1024 lines; one timer PPI is pending.
         emulator.mem_write(GICD_BASE + 0x004, (0x0000FC65).to_bytes(4, "little"))
         emulator.mem_write(GICC_IAR, (14).to_bytes(4, "little"))
+        emulator.mem_write(DEMO_COUNTER + 8, (0x5).to_bytes(4, "little"))  # M|C: cached
 
     captured = bytearray()
     unexpected_writes = []
