@@ -735,4 +735,38 @@ mod controls_tests {
         assert_eq!(Device::from_button(Btn::Lid), None);
         assert_eq!(Device::from_button(Btn::L1), Some(Device::L1));
     }
+    #[test]
+    fn button_sets_never_name_a_button_the_store_cannot_persist() {
+        // Every layout a platform can show must be a subset of CONFIGURED,
+        // otherwise a mapping row could be displayed but never written back.
+        for platform in Platform::ALL {
+            let rows = GameButton::for_platform(platform);
+            for button in rows.iter() {
+                assert!(
+                    GameButton::CONFIGURED.contains(button),
+                    "{platform:?} row {button:?} is not persistable"
+                );
+            }
+            let mut seen: Vec<GameButton> = rows.to_vec();
+            seen.sort_by_key(|button| button.key());
+            seen.dedup();
+            assert_eq!(seen.len(), rows.len(), "{platform:?} repeats a row");
+        }
+
+        // ALL is CONFIGURED without the SFC/MD-only X/Y rows, and every key is
+        // distinct so two rows cannot share one config entry.
+        assert_eq!(GameButton::ALL.len(), 12);
+        assert_eq!(GameButton::CONFIGURED.len(), GameButton::ALL.len() + 2);
+        assert!(!GameButton::ALL.contains(&GameButton::X));
+        assert!(!GameButton::ALL.contains(&GameButton::Y));
+
+        let mut keys: Vec<&str> = GameButton::CONFIGURED
+            .iter()
+            .map(|button| button.key())
+            .collect();
+        keys.sort_unstable();
+        let total = keys.len();
+        keys.dedup();
+        assert_eq!(keys.len(), total, "two buttons share a config key");
+    }
 }
