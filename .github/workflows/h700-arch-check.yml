@@ -47,6 +47,7 @@ on:
       - "scripts/test-h700-sunxi-mmc-pio-read.sh"
       - "scripts/test-h700-sunxi-sd-csd.sh"
       - "scripts/test-h700-sunxi-sd-cid.sh"
+      - "scripts/test-h700-sd-card-expectation.sh"
       - "scripts/test-h700-shim-payload.sh"
       - "scripts/test-h700-shim-boot.sh"
       - "scripts/test-h700-shim-fat-integration.sh"
@@ -111,6 +112,7 @@ on:
       - "scripts/test-h700-sunxi-mmc-pio-read.sh"
       - "scripts/test-h700-sunxi-sd-csd.sh"
       - "scripts/test-h700-sunxi-sd-cid.sh"
+      - "scripts/test-h700-sd-card-expectation.sh"
       - "scripts/test-h700-shim-payload.sh"
       - "scripts/test-h700-shim-boot.sh"
       - "scripts/test-h700-shim-fat-integration.sh"
@@ -197,6 +199,7 @@ jobs:
           sh scripts/test-h700-sunxi-mmc-pio-read.sh
           sh scripts/test-h700-sunxi-sd-csd.sh
           sh scripts/test-h700-sunxi-sd-cid.sh
+          sh scripts/test-h700-sd-card-expectation.sh
           sh scripts/test-h700-shim-payload.sh
           sh scripts/test-h700-shim-boot.sh
           sh scripts/test-h700-shim-fat-integration.sh

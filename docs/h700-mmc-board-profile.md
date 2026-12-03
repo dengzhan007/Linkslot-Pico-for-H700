@@ -232,3 +232,11 @@ Host tests cover FAT16, FAT32 and exFAT valid extents, BPB/VolumeLength extendin
 5. Keep FAT/exFAT save writes disabled until LFN directory creation, reader/writer synchronization, atomic replace, and durable block flush/barrier semantics are implemented and tested.
 
 No SD card writes, boot-area writes, firmware construction, or payload execution are part of this profile.
+
+### SD card CSD expectation contract (host-only)
+
+`h700_sd_card_expectation.c` turns the P3 question "is this the card the profile was captured from" into a comparison: an expectation holds `require_sdhc` (CSD structure 1 plus block addressing) and optional exact/minimum sector counts, and the check returns the first mismatch.
+
+The RG34XX profile records the read-only inventory numbers: an SDHC medium with **30,375,936 sectors** (14.5 GiB). Checks run structure, addressing, exact capacity, then minimum capacity; NULL arguments fail closed.
+
+This is a comparison input, never a driver-side rejection: a user may insert a different card, and the driver must still read it. The profile simply lets a diagnostic say *which* property diverged. Host regression covers the matching vector, one sector more, a byte-addressed card (built by hand because the CSD parser already refuses it), an empty expectation, minimum-capacity pass/fail, SDSC structure, NULL arguments and the diagnostic names. Run `sh scripts/test-h700-sd-card-expectation.sh`.
