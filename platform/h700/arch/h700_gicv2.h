@@ -19,6 +19,17 @@
 #define H700_GICV2_MAX_IRQ   1019u   /* 1020..1023 are special IDs */
 #define H700_GICV2_SPURIOUS_ID 1023u
 
+/*
+ * RG34XX GIC regions from the hash-pinned inventory DTB (2026-11-29 audit,
+ * test_rg34xx_gicv2_and_architected_timer_topology). These are descriptive
+ * constants only: the DT describing a region is not authorization to
+ * initialise it from LK, and B-stage bring-up still needs its own approval.
+ */
+#define H700_GICV2_RG34XX_DIST_BASE 0x03021000u
+#define H700_GICV2_RG34XX_DIST_SIZE 0x1000u
+#define H700_GICV2_RG34XX_CPU_BASE  0x03022000u
+#define H700_GICV2_RG34XX_CPU_SIZE  0x2000u
+
 struct h700_gicv2_io {
     void *context;
     uint32_t (*read32)(void *context, uint32_t address);
