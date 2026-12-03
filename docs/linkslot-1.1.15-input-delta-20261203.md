@@ -63,3 +63,15 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 **验证：** H700 Linkslot 1.0.49 runtime slices #203（run 47046721729）success——overlay 应用成功、完整 Frontend 编译通过；锚点检查器在本地对 1.0.49 报 PASS、对 1.1.15 报 DRIFT（见 §6）。
 
 **仍未做：** 没有把 pin 移向 1.1.15；也没有把上游 `held` 的组合键语义实现进 overlay（当前行为与 1.0.49 一致，`held` 仅作为签名兼容被忽略）。导入前需要单独评审组合键移植。
+
+## 8. 组合键（chord）语义：已提取，未移植
+
+1.1.15 的 `controls_map` 在"自定义优先"之外新增了 chord 规则，顺序是 **chord → 自定义普通行 → 默认普通行**：
+
+- `Modifier::Button(first)`：要求 `device_btn(first) != physical` 且 `held` 已包含该物理键；
+- `Modifier::Select`：要求 `physical != Btn::Select` 且 `held` 已包含 `Btn::Select`；
+- `Modifier::Menu`：恒为 false（未激活）。
+
+`held` 是"当前已按住的物理键"列表；1.1.15 的 `feed_with` 调用点是 `controls_map(controls, key, &held)`。
+
+**为什么这轮不移植：** 移植需要以 1.1.15 为源编译并跑通 Rust 回归，而当前 CI 只有 1.0.49 的检查通道；在没有编译验证的情况下写进 overlay，等于交付未验证行为，违背本仓库"未验证不得写成结论"的规则。1.1.15 的 CI 验证通道（临时 checkout + 仅编译 + 定向用例）建立后再移植，规则已在上文固定，届时是机械工作。

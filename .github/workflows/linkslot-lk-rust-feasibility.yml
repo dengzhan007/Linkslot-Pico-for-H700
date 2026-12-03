@@ -270,6 +270,8 @@ jobs:
           test "$(git -C .ci/upstream-linkslot rev-parse HEAD)" = "$snapshot"
       - name: Check the pinned overlay anchors
         run: sh scripts/check-linkslot-overlay-anchors.sh .ci/upstream-linkslot
+      - name: Report the overlay shape of the pinned checkout
+        run: python3 scripts/apply-linkslot-platform-remap.py --source .ci/upstream-linkslot --report-shape
 
       - name: Checkout pinned mGBA source
         uses: actions/checkout@v4
