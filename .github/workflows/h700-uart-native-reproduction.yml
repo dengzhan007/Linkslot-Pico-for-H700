@@ -21,12 +21,12 @@ env:
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
   SOURCE_IMAGE_SHA256: 6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0
-  P0_RAW_SHA256: c683df71069def709ed0a6ddb6750eeec2fddd46b5bd1a3e5bb0e9540204fe37
-  P0_RAW_BYTES: "11540"
-  P0_RUN_ID: "47100263297"
-  P0_ARTIFACT_NAME: "h700-minimal-lk-bl33-packaging-47100263297"
-  # P0 + CPUCFG/GICD + scratch + P2 system registers + MMU/cache enable: link regression run 47100263297
-  # @ 4f54c5df. The raw, manifest and build settings were read back from the
+  P0_RAW_SHA256: 519c1cb9ffa171bb452ac09c3172e3941bbc4a639d60516555c195da845c0be2
+  P0_RAW_BYTES: "12572"
+  P0_RUN_ID: "47114804631"
+  P0_ARTIFACT_NAME: "h700-minimal-lk-bl33-packaging-47114804631"
+  # P0 + CPUCFG/GICD + scratch + P2 registers + MMU/cache + coherence: link run 47114804631
+  # @ cedd73af. The raw, manifest and build settings were read back from the
   # settings were independently read back from the downloaded artifact before
   # updating these pins: configuration reports feed_count 48 and delay
   # iterations 4,000,000, the raw is 7,924 B and hashes to the pin above, and
