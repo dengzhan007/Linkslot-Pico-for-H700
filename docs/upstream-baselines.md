@@ -5,7 +5,7 @@
 | 来源 | Ref / commit | 在本项目中的用途 |
 |---|---|---|
 | [linkSlot 三分支最新快照](https://github.com/dengzhan007/Linkslot-Pico-for-H700/tree/upstream/linkslot) | 当前归档分支 HEAD `608cb37e2cb0582296a06df35f706d39aba37233`；已验证 H700 overlay pin 仍为 `6122c8f2357ecae43295fdb1a158ff5ef7488325` | 最新只读来源；新版本只按 H700 的 GBA/GB/GBC 范围定向导入 |
-| [luguiyi/linkslot 公共仓库](https://github.com/luguiyi/linkslot) | 查询记录：`main` @ `9275419ca99846fe6738027b2ade72e1804fdc08` | 公开仓库基线；当前公开 main 的 Cargo version 为 1.0.0，不等同于用户提供的私有 GitCode 快照 |
+| [luguiyi/linkslot 公共仓库](https://github.com/luguiyi/linkslot) | 查询记录：`main` @ `9275419ca99846fe6738027b2ade72e1804fdc08` | 仅作旁证。**公共仓库落后于本仓库归档分支**，任何比对基准以 `upstream/linkslot` 分支为准；1.0.49→1.1.15 的输入差异见 [1.1.15 输入审计](linkslot-1.1.15-input-delta-20261203.md) |
 | [GammaOS LK](https://github.com/TheGammaSqueeze/lk-mt6785) | `lk-gba-emu-sd-card-kpa` @ `9bf1419a49e0af6dba8b05916df382c9c9c6d0a8` | 裸机运行时/Core ABI 参考；该分支当前是 AArch32 LK，不是 H700 AArch64 port |
 | [armGBA-pico](https://github.com/TheGammaSqueeze/armGBA-pico) | `main` @ `75dbb3108b16d7fa72e60e523a0e4ec3b14af122` | GBA 核心候选；A32 固定地址 blob、Core ABI、过滤和 cheats 研究参考 |
 | [gambatte-pico](https://github.com/TheGammaSqueeze/gambatte-pico) | GammaOS LK submodule @ `7d6a1d3def653b71f2ed03c02829277868511932` | GB/GBC 裸机集成参考；首选核心候选 |
