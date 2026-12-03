@@ -1,4 +1,5 @@
 #include "../../platform/h700/arch/h700_p2_mmu.h"
+#include "../../platform/h700/arch/h700_p2_mmu_cache.h"
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
 #include "../../platform/h700/runtime/lk_heap_service.h"
 
@@ -324,6 +325,15 @@ void h700_minimal_boot(void)
         (void)_dputs("H700_MMU_ENABLE?\n");
         after = h700_p2_enable_mmu(H700_P2_MMU_TABLE_BASE);
         h700_diag_emit("DIAG_SCTLR_MMU", after);
+        {
+            /* Reuse the reviewed decision helper instead of re-deriving bits. */
+            struct h700_p2_sctlr_state state;
+
+            h700_p2_sctlr_decode(after, &state);
+            (void)_dputs("DIAG_P2_BRANCH=");
+            (void)_dputs(h700_p2_branch_name(h700_p2_branch_for(&state)));
+            (void)_dputs("\n");
+        }
 
         /* Identity mapping means the canary keeps its physical address; a
          * mismatch here would mean translation or cache behaviour is wrong. */
