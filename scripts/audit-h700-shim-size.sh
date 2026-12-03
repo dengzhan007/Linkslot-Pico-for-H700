@@ -1,9 +1,11 @@
 #!/bin/sh
 # P4 shim footprint audit.
 #
-# Links the code the shim needs (payload contract + read-only FAT stack) at the
-# BL33 loader base and reports how much of the 32 KiB slot it consumes.
-# Report mode always exits 0; --gate exits 1 when the image does not fit.
+# Links two variants of the code the shim needs at the BL33 loader base:
+#   full     - payload contract + FAT16/32 + exFAT
+#   fat32    - payload contract + FAT16/32, exFAT replaced by weak stubs
+# (the boot partition is FAT32, so the shim does not need exFAT at all).
+# Report mode always exits 0; --gate fails when the fat32 variant overflows.
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 OUT="${TMPDIR:-/tmp}/h700-shim-size-$$"
@@ -18,31 +20,48 @@ CFLAGS="--target=arm-none-eabi -marm -mcpu=cortex-a53 -mfloat-abi=soft -O2 \
 -ffunction-sections -fdata-sections -std=c11 -ffreestanding -Wall -Wextra -Werror"
 INCLUDES="-I$ROOT/platform/h700/boot -I$ROOT/platform/h700/storage/fat"
 
-$CC $CFLAGS $INCLUDES -c "$ROOT/platform/h700/boot/h700_shim_payload.c" -o "$OUT/shim.o"
-$CC $CFLAGS $INCLUDES -c "$ROOT/platform/h700/storage/fat/fat_ro.c" -o "$OUT/fat_ro.o"
-$CC $CFLAGS $INCLUDES -c "$ROOT/platform/h700/storage/fat/fat_exfat.c" -o "$OUT/fat_exfat.o"
-$CC $CFLAGS $INCLUDES -c "$ROOT/platform/h700/boot/tests/h700_shim_size_audit.c" -o "$OUT/audit.o"
+compile() {
+    $CC $CFLAGS $INCLUDES -c "$1" -o "$OUT/$2"
+}
 
-$CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
-    -Wl,-T,"$ROOT/platform/h700/boot/tests/h700_shim_size_audit.ld" \
-    -Wl,--gc-sections -Wl,-e,h700_shim_size_audit -Wl,-u,h700_shim_size_audit \
-    "$OUT/shim.o" "$OUT/fat_ro.o" "$OUT/fat_exfat.o" "$OUT/audit.o" -o "$OUT/audit.elf"
+compile "$ROOT/platform/h700/boot/h700_shim_payload.c" shim.o
+compile "$ROOT/platform/h700/storage/fat/fat_ro.c" fat_ro.o
+compile "$ROOT/platform/h700/storage/fat/fat_exfat.c" fat_exfat.o
+compile "$ROOT/platform/h700/boot/tests/h700_shim_noexfat_stubs.c" stubs.o
+compile "$ROOT/platform/h700/boot/tests/h700_shim_size_audit.c" audit.o
 
-END_HEX="$($NM "$OUT/audit.elf" | awk '$3=="_end_audit"{print $1}')"
-[ -n "$END_HEX" ] || { echo "error: _end_audit not found" >&2; exit 2; }
-END=$((0x$END_HEX))
-BASE=$((0x4a000000))
-LIMIT=$((0x4a008000))
-USED=$((END - BASE))
-BUDGET=$((LIMIT - BASE))
-printf 'P4 shim stack: %d bytes of %d (0x%x .. 0x%x)\n' "$USED" "$BUDGET" "$BASE" "$END"
-if [ "$USED" -gt "$BUDGET" ]; then
-    printf 'OVER BUDGET by %d bytes\n' "$((USED - BUDGET))"
+# Prints: <used> <end-hex>
+measure() {
+    name=$1
+    shift
+    elf="$OUT/$name.elf"
+    $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
+        -Wl,-T,"$ROOT/platform/h700/boot/tests/h700_shim_size_audit.ld" \
+        -Wl,--gc-sections -Wl,-e,h700_shim_size_audit -Wl,-u,h700_shim_size_audit \
+        "$@" -o "$elf"
+    end_hex="$($NM "$elf" | awk '$3=="_end_audit"{print $1}')"
+    [ -n "$end_hex" ] || { echo "error: _end_audit missing in $name" >&2; exit 2; }
+    printf '%s %s\n' "$((0x$end_hex - 0x4a000000))" "$end_hex"
+}
+
+FULL="$(measure full shim.o fat_ro.o fat_exfat.o audit.o)"
+FAT32="$(measure fat32 shim.o fat_ro.o stubs.o audit.o)"
+
+BUDGET=$((0x4a008000 - 0x4a000000))
+set -- $FULL;  FULL_USED=$1; FULL_END=$2
+set -- $FAT32; FAT32_USED=$1; FAT32_END=$2
+
+printf 'P4 shim (full, with exFAT):   %6d bytes of %d, end 0x%08x\n' "$FULL_USED" "$BUDGET" "$((0x$FULL_END))"
+printf 'P4 shim (fat32-only variant): %6d bytes of %d, end 0x%08x\n' "$FAT32_USED" "$BUDGET" "$((0x$FAT32_END))"
+printf 'exFAT removal saves %d bytes\n' "$((FULL_USED - FAT32_USED))"
+if [ "$FAT32_USED" -gt "$BUDGET" ]; then
+    printf 'fat32 variant is OVER BUDGET by %d bytes\n' "$((FAT32_USED - BUDGET))"
 else
-    printf 'margin %d bytes\n' "$((BUDGET - USED))"
+    printf 'fat32 variant margin: %d bytes\n' "$((BUDGET - FAT32_USED))"
 fi
-printf '{"used_bytes":%d,"budget_bytes":%d,"end":"0x%x"}\n' "$USED" "$BUDGET" "$END"
-if [ "$GATE" = yes ] && [ "$USED" -gt "$BUDGET" ]; then
-    echo "error: P4 shim stack does not fit the 32 KiB BL33 slot" >&2
+printf '{"full_used_bytes":%d,"fat32_used_bytes":%d,"budget_bytes":%d}\n' "$FULL_USED" "$FAT32_USED" "$BUDGET"
+
+if [ "$GATE" = yes ] && [ "$FAT32_USED" -gt "$BUDGET" ]; then
+    echo "error: P4 shim (fat32) does not fit the 32 KiB BL33 slot" >&2
     exit 1
 fi
