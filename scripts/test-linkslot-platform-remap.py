@@ -54,6 +54,10 @@ def main() -> None:
             "Remap hot path must not grow or remove from a heap Vec")
     require("pub fn held_count(&self) -> usize" in remap_core,
             "fixed held-slot inspection helper missing")
+    require("fn h700_controls_map(" in remap_core,
+            "overlay controls map is not arity-independent")
+    require("fn controls_map(" not in remap_core,
+            "upstream controls_map must be replaced, not left beside the overlay")
 
     require("feed_actions: Vec<Action>" in session,
             "Session reusable action buffer field missing")

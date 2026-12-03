@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 from pathlib import Path
 
@@ -32,12 +33,27 @@ def patch_remapper(source: Path) -> None:
     path = source / "crates/slot/src/input/remap.rs"
     text = path.read_text(encoding="utf-8")
 
-    import_anchor = "use slot_store::{ButtonLayout, Controls, Device, GameButton};\n"
-    text = replace_once(
-        text,
-        import_anchor,
-        import_anchor + "use slot_model::Platform;\n",
-        "platform remap import",
+    # The import line differs between snapshots: 1.1.15 adds Modifier. Keep the
+    # four symbols this overlay needs and preserve anything else the file had.
+    import_match = re.search(r"^use slot_store::\{([^}]*)\};\n", text, re.MULTILINE)
+    if import_match is None:
+        raise RuntimeError("platform remap import: no slot_store import found")
+    symbols = [s.strip() for s in import_match.group(1).split(",") if s.strip()]
+    required = ["ButtonLayout", "Controls", "Device", "GameButton"]
+    missing = [name for name in required if name not in symbols]
+    if missing:
+        raise RuntimeError(
+            "platform remap import: missing " + ", ".join(missing)
+        )
+    extras = [name for name in symbols if name not in required]
+    import_anchor = (
+        "use slot_store::{" + ", ".join(required + extras) + "};\n"
+    )
+    text = (
+        text[: import_match.start()]
+        + import_anchor
+        + "use slot_model::Platform;\n"
+        + text[import_match.end() :]
     )
 
 
@@ -73,7 +89,7 @@ impl Default for Remap {
     if controls_start < 0 or controls_end < 0:
         raise RuntimeError("cannot isolate pinned controls_map implementation")
     old_controls = text[controls_start:controls_end]
-    new_controls = r"""fn controls_map(
+    new_controls = r"""fn h700_controls_map(
     controls: &Controls,
     physical: Btn,
     buttons: &[GameButton],
@@ -150,7 +166,7 @@ impl Default for Remap {
         let custom = if controls == &Controls::default() {
             None
         } else {
-            controls_map(controls, key, buttons)
+            h700_controls_map(controls, key, buttons)
         };
         if custom.is_none()
             && !matches!(key, Btn::X | Btn::Y | Btn::L1 | Btn::R1 | Btn::L2 | Btn::R2)
@@ -467,6 +483,51 @@ def patch_session(source: Path) -> None:
     text = text[:feed_start] + feed + text[feed_end:]
     path.write_text(text, encoding="utf-8")
 
+def report_shape(source: Path) -> int:
+    """Read-only: say which anchors the patcher would use, change nothing."""
+    if not source.is_dir():
+        raise RuntimeError("source must be a directory")
+    snapshot = run_git(source, "rev-parse", "HEAD")
+    path = source / "crates/slot/src/input/remap.rs"
+    if not path.is_file():
+        raise RuntimeError("remap.rs missing")
+    text = path.read_text(encoding="utf-8")
+
+    problems = []
+    import_match = re.search(r"^use slot_store::\{([^}]*)\};\n", text, re.MULTILINE)
+    if import_match is None:
+        problems.append("no slot_store import")
+        symbols = []
+        extras = []
+    else:
+        symbols = [s.strip() for s in import_match.group(1).split(",") if s.strip()]
+        extras = [s for s in symbols if s not in
+                  ("ButtonLayout", "Controls", "Device", "GameButton")]
+    upstream = re.search(r"^fn controls_map\(([^)]*)\)", text, re.MULTILINE)
+    if upstream is None:
+        problems.append("no upstream controls_map")
+        signature = "<none>"
+    else:
+        signature = upstream.group(1)
+    if text.find("\n\nimpl Remap") < 0:
+        problems.append("no impl Remap boundary")
+    if text.find("    pub fn feed_with(") < 0:
+        problems.append("no Remap::feed_with")
+
+    print(f"snapshot           : {snapshot}")
+    print(f"pinned baseline    : {'yes' if snapshot == PINNED_SNAPSHOT else 'no'}")
+    print(f"import symbols     : {', '.join(symbols) if symbols else '<none>'}")
+    print(f"import extras kept : {', '.join(extras) if extras else '<none>'}")
+    print(f"upstream signature : fn controls_map({signature})")
+    print("injected name      : h700_controls_map (arity-independent)")
+    if problems:
+        for item in problems:
+            print(f"MISSING: {item}")
+        return 3
+    print("SHAPE OK: the patcher can apply to this snapshot")
+    return 0
+
+
 def apply(source: Path) -> None:
     if not source.is_dir():
         raise RuntimeError("source must be a directory")
@@ -504,7 +565,14 @@ def apply(source: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", required=True, type=Path)
+    parser.add_argument(
+        "--report-shape",
+        action="store_true",
+        help="print the detected anchors and exit without modifying the source",
+    )
     args = parser.parse_args()
+    if args.report_shape:
+        raise SystemExit(report_shape(args.source))
     apply(args.source)
 
 
