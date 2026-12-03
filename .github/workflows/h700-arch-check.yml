@@ -64,6 +64,7 @@ on:
       - "scripts/test-h700-sdc0-fat-vfs-bootstrap.sh"
       - ".github/workflows/h700-arch-check.yml"
       - "scripts/ci-docs-only-gate.sh"
+      - "scripts/check-h700-build-wiring.sh"
       - "scripts/test-ci-docs-only-gate.sh"
   pull_request:
     paths:
@@ -120,6 +121,7 @@ on:
       - "scripts/test-h700-sunxi-mmc-gpt-integration.sh"
       - ".github/workflows/h700-arch-check.yml"
       - "scripts/ci-docs-only-gate.sh"
+      - "scripts/check-h700-build-wiring.sh"
       - "scripts/test-ci-docs-only-gate.sh"
   workflow_dispatch:
 
@@ -175,6 +177,7 @@ jobs:
           sh scripts/test-h700-arch-timer.sh
           sh scripts/test-h700-arch-timer-deadline.sh
           sh scripts/test-h700-timer-irq-integration.sh
+          sh scripts/check-h700-build-wiring.sh
           sh scripts/test-h700-fault-report.sh
           sh scripts/test-h700-fault-uart.sh
           sh scripts/test-h700-bl33-entry-snapshot.sh
