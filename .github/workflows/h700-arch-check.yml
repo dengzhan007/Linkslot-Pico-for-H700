@@ -163,7 +163,6 @@ jobs:
           python3 scripts/test-h700-input-poller.py --cc cc --out /tmp/h700-input-poller
           sh scripts/test-h700-pio-mmu-mapping.sh
           sh scripts/test-h700-gicv2.sh
-          sh scripts/test-h700-irq-vector.sh
           sh scripts/test-h700-data-abort-recovery.sh
           python3 tools/test_inventory_script_safety.py
           python3 tools/test_inspect_h700_fdt.py
@@ -219,6 +218,8 @@ jobs:
         run: |
           sh scripts/build-h700-shim-image.sh --out build/shim-image
           sh scripts/build-h700-shim-image.sh --out build/shim-demo --demo
+      - name: Verify the AArch32 IRQ entry and bridge
+        run: sh scripts/test-h700-irq-vector.sh
 
       - name: Install Unicorn for the shim entry check
         run: python3 -m pip install --quiet unicorn
