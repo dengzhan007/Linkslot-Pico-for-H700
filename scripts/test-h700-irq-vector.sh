@@ -47,17 +47,17 @@ printf '%s\n' "$DISASM" | grep -Eq 'subs[[:space:]]+pc, lr, #0' || {
 }
 
 # Data abort must read DFSR/DFAR; prefetch abort must read IFSR.
-printf '%s\n' "$DISASM" | grep -Eq 'mrc[[:space:]]+p15, #0, r1, c5, c0, #0' || {
+printf '%s\n' "$DISASM" | grep -Eq 'mrc[[:space:]]+p15, #0x?0, r1, c5, c0, #0x?0' || {
     echo "error: data abort entry does not read DFSR" >&2
     printf '%s\n' "$DISASM" >&2
     exit 1
 }
-printf '%s\n' "$DISASM" | grep -Eq 'mrc[[:space:]]+p15, #0, r2, c6, c0, #0' || {
+printf '%s\n' "$DISASM" | grep -Eq 'mrc[[:space:]]+p15, #0x?0, r2, c6, c0, #0x?0' || {
     echo "error: data abort entry does not read DFAR" >&2
     printf '%s\n' "$DISASM" >&2
     exit 1
 }
-printf '%s\n' "$DISASM" | grep -Eq 'mrc[[:space:]]+p15, #0, r1, c5, c0, #1' || {
+printf '%s\n' "$DISASM" | grep -Eq 'mrc[[:space:]]+p15, #0x?0, r1, c5, c0, #0x?1' || {
     echo "error: prefetch abort entry does not read IFSR" >&2
     printf '%s\n' "$DISASM" >&2
     exit 1
