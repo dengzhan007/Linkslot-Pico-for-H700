@@ -826,6 +826,7 @@ SECTIONS
             str(h700_generic_debug_obj), str(stubs_obj),
             str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
             str(uart0_obj), str(wdt_p0_obj),
+            str(p2_mmu_obj), str(p2_mmu_cache_obj),
         ],
         out / "link-wdt-p0-optin-link-only.log",
     )
@@ -912,6 +913,21 @@ SECTIONS
     # Hardware-only finite window candidate (8 feeds / 750M CPU iterations).
     # The fast 2/16 variant above remains the Unicorn control; this longer
     # variant is link-only here and is not run by Unicorn.
+    # P2 step 2 objects: the reviewed section map and the existing branch/cache
+    # decision helper. Both are linked only into the hardware variant above.
+    p2_mmu_obj = out / "h700-p2-mmu.o"
+    run(
+        ["clang", *flags, "-I", str(repo_root / "platform/h700/arch"), "-std=c11",
+         "-c", str(repo_root / "platform/h700/arch/h700_p2_mmu.c"), "-o", str(p2_mmu_obj)],
+        out / "h700-p2-mmu-compile.log",
+    )
+    p2_mmu_cache_obj = out / "h700-p2-mmu-cache.o"
+    run(
+        ["clang", *flags, "-I", str(repo_root / "platform/h700/arch"), "-std=c11",
+         "-c", str(repo_root / "platform/h700/arch/h700_p2_mmu_cache.c"), "-o", str(p2_mmu_cache_obj)],
+        out / "h700-p2-mmu-cache-compile.log",
+    )
+
     p0_hw_elf = out / "lk-bl33-overlay-wdt-p0-hardware-optin.elf"
     p0_hw_map = out / "lk-bl33-overlay-wdt-p0-hardware-optin.map"
     run(
@@ -924,6 +940,7 @@ SECTIONS
             str(h700_generic_debug_obj), str(stubs_obj),
             str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
             str(uart0_obj), str(wdt_p0_obj),
+            str(p2_mmu_obj), str(p2_mmu_cache_obj),
         ],
         out / "link-wdt-p0-hardware-optin-link-only.log",
     )
