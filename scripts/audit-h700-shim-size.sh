@@ -35,10 +35,12 @@ measure() {
     name=$1
     shift
     elf="$OUT/$name.elf"
+    objs=""
+    for obj in "$@"; do objs="$objs $OUT/$obj"; done
     $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
         -Wl,-T,"$ROOT/platform/h700/boot/tests/h700_shim_size_audit.ld" \
         -Wl,--gc-sections -Wl,-e,h700_shim_size_audit -Wl,-u,h700_shim_size_audit \
-        "$@" -o "$elf"
+        $objs -o "$elf"
     end_hex="$($NM "$elf" | awk '$3=="_end_audit"{print $1}')"
     [ -n "$end_hex" ] || { echo "error: _end_audit missing in $name" >&2; exit 2; }
     printf '%s %s\n' "$((0x$end_hex - 0x4a000000))" "$end_hex"
