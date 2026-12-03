@@ -51,3 +51,17 @@ H700_FAULT undefined fsr=0x00000000 far=0x00000000
 预取行的 `unclassified` 是刻意的：IFSR 还没有审查过的映射，不猜。
 
 CI 断言（`scripts/test-h700-irq-vector.sh`）：五个入口符号存在；三处 `mrc` 分别读 DFSR/DFAR/IFSR；至少三条 `R_ARM_CALL → h700_fault_bridge_report` 重定位；寄存器保存；IRQ 以 `subs pc, lr, #0` 返回。桥接本身的分类与行格式由 host 回归覆盖。
+
+## 6. 诊断行的 UART 落地（2026-12-03）
+
+`platform/h700/runtime/h700_fault_uart.{h,c}` 把桥接的输出接到既有 inherited-state UART0 writer：`h700_fault_uart_install()` 注册 reporter，逐字节 `h700_uart0_putc_inherited()`；写入失败即停止该行，不重试、不配置任何寄存器。
+
+host 回归 `platform/h700/runtime/tests/h700_fault_uart_test.c` 用 `H700_UART0_HOST_TEST` 把 MMIO 换成两个钩子（`USR` 恒报 `TFNF`，`THR` 写入被捕获），断言捕获到的字节流**逐字节等于**：
+
+```
+H700_FAULT data translation-page write fsr=0x00000807 far=0x40001000
+```
+
+并断言卸载 reporter 后不再写任何字节。
+
+这让"故障 → 分类 → 一行诊断 → UART"在 host 上完整闭环；仍未包含的是真实 UART 时序（轮询上限、FIFO 背压）与向量页安装。
