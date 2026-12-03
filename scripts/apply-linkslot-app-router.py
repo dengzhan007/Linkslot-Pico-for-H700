@@ -280,9 +280,21 @@ def apply_app_patch(source: Path) -> None:
                 match action {
 """
     content = replace_once(content, shelf_start, shelf_new, "Shelf phase entry")
-    shelf_end = "            },\n            Phase::Inserting { .. } if action == Action::Eject => self.eject(),\n"
-    shelf_end_new = "                }\n            }\n            Phase::Inserting { .. } if action == Action::Eject => self.eject(),\n"
-    content = replace_once(content, shelf_end, shelf_end_new, "Shelf phase exit")
+    # The shelf arm's successor differs between snapshots: 1.0.49 goes straight
+    # to the guarded Inserting arm, 1.1.15 inserts Arcade/Service arms first.
+    # Both successors are unique, so try each and keep the arm-ending brace.
+    shelf_successors = (
+        "            },\n            Phase::Inserting { .. } if action == Action::Eject => self.eject(),\n",
+        "            },\n            // 主界面：所有键都在这里消化，绝不落到书架的翻架/启动/返回分支。\n",
+    )
+    shelf_patched = False
+    for successor in shelf_successors:
+        if content.count(successor) == 1:
+            content = content.replace(successor, "                }\n" + successor, 1)
+            shelf_patched = True
+            break
+    if not shelf_patched:
+        raise RuntimeError("cannot isolate the Shelf arm exit on this snapshot")
 
     playing_start = "            Phase::Playing { .. } => match action {\n"
     playing_new = """            Phase::Playing { .. } => {
