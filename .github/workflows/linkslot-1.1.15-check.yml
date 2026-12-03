@@ -10,6 +10,10 @@ on:
   push:
     paths:
       - "scripts/apply-linkslot-platform-remap.py"
+      - "scripts/apply-linkslot-input-poll-into.py"
+      - "scripts/apply-linkslot-render-core.py"
+      - "scripts/apply-linkslot-h700-frontend-core.py"
+      - "scripts/apply-linkslot-app-router.py"
       - "scripts/check-linkslot-overlay-anchors.sh"
       - ".github/workflows/linkslot-1.1.15-check.yml"
 
