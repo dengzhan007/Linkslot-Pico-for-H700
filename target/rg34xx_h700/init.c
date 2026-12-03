@@ -1,3 +1,4 @@
+#include "../../platform/h700/arch/h700_p2_mmu.h"
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
 #include "../../platform/h700/runtime/lk_heap_service.h"
 
@@ -300,6 +301,37 @@ void h700_minimal_boot(void)
     h700_diag_emit("DIAG_CTR", h700_p2_ctr());
     (void)_dputs("DIAG_CNTFRQ?\n");
     h700_diag_emit("DIAG_CNTFRQ", h700_p2_cntfrq());
+#endif
+
+#if defined(H700_P2_MMU_ENABLE) && H700_P2_MMU_ENABLE
+    /*
+     * P2 step 2: install the reviewed section map and enable MMU + caches.
+     *
+     * The table is built at H700_P2_MMU_TABLE_BASE, inside the isolated DRAM
+     * window the P1 supplementary test exercised, never inside the 32 KiB
+     * extent. Every step is announced first: if the machine faults or resets,
+     * the last printed line names the step responsible.
+     */
+    {
+        volatile unsigned int *table =
+            (volatile unsigned int *)(H700_P2_MMU_TABLE_BASE);
+        unsigned int after;
+
+        (void)_dputs("H700_MMU_BEGIN\n");
+        h700_p2_build_table((unsigned int *)table);
+        h700_diag_emit("MMU_TABLE_DEV",
+                       h700_p2_table_deviation_count((const unsigned int *)table));
+        (void)_dputs("H700_MMU_ENABLE?\n");
+        after = h700_p2_enable_mmu(H700_P2_MMU_TABLE_BASE);
+        h700_diag_emit("DIAG_SCTLR_MMU", after);
+
+        /* Identity mapping means the canary keeps its physical address; a
+         * mismatch here would mean translation or cache behaviour is wrong. */
+        *((volatile unsigned int *)(H700_P2_MMU_CANARY_BASE)) = 0x5a5a1234u;
+        h700_diag_emit("MMU_CANARY",
+                       *((volatile unsigned int *)(H700_P2_MMU_CANARY_BASE)));
+        (void)_dputs("H700_MMU_END\n");
+    }
 #endif
 
     /* Last on purpose: this is the only access here whose bus behaviour has
