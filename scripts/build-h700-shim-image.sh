@@ -31,7 +31,7 @@ $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
 
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
 
-$READELF -h "$OUT/shim.elf" | grep -q 'Entry point address: *0x4a000000' || {
+$READELF -h "$OUT/shim.elf" | grep -qi 'Entry point address: *0x4a000000' || {
     echo "error: shim entry point is not 0x4a000000" >&2
     $READELF -h "$OUT/shim.elf" >&2
     exit 1
