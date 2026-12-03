@@ -26,18 +26,24 @@ $NM "$OUT/irq_entry.o" | grep -q ' T h700_irq_entry$' || {
     exit 1
 }
 
-DISASM="$($OBJDUMP -d "$OUT/irq_entry.o")"
+DISASM="$($OBJDUMP -dr "$OUT/irq_entry.o")"
+
 printf '%s\n' "$DISASM" | grep -Eq 'subs[[:space:]]+pc, lr, #0' || {
     echo "error: IRQ entry does not return through SPSR" >&2
     printf '%s\n' "$DISASM" >&2
     exit 1
 }
-printf '%s\n' "$DISASM" | grep -Eq 'bl[[:space:]]+.*h700_irq_bridge_dispatch' || {
+
+# The call is unresolved in a relocatable object, so assert on the relocation.
+printf '%s\n' "$DISASM" | grep -Eq 'R_ARM_(CALL|JUMP24|THM_CALL).*h700_irq_bridge_dispatch' || {
     echo "error: IRQ entry does not call the C bridge" >&2
+    printf '%s\n' "$DISASM" >&2
     exit 1
 }
-printf '%s\n' "$DISASM" | grep -Eq 'push[[:space:]]+\{r0, r1, r2, r3, r12, lr\}' || {
+
+printf '%s\n' "$DISASM" | grep -Eiq '(push|stmdb)[[:space:]].*r0.*r1.*r2.*r3.*r12.*lr' || {
     echo "error: IRQ entry does not preserve caller-saved registers" >&2
+    printf '%s\n' "$DISASM" >&2
     exit 1
 }
 
