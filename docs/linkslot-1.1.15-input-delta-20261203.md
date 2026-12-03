@@ -51,3 +51,15 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 ## 6. 不改 pin
 
 `integration/linkslot/upstream-snapshot.sha` 仍为 `6122c8f…`。移动它之前必须先完成：overlay dry-run、no_std crate 同步、输入/存档/核心选择回归、完整 Frontend CI。本审计只是把差异讲清楚，不构成导入。
+
+## 7. overlay 已按审计解耦（2026-12-03）
+
+`scripts/apply-linkslot-platform-remap.py` 不再依赖上游的两处形状：
+
+1. **import**：按符号列表解析 `use slot_store::{...}`，保留四个必需符号之外的额外项（1.1.15 的 `Modifier` 会被原样保留）。对 1.0.49 生成的行与之前逐字符相同。
+2. **controls_map**：注入自己的 `h700_controls_map(controls, physical, buttons)`，并删除上游同名函数，因此上游是两参（1.0.49）还是三参（1.1.15，多了 `held`）都不再影响补丁。
+3. **`--report-shape`**：只读模式，打印快照 SHA、是否 pin、import 符号与额外项、上游 `controls_map` 签名，以及缺失的锚点；不改文件，用于 1.1.15 的 dry-run。
+
+**验证：** H700 Linkslot 1.0.49 runtime slices #203（run 47046721729）success——overlay 应用成功、完整 Frontend 编译通过；锚点检查器在本地对 1.0.49 报 PASS、对 1.1.15 报 DRIFT（见 §6）。
+
+**仍未做：** 没有把 pin 移向 1.1.15；也没有把上游 `held` 的组合键语义实现进 overlay（当前行为与 1.0.49 一致，`held` 仅作为签名兼容被忽略）。导入前需要单独评审组合键移植。
