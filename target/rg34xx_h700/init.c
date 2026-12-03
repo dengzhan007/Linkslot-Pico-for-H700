@@ -81,8 +81,16 @@ static void h700_wdt_p0_bounded_delay(uint32_t iterations)
  *
  * Why the diagnostic set stops where it does
  * ------------------------------------------
- * platform_init_mmu_mappings() installs exactly four identity sections before
- * this code runs (platform/h700/arch/h700_pio_mmu_mapping.c):
+ * In the NORMAL LK boot, platform_init_mmu_mappings() would install four
+ * identity sections (platform/h700/arch/h700_pio_mmu_mapping.c). It does NOT
+ * run on this minimal path: kmain()'s H700_MINIMAL_BOOT branch calls
+ * h700_minimal_boot() directly and never reaches arch_early_init(), so the MMU
+ * stays off. Measured on 2026-12-03: SCTLR=0x30c00822 (M=0, C=0, I=0), i.e.
+ * every access below is a plain physical address, not a translated one. The
+ * windows listed are the ones the normal path maps; they are documented here
+ * as the address contract, not as a claim that translation is active.
+ *
+ * Windows (normal-path mapping, 1 MiB sections):
  *
  *   0x40000000 .. 0x80000000   1 GiB DRAM, normal write-back
  *   0x03000000 .. 0x03100000   SYS_CFG / PIO / CCU / GIC / timer, Device/XN
