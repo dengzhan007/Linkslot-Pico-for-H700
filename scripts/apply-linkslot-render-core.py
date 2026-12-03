@@ -61,7 +61,9 @@ def main() -> int:
 
     root_manifest = source / "Cargo.toml"
     if 'version = "1.0.49"' not in root_manifest.read_text(encoding="utf-8"):
-        raise SystemExit("source tree is not the pinned Linkslot 1.0.49 snapshot")
+        if os.environ.get("H700_LINKSLOT_ALLOW_UNPINNED") != "1":
+            raise SystemExit("source tree is not the pinned Linkslot 1.0.49 snapshot")
+        print("WARNING: source tree is not the pinned snapshot (probe mode)")
 
     if not (crate / "Cargo.toml").is_file() or not (crate / "src/lib.rs").is_file():
         raise SystemExit("render-core crate is incomplete")
