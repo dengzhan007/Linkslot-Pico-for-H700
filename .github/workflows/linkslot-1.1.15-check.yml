@@ -74,6 +74,7 @@ jobs:
       - name: Materialize the no_std slot-i18n package (probe)
         continue-on-error: true
         run: |
+          rustup target add armv7a-none-eabi
           python3 scripts/audit-slot-i18n-nostd.py \
             --source .ci/next \
             --out build/slot-i18n \
