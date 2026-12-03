@@ -20,6 +20,7 @@
 static uint8_t raw_storage[WINDOW_BYTES + 64u];
 static uint32_t dram[LINES][LINE_WORDS];
 static uint32_t base32;
+static uint8_t *base_ptr;
 static int clean_enabled;
 static int clean_calls;
 static int invalidate_calls;
@@ -38,7 +39,7 @@ static int line_of(uint32_t address)
 
 static uint8_t *line_ptr(int line)
 {
-    return (uint8_t *)(uintptr_t)(base32 + (uint32_t)line * H700_P2_COHERENCE_LINE);
+    return base_ptr + (size_t)line * H700_P2_COHERENCE_LINE;
 }
 
 static void reset_model(void)
@@ -85,6 +86,7 @@ int main(void)
     int failures = 0;
     uint32_t line;
 
+    base_ptr = buf;
     base32 = (uint32_t)(uintptr_t)buf;
     ops.context = 0;
     ops.clean_line = model_clean;
