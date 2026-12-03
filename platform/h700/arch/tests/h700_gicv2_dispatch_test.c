@@ -22,7 +22,6 @@ static uint32_t g_cpu[CPU_WORDS];
 static unsigned g_bad_access;
 static unsigned g_handler_calls;
 static uint32_t g_handler_irq;
-static int g_eoi_before_handler;
 static int g_handler_saw_eoi;
 
 static uint32_t fake_read(void *context, uint32_t address)
