@@ -51,25 +51,18 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 
 ## 分支地图与清理状态
 
+2026-12-03 核对：远端实际存在 6 条分支。
+
 | 分支 | 处理 |
 |---|---|
 | `porting/linkslot-1.0.45-feasibility` | **当前工作分支，保留** |
 | `upstream/linkslot` | 最新三分支只读源码归档（main/test 1.1.15、DEV 1.1.18）；H700 已验证 overlay pin 独立固定为 1.0.49，保留 |
-| `reports` | 专项审计报告与证据归档，保留 |
+| `reports` | 专项审计报告与证据归档，被 16 篇文档引用，保留 |
 | `main` | 独立的 geometry-only SPL 历史/验证线，含当前分支没有的提交，保留 |
-| `audit/rg34xx-ion-drm-followup-20261122` | 有 23 个当前分支未包含的提交，PR #14 仍开，暂保留 |
-| `porting/rg34xx-stock-bootimg-path-20261122` | 有 84 个当前分支未包含的提交，PR #15 仍开，暂保留 |
-| `audit/inspect-rg34xx-report-20261122` | 临时报告检查线；清理前文件树与当前分支相同、无 PR；当前差异仅为本次文档整理，另有 9 个独有历史提交；**冗余删除候选，删除前确认无需保留提交链** |
-| `porting/linkslot-1.0.36-feasibility` | 当前分支的祖先，独有提交 0；PR #16 已因 1.0.36 基线过时而关闭，**冗余删除候选** |
+| `audit/rg34xx-ion-drm-followup-20261122` | 23 个当前分支未包含的提交，PR #14 仍开，保留。独有内容：`docs/rg34xx-drm-smc-binary-audit.md`（当前分支没有）；直接并入会绕过 PR #14 的审查，因此待 PR 结论后再处理 |
+| `porting/rg34xx-stock-bootimg-path-20261122` | 84 个当前分支未包含的提交，PR #15 仍开，保留 |
 
-最后两条远端 ref 在本次整理时仍存在；当前 GitHub 连接仅提供读取/提交文件及更新 ref 的能力，没有删除分支的操作，因此尚未实际删除。确认后可在仓库本地执行：
-
-```sh
-git push origin --delete audit/inspect-rg34xx-report-20261122
-git push origin --delete porting/linkslot-1.0.36-feasibility
-```
-
-不要删除 `reports` 或 `upstream/linkslot`，也不要在未审查 PR #14/#15 的独有提交前删除对应分支。
+先前列为删除候选的 `audit/inspect-rg34xx-report-20261122` 与 `porting/linkslot-1.0.36-feasibility` **已在远端不存在**（后者对应 PR #16，已关闭），本节不再提供删除命令。不要删除 `reports` 或 `upstream/linkslot`，也不要在未审查 PR #14/#15 的独有提交前删除对应分支。
 
 ## 仓库地图
 
@@ -109,6 +102,14 @@ git push origin --delete porting/linkslot-1.0.36-feasibility
 - [CPU 时钟源审计](h700-cpux-clock-source-audit.md)
 - [显示刷新策略](h700-display-refresh-policy.md)
 - [RG34XX 硬件基线](rg34xx-hardware-profile.md)
+
+**B 侧 host 模块（2026-12-03）**
+- [GICv2 与中断分发](h700-gicv2-20261203.md)
+- [Timer deadline 层](h700-arch-timer-deadline-20261203.md)
+- [故障分类与 UART 落地](h700-fault-report-20261203.md)
+- [P2 MMU / cache 判定](h700-p2-mmu-cache-20261203.md)
+- [P4 shim 载荷与 b-demo 联调](h700-shim-payload-20261203.md)
+- [MMC 板级 profile 与 CSD 期望契约](h700-mmc-board-profile.md)
 
 **上游与产品**
 - [Linkslot 上游基线](upstream-baselines.md)
