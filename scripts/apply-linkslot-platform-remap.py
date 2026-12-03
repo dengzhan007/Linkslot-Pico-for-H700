@@ -455,11 +455,18 @@ def patch_session(source: Path) -> None:
         "matches!(platform, Platform::Md | Platform::Sfc)",
         "Session display chord platform",
     )
-    feed = replace_once(
-        feed,
-        "self.remap.feed_with(ev, layout, &self.controls)",
-        "self.remap.feed_with_platform(ev, layout, &self.controls, platform)",
-        "Session platform-aware remapper call",
+    # 1.0.49 passes &self.controls; 1.1.15 passes a local &controls chosen by
+    # fallback_only(). Capture whatever expression is there and add the
+    # platform argument.
+    call = re.search(r"self\.remap\.feed_with\(ev, layout, &([A-Za-z0-9_.]+)\)", feed)
+    if call is None:
+        raise RuntimeError("cannot isolate Session remapper call")
+    feed = (
+        feed[: call.start()]
+        + "self.remap.feed_with_platform(ev, layout, &"
+        + call.group(1)
+        + ", platform)"
+        + feed[call.end() :]
     )
     feed = replace_once(
         feed,
