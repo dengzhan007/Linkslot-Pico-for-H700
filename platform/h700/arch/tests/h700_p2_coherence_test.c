@@ -1,13 +1,11 @@
 /* Host regression for the P2 coherence check.
  *
- * No real cache exists here. The model is deliberately minimal: `shadow` is the
- * memory the module actually reads and writes (the "cached view"), `dram` is the
- * backing store. clean copies a line shadow->dram; invalidate copies it back
- * dram->shadow, which is exactly what an invalidate does to the next read.
+ * The module is given a real 4 KiB buffer (it dereferences the pointer), and the
+ * cache model works on that same buffer: `clean` copies a line buffer->dram,
+ * `invalidate` copies it dram->buffer, which is what the next read would see.
  *
- * With that model the sequence is discriminating: if the clean is a no-op, the
- * invalidate overwrites the written pattern with stale DRAM, and the final
- * read-back must report mismatches.
+ * The negative control matters: with the clean disabled, the invalidate replaces
+ * the written pattern with stale DRAM and the check must report mismatches.
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -16,13 +14,12 @@
 #include "h700_p2_coherence.h"
 
 #define LINES 64u
-#define WORDS_PER_LINE 16u
 #define LINE_WORDS (H700_P2_COHERENCE_LINE / 4u)
-#define WINDOW_BASE 0x7f000000u
 #define WINDOW_BYTES (LINES * H700_P2_COHERENCE_LINE)
 
-static uint32_t dram[LINES][WORDS_PER_LINE];
-static uint32_t shadow[LINES][WORDS_PER_LINE];
+static uint8_t raw_storage[WINDOW_BYTES + 64u];
+static uint32_t dram[LINES][LINE_WORDS];
+static uint32_t base32;
 static int clean_enabled;
 static int clean_calls;
 static int invalidate_calls;
@@ -30,17 +27,24 @@ static int barrier_calls;
 
 static int line_of(uint32_t address)
 {
-    if (address < WINDOW_BASE)
+    uint32_t offset;
+    if (address < base32)
         return -1;
-    if (address >= WINDOW_BASE + WINDOW_BYTES)
+    offset = address - base32;
+    if (offset >= WINDOW_BYTES)
         return -1;
-    return (int)((address - WINDOW_BASE) / H700_P2_COHERENCE_LINE);
+    return (int)(offset / H700_P2_COHERENCE_LINE);
+}
+
+static uint8_t *line_ptr(int line)
+{
+    return (uint8_t *)(uintptr_t)(base32 + (uint32_t)line * H700_P2_COHERENCE_LINE);
 }
 
 static void reset_model(void)
 {
     memset(dram, 0, sizeof(dram));
-    memset(shadow, 0, sizeof(shadow));
+    memset(raw_storage, 0, sizeof(raw_storage));
     clean_calls = 0;
     invalidate_calls = 0;
     barrier_calls = 0;
@@ -54,7 +58,7 @@ static void model_clean(void *context, uint32_t address)
     ++clean_calls;
     if (line < 0 || !clean_enabled)
         return;
-    memcpy(dram[line], shadow[line], H700_P2_COHERENCE_LINE);
+    memcpy(dram[line], line_ptr(line), H700_P2_COHERENCE_LINE);
 }
 
 static void model_invalidate(void *context, uint32_t address)
@@ -64,8 +68,7 @@ static void model_invalidate(void *context, uint32_t address)
     ++invalidate_calls;
     if (line < 0)
         return;
-    /* The cached copy is dropped; the next read sees DRAM. */
-    memcpy(shadow[line], dram[line], H700_P2_COHERENCE_LINE);
+    memcpy(line_ptr(line), dram[line], H700_P2_COHERENCE_LINE);
 }
 
 static void model_barrier(void *context)
@@ -76,20 +79,22 @@ static void model_barrier(void *context)
 
 int main(void)
 {
+    uint8_t *buf = (uint8_t *)(((uintptr_t)raw_storage + 63u) & ~(uintptr_t)63u);
     struct h700_p2_cache_ops ops;
     uint32_t mismatches;
     int failures = 0;
     uint32_t line;
 
+    base32 = (uint32_t)(uintptr_t)buf;
     ops.context = 0;
     ops.clean_line = model_clean;
     ops.invalidate_line = model_invalidate;
     ops.barrier = model_barrier;
 
     /* 1. Correct sequence: clean pushes the pattern to DRAM, invalidate drops the
-     *    cached copy, so the re-read must come from DRAM and match. */
+     *    buffer copy, so the re-read must come from DRAM and match. */
     reset_model();
-    mismatches = h700_p2_coherence_check(WINDOW_BASE, WINDOW_BYTES, &ops);
+    mismatches = h700_p2_coherence_check(buf, WINDOW_BYTES, &ops);
     if (mismatches != 0u) {
         printf("FAIL: correct clean+invalidate reported %u mismatches\n", mismatches);
         ++failures;
@@ -111,32 +116,31 @@ int main(void)
         }
     }
 
-    /* 2. Broken clean: invalidate then overwrites the pattern with stale DRAM and
-     *    the check must report mismatches. */
+    /* 2. Broken clean: the invalidate restores stale DRAM over the pattern. */
     reset_model();
     clean_enabled = 0;
-    mismatches = h700_p2_coherence_check(WINDOW_BASE, WINDOW_BYTES, &ops);
+    mismatches = h700_p2_coherence_check(buf, WINDOW_BYTES, &ops);
     if (mismatches == 0u) {
         printf("FAIL: a clean that writes nothing must be detected\n");
         ++failures;
     }
 
     /* 3. Argument validation. */
-    if (h700_p2_coherence_check(WINDOW_BASE, WINDOW_BYTES, 0) != 0xffffffffu) {
+    if (h700_p2_coherence_check(buf, WINDOW_BYTES, 0) != 0xffffffffu) {
         printf("FAIL: null ops must be rejected\n");
         ++failures;
     }
     ops.clean_line = 0;
-    if (h700_p2_coherence_check(WINDOW_BASE, WINDOW_BYTES, &ops) != 0xffffffffu) {
+    if (h700_p2_coherence_check(buf, WINDOW_BYTES, &ops) != 0xffffffffu) {
         printf("FAIL: missing clean callback must be rejected\n");
         ++failures;
     }
     ops.clean_line = model_clean;
-    if (h700_p2_coherence_check(WINDOW_BASE, WINDOW_BYTES - 32u, &ops) != 0xffffffffu) {
+    if (h700_p2_coherence_check(buf, WINDOW_BYTES - 32u, &ops) != 0xffffffffu) {
         printf("FAIL: a partial line window must be rejected\n");
         ++failures;
     }
-    if (h700_p2_coherence_check(WINDOW_BASE + 8u, WINDOW_BYTES, &ops) != 0xffffffffu) {
+    if (h700_p2_coherence_check(buf + 8u, WINDOW_BYTES, &ops) != 0xffffffffu) {
         printf("FAIL: an unaligned window must be rejected\n");
         ++failures;
     }

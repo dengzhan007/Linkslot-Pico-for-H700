@@ -17,7 +17,7 @@
  * the clean did not cover the window, the mapping is not what we think it is, or
  * the cache line size assumption is wrong - each of which is worth knowing.
  *
- * The cache operations are injected as callbacks so the ordering and the
+ * `base` is a real buffer: the target passes its physical scratch page, host\n * tests pass an aligned 4 KiB array, so the same code is exercised on both.\n *\n * The cache operations are injected as callbacks so the ordering and the
  * line walk are host-testable; only the CP15 primitives themselves are target-
  * only. Nothing outside [base, base+bytes) is touched and no MVA outside the
  * window is ever passed to a callback.
@@ -37,7 +37,7 @@ uint32_t h700_p2_coherence_pattern(uint32_t index);
 
 /* Returns the number of mismatching words, or UINT32_MAX on invalid arguments
  * (including a window that is not a whole number of 64-byte lines). */
-uint32_t h700_p2_coherence_check(uint32_t base, uint32_t bytes,
+uint32_t h700_p2_coherence_check(void *base, uint32_t bytes,
                                  const struct h700_p2_cache_ops *ops);
 
 #if defined(__arm__) && !defined(__aarch64__)

@@ -3,12 +3,14 @@
  */
 #include "h700_p2_coherence.h"
 
+#include <stdint.h>
+
 uint32_t h700_p2_coherence_pattern(uint32_t index)
 {
     return 0x5a5a0000u | (index & 0xffffu);
 }
 
-static uint32_t window_is_valid(uint32_t base, uint32_t bytes)
+static uint32_t window_is_valid(uintptr_t base, uint32_t bytes)
 {
     if (base == 0u || bytes == 0u)
         return 0u;
@@ -19,9 +21,10 @@ static uint32_t window_is_valid(uint32_t base, uint32_t bytes)
     return 1u;
 }
 
-uint32_t h700_p2_coherence_check(uint32_t base, uint32_t bytes,
+uint32_t h700_p2_coherence_check(void *base, uint32_t bytes,
                                  const struct h700_p2_cache_ops *ops)
 {
+    uintptr_t start = (uintptr_t)base;
     volatile uint32_t *window = (volatile uint32_t *)base;
     uint32_t words;
     uint32_t lines;
@@ -31,7 +34,7 @@ uint32_t h700_p2_coherence_check(uint32_t base, uint32_t bytes,
 
     if (ops == 0 || ops->clean_line == 0 || ops->invalidate_line == 0)
         return 0xffffffffu;
-    if (!window_is_valid(base, bytes))
+    if (!window_is_valid(start, bytes))
         return 0xffffffffu;
 
     words = bytes / 4u;
@@ -41,12 +44,12 @@ uint32_t h700_p2_coherence_check(uint32_t base, uint32_t bytes,
         window[index] = h700_p2_coherence_pattern(index);
 
     for (line = 0u; line < lines; ++line)
-        ops->clean_line(ops->context, base + line * H700_P2_COHERENCE_LINE);
+        ops->clean_line(ops->context, (uint32_t)(start + line * H700_P2_COHERENCE_LINE));
     if (ops->barrier != 0)
         ops->barrier(ops->context);
 
     for (line = 0u; line < lines; ++line)
-        ops->invalidate_line(ops->context, base + line * H700_P2_COHERENCE_LINE);
+        ops->invalidate_line(ops->context, (uint32_t)(start + line * H700_P2_COHERENCE_LINE));
     if (ops->barrier != 0)
         ops->barrier(ops->context);
 

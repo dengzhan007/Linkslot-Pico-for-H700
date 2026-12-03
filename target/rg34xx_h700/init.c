@@ -364,7 +364,7 @@ void h700_minimal_boot(void)
 
         (void)_dputs("H700_COHERENCE_BEGIN\n");
         h700_diag_emit("SCRATCH_COHERENT_BAD",
-                       h700_p2_coherence_check(0x7f000000u, 0x00001000u, &ops));
+                       h700_p2_coherence_check((void *)0x7f000000u, 0x00001000u, &ops));
         (void)_dputs("H700_COHERENCE_END\n");
     }
 #endif
