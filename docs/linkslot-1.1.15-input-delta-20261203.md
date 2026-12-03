@@ -82,3 +82,17 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 - H700 Linkslot 1.0.49 runtime slices **#207**（run 47049391850）：**success**，证明 pin 侧生成结果未被改变。
 
 **仍未做：** 没有针对 chord 的**行为用例**（需要构造带 modifier 的 Binding 并断言按下顺序）；`upstream-snapshot.sha` 仍未移动。行为回归应在真正导入前补上。
+
+## 9. 其余 overlay 的探测结果（2026-12-03）
+
+1.1.15 通道（run 47051161212，#9）在跑完 remap overlay、`cargo check`、注入用例之后，增加了一步**非阻塞探测**：用 `H700_LINKSLOT_ALLOW_UNPINNED=1` 运行 `apply-linkslot-input-poll-into.py`。
+
+| overlay | 对 1.1.15 的结果 |
+|---|---|
+| `apply-linkslot-platform-remap.py` | 应用成功、`cargo check -p slot` 通过、注入用例 4 passed（含 chord 用例） |
+| `apply-linkslot-input-poll-into.py` | 探测应用成功（`Applied reusable InputSource batches ...`） |
+| `apply-linkslot-app-router.py` / `apply-linkslot-render-core.py` / `apply-linkslot-h700-frontend-core.py` | **未探测**：它们还需要本仓库的持久 crate 目录（`--crate` / `--crate-root`），属于另一条链路 |
+
+`input-poll-into` 的"应用成功"只说明两版文本锚点都在；它注入的 `poll_into` 是本项目在 1.0.49 侧的扩展，1.1.15 是否具备对应 API 尚未验证，因此这一步保持 informational，不计入通过判据。
+
+**仍未做：** 三个需要持久 crate 目录的 overlay 的 1.1.15 探测；以及 1.1.15 的 H700 平台白名单与 Turbo 键确认。

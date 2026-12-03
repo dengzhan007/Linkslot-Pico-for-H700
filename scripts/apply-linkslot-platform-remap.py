@@ -696,7 +696,7 @@ def apply(source: Path, allow_unpinned: bool = False) -> None:
         "crates/slot/src/input/remap.rs",
         "crates/slot/src/session.rs",
     )
-    print("Applied platform-scoped remapping to the isolated Linkslot 1.0.49 Session:")
+    print(f"Applied platform-scoped remapping to snapshot {snapshot[:8]}:")
     print(changed)
     print("Session retains its single Remap -> Gestures -> Action pipeline.")
 
