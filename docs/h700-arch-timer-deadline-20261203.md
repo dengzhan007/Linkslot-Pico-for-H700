@@ -30,3 +30,13 @@
 - 没有写 `CNTV_CTL`（IMASK/ENABLE）、没有使能定时器中断、没有改 `CNTFRQ`：这些属于 board bring-up，需要单独证据与授权。
 - 没有接 PPI 10/11/13/14 的 GIC 配置；与 GIC 的联合验证要在向量与中断通路具备后进行。
 - 无实机证据；B 阶段仍未开始。
+
+## 5. 与 GIC 的联合时序（host）
+
+`platform/h700/runtime/tests/h700_timer_irq_integration_test.c` 把三块拼起来跑一个"调度 tick"：假计数器 + 假 GIC 寄存器文件，1 ms 周期。
+
+断言序列：截止前不触发 → 到期时 `GICC_IAR` 返回该 PPI → `dispatch_once` 调用 handler → handler 内**重编程**下一个截止 → handler 返回后才写 `EOI` → 两轮后比较寄存器推进到 3 ms → spurious 不产生假 tick → 全程无越界访问。
+
+中断号取 DT 里列出的 arch-timer PPI 之一（13/14/11/10）并仅作不透明 ID 使用：**哪个 PPI 对应哪个 timer 是板级映射决定**，不在本测试里断言。
+
+这验证的是 C 层契约（顺序、重编程、EOI 时机），不涉及向量表、VBAR、GIC 分组策略或任何硅片行为。
