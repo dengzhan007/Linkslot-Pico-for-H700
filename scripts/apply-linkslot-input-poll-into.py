@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 from pathlib import Path
 
@@ -155,9 +156,11 @@ def apply(source: Path) -> None:
         raise RuntimeError("source must be a directory")
     snapshot = run_git(source, "rev-parse", "HEAD")
     if snapshot != PINNED_SNAPSHOT:
-        raise RuntimeError(
-            f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
-        )
+        if os.environ.get("H700_LINKSLOT_ALLOW_UNPINNED") != "1":
+            raise RuntimeError(
+                f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
+            )
+        print(f"WARNING: unpinned snapshot {snapshot} (probe mode)")
     patch_frontend(source)
     patch_device_input(source)
     paths = ["crates/slot/src/frontend.rs", "crates/slot/src/input/device.rs"]
