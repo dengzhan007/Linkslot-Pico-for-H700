@@ -470,6 +470,53 @@ mod h700_platform_remap_tests {
     }
 }
 """
+    if has_held:
+        # Chord behaviour only exists on snapshots whose controls_map takes a
+        # held slice, so the case is injected with the same shape gate.
+        tests += r"""
+
+#[cfg(test)]
+mod h700_chord_tests {
+    use super::Remap;
+    use slot_input::{Btn, RawEvent};
+    use slot_store::{Binding, ButtonLayout, Controls, Device, GameButton, Modifier};
+
+    #[test]
+    fn h700_chord_wins_over_the_plain_row() {
+        let mut controls = Controls::default();
+        controls.set_game(
+            GameButton::A,
+            Binding::with(Modifier::Button(Device::L1), Device::B),
+        );
+
+        let mut chord = Remap::default();
+        assert_eq!(
+            chord.feed_with(RawEvent::Down(Btn::L1), ButtonLayout::Off, &controls),
+            Some(RawEvent::Down(Btn::L1)),
+        );
+        assert_eq!(
+            chord.feed_with(RawEvent::Down(Btn::B), ButtonLayout::Off, &controls),
+            Some(RawEvent::Down(Btn::A)),
+            "holding L1 must arm the chord binding",
+        );
+        assert_eq!(
+            chord.feed_with(RawEvent::Up(Btn::B), ButtonLayout::Off, &controls),
+            Some(RawEvent::Up(Btn::A)),
+        );
+        assert_eq!(
+            chord.feed_with(RawEvent::Up(Btn::L1), ButtonLayout::Off, &controls),
+            Some(RawEvent::Up(Btn::L1)),
+        );
+
+        let mut plain = Remap::default();
+        assert_eq!(
+            plain.feed_with(RawEvent::Down(Btn::B), ButtonLayout::Off, &controls),
+            Some(RawEvent::Down(Btn::B)),
+            "the chord must stay dormant while its modifier is not held",
+        );
+    }
+}
+"""
     if "mod h700_platform_remap_tests" in text:
         raise RuntimeError("H700 platform remap tests already injected")
     text += tests

@@ -57,3 +57,7 @@ jobs:
       - name: cargo check the patched crate
         working-directory: .ci/next
         run: cargo check -p slot --locked
+
+      - name: Run the overlay's remap tests on the patched crate
+        working-directory: .ci/next
+        run: cargo test -p slot --lib h700_ --locked
