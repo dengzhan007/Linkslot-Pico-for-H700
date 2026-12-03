@@ -826,7 +826,6 @@ SECTIONS
             str(h700_generic_debug_obj), str(stubs_obj),
             str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
             str(uart0_obj), str(wdt_p0_obj),
-            str(p2_mmu_obj), str(p2_mmu_cache_obj),
         ],
         out / "link-wdt-p0-optin-link-only.log",
     )
