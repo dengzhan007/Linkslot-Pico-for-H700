@@ -111,15 +111,23 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 
 **结论：** 五个 overlay 里三个可应用到 1.1.15（platform-remap、input-poll、render-core），两个需要真实工作（frontend-core 的 crate 同步、app-router 的 phase 分派移植）。`upstream-snapshot.sha` 仍未移动。
 
-## 11. app-router 已可用；frontend-core 仍卡在 slot-ui（2026-12-03，run 47055632688）
+## 11. app-router 已可用；frontend-core 推进到 ROM scanner 枚举（2026-12-03，run 47056696213）
 
-**app-router：✅ 已可在 1.1.15 应用。** 1.1.15 在 `Shelf` 与 `Inserting` 之间插入了 `Arcade`/`Service` 臂，收尾锚点不再相邻；补丁改为按快照尝试两个已知后继（`Phase::Inserting … Eject` 与 `// 主界面…` 注释行），入口、`Playing`、`QuickMenu` 锚点两版一致。CI 输出：`Applied the phase-aware slot-app-router to the isolated Linkslot 1.0.49 tree:`。
+**app-router：✅ 已可在 1.1.15 应用。** 1.1.15 在 `Shelf` 与 `Inserting` 之间插入了 `Arcade`/`Service` 臂；补丁改为按快照尝试两个已知后继（`Phase::Inserting … Eject` 与 `// 主界面…` 注释行）。入口、`Playing`、`QuickMenu` 锚点两版一致。CI：`Applied the phase-aware slot-app-router…`。
 
-**frontend-core：❌ 两处阻塞。**
+**frontend-core：本轮推进了三层，剩最后一处。**
 
-1. **生成器前置**：`audit-slot-i18n-nostd.py` 会对生成包跑 `cargo check --target armv7a-none-eabi` 与 `--target aarch64-unknown-none`；通道此前未安装这两个 target（已补 `rustup target add armv7a-none-eabi aarch64-unknown-none`）。
-2. **真实漂移**：`slot-ui` 的 QuickMenu re-export 块在 1.1.15 变为
-   `quick_title_face, quick_value_face, QuickMenu, QuickMenuFaces, QuickRow, QuickValue,`，
-   与 1.0.49 的 `QuickMenuFaces, QuickRow, QuickValue, QUICK_CARD_H,` 不同；而 overlay 要补的 `ResumeAction` 在两个快照的上游里都不存在（由 overlay 自行引入）。因此这不是把锚点改宽松就能解决的，需要确认 `ResumeAction` 注入点在新 re-export 结构中的位置。
+1. **slot-i18n 生成**：runtime 工作流会先跑 `audit-slot-i18n-nostd.py`；通道已补这一步，并安装 `armv7a-none-eabi`、`aarch64-unknown-none` 两个 target。
+2. **slot-ui re-export**：1.1.15 在 `QuickValue,` 与 `QUICK_CARD_H,` 之间换行；锚点缩短为两版共有的 `QuickMenuFaces, QuickRow, QuickValue,`，1.0.49 结果逐字符不变。
+3. **当前阻塞：ROM scanner 平台枚举。** 1.1.15 的 `crates/slot-store/src/scan.rs` 已不再引用 `Platform::ALL`（补丁要求 4 处，实际 0 处），改为显式分支：
 
-**判定汇总（五个 overlay）：** platform-remap ✅、input-poll ✅、render-core ✅、app-router ✅、frontend-core ❌（slot-ui re-export）。`upstream-snapshot.sha` 仍未移动。
+```
+Platform::Gba => { … }
+Platform::Gb | Platform::Gbc => { … }
+Platform::Fc | Platform::Sfc | Platform::Md => {}
+Platform::Arcade | Platform::Neogeo => {}
+```
+
+这正是"H700 可见平台白名单"要改的地方：补丁需要按新结构重写枚举与过滤，而不是简单替换 `Platform::ALL`。
+
+**判定汇总：** platform-remap ✅、input-poll ✅、render-core ✅、app-router ✅、frontend-core ❌（scanner 枚举）。`upstream-snapshot.sha` 仍未移动。
