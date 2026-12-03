@@ -196,3 +196,22 @@ CI 实测：镜像 `_end=0x4a001f00`、占 **7,936 B / 32,768**、raw **3,836 B*
 **一个真实的 ABI 坑：** 第一版 `__aeabi_uldivmod` 用 C 结构体返回，AAPCS 会传隐藏结果指针，而 RTABI 的该函数用 `r0-r3` 返回——运行时把除数低字当成了指针，写到了 `0x3e8`。现改为 AArch32 汇编桩（`r0-r3` 归零），并给 `us_to_ticks` 加了"频率是 1 MHz 整数倍"的无除法快路径（24 MHz 走这条），使镜像实际不会调用该桩。
 
 **边界：** 合成外设、无真实 IRQ 异常、无硅片证据；它证明的是软件路径在一个真实 ARM 镜像里能组合运行。
+
+## 13. 一条命令完成 ELF → 容器 → 加载校验（2026-12-03）
+
+`scripts/build-h700-shim-package.sh` 把三步串起来：
+
+```sh
+sh scripts/build-h700-shim-package.sh \
+  --elf build/shim-demo/shim.elf \
+  --load 0x50000000 --entry 0x50000000 \
+  --out build/shim-package
+```
+
+1. `objcopy -O binary` 取裸 payload；
+2. `tools/make-h700-shim-payload.ps1` 生成 64 B 头 + 双 CRC32 的容器；
+3. 编译并运行 `platform/h700/boot/tests/h700_shim_container_check.c`——它用**真实 loader** 加载容器，跳转回调只记录入口、不执行 payload，因此"包打出来但装不进去"会在构建期失败，而不是在卡上失败。
+
+CI 实测（run 47060556752）：`container=build/shim-package/package.bin result=ok jumped=1 entry=0x50000000 payload=3288 size=3352`。容器 3,352 B = 64 B 头 + 3,288 B demo payload，落在 4 KiB 窗口内。
+
+**边界：**校验器只证明容器结构与 CRC 自洽、窗口放得下、入口可跳，不证明 payload 语义、不证明 FAT 路径、也不证明任何槽位所有权。
