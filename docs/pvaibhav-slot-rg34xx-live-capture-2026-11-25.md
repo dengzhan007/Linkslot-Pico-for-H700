@@ -18,7 +18,7 @@ The complete report and files are on the `reports` branch:
 
 Same device, same OS and same Slot process PID (`2842`) were used. UI captured 27 samples across 29.624 s; GAME captured 23 samples across 29.749 s. The user manually entered a game between captures.
 
-The command environment required a local execution copy with fixes. The report lists five defects in the first collector version: ADB `shell sh -c` argument handling (causing remote stdin hangs), CRLF in multiline shell payloads, PowerShell `$Matches` clobbering in IRQ parsing, nested arrays from the IRQ parser call site, and incomplete process/FPS matching. The production script was not changed by that run. The checked-out project branch did not yet contain `tools/collect-pvaibhav-slot-runtime.ps1`; this tool must be added and regression-checked before it is reused.
+The command environment required a local execution copy with fixes. The report lists five defects in the first collector version: ADB `shell sh -c` argument handling (causing remote stdin hangs), CRLF in multiline shell payloads, PowerShell `$Matches` clobbering in IRQ parsing, nested arrays from the IRQ parser call site, and incomplete process/FPS matching. The production script was not changed by that run. The checked-out project branch did not yet contain `tools/collect-pvaibhav-slot-runtime.ps1`; this tool must be added and regression-checked before it is reused. **2026-12-03:** the script is now tracked at `tools/collect-pvaibhav-slot-runtime.ps1` (parameterised, no hard-coded serial or host path); it has not been exercised against a device since the fixes, so treat it as untested until that happens.
 
 ## Live display observations
 

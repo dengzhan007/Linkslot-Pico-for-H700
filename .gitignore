@@ -11,3 +11,9 @@
 # Local tooling
 .DS_Store
 Thumbs.db
+
+# Local read-only capture working copies (evidence lives on the reports branch)
+/rg34xx-gpio-debugfs-20261126b/
+/rg34xx-gpio-debugfs-20261126b-partial/
+/rg34xx-pio-capture/
+/reports/
