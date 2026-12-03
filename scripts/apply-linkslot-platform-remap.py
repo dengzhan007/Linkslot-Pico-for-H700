@@ -528,13 +528,18 @@ def report_shape(source: Path) -> int:
     return 0
 
 
-def apply(source: Path) -> None:
+def apply(source: Path, allow_unpinned: bool = False) -> None:
     if not source.is_dir():
         raise RuntimeError("source must be a directory")
     snapshot = run_git(source, "rev-parse", "HEAD")
     if snapshot != PINNED_SNAPSHOT:
-        raise RuntimeError(
-            f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
+        if not allow_unpinned:
+            raise RuntimeError(
+                f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
+            )
+        print(
+            f"WARNING: applying to unpinned snapshot {snapshot} "
+            f"(pinned baseline is {PINNED_SNAPSHOT})"
         )
 
     patch_remapper(source)
@@ -570,10 +575,15 @@ def main() -> None:
         action="store_true",
         help="print the detected anchors and exit without modifying the source",
     )
+    parser.add_argument(
+        "--allow-unpinned",
+        action="store_true",
+        help="patch a snapshot other than the pinned baseline (check lane only)",
+    )
     args = parser.parse_args()
     if args.report_shape:
         raise SystemExit(report_shape(args.source))
-    apply(args.source)
+    apply(args.source, allow_unpinned=args.allow_unpinned)
 
 
 if __name__ == "__main__":

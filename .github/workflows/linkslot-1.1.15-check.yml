@@ -1,0 +1,52 @@
+name: Linkslot 1.1.15 overlay check
+
+# Minimal lane for the NEXT snapshot: extract the archive tree, apply the
+# platform-remap overlay with --allow-unpinned, and cargo check the crate the
+# overlay touches. This is a compile lane, not an import decision: the pin in
+# integration/linkslot/upstream-snapshot.sha stays where it is.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/apply-linkslot-platform-remap.py"
+      - "scripts/check-linkslot-overlay-anchors.sh"
+      - ".github/workflows/linkslot-1.1.15-check.yml"
+
+jobs:
+  overlay-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch the archive branch
+        run: |
+          git fetch --no-tags --depth=1 origin \
+            upstream/linkslot:refs/remotes/origin/upstream/linkslot
+
+      - name: Extract the 1.1.15 snapshot tree
+        run: |
+          mkdir -p .ci/next
+          git archive origin/upstream/linkslot | tar -x -C .ci/next
+          git -C .ci/next init -q
+          git -C .ci/next add -A
+          git -C .ci/next \
+            -c user.email=ci@example.invalid -c user.name=ci \
+            commit -qm "1.1.15 snapshot"
+
+      - name: Report the overlay anchors (informational)
+        run: sh scripts/check-linkslot-overlay-anchors.sh .ci/next || true
+
+      - name: Report the overlay shape
+        run: python3 scripts/apply-linkslot-platform-remap.py --source .ci/next --report-shape
+
+      - name: Apply the platform-remap overlay
+        run: python3 scripts/apply-linkslot-platform-remap.py --source .ci/next --allow-unpinned
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: cargo check the patched crate
+        working-directory: .ci/next
+        run: cargo check -p slot --locked
