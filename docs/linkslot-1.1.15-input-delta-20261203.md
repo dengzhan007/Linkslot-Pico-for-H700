@@ -1,0 +1,53 @@
+# Linkslot 1.1.15 输入/映射/机种模型差异审计（2026-12-03）
+
+**口径：** 以本仓库 `upstream/linkslot` 分支为事实源（HEAD `608cb37e`，根目录 main **1.1.15**），对照已验证的 pin `6122c8f`（main **1.0.49**）。公共仓库只作旁证，不作为比对基准。
+**性质：** 静态 diff + 符号检索；没有编译上游代码，也没有运行任何 App。
+
+## 1. 复现方法
+
+```sh
+git diff --shortstat 6122c8f 608cb37e
+git diff --stat 6122c8f 608cb37e -- crates/slot/src/input crates/slot-model crates/slot-input
+git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
+```
+
+## 2. 输入/映射路径的改动规模
+
+`git diff --shortstat 6122c8f 608cb37e -- crates/slot/src/input crates/slot/src/session.rs crates/slot-model crates/slot-input` → **6 files changed, 534 insertions, 38 deletions**。
+
+| 文件 | 变化 |
+|---|---:|
+| `crates/slot/src/input/remap.rs` | +150 / −2 |
+| `crates/slot/src/input/mask.rs` | +114 / −? |
+| `crates/slot-model/src/machine.rs` | +79 |
+| `crates/slot-model/src/core.rs` | +21 |
+| `crates/slot/src/input/mod.rs` | +2 / −1 |
+
+对照：`crates/slot-input` 与 `manifest/` 在此区间**0 文件变化**；`crates/slot` 整体 61 文件。
+
+## 3. overlay 依赖的锚点是否还在
+
+| 符号 | 1.1.15 位置 | 结论 |
+|---|---|---|
+| `feed_with` | `crates/slot/src/input/remap.rs:108` | 仍在 |
+| `struct Controls` | `crates/slot-store/src/bindings.rs:462` | 仍在，但**已从原位置迁到 `slot-store`** |
+| `GameButton::of` | 9 处 | 仍在 |
+| `Session::feed` | `crates/slot/src/session.rs` 存在 | 仍在 |
+| `effective_h700` / `poll_into` | 0 处 | 本项目自有扩展，上游没有 |
+
+`Platform::ALL` 在 1.1.15 是 **8 项**，`Platform::BUILTIN` 是 **6 项**（含 FC/SFC/MD），并新增 `ARCADE`、`NEOGEO` 与 `MACHINES` 常量。
+
+## 4. 新增的输入 API
+
+- `crates/slot/src/input/mask.rs`：新增 `PadLayout` 与 `Btn::buttons()`、`Action::apply_for(...)`，以及 `MD_BUTTONS`。这是"按手柄布局套用映射"的机制，我们的 overlay 目前没有对应实现。
+- `machine.rs`：新增 `ARCADE`、`NEOGEO`、`MACHINES`（8 项）。
+
+## 5. 对现有 overlay 的影响
+
+1. **锚点仍可复用**：`feed_with`、`Session::feed`、`GameButton::of` 都还在，说明 1.0.49 的 patch 思路没有失效。
+2. **必须重做的部分**：`Controls` 迁到 `slot-store`，现有按 `crates/slot` 读取的路径要改；H700 可见平台白名单要针对 `BUILTIN` 6 项重新过滤（否则 FC/SFC/MD 会重新进入 UI）。
+3. **可选吸收**：`PadLayout`/`apply_for` 属于上游新机制，是否采用要单独评估，不应与"升级"捆绑。
+
+## 6. 不改 pin
+
+`integration/linkslot/upstream-snapshot.sha` 仍为 `6122c8f…`。移动它之前必须先完成：overlay dry-run、no_std crate 同步、输入/存档/核心选择回归、完整 Frontend CI。本审计只是把差异讲清楚，不构成导入。
