@@ -470,7 +470,7 @@ void thread_preempt(void) { }
          f"-DH700_WDT_P0_FEED_COUNT={P0_HW_FEED_COUNT}",
          f"-DH700_WDT_P0_DELAY_ITERATIONS={P0_HW_DELAY_ITERATIONS}",
          "-DH700_SCRATCH_TEST_ENABLE=1", "-DH700_P2_SYSTEM_REG_ENABLE=1",
-         "-DH700_P2_MMU_ENABLE=1",
+         "-DH700_P2_MMU_ENABLE=1", "-DH700_P2_COHERENCE_ENABLE=1",
          "-std=c11", "-c", str(target_init_c), "-o", str(target_init_wdt_p0_hardware_obj)],
         out / "target-init-wdt-p0-hardware-optin-compile.log",
     )
@@ -920,6 +920,13 @@ SECTIONS
          "-c", str(repo_root / "platform/h700/arch/h700_p2_mmu.c"), "-o", str(p2_mmu_obj)],
         out / "h700-p2-mmu-compile.log",
     )
+    p2_coherence_obj = out / "h700-p2-coherence.o"
+    run(
+        ["clang", *flags, "-I", str(repo_root / "platform/h700/arch"), "-std=c11",
+         "-c", str(repo_root / "platform/h700/arch/h700_p2_coherence.c"), "-o", str(p2_coherence_obj)],
+        out / "h700-p2-coherence-compile.log",
+    )
+
     p2_mmu_cache_obj = out / "h700-p2-mmu-cache.o"
     run(
         ["clang", *flags, "-I", str(repo_root / "platform/h700/arch"), "-std=c11",
@@ -939,7 +946,7 @@ SECTIONS
             str(h700_generic_debug_obj), str(stubs_obj),
             str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
             str(uart0_obj), str(wdt_p0_obj),
-            str(p2_mmu_obj), str(p2_mmu_cache_obj),
+            str(p2_mmu_obj), str(p2_mmu_cache_obj), str(p2_coherence_obj),
         ],
         out / "link-wdt-p0-hardware-optin-link-only.log",
     )

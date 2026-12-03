@@ -1,3 +1,4 @@
+#include "../../platform/h700/arch/h700_p2_coherence.h"
 #include "../../platform/h700/arch/h700_p2_mmu.h"
 #include "../../platform/h700/arch/h700_p2_mmu_cache.h"
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
@@ -341,6 +342,30 @@ void h700_minimal_boot(void)
         h700_diag_emit("MMU_CANARY",
                        *((volatile unsigned int *)(H700_P2_MMU_CANARY_BASE)));
         (void)_dputs("H700_MMU_END\n");
+    }
+#endif
+
+#if defined(H700_P2_COHERENCE_ENABLE) && H700_P2_COHERENCE_ENABLE
+    /*
+     * P2 step 3: prove the scratch write reaches DRAM rather than only the cache.
+     *
+     * write -> clean each line to PoC -> invalidate each line -> re-read.
+     * After the invalidate a read must come from DRAM, so a zero count means the
+     * data really landed there. Everything stays inside the 4 KiB scratch window
+     * at 0x7f000000; no other address is ever passed to a cache operation.
+     */
+    {
+        struct h700_p2_cache_ops ops;
+
+        ops.context = 0;
+        ops.clean_line = h700_p2_cache_clean_line;
+        ops.invalidate_line = h700_p2_cache_invalidate_line;
+        ops.barrier = h700_p2_cache_barrier;
+
+        (void)_dputs("H700_COHERENCE_BEGIN\n");
+        h700_diag_emit("SCRATCH_COHERENT_BAD",
+                       h700_p2_coherence_check(0x7f000000u, 0x00001000u, &ops));
+        (void)_dputs("H700_COHERENCE_END\n");
     }
 #endif
 
