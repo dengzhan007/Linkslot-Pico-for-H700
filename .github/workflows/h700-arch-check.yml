@@ -210,10 +210,14 @@ jobs:
         run: sh scripts/audit-h700-shim-size.sh --gate
 
       - name: Build the standalone P4 shim image
-        run: sh scripts/build-h700-shim-image.sh --out build/shim-image
+        run: |
+          sh scripts/build-h700-shim-image.sh --out build/shim-image
+          sh scripts/build-h700-shim-image.sh --out build/shim-demo --demo
 
       - name: Install Unicorn for the shim entry check
         run: python3 -m pip install --quiet unicorn
 
       - name: Execute the P4 shim image with a synthetic UART0
-        run: python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-image/shim.bin --output build/shim-image/entry-unicorn.json
+        run: |
+          python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-image/shim.bin --mode entry --output build/shim-image/entry-unicorn.json
+          python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-demo/shim.bin --mode demo --output build/shim-demo/demo-unicorn.json
