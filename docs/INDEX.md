@@ -1,6 +1,6 @@
 # 仓库索引与 Agent 接手指南
 
-**更新：** 2026-12-02  
+**更新：** 2026-12-03  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名；已验证 overlay 仍基于 main 1.0.49，最新 1.1.15/1.1.18 快照待定向导入）
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。

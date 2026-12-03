@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/linkslot-lk-rust-feasibility.yml"
       - "scripts/ci-docs-only-gate.sh"
+  - "scripts/check-h700-build-wiring.sh"
       - "scripts/test-ci-docs-only-gate.sh"
       - "scripts/test-h700-input-poller.py"
       - "tools/inspect_h700_boot0.py"
@@ -95,6 +96,7 @@ on:
     paths:
       - ".github/workflows/linkslot-lk-rust-feasibility.yml"
       - "scripts/ci-docs-only-gate.sh"
+  - "scripts/check-h700-build-wiring.sh"
       - "scripts/test-ci-docs-only-gate.sh"
       - "scripts/test-h700-input-poller.py"
       - "tools/inspect_h700_boot0.py"
@@ -719,6 +721,8 @@ jobs:
 
       - name: Test H700 SD CID decode and board identity contract
         run: sh scripts/test-h700-sunxi-sd-cid.sh
+      - name: Check H700 build wiring and workflow reachability
+        run: sh scripts/check-h700-build-wiring.sh
       - name: Test H700 P4 shim payload load and verify contract
         run: sh scripts/test-h700-shim-payload.sh
       - name: Test FAT file through the P4 shim payload contract

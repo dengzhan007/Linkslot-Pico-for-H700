@@ -188,10 +188,12 @@ CI 实测（arch-check 同一步骤，clang 18 + lld）：
 1. 打印 `H700_B_ENTRY`
 2. 用内存映射计数器（`0x05001000`/`0x05001004`）编程 1 ms 截止
 3. 自驱计数器直到到期，打印 `H700_B_DUE`
-4. 读 `GICC_IAR`（合成值 14）→ `dispatch_once` → handler 打印 `H700_B_TICK`、把 IAR 置 1023、重编程下一个截止
+4. 读 `GICC_IAR`（合成值 30，由 `h700_ppi_profile_rg34xx()` 的 `NON_SECURE_PHYSICAL` 派生）→ `dispatch_once` → handler 打印 `H700_B_TICK`、把 IAR 置 1023、重编程下一个截止
 5. 再分派得到 spurious，打印 `H700_B_SPURIOUS` 与 `H700_B_DONE`
 
-CI 实测：镜像 `_end=0x4a001f00`、占 **7,936 B / 32,768**、raw **3,836 B**；Unicorn 三种模式（entry / demo / b-demo）全部 PASS，且 b-demo 额外断言 `EOIR == 14`。
+CI 实测（run 47062951563）：镜像 `_end=0x4a0021e8`、占 **8,680 B / 32,768**、raw **4,580 B**；Unicorn 三种模式（entry / demo / b-demo）全部 PASS，且 b-demo 额外断言 `EOIR == 30`。
+
+> 2026-12-03 修正：本节原写 `_end=0x4a001f00`、7,936 B / raw 3,836 B、`EOIR == 14`。加入 PPI profile 与角色化取号后，镜像变大、IRQ 号改为 30，旧数字已不成立。
 
 **一个真实的 ABI 坑：** 第一版 `__aeabi_uldivmod` 用 C 结构体返回，AAPCS 会传隐藏结果指针，而 RTABI 的该函数用 `r0-r3` 返回——运行时把除数低字当成了指针，写到了 `0x3e8`。现改为 AArch32 汇编桩（`r0-r3` 归零），并给 `us_to_ticks` 加了"频率是 1 MHz 整数倍"的无除法快路径（24 MHz 走这条），使镜像实际不会调用该桩。
 
