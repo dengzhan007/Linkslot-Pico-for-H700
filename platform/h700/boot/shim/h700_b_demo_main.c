@@ -26,6 +26,27 @@
 #define DEMO_FREQ_HZ      24000000u
 #define DEMO_SPURIOUS_ID  1023u
 
+/*
+ * Demo image only: the timer module needs the ABI divide helper, which LK
+ * supplies from libgcc. A weak fallback keeps this -nostdlib demo linkable;
+ * a real definition still wins whenever one is linked.
+ */
+typedef struct {
+    unsigned long long quotient;
+    unsigned long long remainder;
+} h700_udivmod_result;
+
+__attribute__((weak)) h700_udivmod_result
+__aeabi_uldivmod(unsigned long long numerator, unsigned long long denominator)
+{
+    h700_udivmod_result result;
+    (void)numerator;
+    (void)denominator;
+    result.quotient = 0ull;
+    result.remainder = 0ull;
+    return result;
+}
+
 static void demo_puts(const char *text)
 {
     while (*text != '\0') {
