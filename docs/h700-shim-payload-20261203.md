@@ -139,12 +139,25 @@ shim 现在是可构建的独立 BL33 镜像，不再是"只有模块"：
 | `platform/h700/boot/shim/h700_shim_image.ld` | 向量固定在 `0x4a000000`、4 KiB `NOLOAD` 栈、丢弃 `.ARM.exidx`、`_end <= 0x4a008000` 断言 |
 | `scripts/build-h700-shim-image.sh` | 编译/链接/objcopy，校验入口与预算并输出 JSON |
 
-CI 实测（arch-check「Build the standalone P4 shim image」步骤，clang 18 + lld）：入口 `0x4a000000`，`_end = 0x4a001170`，占 **4,464 B / 32,768 B**，raw **364 B**。
+CI 实测（arch-check「Build the standalone P4 shim image」步骤，clang 18 + lld，已开启 `H700_UART0_DEBUG_ENABLE`）：入口 `0x4a000000`，`_end = 0x4a0011a8`，占 **4,520 B / 32,768 B**，raw **424 B**。（更正于 2026-12-03：先前 4,464 B / 364 B 是 UART writer 未启用时的数值，见下方第 4 条。）
 
 三个必须注意的细节（都已踩过）：
 
 1. **ELF 入口必须是向量基址**，不是 reset 标签——BL31 的 ERET 落在 `0x4a000000`，那里必须是分支指令（实测首字 `0xea000006`）。
 2. **`.ARM.exidx` 会被 clang 生成并抢占基址**，把向量挤到 `+0x10`；链接脚本必须 `/DISCARD/` 掉它，编译侧再加 `-fno-unwind-tables`。
-3. **栈要作为 `NOLOAD` 段**：它计入 `_end`（影响槽预算），但不进 raw（raw 只有 364 B）。若写成 `. = . + 0x1000` 的纯位置推进，段表里看不到它，测量会偏小。
+3. **栈要作为 `NOLOAD` 段**：它计入 `_end`（影响槽预算），但不进 raw（raw 只有 424 B）。若写成 `. = . + 0x1000` 的纯位置推进，段表里看不到它，测量会偏小。
 
+4. **`h700_uart0_putc_inherited()` 默认是空操作**：未定义 `H700_UART0_DEBUG_ENABLE` 时它直接返回 -2，镜像一个字节都不会打印。构建脚本必须显式打开该开关；这也是 4,464 B→4,520 B、raw 364 B→424 B 的来源。
 **边界：** 这是入口证明，不是 P4 功能。镜像里还没有装载路径（`h700_shim_boot` 需要合格的块设备源，取决于 P3），也还没做 Unicorn 合成执行；安全门不变。
+
+## 10. Unicorn 合成执行（2026-12-03，CI）
+
+`scripts/test-h700-shim-entry-unicorn.py` 把 raw 载入 `0x4a000000`（映射整个 32 KiB 槽），把 UART0 页 `0x05000000` 映射成寄存器模型：`USR` 预置 `TFNF=1`，`THR` 写入被捕获成字节流，然后从向量基址开始执行。
+
+CI 实测（arch-check「Execute the P4 shim image with a synthetic UART0」步骤）：输出 `PASS: shim entry emitted b'H700_SHIM_ENTRY\n' and parked`，且该步骤与前面的 gate、镜像构建、Unicorn 安装三步全部 success。
+
+判定口径：marker 逐字节匹配、无模拟器异常、**没有除 THR 之外的 UART 寄存器写**。RAM 写不再算异常（栈和 `.bss` 本来就会写），但会在 JSON 的 `ram_writes` 里记录前 8 条以便诊断。
+
+开发中修掉两个判定缺陷：初版把**所有**guest 写都当成"意外 MMIO 写"（实际包含正常的 RAM 写），以及要求 park 循环至少运行 64 次——但 `wfi` 会让 Unicorn 直接结束模拟，永远达不到该计数。现在 park 只作为观测值记录，不作为通过条件。
+
+**边界：** 这是合成模型下的执行证据，不是硅片执行：UART 是寄存器模型、没有时钟/中断/MMIO 副作用，也没有对 32 KiB 槽位所有权的任何证明。
