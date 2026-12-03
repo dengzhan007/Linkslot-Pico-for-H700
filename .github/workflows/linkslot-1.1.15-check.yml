@@ -44,6 +44,11 @@ jobs:
       - name: Apply the platform-remap overlay
         run: python3 scripts/apply-linkslot-platform-remap.py --source .ci/next --allow-unpinned
 
+      - name: Install audio build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
