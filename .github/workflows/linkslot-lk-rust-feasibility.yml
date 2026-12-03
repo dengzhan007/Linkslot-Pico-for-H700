@@ -63,6 +63,7 @@ on:
       - "scripts/apply-h700-lk-overlay.py"
       - "scripts/test-h700-lk-overlay.py"
       - "scripts/test-h700-bl33-entry-snapshot.sh"
+      - "scripts/check-linkslot-overlay-anchors.sh"
       - "scripts/patch-baseos-native-lk-override.py"
       - "scripts/test-baseos-native-lk-override.py"
       - "scripts/package-h700-bl33.py"
@@ -114,6 +115,7 @@ on:
       - "scripts/apply-h700-lk-overlay.py"
       - "scripts/test-h700-lk-overlay.py"
       - "scripts/test-h700-bl33-entry-snapshot.sh"
+      - "scripts/check-linkslot-overlay-anchors.sh"
       - "scripts/patch-baseos-native-lk-override.py"
       - "scripts/test-baseos-native-lk-override.py"
       - "scripts/package-h700-bl33.py"
@@ -266,6 +268,8 @@ jobs:
           git -C .ci/upstream-linkslot fetch --no-tags origin "$snapshot"
           git -C .ci/upstream-linkslot checkout --detach "$snapshot"
           test "$(git -C .ci/upstream-linkslot rev-parse HEAD)" = "$snapshot"
+      - name: Check the pinned overlay anchors
+        run: sh scripts/check-linkslot-overlay-anchors.sh .ci/upstream-linkslot
 
       - name: Checkout pinned mGBA source
         uses: actions/checkout@v4

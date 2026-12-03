@@ -30,7 +30,7 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 | 符号 | 1.1.15 位置 | 结论 |
 |---|---|---|
 | `feed_with` | `crates/slot/src/input/remap.rs:108` | 仍在 |
-| `struct Controls` | `crates/slot-store/src/bindings.rs:462` | 仍在，但**已从原位置迁到 `slot-store`** |
+| `struct Controls` | `crates/slot-store/src/bindings.rs:462`（1.0.49 在 `:455`） | 位置未变，一直都在 `slot-store`（更正于 2026-12-03：先前写成"迁到 slot-store"，是错的） |
 | `GameButton::of` | 9 处 | 仍在 |
 | `Session::feed` | `crates/slot/src/session.rs` 存在 | 仍在 |
 | `effective_h700` / `poll_into` | 0 处 | 本项目自有扩展，上游没有 |
@@ -45,7 +45,7 @@ git grep -n -E 'fn feed_with|struct Controls|GameButton::of' 608cb37e -- crates
 ## 5. 对现有 overlay 的影响
 
 1. **锚点仍可复用**：`feed_with`、`Session::feed`、`GameButton::of` 都还在，说明 1.0.49 的 patch 思路没有失效。
-2. **必须重做的部分**：`Controls` 迁到 `slot-store`，现有按 `crates/slot` 读取的路径要改；H700 可见平台白名单要针对 `BUILTIN` 6 项重新过滤（否则 FC/SFC/MD 会重新进入 UI）。
+2. **必须重做的部分**：`controls_map()` 在 1.1.15 多了 `held: &[Btn]` 参数（`remap.rs:56`），`use slot_store::{...}` 多了 `Modifier`——`apply-linkslot-platform-remap.py` 的两处锚点都会失配；H700 可见平台白名单要针对 `BUILTIN` 6 项重新过滤（否则 FC/SFC/MD 会重新进入 UI）。
 3. **可选吸收**：`PadLayout`/`apply_for` 属于上游新机制，是否采用要单独评估，不应与"升级"捆绑。
 
 ## 6. 不改 pin
