@@ -17,6 +17,7 @@
 #include "h700_gicv2.h"
 #include "h700_gicv2_dispatch.h"
 #include "h700_p2_mmu_cache.h"
+#include "h700_ppi_profile.h"
 #include "uart0_inherited.h"
 
 #define DEMO_COUNTER_ADDR 0x05001000u
@@ -27,6 +28,16 @@
 #define DEMO_FREQ_HZ      24000000u
 #define DEMO_SPURIOUS_ID  1023u
 #define DEMO_SCTLR_ADDR   0x05001008u /* synthetic value, supplied by the model */
+static uint32_t demo_timer_irq(void)
+{
+    const struct h700_ppi_profile *profile = h700_ppi_profile_rg34xx();
+    uint32_t ids[H700_PPI_ROLE_COUNT];
+
+    if (h700_ppi_profile_validate(profile, ids))
+        return ids[H700_PPI_NON_SECURE_PHYSICAL];
+    return DEMO_TIMER_IRQ;
+}
+
 static void demo_puts(const char *text)
 {
     while (*text != '\0') {
@@ -104,7 +115,7 @@ void h700_shim_main(void)
     }
     if (h700_gicv2_enable_distributor(&gic) != H700_GICV2_OK ||
         h700_gicv2_enable_cpu_interface(&gic) != H700_GICV2_OK ||
-        h700_gicv2_enable_irq(&gic, DEMO_TIMER_IRQ) != H700_GICV2_OK) {
+        h700_gicv2_enable_irq(&gic, demo_timer_irq()) != H700_GICV2_OK) {
         demo_puts("H700_B_GIC_FAIL\n");
         goto halt;
     }

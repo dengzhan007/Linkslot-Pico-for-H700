@@ -88,7 +88,7 @@ def main() -> int:
         emulator.mem_map(GICC_BASE, 0x1000)
         # TYPER says 1024 lines; one timer PPI is pending.
         emulator.mem_write(GICD_BASE + 0x004, (0x0000FC65).to_bytes(4, "little"))
-        emulator.mem_write(GICC_IAR, (14).to_bytes(4, "little"))
+        emulator.mem_write(GICC_IAR, (30).to_bytes(4, "little"))
         emulator.mem_write(DEMO_COUNTER + 8, (0x5).to_bytes(4, "little"))  # M|C: cached
 
     captured = bytearray()
@@ -147,8 +147,8 @@ def main() -> int:
     if args.mode == "b-demo":
         raw_eoir = bytes(emulator.mem_read(GICC_EOIR, 4))
         eoir = int.from_bytes(raw_eoir, "little")
-        if eoir != 14:
-            failures.append(f"EOIR is {eoir}, expected 14")
+        if eoir != 30:
+            failures.append(f"EOIR is {eoir}, expected 30")
 
     summary = {
         "mode": args.mode,

@@ -12,6 +12,7 @@
 #include "../h700_arch_timer_deadline.h"
 #include "h700_gicv2.h"
 #include "h700_gicv2_dispatch.h"
+#include "h700_ppi_profile.h"
 
 #define CHECK(c, m) do { \
     if (!(c)) { fprintf(stderr, "FAIL: %s (line %d)\n", m, __LINE__); return 0; } \
@@ -22,7 +23,7 @@
 #define DIST_WORDS  (0x1000u / 4u)
 #define CPU_WORDS   (0x100u / 4u)
 #define FREQ_24MHZ  24000000u
-#define TIMER_PPI   14u   /* one of the DT-listed arch-timer PPIs (13/14/11/10); the exact role mapping is a board decision */
+static uint32_t g_timer_irq; /* derived from the RG34XX PPI profile */
 
 static uint32_t g_dist[DIST_WORDS];
 static uint32_t g_cpu[CPU_WORDS];
@@ -92,6 +93,17 @@ static int setup(struct h700_gicv2 *gic, struct h700_arch_timer_deadline_io *io)
     g_bad_access = 0u;
     g_eoi_before_handler = -1;
 
+    {
+        const struct h700_ppi_profile *profile = h700_ppi_profile_rg34xx();
+        uint32_t ids[H700_PPI_ROLE_COUNT];
+
+        if (!h700_ppi_profile_validate(profile, ids))
+            return 0;
+        g_timer_irq = ids[H700_PPI_NON_SECURE_PHYSICAL];
+        if (g_timer_irq != 30u)
+            return 0;
+    }
+
     g_dist[0x004u / 4u] = 0x0000FC65u;
     gic_io.context = 0;
     gic_io.read32 = gic_read;
@@ -102,7 +114,7 @@ static int setup(struct h700_gicv2 *gic, struct h700_arch_timer_deadline_io *io)
         return 0;
     if (h700_gicv2_enable_cpu_interface(gic) != H700_GICV2_OK)
         return 0;
-    if (h700_gicv2_enable_irq(gic, TIMER_PPI) != H700_GICV2_OK)
+    if (h700_gicv2_enable_irq(gic, g_timer_irq) != H700_GICV2_OK)
         return 0;
 
     io->context = 0;
@@ -131,18 +143,18 @@ int main(void)
     /* The timer raises its PPI: dispatch runs the handler, which reprograms. */
     g_counter = 24000u;
     CHECK(h700_arch_timer_deadline_reached(g_counter, deadline) == 1, "due at 1 ms");
-    g_cpu[0x00Cu / 4u] = TIMER_PPI;
+    g_cpu[0x00Cu / 4u] = g_timer_irq;
     CHECK(h700_gicv2_dispatch_once(&gic, tick_handler, &io, 1024u, &irq) ==
           H700_GICV2_DISPATCH_OK, "dispatch tick");
-    CHECK(irq == TIMER_PPI, "served the timer PPI");
+    CHECK(irq == g_timer_irq, "served the timer PPI");
     CHECK(g_ticks == 1u, "handler ran once");
-    CHECK(g_cpu[0x010u / 4u] == TIMER_PPI, "EOI written");
+    CHECK(g_cpu[0x010u / 4u] == g_timer_irq, "EOI written");
     CHECK(g_eoi_before_handler == 0, "EOI happens after the handler");
     CHECK(g_compare == 48000u, "handler programmed the next tick");
 
     /* Second round: the loop keeps a 1 ms cadence. */
     g_counter = 48000u;
-    g_cpu[0x00Cu / 4u] = TIMER_PPI;
+    g_cpu[0x00Cu / 4u] = g_timer_irq;
     CHECK(h700_gicv2_dispatch_once(&gic, tick_handler, &io, 1024u, &irq) ==
           H700_GICV2_DISPATCH_OK, "dispatch second tick");
     CHECK(g_ticks == 2u && g_compare == 72000u, "second tick programmed 3 ms");
