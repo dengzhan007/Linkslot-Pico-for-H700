@@ -8,6 +8,7 @@ on:
       - "scripts/build-h700-objects.sh"
       - "scripts/audit-h700-shim-size.sh"
       - "scripts/build-h700-shim-image.sh"
+      - "scripts/test-h700-shim-entry-unicorn.py"
       - "scripts/test-h700-cpu-performance-policy.sh"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
@@ -61,6 +62,7 @@ on:
       - "scripts/build-h700-objects.sh"
       - "scripts/audit-h700-shim-size.sh"
       - "scripts/build-h700-shim-image.sh"
+      - "scripts/test-h700-shim-entry-unicorn.py"
       - "scripts/test-h700-cpu-performance-service.sh"
       - "scripts/test-h700-display-refresh-policy.sh"
       - "scripts/test-h700-rg34xx-power-led.sh"
@@ -208,4 +210,10 @@ jobs:
         run: sh scripts/audit-h700-shim-size.sh --gate
 
       - name: Build the standalone P4 shim image
-        run: sh scripts/build-h700-shim-image.sh
+        run: sh scripts/build-h700-shim-image.sh --out build/shim-image
+
+      - name: Install Unicorn for the shim entry check
+        run: python3 -m pip install --quiet unicorn
+
+      - name: Execute the P4 shim image with a synthetic UART0
+        run: python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-image/shim.bin --output build/shim-image/entry-unicorn.json
