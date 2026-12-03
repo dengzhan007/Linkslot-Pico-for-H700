@@ -17,6 +17,7 @@ on:
       - "scripts/test-h700-arch-timer.sh"
       - "scripts/test-h700-arch-timer-deadline.sh"
       - "scripts/test-h700-timer-irq-integration.sh"
+      - "scripts/test-h700-fault-report.sh"
       - "scripts/test-h700-arch-timer-disasm.sh"
       - "scripts/test-h700-bl33-entry-snapshot.sh"
       - "scripts/apply-h700-lk-overlay.py"
@@ -74,6 +75,7 @@ on:
       - "scripts/test-h700-arch-timer.sh"
       - "scripts/test-h700-arch-timer-deadline.sh"
       - "scripts/test-h700-timer-irq-integration.sh"
+      - "scripts/test-h700-fault-report.sh"
       - "scripts/test-h700-arch-timer-disasm.sh"
       - "scripts/test-h700-bl33-entry-snapshot.sh"
       - "scripts/apply-h700-lk-overlay.py"
@@ -163,6 +165,7 @@ jobs:
           sh scripts/test-h700-arch-timer.sh
           sh scripts/test-h700-arch-timer-deadline.sh
           sh scripts/test-h700-timer-irq-integration.sh
+          sh scripts/test-h700-fault-report.sh
           sh scripts/test-h700-bl33-entry-snapshot.sh
           sh scripts/test-h700-rg34xx-input-map.sh
           sh scripts/test-h700-rg34xx-input-scan.sh
