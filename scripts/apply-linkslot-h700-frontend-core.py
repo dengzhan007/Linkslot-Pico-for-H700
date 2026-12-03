@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -918,9 +919,11 @@ def apply(source: Path, crate_root: Path) -> None:
         raise RuntimeError(f"not a Git checkout: {source}")
     actual = run_git(source, "rev-parse", "HEAD")
     if actual != PINNED_SNAPSHOT:
-        raise RuntimeError(
-            f"Linkslot snapshot pin mismatch: expected {PINNED_SNAPSHOT}, got {actual}"
-        )
+        if os.environ.get("H700_LINKSLOT_ALLOW_UNPINNED") != "1":
+            raise RuntimeError(
+                f"Linkslot snapshot pin mismatch: expected {PINNED_SNAPSHOT}, got {actual}"
+            )
+        print(f"WARNING: unpinned snapshot {actual} (probe mode)")
     workspace = (source / "Cargo.toml").read_text(encoding="utf-8")
     if 'version = "1.0.49"' not in workspace:
         raise RuntimeError("source workspace is not Linkslot 1.0.49")

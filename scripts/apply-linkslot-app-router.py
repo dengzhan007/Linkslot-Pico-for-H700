@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -310,9 +311,11 @@ def apply(source: Path, crate: Path) -> None:
         raise RuntimeError("source and persistent router crate must be directories")
     snapshot = run_git(source, "rev-parse", "HEAD")
     if snapshot != PINNED_SNAPSHOT:
-        raise RuntimeError(
-            f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
-        )
+        if os.environ.get("H700_LINKSLOT_ALLOW_UNPINNED") != "1":
+            raise RuntimeError(
+                f"refusing source drift: expected {PINNED_SNAPSHOT}, got {snapshot}"
+            )
+        print(f"WARNING: unpinned snapshot {snapshot} (probe mode)")
 
     destination = source / "crates/slot-app-router"
     if destination.exists():

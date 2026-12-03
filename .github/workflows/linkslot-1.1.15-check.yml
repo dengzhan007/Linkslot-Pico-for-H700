@@ -67,3 +67,21 @@ jobs:
         env:
           H700_LINKSLOT_ALLOW_UNPINNED: "1"
         run: python3 scripts/apply-linkslot-input-poll-into.py --source .ci/next
+      - name: Probe render-core, frontend-core and app-router (informational)
+        continue-on-error: true
+        env:
+          H700_LINKSLOT_ALLOW_UNPINNED: "1"
+        run: |
+          set +e
+          python3 scripts/apply-linkslot-render-core.py \
+            --source .ci/next \
+            --crate integration/linkslot/h700-render-core \
+            || echo "PROBE-FAIL render-core"
+          python3 scripts/apply-linkslot-h700-frontend-core.py \
+            --source .ci/next \
+            --crate-root integration/linkslot/h700-frontend-core \
+            || echo "PROBE-FAIL frontend-core"
+          python3 scripts/apply-linkslot-app-router.py \
+            --source .ci/next \
+            --crate integration/linkslot/h700-frontend-core/slot-app-router \
+            || echo "PROBE-FAIL app-router"
