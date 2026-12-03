@@ -7,6 +7,7 @@
  * here targets a stub, so linking never pulls in a device driver or MMIO.
  */
 #include "h700_shim_payload.h"
+#include "h700_shim_boot.h"
 #include "fat_ro.h"
 
 static unsigned char g_block[512];
@@ -88,6 +89,6 @@ int h700_shim_size_audit(void)
     window.destination = g_window;
     target.context = 0;
     target.jump = audit_jump;
-    total += (uint32_t)h700_shim_load_and_jump(&target, &window, &source, 0);
+    total += (uint32_t)h700_shim_boot(&target, &window, &source, 0, 0);
     return (int)total;
 }
