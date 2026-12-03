@@ -22,6 +22,17 @@ def run_git(source: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+def tree_has(source: Path, needle: str) -> bool:
+    """True when any crate source contains the needle (API presence check)."""
+    for path in (source / "crates").rglob("*.rs"):
+        try:
+            if needle in path.read_text(encoding="utf-8", errors="ignore"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def replace_once(text: str, old: str, new: str, label: str) -> str:
     count = text.count(old)
     if count != 1:
@@ -468,18 +479,24 @@ def patch_session(source: Path) -> None:
         + ", platform)"
         + feed[call.end() :]
     )
-    feed = replace_once(
-        feed,
-        "actions.extend(self.gestures.feed(ev, now));",
-        "self.gestures.feed_into(ev, now, &mut actions);",
-        "Session allocation-reusing gesture feed",
-    )
-    feed = replace_once(
-        feed,
-        "actions.extend(self.gestures.tick(now));",
-        "self.gestures.tick_into(now, &mut actions);",
-        "Session allocation-reusing gesture tick",
-    )
+    # Gestures::feed_into/tick_into are this project's zero-allocation additions
+    # to the pinned snapshot. A snapshot without them keeps the upstream
+    # Vec-extending calls, and the action buffer is still reused below.
+    if tree_has(source, "fn feed_into"):
+        feed = replace_once(
+            feed,
+            "actions.extend(self.gestures.feed(ev, now));",
+            "self.gestures.feed_into(ev, now, &mut actions);",
+            "Session allocation-reusing gesture feed",
+        )
+        feed = replace_once(
+            feed,
+            "actions.extend(self.gestures.tick(now));",
+            "self.gestures.tick_into(now, &mut actions);",
+            "Session allocation-reusing gesture tick",
+        )
+    else:
+        print("NOTE: Gestures::feed_into/tick_into absent; keeping upstream calls")
     feed = replace_once(
         feed,
         "        for action in actions {\n            self.act(action);\n        }",
