@@ -12,6 +12,7 @@
 #define SYS_CFG_VER_REG    0x03000024u
 #define RG34XX_PIO_BASE    0x0300b000u
 #define UART0_MMIO_BASE    0x05000000u
+#define CPUCFG_MMIO_BASE   0x09000000u
 #define UART0_BASE         0x05000000u
 #define UART0_SIZE         0x00000400u
 
@@ -47,7 +48,8 @@ void arm_mmu_map_section(addr_t paddr, addr_t vaddr, unsigned int flags)
 
     assert(flags == (MMU_MEMORY_TYPE_DEVICE_SHARED |
                      MMU_MEMORY_AP_READ_WRITE | MMU_MEMORY_XN));
-    assert(paddr == SOC_MMIO_BASE || paddr == UART0_MMIO_BASE);
+    assert(paddr == SOC_MMIO_BASE || paddr == CPUCFG_MMIO_BASE ||
+           paddr == UART0_MMIO_BASE);
     g_device_maps++;
 }
 
@@ -55,7 +57,7 @@ void arch_enable_mmu(void)
 {
     assert(g_call == 1u);
     assert(g_dram_maps == 1024u);
-    assert(g_device_maps == 2u);
+    assert(g_device_maps == 3u);
     assert(g_first_dram == EXPECTED_DRAM_BASE);
     assert(g_last_dram == EXPECTED_DRAM_END - SECTION_SIZE);
     g_call = 2u;
@@ -78,7 +80,7 @@ int main(void)
     assert(g_call == 2u);
     assert(g_enabled == 1u);
     assert(g_dram_maps == 1024u);
-    assert(g_device_maps == 2u);
+    assert(g_device_maps == 3u);
     puts("RG34XX MMU: 1GiB DRAM WB + SYS_CFG/PIO/CCU + UART0 Device sections -> MMU enable: PASS");
     return 0;
 }

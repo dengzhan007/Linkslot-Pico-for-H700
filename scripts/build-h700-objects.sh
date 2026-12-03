@@ -227,7 +227,8 @@ fi
 "$CC" "${COMMON_FLAGS[@]}" -std=c11 \
     -I"$ROOT/platform/h700/storage/mmc" \
     -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_cid.c" \
-    -o "$OUT_DIR/sunxi_sd_cid.o" "$OUT_DIR/h700_shim_payload.o"
+    -o "$OUT_DIR/sunxi_sd_cid.o"
+
 "$CC" "${COMMON_FLAGS[@]}" -std=c11 \
     -I"$ROOT/platform/h700/boot" \
     -c "$ROOT/platform/h700/boot/h700_shim_payload.c" \
