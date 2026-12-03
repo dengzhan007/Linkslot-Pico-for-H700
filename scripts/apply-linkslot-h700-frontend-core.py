@@ -631,9 +631,25 @@ def patch_h700_platform_visibility(source: Path) -> None:
     scan_path = source / "crates/slot-store/src/scan.rs"
     scan = scan_path.read_text(encoding="utf-8")
     scan_count = scan.count("Platform::ALL")
-    if scan_count != 4:
-        raise RuntimeError(f"Linkslot ROM scanner platform enumeration changed: expected 4 Platform::ALL references, found {scan_count}")
-    scan = scan.replace("Platform::ALL", "Platform::H700_VISIBLE")
+    if scan_count == 4:
+        scan = scan.replace("Platform::ALL", "Platform::H700_VISIBLE")
+    else:
+        # 1.1.15 moved enumeration behind platform_packs::available_platforms,
+        # which builds the list from Platform::BUILTIN plus activated packs.
+        # Filter the assembled list so the product only sees GBA/GB/GBC.
+        enum_anchor = "    out.extend(active_platforms(root));\n    out\n"
+        if scan.count(enum_anchor) != 1:
+            raise RuntimeError(
+                "Linkslot ROM scanner platform enumeration changed: "
+                f"{scan_count} Platform::ALL references and no known BUILTIN list"
+            )
+        scan = scan.replace(
+            enum_anchor,
+            "    out.extend(active_platforms(root));\n"
+            "    out.retain(|platform| Platform::H700_VISIBLE.contains(platform));\n"
+            "    out\n",
+            1,
+        )
     scan_tests = r"""
 
 #[cfg(test)]
@@ -672,9 +688,21 @@ mod h700_scan_visibility_tests {
     app_path = source / "crates/slot/src/app.rs"
     app = app_path.read_text(encoding="utf-8")
     app_count = app.count("Platform::ALL")
-    if app_count != 3:
-        raise RuntimeError(f"Linkslot App platform enumeration changed: expected 3 Platform::ALL references, found {app_count}")
-    app = app.replace("Platform::ALL", "Platform::H700_VISIBLE")
+    if app_count == 3:
+        app = app.replace("Platform::ALL", "Platform::H700_VISIBLE")
+    elif app_count == 5:
+        # 1.1.15 adds one documentation mention and keeps four code sites.
+        # Replace the code sites only; the comment must keep naming Platform::ALL.
+        app = "\n".join(
+            line if line.lstrip().startswith("///")
+            else line.replace("Platform::ALL", "Platform::H700_VISIBLE")
+            for line in app.split("\n")
+        )
+    else:
+        raise RuntimeError(
+            "Linkslot App platform enumeration changed: "
+            f"expected 3 (1.0.49) or 5 (1.1.15) Platform::ALL references, found {app_count}"
+        )
     app_tests = r"""
 
 #[cfg(test)]
