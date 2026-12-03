@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Execute the standalone P4 shim image in Unicorn with a synthetic UART0.
+"""Execute a standalone H700 image in Unicorn with synthetic peripherals.
 
-Two modes:
+Modes:
+  entry   plain P4 shim image: prints the entry marker and reports that no
+          payload source exists yet.
+  demo    P4 demo image: verifies the synthetic container and jumps to
+          0x50000000.
+  b-demo  B-stage image: programs a timer deadline against a memory-mapped
+          counter, reaches it, then serves one GICv2 round (ack -> handler ->
+          EOI) and reports each step.
 
-  entry  - the plain image has no payload source yet: it must print
-           H700_SHIM_ENTRY then H700_SHIM_NO_SOURCE and never jump.
-  demo   - the --demo image links the synthetic source, so it must print the
-           entry marker, verify the container and transfer control to the
-           payload window at 0x50000000.
-
-The UART is a register model (USR reports TFNF, THR captures bytes); nothing
-here touches a device. Exit codes: 0 pass, 1 assertion failure, 2 input/tooling.
+Exit codes: 0 pass, 1 assertion failure, 2 input/tooling.
 """
 import argparse
 import json
@@ -23,20 +23,37 @@ UART_BASE = 0x05000000
 UART_THR = 0x05000000
 UART_USR = 0x0500007C
 UART_USR_TFNF = 0x2
+DEMO_COUNTER = 0x05001000
+GICD_BASE = 0x03021000
+GICC_BASE = 0x03022000
+GICC_IAR = GICC_BASE + 0x00C
+GICC_EOIR = GICC_BASE + 0x010
 
-EXPECTED = {
-    "entry": b"H700_SHIM_ENTRY\nH700_SHIM_NO_SOURCE\n",
-    "demo": b"H700_SHIM_ENTRY\n",
+MODES = {
+    "entry": {
+        "expected": b"H700_SHIM_ENTRY\nH700_SHIM_NO_SOURCE\n",
+        "expect_jump": False,
+    },
+    "demo": {
+        "expected": b"H700_SHIM_ENTRY\n",
+        "expect_jump": True,
+    },
+    "b-demo": {
+        "expected": b"H700_B_ENTRY\nH700_B_DUE\nH700_B_TICK\nH700_B_SERVED\n"
+                    b"H700_B_SPURIOUS\nH700_B_DONE\n",
+        "expect_jump": False,
+    },
 }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--raw", required=True)
-    parser.add_argument("--mode", choices=sorted(EXPECTED), default="entry")
+    parser.add_argument("--mode", choices=sorted(MODES), default="entry")
     parser.add_argument("--output")
     args = parser.parse_args()
-    expected = EXPECTED[args.mode]
+    spec = MODES[args.mode]
+    expected = spec["expected"]
 
     try:
         with open(args.raw, "rb") as handle:
@@ -52,13 +69,7 @@ def main() -> int:
         return 2
 
     try:
-        from unicorn import (
-            Uc,
-            UC_ARCH_ARM,
-            UC_HOOK_CODE,
-            UC_HOOK_MEM_WRITE,
-            UC_MODE_ARM,
-        )
+        from unicorn import Uc, UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_MODE_ARM
     except ImportError:
         print("error: unicorn is not installed", file=sys.stderr)
         return 2
@@ -70,10 +81,18 @@ def main() -> int:
     emulator.mem_map(UART_BASE, 0x1000)
     emulator.mem_write(UART_USR, UART_USR_TFNF.to_bytes(4, "little"))
 
+    if args.mode == "b-demo":
+        emulator.mem_map(DEMO_COUNTER, 0x1000)
+        emulator.mem_map(GICD_BASE, 0x1000)
+        emulator.mem_map(GICC_BASE, 0x1000)
+        # TYPER says 1024 lines; one timer PPI is pending.
+        emulator.mem_write(GICD_BASE + 0x004, (0x0000FC65).to_bytes(4, "little"))
+        emulator.mem_write(GICC_IAR, (14).to_bytes(4, "little"))
+
     captured = bytearray()
     unexpected_writes = []
     ram_writes = []
-    state = {"jumped": False, "park": 0}
+    state = {"jumped": False}
 
     def on_write(uc, access, address, size, value, user):
         if address == UART_THR:
@@ -88,7 +107,11 @@ def main() -> int:
         if address == WINDOW_BASE:
             state["jumped"] = True
             uc.emu_stop()
-        elif len(captured) > len(expected) + 16:
+            return
+        if len(captured) > len(expected) + 16:
+            uc.emu_stop()
+            return
+        if args.mode == "b-demo" and len(captured) >= len(expected):
             uc.emu_stop()
 
     emulator.hook_add(UC_HOOK_MEM_WRITE, on_write)
@@ -107,13 +130,20 @@ def main() -> int:
     if emulator_error:
         failures.append(f"emulator error: {emulator_error}")
     if bytes(captured) != expected:
-        failures.append(f"marker mismatch: {bytes(captured)!r}")
-    if args.mode == "demo" and not state["jumped"]:
+        failures.append(f"output mismatch: {bytes(captured)!r}")
+    if spec["expect_jump"] and not state["jumped"]:
         failures.append("payload entry 0x50000000 was never reached")
-    if args.mode == "entry" and state["jumped"]:
-        failures.append("plain image jumped without a source")
+    if not spec["expect_jump"] and state["jumped"]:
+        failures.append("image jumped without a payload source")
     if unexpected_writes:
         failures.append(f"unexpected UART register writes: {unexpected_writes[:4]}")
+
+    eoir = None
+    if args.mode == "b-demo":
+        raw_eoir = bytes(emulator.mem_read(GICC_EOIR, 4))
+        eoir = int.from_bytes(raw_eoir, "little")
+        if eoir != 14:
+            failures.append(f"EOIR is {eoir}, expected 14")
 
     summary = {
         "mode": args.mode,
@@ -121,6 +151,7 @@ def main() -> int:
         "entry": "0x4a000000",
         "captured": bytes(captured).decode("ascii", "replace"),
         "jumped_to_payload": state["jumped"],
+        "eoir": eoir,
         "unexpected_writes": unexpected_writes[:4],
         "ram_writes": ram_writes,
         "ok": not failures,
@@ -134,8 +165,7 @@ def main() -> int:
         for item in failures:
             print(f"FAIL: {item}", file=sys.stderr)
         return 1
-    print(f"PASS: shim {args.mode} mode emitted {expected!r}"
-          + (" and jumped to 0x50000000" if state["jumped"] else ""))
+    print(f"PASS: shim {args.mode} mode produced the expected output")
     return 0
 
 

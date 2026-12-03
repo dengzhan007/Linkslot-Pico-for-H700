@@ -232,6 +232,7 @@ jobs:
         run: |
           sh scripts/build-h700-shim-image.sh --out build/shim-image
           sh scripts/build-h700-shim-image.sh --out build/shim-demo --demo
+          sh scripts/build-h700-shim-image.sh --out build/shim-b-demo --b-demo
       - name: Verify the AArch32 IRQ entry and bridge
         run: sh scripts/test-h700-irq-vector.sh
       - name: Verify the VBAR contract and AArch32 mcr/mrc
@@ -244,3 +245,4 @@ jobs:
         run: |
           python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-image/shim.bin --mode entry --output build/shim-image/entry-unicorn.json
           python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-demo/shim.bin --mode demo --output build/shim-demo/demo-unicorn.json
+          python3 scripts/test-h700-shim-entry-unicorn.py --raw build/shim-b-demo/shim.bin --mode b-demo --output build/shim-b-demo/b-demo-unicorn.json

@@ -1,18 +1,18 @@
 #!/bin/sh
 # Build the standalone P4 shim image (vectors + CRT0 + UART + load path).
 #
-# The image must start at 0x4a000000 (BL31 ERET target) and its _end,
-# including the 4 KiB stack, must stay inside the 32 KiB BL33 slot.
-# Usage: build-h700-shim-image.sh [--out DIR] [--demo]
-#   --demo links the synthetic payload source used by the Unicorn model.
+# Usage: build-h700-shim-image.sh [--out DIR] [--demo | --b-demo]
+#   --demo    links the synthetic payload source (P4 load path demo)
+#   --b-demo  links the B-stage demo main (Timer + GICv2 integration)
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 OUT=""
-DEMO=no
+VARIANT="entry"
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) OUT="$2"; shift 2 ;;
-        --demo) DEMO=yes; shift ;;
+        --demo) VARIANT="demo"; shift ;;
+        --b-demo) VARIANT="b-demo"; shift ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -29,27 +29,29 @@ OBJCOPY="${H700_OBJCOPY:-llvm-objcopy}"
 mkdir -p "$OUT"
 trap '[ -z "$CLEAN_TARGET" ] || rm -rf "$CLEAN_TARGET"' EXIT HUP INT TERM
 
-# The inherited-state UART writer is inert unless this opt-in is defined.
 CFLAGS="--target=arm-none-eabi -marm -mcpu=cortex-a53 -mfloat-abi=soft -O2 \
 -ffunction-sections -fdata-sections -fno-unwind-tables -std=c11 -ffreestanding \
 -DH700_UART0_DEBUG_ENABLE=1 -Wall -Wextra -Werror"
+INC="-I$ROOT/platform/h700 -I$ROOT/platform/h700/boot -I$ROOT/platform/h700/runtime -I$ROOT/platform/h700/arch"
 
-$CC $CFLAGS -I"$ROOT/platform/h700" -I"$ROOT/platform/h700/boot" \
-    -c "$ROOT/platform/h700/boot/shim/h700_shim_start.S" -o "$OUT/start.o"
-$CC $CFLAGS -I"$ROOT/platform/h700" -I"$ROOT/platform/h700/boot" \
-    -c "$ROOT/platform/h700/boot/shim/h700_shim_main.c" -o "$OUT/main.o"
-$CC $CFLAGS -I"$ROOT/platform/h700" -I"$ROOT/platform/h700/boot" \
-    -c "$ROOT/platform/h700/boot/h700_shim_payload.c" -o "$OUT/payload.o"
-$CC $CFLAGS -I"$ROOT/platform/h700" -I"$ROOT/platform/h700/boot" \
-    -c "$ROOT/platform/h700/boot/h700_shim_boot.c" -o "$OUT/boot.o"
-$CC $CFLAGS -I"$ROOT/platform/h700" \
-    -c "$ROOT/platform/h700/uart0_inherited.c" -o "$OUT/uart.o"
+$CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_start.S" -o "$OUT/start.o"
+$CC $CFLAGS $INC -c "$ROOT/platform/h700/uart0_inherited.c" -o "$OUT/uart.o"
 
-OBJECTS="$OUT/start.o $OUT/main.o $OUT/payload.o $OUT/boot.o $OUT/uart.o"
-if [ "$DEMO" = yes ]; then
-    $CC $CFLAGS -I"$ROOT/platform/h700" -I"$ROOT/platform/h700/boot" \
-        -c "$ROOT/platform/h700/boot/shim/h700_shim_demo_source.c" -o "$OUT/demo.o"
-    OBJECTS="$OBJECTS $OUT/demo.o"
+if [ "$VARIANT" = "b-demo" ]; then
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_b_demo_main.c" -o "$OUT/main.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/runtime/h700_arch_timer_deadline.c" -o "$OUT/timer.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_gicv2.c" -o "$OUT/gic.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_gicv2_dispatch.c" -o "$OUT/dispatch.o"
+    OBJECTS="$OUT/start.o $OUT/main.o $OUT/timer.o $OUT/gic.o $OUT/dispatch.o $OUT/uart.o"
+else
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_main.c" -o "$OUT/main.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/h700_shim_payload.c" -o "$OUT/payload.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/h700_shim_boot.c" -o "$OUT/boot.o"
+    OBJECTS="$OUT/start.o $OUT/main.o $OUT/payload.o $OUT/boot.o $OUT/uart.o"
+    if [ "$VARIANT" = "demo" ]; then
+        $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_demo_source.c" -o "$OUT/demo.o"
+        OBJECTS="$OBJECTS $OUT/demo.o"
+    fi
 fi
 
 $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
@@ -73,11 +75,11 @@ BUDGET=$((0x4a008000 - 0x4a000000))
 RAW_BYTES=$(wc -c < "$OUT/shim.bin" | tr -d ' ')
 
 printf 'P4 shim image (%s): _end=0x%x, slot use %d of %d bytes, raw %d bytes\n' \
-    "$DEMO" "$END" "$USED" "$BUDGET" "$RAW_BYTES"
+    "$VARIANT" "$END" "$USED" "$BUDGET" "$RAW_BYTES"
 printf '{"variant":"%s","entry":"0x4a000000","used_bytes":%d,"budget_bytes":%d,"raw_bytes":%d,"out":"%s"}\n' \
-    "$DEMO" "$USED" "$BUDGET" "$RAW_BYTES" "$OUT"
+    "$VARIANT" "$USED" "$BUDGET" "$RAW_BYTES" "$OUT"
 
 if [ "$USED" -gt "$BUDGET" ]; then
-    echo "error: P4 shim image does not fit the 32 KiB BL33 slot" >&2
+    echo "error: image does not fit the 32 KiB BL33 slot" >&2
     exit 1
 fi
