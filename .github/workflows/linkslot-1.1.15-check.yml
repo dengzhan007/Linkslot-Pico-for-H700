@@ -47,7 +47,9 @@ jobs:
       - name: Install audio build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2-dev
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxi-dev libxcursor-dev libxrandr-dev libegl1-mesa-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
