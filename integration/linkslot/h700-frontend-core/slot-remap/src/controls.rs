@@ -747,10 +747,16 @@ mod controls_tests {
                     "{platform:?} row {button:?} is not persistable"
                 );
             }
-            let mut seen: Vec<GameButton> = rows.to_vec();
-            seen.sort_by_key(|button| button.key());
-            seen.dedup();
-            assert_eq!(seen.len(), rows.len(), "{platform:?} repeats a row");
+            for (index, first) in rows.iter().enumerate() {
+                for second in rows.iter().skip(index + 1) {
+                    assert_ne!(
+                        first.key(),
+                        second.key(),
+                        "{platform:?} repeats the row {}",
+                        first.key()
+                    );
+                }
+            }
         }
 
         // ALL is CONFIGURED without the SFC/MD-only X/Y rows, and every key is
@@ -760,13 +766,15 @@ mod controls_tests {
         assert!(!GameButton::ALL.contains(&GameButton::X));
         assert!(!GameButton::ALL.contains(&GameButton::Y));
 
-        let mut keys: Vec<&str> = GameButton::CONFIGURED
-            .iter()
-            .map(|button| button.key())
-            .collect();
-        keys.sort_unstable();
-        let total = keys.len();
-        keys.dedup();
-        assert_eq!(keys.len(), total, "two buttons share a config key");
+        for (index, first) in GameButton::CONFIGURED.iter().enumerate() {
+            for second in GameButton::CONFIGURED.iter().skip(index + 1) {
+                assert_ne!(
+                    first.key(),
+                    second.key(),
+                    "two buttons share the config key {}",
+                    first.key()
+                );
+            }
+        }
     }
 }
