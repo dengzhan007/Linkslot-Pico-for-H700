@@ -24,5 +24,30 @@ FS 的提取方式与既有代码一致：`FS = ((DFSR >> 6) & 0x10) | (DFSR & 0
 
 ## 4. 边界与下一步
 
-- 只做分类，不做打印、不读寄存器、不接异常向量：`h700_irq_entry.S` 目前只接 IRQ 槽，abort/undef 仍是 `wfi` 停放。
-- 下一步：把 abort 槽接到 C 处理器，读 DFSR/DFAR 后调用本分类器输出一行诊断；这需要扩展向量表与新增一段 AArch32 保存/恢复代码。
+- 不安装 VBAR、不映射向量页；没有恢复策略（故障即停放），也没有 IFSR 分类。
+- 下一步：VBAR 安装与向量页映射属于 board bring-up，需要独立证据与授权；指令中止的映射要先单独审查。
+
+## 5. 故障向量与诊断行（2026-12-03）
+
+`h700_irq_entry.S` 现在有完整的 8 槽表：`reset/svc/hyp/fiq` 直接停放；`undef`、`prefetch abort`、`data abort` 进入故障入口；`IRQ` 进入中断入口。
+
+| 槽 | 入口 | 行为 |
+|---|---|---|
+| undef | `h700_fault_undefined` | `kind=2`，fsr/far 置 0 |
+| prefetch abort | `h700_fault_prefetch` | 读 IFSR(`c5,c0,1`)/IFAR(`c6,c0,2`)，`kind=1` |
+| data abort | `h700_fault_data` | 读 DFSR(`c5,c0,0`)/DFAR(`c6,c0,0`)，`kind=0` |
+| IRQ | `h700_irq_entry` | `bl h700_irq_bridge_dispatch`，返回经 SPSR |
+
+三个故障入口都在保存 `r0-r3, r12, lr` 后调用 `h700_fault_bridge_report(kind, fsr, far)`，上报后 **`wfi` 停放**——没有恢复策略时不回到可能已损坏的现场。
+
+诊断行格式：
+
+```
+H700_FAULT data translation-page write fsr=0x00000807 far=0x40001000
+H700_FAULT prefetch unclassified fsr=0x00000005 far=0x4a000010
+H700_FAULT undefined fsr=0x00000000 far=0x00000000
+```
+
+预取行的 `unclassified` 是刻意的：IFSR 还没有审查过的映射，不猜。
+
+CI 断言（`scripts/test-h700-irq-vector.sh`）：五个入口符号存在；三处 `mrc` 分别读 DFSR/DFAR/IFSR；至少三条 `R_ARM_CALL → h700_fault_bridge_report` 重定位；寄存器保存；IRQ 以 `subs pc, lr, #0` 返回。桥接本身的分类与行格式由 host 回归覆盖。
