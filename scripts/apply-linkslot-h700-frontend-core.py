@@ -138,6 +138,19 @@ def patch_frontend(source: Path) -> None:
     quick_menu_text = (
         quick_menu_text[:row_at]
         + "pub use slot_quick_menu::{QuickRow, ResumeAction};" + chr(10) + chr(10)
+        + "// Rendering lives in slot-ui, so the icon/badge mapping must too:" + chr(10)
+        + "// Rust does not allow inherent methods on a re-exported foreign type." + chr(10)
+        + "pub(crate) fn row_menu_icon(row: QuickRow) -> MenuIcon {" + chr(10)
+        + "    match row {" + chr(10)
+        + "        // Performance reads as a dial rather than a settings gear." + chr(10)
+        + "        QuickRow::CpuPerformance => MenuIcon::Gauge," + chr(10)
+        + "        _ => MenuIcon::Gear," + chr(10)
+        + "    }" + chr(10)
+        + "}" + chr(10)
+        + chr(10)
+        + "pub(crate) fn row_menu_badge(_row: QuickRow) -> Badge {" + chr(10)
+        + "    Badge::None" + chr(10)
+        + "}" + chr(10) + chr(10)
         + quick_menu_text[value_at:]
     )
     host_import = "use slot_store::{Platform, ResumeKind};" + chr(10)
@@ -186,6 +199,37 @@ def patch_frontend(source: Path) -> None:
     if quick_menu_text.count(value_text_anchor) != 1:
         raise RuntimeError("QuickValue::text language append anchor changed")
     quick_menu_text = quick_menu_text.replace(value_text_anchor, value_text_new)
+    # 1.1.15 renders icons through inherent methods on QuickRow; the type is a
+    # re-export now, so the call site has to use the free functions instead.
+    call_anchor = "row.menu_icon(), row.menu_badge()"
+    if call_anchor in quick_menu_text:
+        quick_menu_text = quick_menu_text.replace(
+            call_anchor, "row_menu_icon(row), row_menu_badge(row)")
+
+    # The enum has no gauge glyph upstream; the performance row needs one.
+    gauge_anchor = "    ShaderGb," + chr(10) + "}"
+    if "MenuIcon::Gauge" not in quick_menu_text and gauge_anchor in quick_menu_text:
+        quick_menu_text = quick_menu_text.replace(
+            gauge_anchor,
+            "    ShaderGb," + chr(10) + "    /// Performance dial." + chr(10)
+            + "    Gauge," + chr(10) + "}", 1)
+
+    menu_icon_path = source / "crates/slot-ui/src/menu_icon.rs"
+    if menu_icon_path.is_file():
+        icon_text = menu_icon_path.read_text(encoding="utf-8")
+        draw_anchor = "        MenuIcon::Update => {"
+        if "MenuIcon::Gauge =>" not in icon_text and draw_anchor in icon_text:
+            icon_text = icon_text.replace(
+                draw_anchor,
+                "        MenuIcon::Gauge => {" + chr(10)
+                + "            // Performance: a dial arc with a needle." + chr(10)
+                + "            c.arc(17.0, 17.0, 12.0, 135.0, 405.0, w);" + chr(10)
+                + "            c.line((17.0, 17.0), (22.5, 12.0), w);" + chr(10)
+                + "            c.disc(17.0, 17.0, 1.6);" + chr(10)
+                + "        }" + chr(10) + draw_anchor,
+                1,
+            )
+            menu_icon_path.write_text(icon_text, encoding="utf-8")
     quick_menu_path.write_text(quick_menu_text, encoding="utf-8")
 
     slot_ui_lib_path = source / "crates/slot-ui/src/lib.rs"
