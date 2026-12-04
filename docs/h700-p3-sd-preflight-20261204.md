@@ -24,13 +24,14 @@
 | `H700_WDT_P0_ENABLE` | 1 | 心跳喂狗，避免 16.7 s 窗口内复位 |
 | `H700_WDT_P0_FEED_COUNT` | 48 | 与已通过的 P0 v3 一致 |
 | `H700_WDT_P0_DELAY_ITERATIONS` | 4000000 | 同上；单步 ≤0.45 s |
-| `H700_SCRATCH_TEST_ENABLE` | 1 | 保留 P1 scratch 对照 |
-| `H700_P2_SYSTEM_REG_ENABLE` | 1 | SCTLR/CTR/CNTFRQ 只读 |
 | `H700_P2_MMU_ENABLE` | 1 | 安装 section 表（P3 的硬前置） |
-| `H700_P2_COHERENCE_ENABLE` | 1 | clean/invalidate 对照 |
 | `H700_P3_SD_IDENTIFY_ENABLE` | 1 | 本步新增；缺 `P2_MMU` 时编译期 `#error` |
 
+**刻意不带** `H700_SCRATCH_TEST_ENABLE`、`H700_P2_SYSTEM_REG_ENABLE`、`H700_P2_COHERENCE_ENABLE`：带上它们时 SD 闭包超出 32 KiB（链接实测 `runtime/BSS exceeds`），因此 P3 是独立镜像，不重复 P2 的 cache 证据；已执行过的 P0/P2 产物保持字节不变。
+
 链接对象在 P0/P2 变体基础上追加：`h700_p3_sd_probe.o`、`sunxi_sd_card_init.o`、`sunxi_sd_cid.o`、`sunxi_sd_csd.o`、`sunxi_h616_sdc0_platform.o`、`sunxi_h616_sdc0_pins.o`、`sunxi_mmc_clock.o`、`sunxi_mmc_module_clock.o`。
+
+SD 对象不使用 LK reference 的 include：那里的 `typedef int bool` 与自带 `size_t` 会和 clang freestanding 的 `stdbool.h`/`stddef.h` 冲突；改用仓库内的 freestanding `string.h`，并由 `h700_freestanding_mem.c` 提供 `memset`/`memcpy`，同时保留 `h700_p2_mmu_cache.o` 供 `init.c` 的判定表引用。
 
 链接约束不变：`--no-undefined`、`_end ≤ 0x4a008000`、raw ≤ 32,768 B。
 
@@ -38,7 +39,7 @@
 
 | 产物 | 名称 | 必须核对 |
 |---|---|---|
-| raw | `lk-bl33-overlay-p3-sd-hardware-optin.bin` | 字节数、SHA-256 |
+| raw | `lk-bl33-overlay-p3-sd-hardware-optin.bin` | 字节数、SHA-256（首轮构建 **23,572 B**，run 47243117985） |
 | 清单 | `p3-sd-hardware-optin-link-only-manifest.json` | `schema=h700-p3-sd-hardware-optin-link-only-v1`、`checks` 五项 true、`limits` 六项 false |
 | 整卡 | reproduction 通道产出 | 整卡 SHA-256、`candidate_image.sha256`、五项 readback |
 
@@ -58,16 +59,12 @@
 H700_MINIMAL_LK_ENTRY
 H700_DIAG_BEGIN
 DIAG_WDT_MODE / DIAG_SELF0 / DIAG_CPUCFG* / DIAG_GICD_*
-DIAG_SCTLR / DIAG_CTR / DIAG_CNTFRQ
 H700_MMU_BEGIN
 MMU_TABLE_DEV=0x00000000
 DIAG_SCTLR_MMU=0x30c01827
 DIAG_P2_BRANCH=cached
 MMU_CANARY=0x5a5a1234
 H700_MMU_END
-H700_COHERENCE_BEGIN
-SCRATCH_COHERENT_BAD=0x00000000
-H700_COHERENCE_END
 H700_P3_SD_BEGIN
 H700_P3_STAGE_PIO_CLOCK?
 H700_P3_STAGE_BUS?
