@@ -15,6 +15,8 @@ on:
       - "platform/h700/power/h700_watchdog_p0.c"
       - "platform/h700/power/h700_watchdog_p0.h"
       - "platform/h700/power/tests/h700_watchdog_p0_test.c"
+      - "platform/h700/storage/**"
+      - "platform/h700/boot/**"
       - "platform/h700/uart0_inherited.c"
       - "platform/h700/uart0_inherited.h"
       - "target/rg34xx_h700/init.c"
