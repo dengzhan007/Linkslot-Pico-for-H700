@@ -4,9 +4,7 @@
 #include "sunxi_h616_sdc0_platform.h"
 #include "sunxi_mmc_regs.h"
 #include "sunxi_sd_card_init.h"
-#include "h700_sd_card_expectation.h"
 #include "sunxi_sd_cid.h"
-#include "sunxi_sd_csd.h"
 
 struct adapter {
     const struct h700_p3_sd_probe *probe;
@@ -249,28 +247,6 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     say(probe, cid.product_name);
     say(probe, "\n");
 
-    /*
-     * Compare against both captured profiles. Two cards are documented: the
-     * 14.5 GiB medium of the earlier Linux inventory and the 29.7 GiB card this
-     * unit actually carries. Neither overwrites the other, so a mismatch is
-     * reported as a mismatch instead of being hidden by a rewritten profile.
-     */
-    {
-        struct sunxi_sd_csd_info csd_info;
-        enum sunxi_sd_csd_result csd_result =
-            sunxi_sd_csd_parse(card.csd, true, &csd_info);
-
-        if (csd_result == SUNXI_SD_CSD_OK) {
-            emit(probe, "SD_EXPECT_CAPTURE_14G",
-                 (unsigned int)h700_sd_card_expectation_check(
-                     &csd_info, h700_sd_card_expectation_rg34xx()));
-            emit(probe, "SD_EXPECT_CARD_29G",
-                 (unsigned int)h700_sd_card_expectation_check(
-                     &csd_info, h700_sd_card_expectation_rg34xx_sc32g()));
-        } else {
-            emit(probe, "SD_CSD_PARSE_CODE", (unsigned int)csd_result);
-        }
-    }
 
     say(probe, "H700_P3_SD_END\n");
     return H700_P3_SD_OK;

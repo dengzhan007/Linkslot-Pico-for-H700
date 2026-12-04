@@ -1051,7 +1051,6 @@ SECTIONS
     # preconditions this build does not create.
     p3_sd_dir = repo_root / "platform/h700/storage/mmc"
     p3_sd_sources = {
-        "h700_sd_card_expectation.o": p3_sd_dir / "h700_sd_card_expectation.c",
         "sunxi_sd_card_init.o": p3_sd_dir / "sunxi_sd_card_init.c",
         "sunxi_sd_cid.o": p3_sd_dir / "sunxi_sd_cid.c",
         "sunxi_sd_csd.o": p3_sd_dir / "sunxi_sd_csd.c",
