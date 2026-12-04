@@ -157,7 +157,12 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     host.clock_context = &platform;
     host.set_clock_hz = sunxi_h616_sdc0_set_clock_hz;
     host.controller_reset_timeout_ms = 100u;
-    host.command_timeout_ms = 100u;
+    /*
+     * 500 ms for the first command window. The 100 ms window is what the
+     * snapshot showed: CMD0 was accepted and completed, but the done bit
+     * arrived after the driver had already given up.
+     */
+    host.command_timeout_ms = 500u;
     host.ocr_timeout_ms = 1000u;
     host.busy_timeout_ms = 1000u;
     host.clock_update_timeout_ms = 100u;
@@ -198,7 +203,18 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
                  mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CMD));
             emit(probe, "SD_RESP0",
                  mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_RESP0));
-            return H700_P3_SD_IDENTIFY;
+
+            /*
+             * Retry once. sunxi_sd_card_identify() resets the controller on
+             * entry, so a success here means the first failure was residual
+             * controller state or a too-short window - not a card that never
+             * answers. Both attempts are reported, so a second failure is
+             * evidence rather than a silent retry.
+             */
+            init_result = sunxi_sd_card_identify(&host, &card);
+            emit(probe, "SD_RETRY_CODE", (unsigned int)init_result);
+            if (init_result != SUNXI_SD_INIT_OK)
+                return H700_P3_SD_IDENTIFY;
         }
     }
 
