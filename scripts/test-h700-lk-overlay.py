@@ -1093,11 +1093,18 @@ SECTIONS
          "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_WDT_P0_ENABLE=1",
          f"-DH700_WDT_P0_FEED_COUNT={P0_HW_FEED_COUNT}",
          f"-DH700_WDT_P0_DELAY_ITERATIONS={P0_HW_DELAY_ITERATIONS}",
-         "-DH700_SCRATCH_TEST_ENABLE=1", "-DH700_P2_SYSTEM_REG_ENABLE=1",
-         "-DH700_P2_MMU_ENABLE=1", "-DH700_P2_COHERENCE_ENABLE=1",
-         "-DH700_P3_SD_IDENTIFY_ENABLE=1",
+         "-DH700_P2_MMU_ENABLE=1", "-DH700_P3_SD_IDENTIFY_ENABLE=1",
          "-std=c11", "-c", str(target_init_c), "-o", str(target_init_p3_hardware_obj)],
         out / "target-init-p3-sd-hardware-optin-compile.log",
+    )
+
+    p3_mem_obj = out / "p3-h700-freestanding-mem.o"
+    run(
+        ["clang", *p3_sd_flags, "-I", str(repo_root / "platform/h700/runtime"),
+         "-std=c11", "-c",
+         str(repo_root / "platform/h700/runtime/h700_freestanding_mem.c"),
+         "-o", str(p3_mem_obj)],
+        out / "p3-h700-freestanding-mem-compile.log",
     )
 
     p3_hw_elf = out / "lk-bl33-overlay-p3-sd-hardware-optin.elf"
@@ -1112,8 +1119,8 @@ SECTIONS
             str(h700_generic_debug_obj), str(stubs_obj),
             str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
             str(uart0_obj), str(wdt_p0_obj),
-            str(p2_mmu_obj), str(p2_mmu_cache_obj), str(p2_coherence_obj),
-            str(p3_probe_obj), *p3_sd_objs,
+            str(p2_mmu_obj),
+            str(p3_probe_obj), str(p3_mem_obj), *p3_sd_objs,
         ],
         out / "link-p3-sd-hardware-optin-link-only.log",
     )
@@ -1147,9 +1154,8 @@ SECTIONS
             "wdt_p0_enable": True,
             "feed_count": P0_HW_FEED_COUNT,
             "delay_iterations": P0_HW_DELAY_ITERATIONS,
-            "p2_system_register_reads": True,
             "p2_mmu_enable": True,
-            "p2_coherence_enable": True,
+            "p2_cache_coherence_in_this_image": False,
             "p3_sd_identify_enable": True,
             "p3_commands": ["CMD0", "CMD8", "CMD55", "ACMD41", "CMD2", "CMD3", "CMD9", "CMD7"],
             "p3_sdsc_only_command": "CMD16 (byte-addressed SDSC only)",
