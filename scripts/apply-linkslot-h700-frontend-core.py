@@ -135,22 +135,31 @@ def patch_frontend(source: Path) -> None:
         raise RuntimeError("QuickRow no_std re-export already appears in quick_menu.rs")
     row_at = quick_menu_text.index(row_start)
     value_at = quick_menu_text.index(value_start, row_at)
+    # The icon/badge adapter belongs to the 1.1.15 shape, where the renderer
+    # calls QuickRow::menu_icon(); 1.0.49 renders through slot-ui's own module
+    # and has no MenuIcon/Badge here, so injecting it would not compile.
+    needs_icon_adapter = "row.menu_icon(), row.menu_badge()" in quick_menu_text
+    adapter = ""
+    if needs_icon_adapter:
+        adapter = (
+            "// Rendering lives in slot-ui, so the icon/badge mapping must too:" + chr(10)
+            + "// Rust does not allow inherent methods on a re-exported foreign type." + chr(10)
+            + "pub(crate) fn row_menu_icon(row: QuickRow) -> MenuIcon {" + chr(10)
+            + "    match row {" + chr(10)
+            + "        // Performance reads as a dial rather than a settings gear." + chr(10)
+            + "        QuickRow::CpuPerformance => MenuIcon::Gauge," + chr(10)
+            + "        _ => MenuIcon::Gear," + chr(10)
+            + "    }" + chr(10)
+            + "}" + chr(10)
+            + chr(10)
+            + "pub(crate) fn row_menu_badge(_row: QuickRow) -> Badge {" + chr(10)
+            + "    Badge::None" + chr(10)
+            + "}" + chr(10) + chr(10)
+        )
     quick_menu_text = (
         quick_menu_text[:row_at]
         + "pub use slot_quick_menu::{QuickRow, ResumeAction};" + chr(10) + chr(10)
-        + "// Rendering lives in slot-ui, so the icon/badge mapping must too:" + chr(10)
-        + "// Rust does not allow inherent methods on a re-exported foreign type." + chr(10)
-        + "pub(crate) fn row_menu_icon(row: QuickRow) -> MenuIcon {" + chr(10)
-        + "    match row {" + chr(10)
-        + "        // Performance reads as a dial rather than a settings gear." + chr(10)
-        + "        QuickRow::CpuPerformance => MenuIcon::Gauge," + chr(10)
-        + "        _ => MenuIcon::Gear," + chr(10)
-        + "    }" + chr(10)
-        + "}" + chr(10)
-        + chr(10)
-        + "pub(crate) fn row_menu_badge(_row: QuickRow) -> Badge {" + chr(10)
-        + "    Badge::None" + chr(10)
-        + "}" + chr(10) + chr(10)
+        + adapter
         + quick_menu_text[value_at:]
     )
     host_import = "use slot_store::{Platform, ResumeKind};" + chr(10)
@@ -209,7 +218,7 @@ def patch_frontend(source: Path) -> None:
     # The enum has no gauge glyph upstream; the performance row needs one.
     # Anchor on the enum block rather than on a particular last variant.
     enum_match = re.search(r"pub\(crate\) enum MenuIcon \{([\s\S]*?)\n\}", quick_menu_text)
-    if enum_match is not None and "Gauge," not in enum_match.group(1):
+    if needs_icon_adapter and enum_match is not None and "Gauge," not in enum_match.group(1):
         quick_menu_text = (
             quick_menu_text[:enum_match.start(1)]
             + enum_match.group(1)
