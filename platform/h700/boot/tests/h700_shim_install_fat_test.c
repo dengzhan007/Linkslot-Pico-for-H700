@@ -178,7 +178,8 @@ static void build_udp1_package(void)
 
 static int read_package_fat(void *context, const void **data, uint32_t *length)
 {
-    fat_vol *volume = (fat_vol *)context;
+    const struct h700_shim_install_fat *fat = (const struct h700_shim_install_fat *)context;
+    fat_vol *volume = fat->volume;
     fat_file file;
 
     if (fat_open(volume, "/update.pkg", &file) != 0)
@@ -196,6 +197,11 @@ static void flow_reboot(void *context)
 {
     (void)context;
     ++g_reboots;
+}
+
+static void flow_reject(void *context)
+{
+    (void)h700_shim_install_fat_reject_package(context);
 }
 
 static void flow_report(void *context, const char *message)
@@ -291,12 +297,13 @@ int main(void)
     {
         struct h700_update_flow_host flow;
         enum h700_update_flow_result flow_result;
-        fat_vol *volume_ptr = &volume;
+        struct h700_shim_install_fat *fat_ptr = &fat;
 
-        flow.context = volume_ptr;
+        flow.context = fat_ptr;
         flow.read_package = read_package_fat;
         flow.reboot = flow_reboot;
         flow.report = flow_report;
+        flow.reject_package = flow_reject;
         flow.install = &host;
 
         g_reboots = 0u;
@@ -311,8 +318,8 @@ int main(void)
                   "no slot file is written for a corrupt package");
             check(fat_open(&volume, "/linkSlot/update.state", &file) != 0,
                   "the state is untouched by a corrupt package");
-            check(fat_open(&volume, "/update.pkg", &file) == 0,
-                  "the corrupt package is left in place");
+            check(fat_open(&volume, "/update.pkg", &file) != 0,
+                  "the corrupt package is discarded");
         }
     }
     if (failures != 0) {

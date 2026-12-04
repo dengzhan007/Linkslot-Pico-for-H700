@@ -13,6 +13,7 @@ static char report_line[32];
 static unsigned report_count;
 static unsigned reboot_count;
 static unsigned install_calls;
+static unsigned reject_calls;
 static int install_fail;
 static int no_package;
 
@@ -52,6 +53,12 @@ static int read_package(void *context, const void **data, uint32_t *length)
     *data = package;
     *length = sizeof(package);
     return 0;
+}
+
+static void reject(void *context)
+{
+    (void)context;
+    ++reject_calls;
 }
 
 static void reboot(void *context)
@@ -142,12 +149,14 @@ int main(void)
     flow.read_package = read_package;
     flow.reboot = reboot;
     flow.report = report;
+    flow.reject_package = reject;
     flow.install = &install;
 
     build_package(0u);
     report_count = 0u;
     reboot_count = 0u;
     install_calls = 0u;
+    reject_calls = 0u;
     no_package = 1;
     result = h700_update_flow_run(&state, &flow);
     check(result == H700_UPDATE_FLOW_NO_PACKAGE, "no package means nothing to do");
@@ -166,21 +175,25 @@ int main(void)
     report_count = 0u;
     reboot_count = 0u;
     install_calls = 0u;
+    reject_calls = 0u;
     result = h700_update_flow_run(&state, &flow);
     check(result == H700_UPDATE_FLOW_INVALID_PACKAGE, "a corrupt package is rejected");
     check(install_calls == 0u, "a corrupt package never reaches the installer");
     check(reboot_count == 0u, "a corrupt package does not reboot");
     check(strcmp(report_line, "hash-mismatch") == 0, "the reason is reported");
+    check(reject_calls == 1u, "a corrupt package is discarded so it is not retried");
 
     build_package(0u);
     install_fail = 1;
     report_count = 0u;
     reboot_count = 0u;
     install_calls = 0u;
+    reject_calls = 0u;
     result = h700_update_flow_run(&state, &flow);
     check(result == H700_UPDATE_FLOW_INSTALL_FAILED, "an install failure is returned");
     check(reboot_count == 0u, "an install failure does not reboot");
     check(strcmp(report_line, "write-failed") == 0, "the install reason is reported");
+    check(reject_calls == 1u, "a failed install also discards the package");
     install_fail = 0;
 
     check(h700_update_flow_run(0, &flow) == H700_UPDATE_FLOW_INVALID_ARGUMENT,

@@ -21,6 +21,8 @@ enum h700_update_flow_result h700_update_flow_run(
     if (parsed != H700_UPDATE_PKG_OK) {
         if (host->report != 0)
             host->report(host->context, h700_update_pkg_result_name(parsed));
+        if (host->reject_package != 0)
+            host->reject_package(host->context);
         return H700_UPDATE_FLOW_INVALID_PACKAGE;
     }
 
@@ -29,6 +31,8 @@ enum h700_update_flow_result h700_update_flow_run(
     if (installed != H700_SHIM_INSTALL_OK) {
         if (host->report != 0)
             host->report(host->context, h700_shim_install_result_name(installed));
+        if (host->reject_package != 0)
+            host->reject_package(host->context);
         return H700_UPDATE_FLOW_INSTALL_FAILED;
     }
 

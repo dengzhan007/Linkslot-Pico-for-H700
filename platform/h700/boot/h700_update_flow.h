@@ -29,6 +29,13 @@ struct h700_update_flow_host {
     void (*reboot)(void *context);
     /* One line per decision; may be NULL. */
     void (*report)(void *context, const char *message);
+    /*
+     * Called once when the package must not be retried (bad digest or a failed
+     * install). The device stays on the current slot; the package is discarded
+     * so the next boot does not try it again. May be NULL.
+     */
+    void (*reject_package)(void *context);
+
     /* Installer callbacks, already bound (see h700_shim_install_fat.h). */
     const struct h700_shim_install_host *install;
 };

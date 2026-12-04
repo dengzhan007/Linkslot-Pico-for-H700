@@ -16,6 +16,9 @@ struct h700_shim_install_fat {
     fat_vol *volume;
 };
 
+/* Deletes the package so a rejected one is not retried. */
+int h700_shim_install_fat_reject_package(void *context);
+
 void h700_shim_install_fat_bind(const struct h700_shim_install_fat *fat,
                                 struct h700_shim_install_host *host);
 

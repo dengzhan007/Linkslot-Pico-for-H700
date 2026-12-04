@@ -138,6 +138,11 @@ static int delete_package(void *context)
     return delete_in(fat->volume, "/", "update.pkg");
 }
 
+int h700_shim_install_fat_reject_package(void *context)
+{
+    return delete_package(context);
+}
+
 void h700_shim_install_fat_bind(const struct h700_shim_install_fat *fat,
                                 struct h700_shim_install_host *host)
 {
