@@ -95,6 +95,7 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 - [候选镜像组装方案](h700-control-image-plan.md)
 - [UART / BL31 handoff](rg34xx-uart-bl31-handoff-audit.md)
 - [P3 SD 识别候选：构建参数与 preflight](h700-p3-sd-preflight-20261204.md)
+- [P3 SD 识别候选：实机执行单](h700-p3-sd-execution-sheet-20261204.md)
 
 **平台专项**
 - [LK 项目与运行时](h700-lk-project.md)
@@ -103,6 +104,7 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 - [CPU 时钟源审计](h700-cpux-clock-source-audit.md)
 - [显示刷新策略](h700-display-refresh-policy.md)
 - [RG34XX 硬件基线](rg34xx-hardware-profile.md)
+- [载荷加载预算与读卡上限](h700-payload-load-budget-20261204.md)
 
 **B 侧 host 模块（2026-12-03）**
 - [GICv2 与中断分发](h700-gicv2-20261203.md)
@@ -115,6 +117,7 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 **上游与产品**
 - [Linkslot 上游基线](upstream-baselines.md)
 - [上游升级 playbook（固定清单）](linkslot-upgrade-playbook.md)
+- [QuickRow 图标映射（1.1.15 研究，休眠）](h700-quick-menu-icon-map-20261204.md)
 - [P5 设备端自升级方案](h700-p5-self-update-plan-20261204.md)
 - [Linkslot 1.1.15 / DEV 1.1.18 对 H700 三平台移植影响审计](linkslot-1.1.15-target-impact-20261201.md)
 - [Linkslot H700 runtime 架构](linkslot-h700-runtime-architecture.md)
