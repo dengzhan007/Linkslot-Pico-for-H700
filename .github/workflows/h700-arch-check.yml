@@ -71,6 +71,7 @@ on:
       - "scripts/test-h700-shim-fat-integration.sh"
       - "scripts/test-h700-shim-large-payload.sh"
       - "scripts/test-h700-shim-ab.sh"
+      - "scripts/test-h700-diag-line.sh"
       - "scripts/test-h700-update-pkg.sh"
       - "scripts/test-h700-shim-installer.sh"
       - "scripts/test-h700-runtime-binding.sh"
@@ -160,6 +161,7 @@ on:
       - "scripts/test-h700-shim-fat-integration.sh"
       - "scripts/test-h700-shim-large-payload.sh"
       - "scripts/test-h700-shim-ab.sh"
+      - "scripts/test-h700-diag-line.sh"
       - "scripts/test-h700-update-pkg.sh"
       - "scripts/test-h700-shim-installer.sh"
       - "scripts/test-h700-runtime-binding.sh"
@@ -259,6 +261,7 @@ jobs:
           sh scripts/test-h700-shim-fat-integration.sh
           sh scripts/test-h700-shim-large-payload.sh
           sh scripts/test-h700-shim-ab.sh
+          sh scripts/test-h700-diag-line.sh
           sh scripts/test-h700-update-pkg.sh
           sh scripts/test-h700-shim-installer.sh
           sh scripts/test-h700-runtime-binding.sh
