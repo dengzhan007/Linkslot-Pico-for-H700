@@ -207,12 +207,16 @@ def patch_frontend(source: Path) -> None:
             call_anchor, "row_menu_icon(row), row_menu_badge(row)")
 
     # The enum has no gauge glyph upstream; the performance row needs one.
-    gauge_anchor = "    ShaderGb," + chr(10) + "}"
-    if "MenuIcon::Gauge" not in quick_menu_text and gauge_anchor in quick_menu_text:
-        quick_menu_text = quick_menu_text.replace(
-            gauge_anchor,
-            "    ShaderGb," + chr(10) + "    /// Performance dial." + chr(10)
-            + "    Gauge," + chr(10) + "}", 1)
+    # Anchor on the enum block rather than on a particular last variant.
+    enum_match = re.search(r"pub\(crate\) enum MenuIcon \{([\s\S]*?)\n\}", quick_menu_text)
+    if enum_match is not None and "MenuIcon::Gauge" not in quick_menu_text:
+        quick_menu_text = (
+            quick_menu_text[:enum_match.start(1)]
+            + enum_match.group(1)
+            + chr(10) + "    /// Performance dial."
+            + chr(10) + "    Gauge,"
+            + quick_menu_text[enum_match.end(1):]
+        )
 
     menu_icon_path = source / "crates/slot-ui/src/menu_icon.rs"
     if menu_icon_path.is_file():
