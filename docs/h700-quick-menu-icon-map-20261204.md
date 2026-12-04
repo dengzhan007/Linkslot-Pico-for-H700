@@ -109,3 +109,10 @@
 | `Language` | `Globe` | matched |
 | `CpuPerformance` | _TBD_ | needs decision |
 | `SplitLink` | `Link` | matched |
+## 1.1.15 的 QuickRow 词汇缺口（2026-12-04）
+
+编译推进到 `slot` 后，App 引用了我们 crate 没有的 13 个成员：
+
+`CONTROL_PLATFORMS`、`ControlPlatform{Default,Gba,Gb,Gbc,Fc,Sfc,Md,Arcade,Neogeo}`、`ControlReset`、`ShelfJump`、`TateFlip`。
+
+这属于按平台分页的按键设置功能（1.1.15 新增）。移植时需要同时给出：行标签、页面归属、持久化键，以及 H700 的可见性（只显示 GBA/GB/GBC 三行；Fc/Sfc/Md/Arcade/Neogeo 仅保留兼容）。
