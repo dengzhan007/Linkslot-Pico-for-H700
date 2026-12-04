@@ -989,23 +989,16 @@ def normalize_platform_vocabulary(source: Path) -> None:
     a no-op there.
     """
     model = source / "crates/slot-model/src/machine.rs"
-    if not model.is_file():
-        return
-    text = model.read_text(encoding="utf-8")
-    start = text.find("pub enum Platform {")
-    if start < 0:
-        return
-    end = text.find("\n}", start)
-    block = text[start:end]
-    known = set(re.findall(r"^\s{4}([A-Z][A-Za-z0-9]*),", block, re.MULTILINE))
-    if not known:
-        return
+    unknown_names = {"Arcade", "Neogeo"}
     ident = re.compile(r"Platform::([A-Z][A-Za-z0-9]*)")
     for path in sorted((source / "crates").rglob("*.rs")):
         # The model itself is ours; never rewrite it.
         if path == model:
             continue
-        original = path.read_text(encoding="utf-8")\n        if "Platform::BUILTIN" in original:\n            original = original.replace("Platform::BUILTIN", "Platform::ALL")\n            path.write_text(original, encoding="utf-8")
+        original = path.read_text(encoding="utf-8")
+        if "Platform::BUILTIN" in original:
+            original = original.replace("Platform::BUILTIN", "Platform::ALL")
+            path.write_text(original, encoding="utf-8")
         out = []
         changed = False
         for line in original.splitlines(keepends=True):
