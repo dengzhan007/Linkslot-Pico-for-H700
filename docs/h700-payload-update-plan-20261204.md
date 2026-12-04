@@ -67,7 +67,7 @@ FAT 没有真正的原子 rename，所以提交点放在 `update.state`；即使
 
 ## 7. 需要新增
 
-1. shim：`update.state` 解析（极小，固定格式）、A/B 选择、单次回退、诊断行（`h700_shim_ab.{h,c}`）。
+1. ~~shim：`update.state` 解析（极小，固定格式）、A/B 选择、单次回退~~ **host 侧已完成（2026-12-04）**：`h700_shim_ab.{h,c}` 严格解析 `slot=<a|b> gen=<n>`、默认 a/0、计划为"当前槽 → 另一槽"各一次；仍未接进 `h700_shim_boot`（需要真实源与诊断行）。
 2. 主机工具：`tools/update-h700-payload.ps1`（选槽、写临时文件、回读校验、提交 state、写 json）。
 3. 清单合并：`payload.json` 与容器清单字段对齐，避免两份事实。
 4. 测试：A/B 选择、提交点断电（模拟）、两槽皆坏、CRC 失败回退、版本回退保护。
