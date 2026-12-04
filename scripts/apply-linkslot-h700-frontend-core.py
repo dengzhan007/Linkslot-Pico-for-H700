@@ -1005,17 +1005,17 @@ def normalize_platform_vocabulary(source: Path) -> None:
         # The model itself is ours; never rewrite it.
         if path == model:
             continue
-        original = path.read_text(encoding="utf-8")
+        original = path.read_text(encoding="utf-8")\n        if "Platform::BUILTIN" in original:\n            original = original.replace("Platform::BUILTIN", "Platform::ALL")\n            path.write_text(original, encoding="utf-8")
         out = []
         changed = False
         for line in original.splitlines(keepends=True):
-            unknown = [name for name in ident.findall(line) if name not in known]
+            unknown = [name for name in ident.findall(line) if name in unknown_names]
             if not unknown:
                 out.append(line)
                 continue
             stripped = line.lstrip()
             if stripped.startswith("Platform::") and "=>" in line and \
-                    not any(name in known for name in ident.findall(line)):
+                    not any(name not in unknown_names for name in ident.findall(line)):
                 changed = True
                 continue
             for name in unknown:
