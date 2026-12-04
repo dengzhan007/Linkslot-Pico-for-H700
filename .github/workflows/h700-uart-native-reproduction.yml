@@ -6,6 +6,14 @@ on:
     paths:
       - ".github/workflows/h700-uart-native-reproduction.yml"
   workflow_dispatch:
+    inputs:
+      lk_variant:
+        description: "LK raw variant to package (p0 or p3)"
+        type: choice
+        options:
+          - p0
+          - p3
+        default: p0
 
 permissions:
   contents: read
@@ -35,6 +43,10 @@ env:
   # or installable.
   P0_FEED_COUNT: "48"
   P0_DELAY_ITERATIONS: "4000000"
+  P3_RAW_SHA256: 77366785858770890e13a4adf15ec8e1fa68fb761fa05359be2c20485d1ef8cd
+  P3_RAW_BYTES: "23572"
+  P3_RUN_ID: "47243117985"
+  P3_ARTIFACT_NAME: "h700-minimal-lk-bl33-packaging-47243117985"
 
 jobs:
   reproduce:
@@ -149,13 +161,13 @@ jobs:
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
             -o build/p0/host-link-artifact.zip
           unzip -p build/p0/host-link-artifact.zip result/lk-bl33-overlay-wdt-p0-hardware-optin.bin \
-            > .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw
-          test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw)" = "${P0_RAW_BYTES}"
-          echo "${P0_RAW_SHA256}  .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw" | sha256sum --check
+            > .ci/baseos/work/rg34xx/lk-bl33-selected.raw
+          test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-selected.raw)" = "${P0_RAW_BYTES}"
+          echo "${P0_RAW_SHA256}  .ci/baseos/work/rg34xx/lk-bl33-selected.raw" | sha256sum --check
           unzip -p build/p0/host-link-artifact.zip result/wdt-p0-hardware-optin-link-only-manifest.json > build/p0/wdt-p0-optin-manifest.json
           python3 - <<'PY'
           import hashlib, json, os, pathlib
-          raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw")
+          raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-selected.raw")
           manifest = json.loads(pathlib.Path("build/p0/wdt-p0-optin-manifest.json").read_text())
           assert manifest["schema"] == "h700-wdt-p0-hardware-optin-link-only-v1"
           assert manifest["configuration"]["feed_count"] == int(os.environ["P0_FEED_COUNT"])
@@ -170,7 +182,53 @@ jobs:
               "delay_iterations": manifest["configuration"]["delay_iterations"],
               "link_only_limits": manifest["limits"]}, indent=2))
           PY
-          cp .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw build/p0/
+          cp .ci/baseos/work/rg34xx/lk-bl33-selected.raw build/p0/
+          echo "LK_RAW_SHA256=${P0_RAW_SHA256}" >> "$GITHUB_ENV"
+          echo "LK_RAW_BYTES=${P0_RAW_BYTES}" >> "$GITHUB_ENV"
+      - name: Validate the P3 SD identification raw instead (variant p3)
+        if: ${{ (inputs.lk_variant || 'p0') == 'p3' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ARTIFACT_ID=$(curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${P3_RUN_ID}/artifacts" \
+            | python3 -c 'import json,os,sys; data=json.load(sys.stdin); name=os.environ["P3_ARTIFACT_NAME"]; hits=[a for a in data.get("artifacts",[]) if a.get("name")==name and not a.get("expired")]; sys.exit("artifact lookup failed: %d matches" % len(hits)) if len(hits)!=1 else print(hits[0]["id"])')
+          echo "resolved artifact id ${ARTIFACT_ID} for run ${P3_RUN_ID}"
+          curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            -o build/p0/p3-link-artifact.zip
+          unzip -p build/p0/p3-link-artifact.zip result/lk-bl33-overlay-p3-sd-hardware-optin.bin \
+            > .ci/baseos/work/rg34xx/lk-bl33-selected.raw
+          test "$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-selected.raw)" = "${P3_RAW_BYTES}"
+          echo "${P3_RAW_SHA256}  .ci/baseos/work/rg34xx/lk-bl33-selected.raw" | sha256sum --check
+          unzip -p build/p0/p3-link-artifact.zip result/p3-sd-hardware-optin-link-only-manifest.json \
+            > build/p0/p3-sd-manifest.json
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-selected.raw")
+          manifest = json.loads(pathlib.Path("build/p0/p3-sd-manifest.json").read_text())
+          assert manifest["schema"] == "h700-p3-sd-hardware-optin-link-only-v1"
+          configuration = manifest["configuration"]
+          assert configuration["p3_sd_identify_enable"] is True
+          assert configuration["p3_writes_blocks"] is False
+          assert configuration["p2_mmu_enable"] is True
+          assert configuration["feed_count"] == int(os.environ["P0_FEED_COUNT"])
+          assert configuration["delay_iterations"] == int(os.environ["P0_DELAY_ITERATIONS"])
+          assert manifest["raw"]["bytes"] == int(os.environ["P3_RAW_BYTES"])
+          assert manifest["raw"]["sha256"] == os.environ["P3_RAW_SHA256"]
+          assert hashlib.sha256(raw.read_bytes()).hexdigest() == os.environ["P3_RAW_SHA256"]
+          for key in ("executed", "packaged", "installable", "hardware_qualified", "device_io_performed", "payload_execution_authorized"):
+              assert manifest["limits"][key] is False, (key, manifest["limits"])
+          print(json.dumps({"variant": "p3", "raw_bytes": raw.stat().st_size,
+              "raw_sha256": manifest["raw"]["sha256"]}, indent=2))
+          PY
+          echo "LK_RAW_SHA256=${P3_RAW_SHA256}" >> "$GITHUB_ENV"
+          echo "LK_RAW_BYTES=${P3_RAW_BYTES}" >> "$GITHUB_ENV"
       - name: Record exact source and pinned builder provenance
         run: |
           set -euo pipefail
@@ -398,7 +456,7 @@ jobs:
           python3 scripts/patch-baseos-native-lk-override.py --baseos-root .ci/baseos --check
       - name: Build P0 watchdog LK native loader, firmware and image from one generation
         env:
-          BASEOS_LK_BL33_RAW: work/rg34xx/lk-bl33-wdt-p0-optin.raw
+          BASEOS_LK_BL33_RAW: work/rg34xx/lk-bl33-selected.raw
         run: |
           set -euo pipefail
           # The pinned BaseOS builder resolves tools/kernel_gzip.py and its
@@ -412,8 +470,8 @@ jobs:
           root=pathlib.Path('build/native-p0')
           m=json.loads((root/'manifest.json').read_text())
           override=m.get('lk_bl33_override')
-          assert override and override['raw_bytes']==int(os.environ['P0_RAW_BYTES'])
-          assert override['raw_sha256']==os.environ['P0_RAW_SHA256']
+          assert override and override['raw_bytes']==int(os.environ['LK_RAW_BYTES'])
+          assert override['raw_sha256']==os.environ['LK_RAW_SHA256']
           assert override['loader_extent_bytes']==32768 and override['loader_extent_preserved'] is True
           assert override['device_execution_verified'] is False
           assert m['loader_bytes']==32768
@@ -478,7 +536,7 @@ jobs:
             --capsule-manifest .ci/baseos/build/capsule-p0/manifest.json \
             --capsule .ci/baseos/build/capsule-p0/capsule.egon.bin \
             --firmware .ci/baseos/build/native-p0/firmware.bin \
-            --lk-raw .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw \
+            --lk-raw .ci/baseos/work/rg34xx/lk-bl33-selected.raw \
             --output build/reproduction/profiles/p0-profile.json
       - name: Report control-versus-pinned capsule delta
         run: |
@@ -551,7 +609,7 @@ jobs:
           python3 scripts/build-h700-test-tf-image.py \
             --source-disk build/source/baseos-rg34xx.img \
             --profile build/reproduction/profiles/p0-profile.json \
-            --lk-raw .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw \
+            --lk-raw .ci/baseos/work/rg34xx/lk-bl33-selected.raw \
             --capsule .ci/baseos/build/capsule-p0/capsule.egon.bin \
             --firmware .ci/baseos/build/native-p0/firmware.bin \
             --native-manifest .ci/baseos/build/native-p0/manifest.json \
@@ -634,7 +692,7 @@ jobs:
             .ci/baseos/build/native-control/
             .ci/baseos/build/capsule-control/
             .ci/baseos/work/h700-loader/mainline/spl-control/
-            .ci/baseos/work/rg34xx/lk-bl33-wdt-p0-optin.raw
+            .ci/baseos/work/rg34xx/lk-bl33-selected.raw
             build/prepared-cache/
             build-artifact-metadata.json
             .ci/baseos/work/rg34xx/boot-prefix.img
