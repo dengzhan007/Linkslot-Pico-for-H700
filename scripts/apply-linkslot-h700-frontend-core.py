@@ -977,23 +977,31 @@ mod h700_save_path_scope_tests {
 def drop_out_of_scope_bindings(source: Path) -> None:
     """Remove platform arms the persistent slot-model does not define.
 
-    Upstream 1.1.15 still maps Platform::Arcade/Neogeo to a pad layout, but the
-    H700 product model deliberately has no such variants, so keeping the arm
-    cannot compile after the model is replaced. 1.0.49 has no such arm; the
-    removal is therefore shape-gated and silent when absent.
+    Upstream 1.1.15 still maps Platform::Arcade/Neogeo in more than one place
+    (pad rows in bindings.rs, core rows in core.rs). The H700 product model
+    deliberately has neither variant, so any such arm cannot compile once the
+    model is replaced. 1.0.49 has none of them; the sweep is shape-gated and
+    silent when nothing matches.
     """
-    bindings = source / "crates/slot-store/src/bindings.rs"
-    if not bindings.is_file():
+    crate_src = source / "crates/slot-store/src"
+    if not crate_src.is_dir():
         return
-    text = bindings.read_text(encoding="utf-8")
-    block = (
-        "            // TODO(phase 5): FBNeo 的街机面板是 4 键 / 6 键，具体排布要看柜子\n"
-        "            // 与核心的 retropad 映射。先沿用 MD 的六键布局，至少能让手柄映射\n"
-        "            // 页面画出完整的按键表。\n"
-        "            Platform::Arcade | Platform::Neogeo => &GameButton::SFC,\n"
-    )
-    if block in text:
-        bindings.write_text(text.replace(block, "", 1), encoding="utf-8")
+    arm_prefix = "Platform::Arcade | Platform::Neogeo =>"
+    todo_prefix = "// TODO(phase 5):"
+    for path in sorted(crate_src.glob("*.rs")):
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = []
+        removed = 0
+        for line in lines:
+            if line.strip().startswith(arm_prefix):
+                # Drop the three-line TODO paragraph that introduces the arm.
+                while kept and kept[-1].lstrip().startswith(todo_prefix):
+                    kept.pop()
+                removed += 1
+                continue
+            kept.append(line)
+        if removed:
+            path.write_text("".join(kept), encoding="utf-8")
 
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
