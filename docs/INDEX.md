@@ -94,6 +94,7 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 - [测试 TF 镜像预检](test-tf-card-preflight.md)
 - [候选镜像组装方案](h700-control-image-plan.md)
 - [UART / BL31 handoff](rg34xx-uart-bl31-handoff-audit.md)
+- [P3 SD 识别候选：构建参数与 preflight](h700-p3-sd-preflight-20261204.md)
 
 **平台专项**
 - [LK 项目与运行时](h700-lk-project.md)

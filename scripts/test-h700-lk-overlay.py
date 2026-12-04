@@ -1044,6 +1044,130 @@ SECTIONS
     if json.loads(p0_hw_manifest_path.read_text(encoding="utf-8")) != p0_hw_manifest:
         raise RuntimeError("P0 hardware opt-in link-only manifest did not round-trip as valid JSON")
     print("PASS: P0 hardware-only 8-feed variant links inside active 32 KiB slot")
+    # P3 step 1 hardware variant: the same P0/P2 body plus the read-only SD
+    # probe. It is a separate image on purpose - the artifacts that were already
+    # executed must stay byte-identical, and nothing here is packaged or run by
+    # CI. Card power, the regulator and the CCU parent mux remain platform
+    # preconditions this build does not create.
+    p3_sd_dir = repo_root / "platform/h700/storage/mmc"
+    p3_sd_sources = {
+        "sunxi_sd_card_init.o": p3_sd_dir / "sunxi_sd_card_init.c",
+        "sunxi_sd_cid.o": p3_sd_dir / "sunxi_sd_cid.c",
+        "sunxi_sd_csd.o": p3_sd_dir / "sunxi_sd_csd.c",
+        "sunxi_h616_sdc0_platform.o": p3_sd_dir / "sunxi_h616_sdc0_platform.c",
+        "sunxi_h616_sdc0_pins.o": p3_sd_dir / "sunxi_h616_sdc0_pins.c",
+        "sunxi_mmc_clock.o": p3_sd_dir / "sunxi_mmc_clock.c",
+        "sunxi_mmc_module_clock.o": p3_sd_dir / "sunxi_mmc_module_clock.c",
+    }
+    p3_sd_objs = []
+    for p3_name in p3_sd_sources:
+        p3_obj = out / ("p3-" + p3_name)
+        run(
+            ["clang", *flags, "-I", str(p3_sd_dir), "-std=c11",
+             "-c", str(p3_sd_sources[p3_name]), "-o", str(p3_obj)],
+            out / ("p3-" + p3_name + "-compile.log"),
+        )
+        p3_sd_objs.append(str(p3_obj))
+
+    target_init_p3_hardware_obj = out / "rg34xx-h700-init-p3-sd-hardware-optin.o"
+    run(
+        ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
+         "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_WDT_P0_ENABLE=1",
+         f"-DH700_WDT_P0_FEED_COUNT={P0_HW_FEED_COUNT}",
+         f"-DH700_WDT_P0_DELAY_ITERATIONS={P0_HW_DELAY_ITERATIONS}",
+         "-DH700_SCRATCH_TEST_ENABLE=1", "-DH700_P2_SYSTEM_REG_ENABLE=1",
+         "-DH700_P2_MMU_ENABLE=1", "-DH700_P2_COHERENCE_ENABLE=1",
+         "-DH700_P3_SD_IDENTIFY_ENABLE=1",
+         "-std=c11", "-c", str(target_init_c), "-o", str(target_init_p3_hardware_obj)],
+        out / "target-init-p3-sd-hardware-optin-compile.log",
+    )
+
+    p3_hw_elf = out / "lk-bl33-overlay-p3-sd-hardware-optin.elf"
+    p3_hw_map = out / "lk-bl33-overlay-p3-sd-hardware-optin.map"
+    run(
+        [
+            "ld.lld", "-m", "armelf", "-static", "--no-undefined", "--gc-sections",
+            "-T", str(ld_script), "-Map=" + str(p3_hw_map), "-o",
+            str(p3_hw_elf), str(crt_obj), str(exc_obj),
+            str(minimal_kmain_obj), str(target_init_p3_hardware_obj),
+            str(h700_debug_uart0_obj), str(arch_ops_obj),
+            str(h700_generic_debug_obj), str(stubs_obj),
+            str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
+            str(uart0_obj), str(wdt_p0_obj),
+            str(p2_mmu_obj), str(p2_mmu_cache_obj), str(p2_coherence_obj),
+            str(p3_probe_obj), *p3_sd_objs,
+        ],
+        out / "link-p3-sd-hardware-optin-link-only.log",
+    )
+    p3_hw_nm = run(["llvm-nm", "-n", str(p3_hw_elf)])
+    p3_hw_undefined = run(["llvm-nm", "-u", str(p3_hw_elf)])
+    if p3_hw_undefined.strip():
+        raise RuntimeError("P3 hardware opt-in link has unresolved symbols:\n" + p3_hw_undefined)
+    p3_hw_symbols = {line.split()[-1] for line in p3_hw_nm.splitlines() if line.split()}
+    for required in ("h700_minimal_boot", "h700_p3_sd_probe_run",
+                     "sunxi_sd_card_identify", "sunxi_sd_cid_parse",
+                     "h700_uart0_putc_inherited", "_dputs", "platform_halt"):
+        if required not in p3_hw_symbols:
+            raise RuntimeError("P3 hardware opt-in link is missing symbol: " + required)
+    p3_hw_end = symbol_address(p3_hw_nm, "_end")
+    if p3_hw_end > active_slot_end:
+        raise RuntimeError(
+            f"P3 hardware opt-in runtime/BSS exceeds active 32 KiB slot: "
+            f"_end={p3_hw_end:#x}, slot_end={active_slot_end:#x}"
+        )
+    p3_hw_raw = out / "lk-bl33-overlay-p3-sd-hardware-optin.bin"
+    run(["llvm-objcopy", "-O", "binary", str(p3_hw_elf), str(p3_hw_raw)])
+    p3_hw_raw_bytes = p3_hw_raw.stat().st_size
+    if p3_hw_raw_bytes > ACTIVE_LOADER_EXTENT_BYTES:
+        raise RuntimeError("P3 hardware opt-in raw image exceeds the active 32 KiB slot")
+    p3_hw_manifest = {
+        "schema": "h700-p3-sd-hardware-optin-link-only-v1",
+        "scope": "A32 compile/link + extent checks only; never executed or packaged in CI",
+        "pinned_lk_commit": LK_PIN,
+        "configuration": {
+            "uart0_debug_enable": True,
+            "wdt_p0_enable": True,
+            "feed_count": P0_HW_FEED_COUNT,
+            "delay_iterations": P0_HW_DELAY_ITERATIONS,
+            "p2_system_register_reads": True,
+            "p2_mmu_enable": True,
+            "p2_coherence_enable": True,
+            "p3_sd_identify_enable": True,
+            "p3_commands": ["CMD0", "CMD8", "CMD55", "ACMD41", "CMD2", "CMD3", "CMD9", "CMD7"],
+            "p3_sdsc_only_command": "CMD16 (byte-addressed SDSC only)",
+            "p3_writes_blocks": False,
+        },
+        "elf": {"name": p3_hw_elf.name, "bytes": p3_hw_elf.stat().st_size,
+                "sha256": sha256(p3_hw_elf.read_bytes())},
+        "map": {"name": p3_hw_map.name, "bytes": p3_hw_map.stat().st_size,
+                "sha256": sha256(p3_hw_map.read_bytes())},
+        "raw": {"name": p3_hw_raw.name, "bytes": p3_hw_raw_bytes,
+                "sha256": sha256(p3_hw_raw.read_bytes())},
+        "runtime_end": f"0x{p3_hw_end:08x}",
+        "active_slot_end": f"0x{active_slot_end:08x}",
+        "checks": {
+            "sd_probe_linked": True,
+            "sd_identify_linked": True,
+            "no_undefined_symbols": True,
+            "raw_fits_active_32k_loader_extent": True,
+            "runtime_bss_fits_active_32k_loader_extent": True,
+        },
+        "limits": {
+            "executed": False,
+            "packaged": False,
+            "installable": False,
+            "hardware_qualified": False,
+            "device_io_performed": False,
+            "payload_execution_authorized": False,
+        },
+    }
+    p3_hw_manifest_path = out / "p3-sd-hardware-optin-link-only-manifest.json"
+    p3_hw_manifest_path.write_text(
+        json.dumps(p3_hw_manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    if json.loads(p3_hw_manifest_path.read_text(encoding="utf-8")) != p3_hw_manifest:
+        raise RuntimeError("P3 hardware opt-in link-only manifest did not round-trip as valid JSON")
+    print(f"PASS: P3 SD hardware variant links at {p3_hw_raw_bytes} B inside active 32 KiB slot")
     
     # Exercise the real LK make-rule guards without compiling or linking a target.
     rules_probe = out / "h700-wdt-p0-rules-probe.mk"
