@@ -16,6 +16,8 @@ struct fake_card {
     uint32_t regs[129];
     uint8_t media_sector[512];
     uint32_t fifo_index;
+    uint32_t data_words;
+    uint32_t words_served;
     uint32_t command_count;
     uint32_t write_command_count;
     uint32_t last_argument;
@@ -29,24 +31,29 @@ static uint32_t fake_read32(void *context, uint32_t offset)
         return 0u;
 
     if (offset == SUNXI_MMC_REG_STATUS) {
-        uint32_t remaining;
-        if (fake->fifo_index >= FIFO_WORDS)
+        uint32_t left;
+        if (fake->words_served >= fake->data_words)
             return SUNXI_MMC_STATUS_FIFO_EMPTY;
-        remaining = FIFO_WORDS - fake->fifo_index;
-        if (remaining > 32u)
-            remaining = 32u;
-        return remaining << 17;
+        left = fake->data_words - fake->words_served;
+        if (left > 32u)
+            left = 32u;
+        return left << 17;
     }
 
     if (offset == SUNXI_MMC_REG_FIFO) {
         uint32_t index;
-        if (fake->fifo_index >= FIFO_WORDS)
+        uint32_t word;
+        if (fake->words_served >= fake->data_words)
             return 0u;
-        index = fake->fifo_index++ * 4u;
-        return (uint32_t)fake->media_sector[index] |
+        index = (fake->words_served % (FIFO_WORDS)) * 4u;
+        word = (uint32_t)fake->media_sector[index] |
                ((uint32_t)fake->media_sector[index + 1u] << 8) |
                ((uint32_t)fake->media_sector[index + 2u] << 16) |
                ((uint32_t)fake->media_sector[index + 3u] << 24);
+        ++fake->words_served;
+        if (fake->words_served >= fake->data_words)
+            fake->regs[SUNXI_MMC_REG_RINT / 4u] |= SUNXI_MMC_RINT_DATA_OVER;
+        return word;
     }
 
     return fake->regs[offset / 4u];
@@ -69,11 +76,17 @@ static void fake_write32(void *context, uint32_t offset, uint32_t value)
         ++fake->command_count;
         if ((value & SUNXI_MMC_CMD_WRITE) != 0u)
             ++fake->write_command_count;
+        if ((value & 0x3fu) == 12u) {
+            fake->regs[index] = value & ~SUNXI_MMC_CMD_START;
+            fake->regs[SUNXI_MMC_REG_RINT / 4u] |= SUNXI_MMC_RINT_COMMAND_DONE;
+            fake->regs[SUNXI_MMC_REG_RESP0 / 4u] = 0u;
+            return;
+        }
         fake->last_argument = fake->regs[SUNXI_MMC_REG_ARG / 4u];
-        fake->fifo_index = 0u;
+        fake->words_served = 0u;
+        fake->data_words = fake->regs[SUNXI_MMC_REG_BYTECNT / 4u] / 4u;
         fake->regs[index] = value & ~SUNXI_MMC_CMD_START;
-        fake->regs[SUNXI_MMC_REG_RINT / 4u] |=
-            SUNXI_MMC_RINT_COMMAND_DONE | SUNXI_MMC_RINT_DATA_OVER;
+        fake->regs[SUNXI_MMC_REG_RINT / 4u] |= SUNXI_MMC_RINT_COMMAND_DONE;
         fake->regs[SUNXI_MMC_REG_RESP0 / 4u] = 0x00000900u;
         return;
     }
@@ -248,12 +261,45 @@ static int test_gpt_partition_fat32_mount_is_bounded_and_readonly(void)
     return 1;
 }
 
+static int test_aligned_multi_sector_read_uses_cmd18(void)
+{
+    struct fake_card fake;
+    struct h700_sunxi_mmc_block_device device;
+    struct sunxi_mmc_io io;
+    uint32_t storage[4u * 128u];
+    uint8_t *destination = (uint8_t *)storage;
+    uint32_t i;
+
+    memset(&fake, 0, sizeof(fake));
+    for (i = 0; i < sizeof(fake.media_sector); ++i)
+        fake.media_sector[i] = (uint8_t)(i ^ 0x5au);
+    init_device(&fake, &device, &io);
+
+    CHECK(h700_sunxi_mmc_fat_read(&device, 37u, 4u, destination) == 4u,
+          "four sectors are read through one multi-block command");
+    CHECK(fake.command_count == 2u,
+          "one CMD18 plus one CMD12 for the multi-block read");
+    CHECK(fake.last_argument == 37u, "data command starts at the first sector");
+    for (i = 0u; i < 4u; ++i) {
+        CHECK(memcmp(destination + i * 512u, fake.media_sector, 512u) == 0,
+              "every multi-block sector payload matches");
+    }
+
+    fake.command_count = 0u;
+    CHECK(h700_sunxi_mmc_fat_read(&device, 41u, 1u, destination) == 1u,
+          "single-sector read still succeeds");
+    CHECK(fake.command_count == 1u, "single-sector read issues only CMD17");
+    return 1;
+}
+
 int main(void)
 {
     if (!test_unaligned_multi_sector_read() ||
+        !test_aligned_multi_sector_read_uses_cmd18() ||
         !test_gpt_partition_fat32_mount_is_bounded_and_readonly())
+
         return EXIT_FAILURE;
 
-    puts("PASS: H700 CMD17 multi-sector FAT adapter and GPT partition mount tests");
+    puts("PASS: H700 CMD17/CMD18 FAT adapter and GPT partition mount tests");
     return EXIT_SUCCESS;
 }

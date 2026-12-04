@@ -101,14 +101,12 @@ static enum sunxi_mmc_read_result drain_read_fifo(
         if (fifo_words > remaining)
             fifo_words = remaining;
 
+        /* The caller guarantees 4-byte alignment, so one word store replaces
+         * four byte stores. This is the PIO hot loop. */
         for (i = 0u; i < fifo_words; ++i) {
             uint32_t word = io->read32(io->context, SUNXI_MMC_REG_FIFO);
-            uint32_t offset = (words_read + i) * 4u;
 
-            buffer[offset + 0u] = (uint8_t)word;
-            buffer[offset + 1u] = (uint8_t)(word >> 8);
-            buffer[offset + 2u] = (uint8_t)(word >> 16);
-            buffer[offset + 3u] = (uint8_t)(word >> 24);
+            ((uint32_t *)buffer)[words_read + i] = word;
         }
 
         words_read += fifo_words;

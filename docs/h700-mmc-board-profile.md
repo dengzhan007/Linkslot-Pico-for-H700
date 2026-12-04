@@ -256,6 +256,8 @@ Boundaries that did not move: card power and the regulator are platform precondi
 
 The host oracle was rewritten for this: the fake controller is now **byte-count driven** (it latches BYTECNT at the data command and serves FIFO words until that count is exhausted, then raises DATA_OVER), instead of modelling one fixed 512-byte block. Without that, a multi-block pass could not distinguish "loop stopped early" from "controller had no data".
 
-Tests cover CMD18 four blocks (command, BYTECNT, argument, 512 words, data, R1, exactly one CMD12), single-block routing to CMD17 with no CMD12, and the existing timeout/CRC/R1/recovery cases.
+Tests cover CMD18 four blocks (command, BYTECNT, argument, 512 words, data, R1, exactly one CMD12), single-block routing to CMD17 with no CMD12, and the existing timeout/CRC/R1/recovery cases. The FIFO hot loop stores whole 32-bit words (the caller guarantees 4-byte alignment) instead of four byte stores.
+
+**Wired into FAT (2026-12-04):** `h700_sunxi_mmc_fat_read()` uses CMD18 for an aligned destination of two or more sectors (chunked to 128 blocks) and keeps the CMD17 bounce path for single or unaligned reads. The FAT test fake is byte-count driven and asserts one CMD18 + one CMD12 for a four-sector read, CMD17-only for one sector.
 
 **Boundary:** still a host model. Throughput is not measured here; the ceiling work is in [载荷加载预算](h700-payload-load-budget-20261204.md).

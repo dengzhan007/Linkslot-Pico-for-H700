@@ -34,17 +34,36 @@ unsigned h700_sunxi_mmc_fat_read(
         return 0u;
 
     while (completed < count) {
-        _Alignas(4) uint8_t sector[SUNXI_MMC_PIO_SECTOR_SIZE];
+        uint8_t *target = destination + completed * SUNXI_MMC_PIO_SECTOR_SIZE;
+        uint32_t chunk = count - completed;
         enum sunxi_mmc_read_result result;
 
-        result = sunxi_mmc_read_sector(
-            &device->host, (uint64_t)lba + completed,
-            sector, sizeof(sector), 0);
-        if (result != SUNXI_MMC_READ_OK)
-            break;
+        /*
+         * Multi-block needs a 4-byte aligned destination and more than one
+         * sector; anything else keeps the CMD17 path.
+         */
+        if (chunk > 1u && (((uintptr_t)target & 3u) == 0u)) {
+            if (chunk > SUNXI_MMC_PIO_MAX_BLOCKS)
+                chunk = SUNXI_MMC_PIO_MAX_BLOCKS;
+            result = sunxi_mmc_read_blocks(
+                &device->host, (uint64_t)lba + completed, chunk,
+                target, (size_t)chunk * SUNXI_MMC_PIO_SECTOR_SIZE, 0);
+            if (result != SUNXI_MMC_READ_OK)
+                break;
+            completed += chunk;
+            continue;
+        }
 
-        copy_bytes(destination + completed * SUNXI_MMC_PIO_SECTOR_SIZE,
-                   sector, SUNXI_MMC_PIO_SECTOR_SIZE);
+        {
+            _Alignas(4) uint8_t sector[SUNXI_MMC_PIO_SECTOR_SIZE];
+
+            result = sunxi_mmc_read_sector(
+                &device->host, (uint64_t)lba + completed,
+                sector, sizeof(sector), 0);
+            if (result != SUNXI_MMC_READ_OK)
+                break;
+            copy_bytes(target, sector, SUNXI_MMC_PIO_SECTOR_SIZE);
+        }
         ++completed;
     }
 
