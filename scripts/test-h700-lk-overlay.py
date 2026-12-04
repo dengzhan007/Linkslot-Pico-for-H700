@@ -1119,7 +1119,7 @@ SECTIONS
             str(h700_generic_debug_obj), str(stubs_obj),
             str(thumb_fault_obj), str(h700_abort_obj), str(h700_probe_obj),
             str(uart0_obj), str(wdt_p0_obj),
-            str(p2_mmu_obj),
+            str(p2_mmu_obj), str(p2_mmu_cache_obj),
             str(p3_probe_obj), str(p3_mem_obj), *p3_sd_objs,
         ],
         out / "link-p3-sd-hardware-optin-link-only.log",
