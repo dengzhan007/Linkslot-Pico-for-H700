@@ -166,3 +166,6 @@ jobs:
       - name: Test P4 shim payload packer
         shell: pwsh
         run: pwsh -NoProfile -File tools/test_make_h700_shim_payload.ps1
+      - name: Test P4 payload update tool
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/test_update_h700_payload.ps1
