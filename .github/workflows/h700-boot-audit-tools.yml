@@ -163,6 +163,9 @@ jobs:
       - name: Test H700 firstboot verdict and P0 heartbeat classifier
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/test_h700_firstboot_verdict.ps1
+      - name: Test UPD1 update package wrapper
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/test_make_h700_update_package.ps1
       - name: Test P4 shim payload packer
         shell: pwsh
         run: pwsh -NoProfile -File tools/test_make_h700_shim_payload.ps1
