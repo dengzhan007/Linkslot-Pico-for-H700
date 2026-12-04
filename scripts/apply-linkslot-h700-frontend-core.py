@@ -1000,9 +1000,18 @@ def drop_out_of_scope_bindings(source: Path) -> None:
                 removed += 1
                 continue
             kept.append(line)
+        text = "".join(kept)
+        # Predicates over variants that cannot exist are constant-false; the
+        # surrounding block stays so the shape remains recognisable.
+        for pattern in (
+            "matches!(platform, Platform::Arcade | Platform::Neogeo)",
+            "matches!(platform, Platform::Neogeo | Platform::Arcade)",
+        ):
+            if pattern in text:
+                text = text.replace(pattern, "false")
+                removed += 1
         if removed:
-            path.write_text("".join(kept), encoding="utf-8")
-
+            path.write_text(text, encoding="utf-8")
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
