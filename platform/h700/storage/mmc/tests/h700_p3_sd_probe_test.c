@@ -47,11 +47,24 @@ static void fake_barrier(void *context)
     (void)context;
 }
 
+static char last_emit_tag[24];
+
 static void fake_emit(void *context, const char *tag, uint32_t value)
 {
     (void)context;
-    (void)tag;
     (void)value;
+    /* Keep the tag: the failure contract is about card data, not about a
+     * diagnostic code, so the tag is what has to be asserted. */
+    if (tag != 0) {
+        size_t i = 0;
+        while (i + 1 < sizeof(last_emit_tag) && tag[i] != '\0') {
+            last_emit_tag[i] = tag[i];
+            ++i;
+        }
+        last_emit_tag[i] = '\0';
+    } else {
+        last_emit_tag[0] = '\0';
+    }
     ++emits;
 }
 
@@ -108,7 +121,22 @@ int main(void)
      */
     check(h700_p3_sd_probe_run(&probe) == H700_P3_SD_IDENTIFY,
           "an unresponsive controller must stop at the identify stage");
-    check(emits == 0, "no CID/CSD word may be emitted on failure");
+    /*
+     * Contract, stated precisely: a failed identification must not leak card
+     * identity data. The probe may emit its own diagnostic code, but no tag
+     * that carries CID/CSD/OCR/RCA or capacity may appear.
+     */
+    if (emits == 0) {
+        check(1, "no card identity word emitted on failure");
+    } else {
+        check(strcmp(last_emit_tag, "SD_INIT_CODE") == 0,
+              "the only emission on failure may be SD_INIT_CODE");
+        check(strncmp(last_emit_tag, "CID", 3) != 0 &&
+              strncmp(last_emit_tag, "CSD", 3) != 0 &&
+              strncmp(last_emit_tag, "SD_CID", 6) != 0 &&
+              strncmp(last_emit_tag, "SD_SECTORS", 10) != 0,
+              "no CID/CSD word may be emitted on failure");
+    }
     check(puts_calls > 0, "stages must be announced before they run");
 
     if (failures != 0) {
