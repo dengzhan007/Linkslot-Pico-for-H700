@@ -231,3 +231,12 @@ The loader already took a `size` / `read_at` pair, but the only FAT adapter live
 `tools/make-h700-shim-payload.ps1 -ManifestPath` now writes `h700-shim-payload-manifest-v1` next to the container: file names, byte counts, SHA-256 for both the container and the payload, both CRC-32 values, API/arch, load/entry, and three `limits` fixed to false. The container itself is unchanged — the header remains the only thing the loader reads.
 
 The packer test recomputes the header fields from the produced bytes and compares them with the manifest, so a manifest can never describe a container it did not come from. This is a packaging/QA identity, not a second verification path inside the loader.
+### 2 MiB payload through the real FAT layer (2026-12-04)
+
+`tests/h700_shim_large_payload_test.c` writes a 2 MiB container into a synthetic
+4 MiB FAT16 volume with `fat_wr_put`, reopens it, and runs the real
+`h700_shim_load_and_jump` over the FAT-backed source. It checks the jump, the
+reported size, sampled payload bytes across the whole 2 MiB (sector chaining and
+the CRC loop at scale) and that a 16-byte guard after the window stays untouched.
+
+**Boundary:** host only; the 32 KiB extent and the card are untouched.
