@@ -23,6 +23,41 @@ EXIT_STAGE = 2
 EXIT_CRC = 3
 EXIT_CAPACITY = 4
 EXIT_INCOMPLETE = 5
+EXIT_IDENTITY = 6
+
+
+def cid_bytes(words):
+    """CID bytes in on-wire order: byte 0 is bits 127..120."""
+    out = []
+    for index in range(16):
+        word = words[index // 4]
+        out.append((word >> (24 - 8 * (index % 4))) & 0xFF)
+    return out
+
+
+def identity_from_cid(words):
+    """Field view used by sunxi_sd_cid_parse(): MID, OID, PNM."""
+    raw = cid_bytes(words)
+    product = bytes(raw[3:8]).decode("ascii", "replace")
+    return {
+        "manufacturer_id": raw[0],
+        "oem_id": (raw[1] << 8) | raw[2],
+        "product_name": product,
+    }
+
+
+def compare_profile(identity, sectors, profile):
+    """Field-wise comparison; only fields the profile states are enforced."""
+    problems = []
+    if "manufacturer_id" in profile and identity["manufacturer_id"] != profile["manufacturer_id"]:
+        problems.append("manufacturer_id %d != %d" % (identity["manufacturer_id"], profile["manufacturer_id"]))
+    if "oem_id" in profile and identity["oem_id"] != profile["oem_id"]:
+        problems.append("oem_id %d != %d" % (identity["oem_id"], profile["oem_id"]))
+    if "product_name" in profile and identity["product_name"] != profile["product_name"]:
+        problems.append("product_name %r != %r" % (identity["product_name"], profile["product_name"]))
+    if "sectors" in profile and sectors != profile["sectors"]:
+        problems.append("sectors %s != %s" % (sectors, profile["sectors"]))
+    return problems
 
 
 def crc7(words):
@@ -129,6 +164,7 @@ def verdict(parsed, text, expect_sectors):
 
     computed = crc7(cid)
     encoded = (cid[3] >> 1) & 0x7F
+    result["identity"] = identity_from_cid(cid)
     result["crc7_computed"] = computed
     result["crc7_encoded"] = encoded
     result["crc7_ok"] = computed == encoded
@@ -154,6 +190,8 @@ def main(argv):
     parser.add_argument("--capture", required=True)
     parser.add_argument("--expect-sectors", type=int, default=None)
     parser.add_argument("--json-out", default=None)
+    parser.add_argument("--emit-profile", default=None)
+    parser.add_argument("--expect-profile", default=None)
     args = parser.parse_args(argv)
 
     with open(args.capture, "r", encoding="utf-8", errors="replace") as handle:
@@ -161,6 +199,23 @@ def main(argv):
 
     parsed = parse(text)
     result, code = verdict(parsed, text, args.expect_sectors)
+
+    if args.emit_profile and result.get("identity"):
+        profile = dict(result["identity"])
+        profile["sectors"] = result["sectors"]
+        with open(args.emit_profile, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(profile, indent=2) + "\n")
+
+    if args.expect_profile and result.get("identity"):
+        with open(args.expect_profile, "r", encoding="utf-8") as handle:
+            profile = json.load(handle)
+        problems = compare_profile(result["identity"], result["sectors"], profile)
+        result["profile_problems"] = problems
+        if problems and code == EXIT_PASS:
+            result["verdict"] = "FAIL_IDENTITY"
+            result["reason"] = "; ".join(problems)
+            code = EXIT_IDENTITY
+
     payload = json.dumps(result, indent=2) + "\n"
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as handle:

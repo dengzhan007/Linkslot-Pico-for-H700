@@ -45,6 +45,7 @@ param(
     [Parameter(Mandatory = $true)][uint32]$EntryAddress,
     [uint32]$ApiVersion = 1,
     [uint32]$Arch = 1,
+    [string]$ManifestPath = '',
     [switch]$Force
 )
 
@@ -141,6 +142,36 @@ try {
     $stream.Dispose()
 }
 
+$manifestFull = ''
+if ($ManifestPath -ne '') {
+    $manifestFull = [System.IO.Path]::GetFullPath($ManifestPath)
+    if (Test-Path -LiteralPath $manifestFull) {
+        if (-not $Force) { throw "manifest exists (use -Force): $manifestFull" }
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $containerBytes = [System.IO.File]::ReadAllBytes($outputFull)
+        $containerHash = ([System.BitConverter]::ToString($sha.ComputeHash($containerBytes)) -replace '-', '').ToLowerInvariant()
+        $payloadHash = ([System.BitConverter]::ToString($sha.ComputeHash($payload)) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+    $manifest = [ordered]@{
+        schema          = 'h700-shim-payload-manifest-v1'
+        tool            = 'tools/make-h700-shim-payload.ps1'
+        container       = [ordered]@{ file = [System.IO.Path]::GetFileName($outputFull); bytes = [int64]($HeaderSize + $size); sha256 = $containerHash }
+        payload         = [ordered]@{ file = [System.IO.Path]::GetFileName($inputFull); bytes = [int64]$size; sha256 = $payloadHash }
+        header_crc32    = ('0x{0:x8}' -f $headerCrc)
+        payload_crc32   = ('0x{0:x8}' -f $payloadCrc)
+        api_version     = $ApiVersion
+        arch            = $Arch
+        load_address    = ('0x{0:x8}' -f $LoadAddress)
+        entry_address   = ('0x{0:x8}' -f $EntryAddress)
+        limits          = [ordered]@{ executed = $false; device_io_performed = $false; installable = $false }
+    }
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestFull -Encoding utf8
+}
+
 [pscustomobject]@{
     OutputPath   = $outputFull
     OutputBytes  = [int64]($HeaderSize + $size)
@@ -151,4 +182,5 @@ try {
     Arch         = $Arch
     HeaderCrc32  = ('0x{0:x8}' -f $headerCrc)
     PayloadCrc32 = ('0x{0:x8}' -f $payloadCrc)
+    ManifestPath = $manifestFull
 } | Format-List

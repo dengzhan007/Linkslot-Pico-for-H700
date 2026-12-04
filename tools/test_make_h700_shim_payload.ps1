@@ -149,6 +149,23 @@ try {
     Assert-True ([System.Linq.Enumerable]::SequenceEqual([byte[]]$beforeExisting, [byte[]]$afterExisting)) 'refuses to overwrite without -Force, existing file unchanged'
 }
 
+# --- manifest: same container, plus a machine-readable identity -----------
+$in4 = Join-Path $tmp 'manifest-payload.bin'
+New-Fixture $in4 128 11 | Out-Null
+$out4 = Join-Path $tmp 'manifest.out'
+$man4 = Join-Path $tmp 'manifest.json'
+Invoke-Tool @{ InputPath = $in4; OutputPath = $out4; LoadAddress = $load; EntryAddress = $load; ManifestPath = $man4 }
+Assert-True (Test-Path -LiteralPath $man4) 'manifest written'
+$manifest = Get-Content -LiteralPath $man4 -Raw | ConvertFrom-Json
+$container = [System.IO.File]::ReadAllBytes($out4)
+Assert-True ($manifest.schema -eq 'h700-shim-payload-manifest-v1') 'manifest schema'
+Assert-True ($manifest.container.bytes -eq $container.Length) 'manifest container size matches'
+Assert-True ($manifest.payload.bytes -eq 128) 'manifest payload size matches'
+Assert-True ($manifest.payload_crc32 -eq ('0x{0:x8}' -f (Get-Le32 $container 32))) 'manifest payload CRC matches the header'
+Assert-True ($manifest.header_crc32 -eq ('0x{0:x8}' -f (Get-Le32 $container 28))) 'manifest header CRC matches the header'
+$expectedHash = (Get-FileHash -LiteralPath $out4 -Algorithm SHA256).Hash.ToLowerInvariant()
+Assert-True ($manifest.container.sha256 -eq $expectedHash) 'manifest container SHA-256 matches'
+Assert-True (($manifest.limits.executed -eq $false) -and ($manifest.limits.device_io_performed -eq $false)) 'manifest limits stay false'
 # --- cleanup (files only; no recursive delete) ---------------------------
 foreach ($file in [System.IO.Directory]::GetFiles($tmp)) { [System.IO.File]::Delete($file) }
 [System.IO.Directory]::Delete($tmp)

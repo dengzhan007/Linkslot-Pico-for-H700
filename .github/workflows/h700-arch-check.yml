@@ -51,6 +51,8 @@ on:
       - "scripts/test-h700-p3-sd-probe.sh"
       - "scripts/parse-h700-p3-capture.py"
       - "scripts/test-h700-p3-capture-verdict.py"
+      - "scripts/compare-h700-cold-boots.py"
+      - "scripts/test-h700-cold-boot-compare.py"
       - "platform/h700/arch/h700_p2_mmu.c"
       - "platform/h700/arch/h700_p2_mmu.h"
       - "platform/h700/arch/tests/h700_p2_mmu_test.c"
@@ -127,6 +129,8 @@ on:
       - "scripts/test-h700-p3-sd-probe.sh"
       - "scripts/parse-h700-p3-capture.py"
       - "scripts/test-h700-p3-capture-verdict.py"
+      - "scripts/compare-h700-cold-boots.py"
+      - "scripts/test-h700-cold-boot-compare.py"
       - "platform/h700/arch/h700_p2_mmu.c"
       - "platform/h700/arch/h700_p2_mmu.h"
       - "platform/h700/arch/tests/h700_p2_mmu_test.c"
@@ -224,6 +228,7 @@ jobs:
           sh scripts/test-h700-sd-card-expectation.sh
           sh scripts/test-h700-p3-sd-probe.sh
           python3 scripts/test-h700-p3-capture-verdict.py
+          python3 scripts/test-h700-cold-boot-compare.py
           sh scripts/test-h700-shim-payload.sh
           sh scripts/test-h700-shim-boot.sh
           sh scripts/test-h700-shim-fat-integration.sh

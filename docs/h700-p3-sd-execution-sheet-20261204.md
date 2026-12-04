@@ -59,6 +59,14 @@ python3 scripts/parse-h700-p3-capture.py \
 
 心跳结束后出现 stock `BOOT0` 属预期（`platform_halt()` 后无人喂狗），不影响 P3 判定，但也**不**代表取得启动权。
 
+若判定为 PASS，同一工具可直接产出板级 profile 条目：
+
+```
+python3 scripts/parse-h700-p3-capture.py --capture <log> --emit-profile <profile.json>
+python3 scripts/parse-h700-p3-capture.py --capture <log> --expect-profile <profile.json>
+```
+
+第一条把 MID/OID/产品名/扇区数写成 JSON，第二条在后续镜像上做字段比对（不一致退出码 6）。
 ## 6. 失败处置
 
 - 停在 `PIO_CLOCK` / `BUS` / `PINS`：拍下最后一行与时间，停止；不重试、不改宏。

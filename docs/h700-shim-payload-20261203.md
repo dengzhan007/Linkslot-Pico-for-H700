@@ -225,3 +225,9 @@ The loader already took a `size` / `read_at` pair, but the only FAT adapter live
 `tests/h700_shim_fat_integration_test.c` now consumes this module instead of its own adapter, so the host end-to-end (synthetic FAT16 → header/CRC → jump, plus the corrupted-payload rejection) exercises the same code the target would use. Added module-level assertions: explicit partition mount parses the same volume, an empty path is rejected, and the populated interface reports the file size.
 
 **Boundary:** still a host test on a synthesized volume. The real card path waits on P3; no controller, MMIO or DMA is touched here, and the jump target remains a caller-picked window behind the ownership gate.
+
+### Payload manifest (2026-12-04)
+
+`tools/make-h700-shim-payload.ps1 -ManifestPath` now writes `h700-shim-payload-manifest-v1` next to the container: file names, byte counts, SHA-256 for both the container and the payload, both CRC-32 values, API/arch, load/entry, and three `limits` fixed to false. The container itself is unchanged — the header remains the only thing the loader reads.
+
+The packer test recomputes the header fields from the produced bytes and compares them with the manifest, so a manifest can never describe a container it did not come from. This is a packaging/QA identity, not a second verification path inside the loader.
