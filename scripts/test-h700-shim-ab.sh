@@ -16,3 +16,9 @@ if cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 else
     echo "SKIP: compiler does not provide AddressSanitizer/UndefinedBehaviorSanitizer"
 fi
+# A/B boot fallback needs the loader and the container parser as well.
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$BOOT" \
+    "$BOOT/h700_shim_ab.c" "$BOOT/h700_shim_boot.c" "$BOOT/h700_shim_payload.c" \
+    "$BOOT/tests/h700_shim_ab_boot_test.c" \
+    -o "$OUT/test-h700-shim-ab-boot"
+"$OUT/test-h700-shim-ab-boot"

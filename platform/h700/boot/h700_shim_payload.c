@@ -205,6 +205,8 @@ const char *h700_shim_result_name(enum h700_shim_result result)
         return "bad-entry";
     case H700_SHIM_HEADER_CRC_MISMATCH:
         return "header-crc-mismatch";
+    case H700_SHIM_NO_SLOT:
+        return "no-slot";
     case H700_SHIM_PAYLOAD_CRC_MISMATCH:
         return "payload-crc-mismatch";
     }

@@ -84,7 +84,9 @@ enum h700_shim_result {
     H700_SHIM_BAD_PAYLOAD_SIZE = -10,
     H700_SHIM_BAD_ENTRY = -11,
     H700_SHIM_HEADER_CRC_MISMATCH = -12,
-    H700_SHIM_PAYLOAD_CRC_MISMATCH = -13
+    H700_SHIM_PAYLOAD_CRC_MISMATCH = -13,
+    /* A/B: neither slot could even be opened. */
+    H700_SHIM_NO_SLOT = -14
 };
 
 struct h700_shim_report {

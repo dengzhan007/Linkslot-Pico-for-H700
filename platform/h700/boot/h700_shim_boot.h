@@ -10,6 +10,7 @@
 #ifndef H700_SHIM_BOOT_H
 #define H700_SHIM_BOOT_H
 
+#include "h700_shim_ab.h"
 #include "h700_shim_payload.h"
 
 /*
@@ -29,6 +30,29 @@ enum h700_shim_result h700_shim_boot(
     const struct h700_shim_target *target,
     const struct h700_shim_window *window,
     const struct h700_shim_source *source,
+    h700_shim_report_fn report,
+    void *report_context);
+
+/*
+ * Slot provider: opens one payload copy for a slot letter. Returns 0 on
+ * success and fills `source`; any non-zero value means "try the other slot".
+ */
+struct h700_shim_slot_set {
+    void *context;
+    int (*open)(void *context, char slot, struct h700_shim_source *source);
+};
+
+/*
+ * A/B boot: try the committed slot, then the other one exactly once. Every
+ * failed attempt is reported before the next is tried, so a capture names the
+ * slot and the reason. On success the target's jump callback runs and does not
+ * return; when both slots fail the last reason is returned and nothing jumps.
+ */
+enum h700_shim_result h700_shim_boot_ab(
+    const struct h700_shim_target *target,
+    const struct h700_shim_window *window,
+    const struct h700_shim_ab_state *state,
+    const struct h700_shim_slot_set *slots,
     h700_shim_report_fn report,
     void *report_context);
 
