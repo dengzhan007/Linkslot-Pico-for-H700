@@ -18,3 +18,11 @@ if cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 else
     echo "SKIP: compiler does not provide AddressSanitizer/UndefinedBehaviorSanitizer"
 fi
+# End-to-end through the real read/write FAT layer.
+FAT="$ROOT/platform/h700/storage/fat"
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$BOOT" -I"$FAT" \
+    "$BOOT/h700_shim_install_fat.c" "$BOOT/h700_shim_installer.c" "$BOOT/h700_shim_ab.c" \
+    "$FAT/fat_ro.c" "$FAT/fat_wr.c" "$FAT/fat_exfat.c" \
+    "$BOOT/tests/h700_shim_install_fat_test.c" \
+    -o "$OUT/test-h700-shim-install-fat"
+"$OUT/test-h700-shim-install-fat"
