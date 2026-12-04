@@ -110,10 +110,18 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     pio_io.read32 = adapter_read;
     pio_io.write32 = adapter_write;
 
+    /* Everything above is plain stores; if this marker is missing the fault is
+     * in the adapter/io setup, not in the peripheral path. */
+    probe->io.puts(probe->io.context, "H700_P3_SETUP1\n");
+
     platform.mmc_io = &mmc_io;
     platform.ccu = ccu_io;
     platform.osc24m_hz = 24000000u;
     platform.pll6_effective_hz = 0u;
+
+    /* Last marker before the first say(): the only code between this and
+     * H700_P3_SD_BEGIN is the struct copies above and the call itself. */
+    probe->io.puts(probe->io.context, "H700_P3_PRE_SAY\n");
 
     /* Announce first: a hang or reset leaves this as the last capture line. */
     say(probe, "H700_P3_SD_BEGIN\n");
