@@ -1023,6 +1023,22 @@ def normalize_platform_vocabulary(source: Path) -> None:
                 text = text.replace(pattern, "false")
         if changed or text != original:
             path.write_text(text, encoding="utf-8")
+def fix_quick_value_all_length(source: Path) -> None:
+    """Bump the declared ALL length when 1.1.15 added an entry but not the type.
+
+    The snapshot's quick_menu.rs lists 41 values behind `[QuickValue; 40]`; the
+    extra one is CpuPerformanceUnavailable. Shape-gated: silent when absent.
+    """
+    path = source / "crates/slot-ui/src/quick_menu.rs"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    if ("QuickValue::CpuPerformanceUnavailable," in text and
+            "pub const ALL: [QuickValue; 40]" in text):
+        text = text.replace("pub const ALL: [QuickValue; 40]",
+                            "pub const ALL: [QuickValue; 41]", 1)
+        path.write_text(text, encoding="utf-8")
+
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -1063,6 +1079,8 @@ def apply(source: Path, crate_root: Path) -> None:
     add_new_package(crate_root / "slot-quick-menu", source / "crates/slot-quick-menu")
 
     normalize_platform_vocabulary(source)
+
+    fix_quick_value_all_length(source)
 
     video_mode_path = source / "crates/slot/src/video_mode.rs"
     video_mode_path.write_text(

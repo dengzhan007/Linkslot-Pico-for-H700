@@ -51,6 +51,7 @@ on:
       - "scripts/test-h700-p3-sd-probe.sh"
       - "scripts/test-h700-mmc-dma-guard.sh"
       - "scripts/test-h700-mmc-clock-ladder.sh"
+      - "scripts/test-h700-mmc-speed-sweep.sh"
       - "scripts/bench-h700-pio-model.sh"
       - "tools/bench-h700-pio-copy.c"
       - "scripts/parse-h700-p3-capture.py"
@@ -133,6 +134,7 @@ on:
       - "scripts/test-h700-p3-sd-probe.sh"
       - "scripts/test-h700-mmc-dma-guard.sh"
       - "scripts/test-h700-mmc-clock-ladder.sh"
+      - "scripts/test-h700-mmc-speed-sweep.sh"
       - "scripts/bench-h700-pio-model.sh"
       - "tools/bench-h700-pio-copy.c"
       - "scripts/parse-h700-p3-capture.py"
@@ -237,6 +239,7 @@ jobs:
           sh scripts/test-h700-p3-sd-probe.sh
           sh scripts/test-h700-mmc-dma-guard.sh
           sh scripts/test-h700-mmc-clock-ladder.sh
+          sh scripts/test-h700-mmc-speed-sweep.sh
           python3 scripts/test-h700-p3-capture-verdict.py
           python3 scripts/test-h700-cold-boot-compare.py
           sh scripts/test-h700-shim-payload.sh
