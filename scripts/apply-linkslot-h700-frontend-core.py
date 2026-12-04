@@ -1010,8 +1010,14 @@ def drop_out_of_scope_bindings(source: Path) -> None:
             if pattern in text:
                 text = text.replace(pattern, "false")
                 removed += 1
+'        # The product model has no arcade platforms, so the hosted-pack list
+        # becomes empty rather than naming variants that do not exist.
+        empty_hosted = "pub const HOSTED: [Platform; 2] = [Platform::Arcade, Platform::Neogeo];"
+        if empty_hosted in text:
+            text = text.replace(empty_hosted, "pub const HOSTED: [Platform; 0] = [];")
+            removed += 1
         if removed:
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8")'
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
