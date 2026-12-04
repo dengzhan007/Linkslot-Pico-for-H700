@@ -5,17 +5,11 @@ name: Linkslot 1.1.15 overlay check
 # overlay touches. This is a compile lane, not an import decision: the pin in
 # integration/linkslot/upstream-snapshot.sha stays where it is.
 
+# Frozen on 2026-12-04: the product baseline is 1.0.49 and the 1.1.15 import
+# research waits until boot is stable. Manual-only so an overlay edit does not
+# turn this lane red on every push.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "scripts/apply-linkslot-platform-remap.py"
-      - "scripts/apply-linkslot-input-poll-into.py"
-      - "scripts/apply-linkslot-render-core.py"
-      - "scripts/apply-linkslot-h700-frontend-core.py"
-      - "scripts/apply-linkslot-app-router.py"
-      - "scripts/check-linkslot-overlay-anchors.sh"
-      - ".github/workflows/linkslot-1.1.15-check.yml"
 
 jobs:
   overlay-check:
