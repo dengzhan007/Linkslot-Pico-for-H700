@@ -23,6 +23,12 @@ pub enum Platform {
     Sfc,
     /// Mega Drive / Genesis.
     Md,
+    /// Arcade vocabulary kept so upstream code that names these platforms
+    /// still compiles. H700 never exposes or launches them: they are absent
+    /// from ALL, H700_VISIBLE and is_h700_visible().
+    Arcade,
+    /// See [`Platform::Arcade`].
+    Neogeo,
 }
 
 /// 稳定机种标识：落盘、云端路径、SQLite 里使用的那串大写目录名（如 `GBA`）。
@@ -227,6 +233,10 @@ impl Platform {
         Platform::Md,
     ];
 
+    /// Upstream 1.1.15 builds its built-in list from this name; H700 keeps it
+    /// equal to ALL so the same six platforms remain the persisted set.
+    pub const BUILTIN: [Platform; 6] = Self::ALL;
+
     pub fn machine(self) -> &'static Machine {
         match self {
             Platform::Gba => &GBA,
@@ -235,11 +245,23 @@ impl Platform {
             Platform::Fc => &FC,
             Platform::Sfc => &SFC,
             Platform::Md => &MD,
+            // Out of product scope: reachable only if a caller that upstream
+            // kept for other devices is exercised on H700.
+            Platform::Arcade | Platform::Neogeo => {
+                panic!("arcade platforms are not available on H700")
+            }
         }
     }
 
     /// 在 [`MACHINES`] 中的位置；历史 `slot.state` 用它做数组下标，不可重排。
     pub fn index(self) -> usize {
+        // The hidden arcade variants sit past the persisted range so the six
+        // real platforms keep their historical indices.
+        match self {
+            Platform::Arcade => return 6,
+            Platform::Neogeo => return 7,
+            _ => {}
+        }
         let id = self.machine().id;
         MACHINES
             .iter()
@@ -326,4 +348,31 @@ pub fn all_rom_ext() -> impl Iterator<Item = &'static str> {
         }
     }
     seen.into_iter()
+}
+
+#[cfg(test)]
+mod h700_hidden_platform_vocabulary_tests {
+    use super::*;
+
+    #[test]
+    fn arcade_variants_stay_out_of_scope() {
+        let hidden = [Platform::Arcade, Platform::Neogeo];
+        for platform in hidden {
+            assert!(!platform.is_h700_visible());
+            assert!(!Platform::ALL.contains(&platform));
+            assert!(!Platform::H700_VISIBLE.contains(&platform));
+        }
+        assert_eq!(Platform::Arcade.index(), 6);
+        assert_eq!(Platform::Neogeo.index(), 7);
+    }
+
+    #[test]
+    fn persisted_indices_do_not_move() {
+        assert_eq!(Platform::Gba.index(), 0);
+        assert_eq!(Platform::Gb.index(), 1);
+        assert_eq!(Platform::Gbc.index(), 2);
+        assert_eq!(Platform::Fc.index(), 3);
+        assert_eq!(Platform::Sfc.index(), 4);
+        assert_eq!(Platform::Md.index(), 5);
+    }
 }

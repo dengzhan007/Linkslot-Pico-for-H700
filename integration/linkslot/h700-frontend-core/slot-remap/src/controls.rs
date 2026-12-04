@@ -256,6 +256,8 @@ impl GameButton {
             Platform::Gba => &Self::ALL,
             Platform::Gb | Platform::Gbc | Platform::Fc => &Self::GAME_BOY,
             Platform::Sfc | Platform::Md => &Self::SFC,
+            // Hidden upstream vocabulary; never a visible H700 row.
+            Platform::Arcade | Platform::Neogeo => &Self::SFC,
         }
     }
 

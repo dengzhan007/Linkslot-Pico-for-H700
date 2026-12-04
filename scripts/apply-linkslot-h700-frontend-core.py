@@ -974,55 +974,6 @@ mod h700_save_path_scope_tests {
     paths_path.write_text(paths, encoding="utf-8")
 
 
-def drop_out_of_scope_bindings(source: Path) -> None:
-    """Remove platform arms the persistent slot-model does not define.
-
-    Upstream 1.1.15 still maps Platform::Arcade/Neogeo in more than one place
-    (pad rows in bindings.rs, core rows in core.rs). The H700 product model
-    deliberately has neither variant, so any such arm cannot compile once the
-    model is replaced. 1.0.49 has none of them; the sweep is shape-gated and
-    silent when nothing matches.
-    """
-    crate_src = source / "crates/slot-store/src"
-    if not crate_src.is_dir():
-        return
-    arm_prefix = "Platform::Arcade | Platform::Neogeo =>"
-    todo_prefix = "// TODO(phase 5):"
-    for path in sorted(crate_src.glob("*.rs")):
-        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-        kept = []
-        removed = 0
-        for line in lines:
-            if line.strip().startswith(arm_prefix):
-                # Drop the three-line TODO paragraph that introduces the arm.
-                while kept and kept[-1].lstrip().startswith(todo_prefix):
-                    kept.pop()
-                removed += 1
-                continue
-            kept.append(line)
-        text = "".join(kept)
-        # Predicates over variants that cannot exist are constant-false; the
-        # surrounding block stays so the shape remains recognisable.
-        for pattern in (
-            "matches!(platform, Platform::Arcade | Platform::Neogeo)",
-            "matches!(platform, Platform::Neogeo | Platform::Arcade)",
-        ):
-            if pattern in text:
-                text = text.replace(pattern, "false")
-                removed += 1
-        # The product model has no arcade platforms, so the hosted-pack list
-        # becomes empty rather than naming variants that do not exist.
-        # The persistent model names ALL (kept wide for index compatibility);
-        # 1.1.15 names BUILTIN. Consumers filter by visibility afterwards.
-        if "Platform::BUILTIN" in text:
-            text = text.replace("Platform::BUILTIN", "Platform::ALL")
-            removed += 1
-        empty_hosted = "pub const HOSTED: [Platform; 2] = [Platform::Arcade, Platform::Neogeo];"
-        if empty_hosted in text:
-            text = text.replace(empty_hosted, "pub const HOSTED: [Platform; 0] = [];")
-            removed += 1
-        if removed:
-            path.write_text(text, encoding="utf-8")
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -1061,8 +1012,6 @@ def apply(source: Path, crate_root: Path) -> None:
     add_new_package(crate_root / "slot-game-search", source / "crates/slot-game-search")
     add_new_package(crate_root / "slot-hold-state", source / "crates/slot-hold-state")
     add_new_package(crate_root / "slot-quick-menu", source / "crates/slot-quick-menu")
-
-    drop_out_of_scope_bindings(source)
 
     video_mode_path = source / "crates/slot/src/video_mode.rs"
     video_mode_path.write_text(
