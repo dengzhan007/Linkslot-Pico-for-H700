@@ -2,6 +2,7 @@
 
 #include "sunxi_h616_sdc0_pins.h"
 #include "sunxi_h616_sdc0_platform.h"
+#include "sunxi_mmc_regs.h"
 #include "sunxi_sd_card_init.h"
 #include "sunxi_sd_cid.h"
 
