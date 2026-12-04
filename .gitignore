@@ -17,3 +17,6 @@ Thumbs.db
 /rg34xx-gpio-debugfs-20261126b-partial/
 /rg34xx-pio-capture/
 /reports/
+
+# Python bytecode from local syntax checks
+__pycache__/

@@ -16,7 +16,7 @@ else
     echo "SKIP: compiler does not provide AddressSanitizer/UndefinedBehaviorSanitizer"
 fi
 # Freestanding memory primitives used by the SD objects in the BL33 link.
-cc -std=c11 -O2 -Wall -Wextra -Werror -I"$ROOT/platform/h700/runtime" \
+cc -std=c11 -O2 -fno-builtin -Wall -Wextra -Werror -I"$ROOT/platform/h700/runtime" \
     "$ROOT/platform/h700/runtime/h700_freestanding_mem.c" \
     "$ROOT/platform/h700/runtime/tests/h700_freestanding_mem_test.c" \
     -o "$OUT/test-h700-freestanding-mem"
