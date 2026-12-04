@@ -163,7 +163,13 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
      * arrived after the driver had already given up.
      */
     host.command_timeout_ms = 500u;
-    host.ocr_timeout_ms = 1000u;
+    /*
+     * The snapshot showed RESP0 = 0x40ff8000 (READY=1, valid voltage window)
+     * *after* the driver had already given up at 1000 ms: the card finishes
+     * power-up just outside that window on this board. 3000 ms keeps the
+     * poll bounded while covering a slow ramp.
+     */
+    host.ocr_timeout_ms = 3000u;
     host.busy_timeout_ms = 1000u;
     host.clock_update_timeout_ms = 100u;
 
