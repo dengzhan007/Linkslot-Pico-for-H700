@@ -98,3 +98,63 @@ jobs:
             --source .ci/next \
             --crate integration/linkslot/h700-frontend-core/slot-app-router \
             || echo "PROBE-FAIL app-router"
+
+  frontend-core-check:
+    # Honest gate for the next snapshot: apply the frontend-core overlay and
+    # compile the patched crate. The probe job above stays informational; this
+    # one fails when the overlay applies but the result does not build, which is
+    # the "patched but uncompilable" state the earlier notes warned about.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch the archive branch
+        run: |
+          git fetch --no-tags --depth=1 origin \
+            upstream/linkslot:refs/remotes/origin/upstream/linkslot
+
+      - name: Extract the 1.1.15 snapshot tree
+        run: |
+          mkdir -p .ci/next
+          git archive origin/upstream/linkslot | tar -x -C .ci/next
+          git -C .ci/next init -q
+          git -C .ci/next add -A
+          git -C .ci/next \
+            -c user.email=ci@example.invalid -c user.name=ci \
+            commit -qm "1.1.15 snapshot"
+
+      - name: Install audio build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxi-dev libxcursor-dev libxrandr-dev libegl1-mesa-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Materialize the persistent no_std slot-i18n package
+        run: |
+          python3 scripts/audit-slot-i18n-nostd.py \
+            --source .ci/next \
+            --out build/slot-i18n \
+            --persist-crate-root integration/linkslot/h700-frontend-core/slot-i18n
+
+      - name: Apply the platform-remap overlay
+        run: |
+          python3 scripts/apply-linkslot-platform-remap.py \
+            --source .ci/next --allow-unpinned
+
+      - name: Apply the frontend-core overlay
+        env:
+          H700_LINKSLOT_ALLOW_UNPINNED: "1"
+        run: |
+          python3 scripts/apply-linkslot-h700-frontend-core.py \
+            --source .ci/next \
+            --crate-root integration/linkslot/h700-frontend-core
+
+      - name: cargo check the frontend-core patched crate
+        working-directory: .ci/next
+        run: cargo check -p slot --locked
