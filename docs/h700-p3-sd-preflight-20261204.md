@@ -41,11 +41,11 @@ SD 对象不使用 LK reference 的 include：那里的 `typedef int bool` 与�
 |---|---|---|
 | raw | `lk-bl33-overlay-p3-sd-hardware-optin.bin` | 字节数、SHA-256（首轮构建 **23,572 B**，run 47243117985） |
 | 清单 | `p3-sd-hardware-optin-link-only-manifest.json` | `schema=h700-p3-sd-hardware-optin-link-only-v1`、`checks` 五项 true、`limits` 六项 false |
-| 整卡 | reproduction 通道产出 | 整卡 SHA-256、`candidate_image.sha256`、五项 readback |
+| 整卡 | `h700-p0-wdt-minimal-lk-candidate-47250255595` | **1,498,415,104 B**，SHA-256 `3f9d287247873c7616d6239f2dd821edacaa26f2d267d83bbdd774bbb789eabd`（run 47250255595，p3 变体） |
 
 清单里的 `configuration.p3_commands` 固定为 CMD0/CMD8/CMD55/ACMD41/CMD2/CMD3/CMD9/CMD7，SDSC 额外 CMD16；`p3_writes_blocks=false`。若清单与这些不符，**不要上机**。
 
-**当前缺口：** reproduction workflow 仍只 pin P0 硬件变体，尚未加 `P3_RAW_*` 环境变量与取件步骤。授权前必须先补这一步，并让新 raw 通过字节数/SHA 双重校验。
+**已接线（2026-12-04）：** reproduction 增加 `lk_variant` 输入（p0/p3）；p3 分支按 run id + 产物名解析、校验字节数/SHA、schema、命令清单与六项 limits，然后才交给打包步骤。首张 p3 整卡已产出（见上表）。**仍无任何实机授权。**
 
 ## 4. 观测接线
 
