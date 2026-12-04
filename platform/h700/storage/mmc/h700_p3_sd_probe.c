@@ -1,0 +1,186 @@
+#include "h700_p3_sd_probe.h"
+
+#include "sunxi_h616_sdc0_pins.h"
+#include "sunxi_h616_sdc0_platform.h"
+#include "sunxi_sd_card_init.h"
+#include "sunxi_sd_cid.h"
+
+struct adapter {
+    const struct h700_p3_sd_probe *probe;
+    uint32_t base;
+};
+
+static uint32_t adapter_read(void *context, uint32_t offset)
+{
+    const struct adapter *adapter = (const struct adapter *)context;
+    return adapter->probe->io.read32(adapter->probe->io.context,
+                                     adapter->base + offset);
+}
+
+static void adapter_write(void *context, uint32_t offset, uint32_t value)
+{
+    const struct adapter *adapter = (const struct adapter *)context;
+    adapter->probe->io.write32(adapter->probe->io.context,
+                               adapter->base + offset, value);
+}
+
+static uint64_t adapter_time_ms(void *context)
+{
+    const struct adapter *adapter = (const struct adapter *)context;
+    return adapter->probe->io.time_ms(adapter->probe->io.context);
+}
+
+static void adapter_delay_us(void *context, uint32_t microseconds)
+{
+    const struct adapter *adapter = (const struct adapter *)context;
+    adapter->probe->io.delay_us(adapter->probe->io.context, microseconds);
+}
+
+static void adapter_barrier(void *context)
+{
+    (void)context;
+}
+
+static void say(const struct h700_p3_sd_probe *probe, const char *text)
+{
+    if (probe->io.puts != 0)
+        probe->io.puts(probe->io.context, text);
+}
+
+static void emit(const struct h700_p3_sd_probe *probe, const char *tag,
+                 uint32_t value)
+{
+    if (probe->io.emit != 0)
+        probe->io.emit(probe->io.context, tag, value);
+}
+
+static int io_complete(const struct h700_p3_sd_probe_io *io)
+{
+    return io->read32 != 0 && io->write32 != 0 && io->time_ms != 0 &&
+           io->delay_us != 0 && io->read_barrier != 0;
+}
+
+enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
+{
+    struct adapter mmc;
+    struct adapter ccu;
+    struct adapter pio;
+    struct sunxi_mmc_io mmc_io;
+    struct sunxi_h616_ccu_io ccu_io;
+    struct sunxi_h616_pio_io pio_io;
+    struct sunxi_h616_sdc0_platform platform;
+    struct sunxi_sd_init_host host;
+    struct sunxi_sd_card_info card;
+    struct sunxi_sd_cid_info cid;
+    unsigned int index;
+
+    if (probe == 0 || !io_complete(&probe->io))
+        return H700_P3_SD_INVALID_ARGUMENT;
+
+    mmc.probe = probe;
+    mmc.base = probe->mmc_base;
+    ccu.probe = probe;
+    ccu.base = probe->ccu_base;
+    pio.probe = probe;
+    pio.base = probe->pio_base;
+
+    mmc_io.context = &mmc;
+    mmc_io.read32 = adapter_read;
+    mmc_io.write32 = adapter_write;
+    mmc_io.time_ms = adapter_time_ms;
+    mmc_io.delay_us = adapter_delay_us;
+    mmc_io.read_barrier = adapter_barrier;
+
+    ccu_io.context = &ccu;
+    ccu_io.read32 = adapter_read;
+    ccu_io.write32 = adapter_write;
+
+    pio_io.context = &pio;
+    pio_io.read32 = adapter_read;
+    pio_io.write32 = adapter_write;
+
+    platform.mmc_io = &mmc_io;
+    platform.ccu = ccu_io;
+    platform.osc24m_hz = 24000000u;
+    platform.pll6_effective_hz = 0u;
+
+    /* Announce first: a hang or reset leaves this as the last capture line. */
+    say(probe, "H700_P3_SD_BEGIN\n");
+
+    say(probe, "H700_P3_STAGE_PIO_CLOCK?\n");
+    if (sunxi_h616_pio_enable_apb1_24m(&platform) != 0)
+        return H700_P3_SD_PIO_CLOCK;
+
+    say(probe, "H700_P3_STAGE_BUS?\n");
+    if (sunxi_h616_sdc0_enable_bus(&platform) != 0)
+        return H700_P3_SD_BUS_ENABLE;
+
+    say(probe, "H700_P3_STAGE_PINS?\n");
+    if (sunxi_h616_sdc0_configure_pins(&pio_io) != 0)
+        return H700_P3_SD_PINS;
+
+    /*
+     * The card power rail is a platform precondition that this module cannot
+     * verify: no regulator or GPIO is programmed here. If the card is unpowered
+     * the identification simply times out and the stage line says so.
+     */
+    host.io = &mmc_io;
+    host.clock_context = &platform;
+    host.set_clock_hz = sunxi_h616_sdc0_set_clock_hz;
+    host.controller_reset_timeout_ms = 100u;
+    host.command_timeout_ms = 100u;
+    host.ocr_timeout_ms = 1000u;
+    host.busy_timeout_ms = 1000u;
+    host.clock_update_timeout_ms = 100u;
+
+    say(probe, "H700_P3_STAGE_IDENTIFY?\n");
+    if (sunxi_sd_card_identify(&host, &card) != SUNXI_SD_INIT_OK)
+        return H700_P3_SD_IDENTIFY;
+
+    for (index = 0u; index < 4u; ++index) {
+        char tag[8] = { 'C', 'I', 'D', (char)('0' + index), 0, 0, 0, 0 };
+        emit(probe, tag, card.cid[index]);
+    }
+    for (index = 0u; index < 4u; ++index) {
+        char tag[8] = { 'C', 'S', 'D', (char)('0' + index), 0, 0, 0, 0 };
+        emit(probe, tag, card.csd[index]);
+    }
+    emit(probe, "SD_RCA", card.rca);
+    emit(probe, "SD_OCR", card.ocr);
+    emit(probe, "SD_SECTORS_HI", (uint32_t)(card.capacity.sector_count >> 32));
+    emit(probe, "SD_SECTORS_LO", (uint32_t)(card.capacity.sector_count));
+
+    /* CRC7 is the P3 acceptance criterion: a decoded field without it is only
+     * a plausible reading, so the stage fails closed when the check does. */
+    if (sunxi_sd_cid_parse(card.cid, &cid) != SUNXI_SD_CID_OK)
+        return H700_P3_SD_CID;
+
+    emit(probe, "SD_CID_MID", cid.manufacturer_id);
+    emit(probe, "SD_CID_OID", (uint32_t)cid.oem_id);
+    say(probe, cid.product_name);
+    say(probe, "\n");
+
+    say(probe, "H700_P3_SD_END\n");
+    return H700_P3_SD_OK;
+}
+
+const char *h700_p3_sd_stage_name(enum h700_p3_sd_stage stage)
+{
+    switch (stage) {
+    case H700_P3_SD_OK:
+        return "ok";
+    case H700_P3_SD_INVALID_ARGUMENT:
+        return "invalid-argument";
+    case H700_P3_SD_PIO_CLOCK:
+        return "pio-clock";
+    case H700_P3_SD_BUS_ENABLE:
+        return "bus-enable";
+    case H700_P3_SD_PINS:
+        return "pins";
+    case H700_P3_SD_IDENTIFY:
+        return "identify";
+    case H700_P3_SD_CID:
+        return "cid";
+    }
+    return "unknown";
+}

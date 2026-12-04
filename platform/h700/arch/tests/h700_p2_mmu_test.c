@@ -38,6 +38,12 @@ int main(void)
     check((table[0x030] & 0x3u) == H700_P2_DESC_SECTION, "SoC descriptor is a section");
     check((table[0x030] & 0x8u) == 0u, "SoC descriptor has C cleared");
     check((table[0x030] & 0x10u) != 0u, "SoC descriptor is execute-never");
+    check((table[0x041] & 0x3u) == H700_P2_DESC_FAULT, "0x04100000 must stay unmapped");
+    check((table[0x03f] & 0x3u) == H700_P2_DESC_FAULT, "0x03f00000 must stay unmapped");
+    check((table[0x040] & 0xfff00000u) == 0x04000000u, "SDC0 descriptor carries its base");
+    check((table[0x040] & 0x3u) == H700_P2_DESC_SECTION, "SDC0 descriptor is a section");
+    check((table[0x040] & 0x8u) == 0u, "SDC0 descriptor has C cleared");
+    check((table[0x040] & 0x10u) != 0u, "SDC0 descriptor is execute-never");
     check((table[0x050] & 0x10u) != 0u, "UART descriptor is execute-never");
     check((table[0x050] & 0x8u) == 0u, "UART descriptor has C cleared");
 

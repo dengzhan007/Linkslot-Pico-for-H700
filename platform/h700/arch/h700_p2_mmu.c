@@ -4,6 +4,7 @@
 #define H700_P2_DRAM_FIRST (0x40000000u >> H700_P2_SECTION_SHIFT)
 #define H700_P2_DRAM_LAST (0x80000000u >> H700_P2_SECTION_SHIFT)
 #define H700_P2_SOC_INDEX (0x03000000u >> H700_P2_SECTION_SHIFT)
+#define H700_P2_SDC0_INDEX (0x04000000u >> H700_P2_SECTION_SHIFT)
 #define H700_P2_UART_INDEX (0x05000000u >> H700_P2_SECTION_SHIFT)
 
 void h700_p2_build_table(uint32_t *table)
@@ -18,6 +19,8 @@ void h700_p2_build_table(uint32_t *table)
 
     table[H700_P2_SOC_INDEX] =
         (H700_P2_SOC_INDEX << H700_P2_SECTION_SHIFT) | H700_P2_DESC_DEVICE;
+    table[H700_P2_SDC0_INDEX] =
+        (H700_P2_SDC0_INDEX << H700_P2_SECTION_SHIFT) | H700_P2_DESC_DEVICE;
     table[H700_P2_UART_INDEX] =
         (H700_P2_UART_INDEX << H700_P2_SECTION_SHIFT) | H700_P2_DESC_DEVICE;
 }
@@ -31,7 +34,8 @@ uint32_t h700_p2_table_deviation_count(const uint32_t *table)
     for (index = 0u; index < H700_P2_MMU_TABLE_ENTRIES; ++index) {
         if (index >= H700_P2_DRAM_FIRST && index < H700_P2_DRAM_LAST)
             expected = (index << H700_P2_SECTION_SHIFT) | H700_P2_DESC_DRAM;
-        else if (index == H700_P2_SOC_INDEX || index == H700_P2_UART_INDEX)
+        else if (index == H700_P2_SOC_INDEX || index == H700_P2_SDC0_INDEX ||
+                 index == H700_P2_UART_INDEX)
             expected = (index << H700_P2_SECTION_SHIFT) | H700_P2_DESC_DEVICE;
         else
             expected = H700_P2_DESC_FAULT;

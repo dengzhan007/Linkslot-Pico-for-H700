@@ -240,3 +240,12 @@ No SD card writes, boot-area writes, firmware construction, or payload execution
 The RG34XX profile records the read-only inventory numbers: an SDHC medium with **30,375,936 sectors** (14.5 GiB). Checks run structure, addressing, exact capacity, then minimum capacity; NULL arguments fail closed.
 
 This is a comparison input, never a driver-side rejection: a user may insert a different card, and the driver must still read it. The profile simply lets a diagnostic say *which* property diverged. Host regression covers the matching vector, one sector more, a byte-addressed card (built by hand because the CSD parser already refuses it), an empty expectation, minimum-capacity pass/fail, SDSC structure, NULL arguments and the diagnostic names. Run `sh scripts/test-h700-sd-card-expectation.sh`.
+
+### P3 step 1 host side (2026-12-03)
+
+Two pieces were added, both compile-time off by default:
+
+- `h700_p2_mmu.c` now maps `0x04000000..0x04100000` (SDC0) as a 1 MiB **Device, XN** section, alongside the existing SoC and UART sections. `h700_p2_table_deviation_count()` treats it as expected, and the host test asserts the descriptor bits plus that `0x03f00000` / `0x04100000` stay unmapped.
+- `h700_p3_sd_probe.c` sequences the already-tested parts: PIO APB1 clock, SDC0 bus gate/reset, PF0-PF5 pinmux, the exact 400 kHz identification clock, then `sunxi_sd_card_identify()` (CMD0/CMD8/CMD55/ACMD41/CMD2/CMD3/CMD9/CMD7; CMD16 only for SDSC). Every stage is announced before it runs, so a fault or hang names the responsible step. CID/CSD words, OCR, RCA and the sector count are printed; `sunxi_sd_cid_parse()` must pass CRC7 or the run ends at the `cid` stage.
+
+Boundaries that did not move: card power and the regulator are platform preconditions this code neither programs nor checks; the minimal BL33 path has no calibrated time base, so the probe counts polls instead of milliseconds (a missing card stops after a bounded count rather than hanging); and nothing here establishes 32 KiB slot ownership or a boot right. Host coverage is `sh scripts/test-h700-p3-sd-probe.sh` plus the extended `h700_p2_mmu` test; the AArch32 object and the opt-in target variant are checked by the LK overlay script.

@@ -488,6 +488,37 @@ void thread_preempt(void) { }
     if "h700_watchdog_p0_restart_once" not in wdt_p0_undefined:
         raise RuntimeError("opt-in P0 target path does not call the watchdog restart primitive")
 
+    # P3 step 1 has its own opt-in variant: the target path must call the probe
+    # seam and the seam must export its entry point for AArch32. This proves the
+    # integration compiles; it does not link a card or enable the block in any
+    # default image.
+    p3_mmc_dir = repo_root / "platform/h700/storage/mmc"
+    p3_probe_source = p3_mmc_dir / "h700_p3_sd_probe.c"
+    if not p3_probe_source.is_file():
+        raise RuntimeError("P3 SD probe source is missing")
+
+    target_init_p3_obj = out / "rg34xx-h700-init-p3-sd-optin.o"
+    run(
+        ["clang", *flags, "-DH700_BUILD=1", "-DH700_MINIMAL_BOOT=1",
+         "-DH700_UART0_DEBUG_ENABLE=1", "-DH700_P2_MMU_ENABLE=1",
+         "-DH700_P3_SD_IDENTIFY_ENABLE=1", "-std=c11", "-c", str(target_init_c),
+         "-o", str(target_init_p3_obj)],
+        out / "target-init-p3-sd-optin-compile.log",
+    )
+    p3_init_undefined = run(["llvm-nm", "-u", str(target_init_p3_obj)])
+    if "h700_p3_sd_probe_run" not in p3_init_undefined:
+        raise RuntimeError("P3 opt-in target path does not call the SD probe seam")
+
+    p3_probe_obj = out / "h700-p3-sd-probe-a32.o"
+    run(
+        ["clang", *flags, "-I", str(p3_mmc_dir), "-std=c11",
+         "-c", str(p3_probe_source), "-o", str(p3_probe_obj)],
+        out / "h700-p3-sd-probe-a32-compile.log",
+    )
+    p3_probe_symbols = run(["llvm-nm", "-g", "--defined-only", str(p3_probe_obj)])
+    if not any(line.split() and line.split()[-1] == "h700_p3_sd_probe_run"
+               for line in p3_probe_symbols.splitlines()):
+        raise RuntimeError("AArch32 P3 SD probe object does not export its entry point")
     # Compile the primitive for AArch64 and run the host-only MMIO seam.
     wdt_p0_a64_obj = out / "h700-watchdog-p0-a64.o"
     run(

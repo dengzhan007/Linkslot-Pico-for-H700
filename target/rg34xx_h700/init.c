@@ -1,6 +1,7 @@
 #include "../../platform/h700/arch/h700_p2_coherence.h"
 #include "../../platform/h700/arch/h700_p2_mmu.h"
 #include "../../platform/h700/arch/h700_p2_mmu_cache.h"
+#include "../../platform/h700/storage/mmc/h700_p3_sd_probe.h"
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
 #include "../../platform/h700/runtime/lk_heap_service.h"
 
@@ -244,6 +245,61 @@ static unsigned int h700_scratch_count_bad(void)
 #endif /* H700_SCRATCH_TEST_ENABLE */
 #endif /* __arm__ */
 
+#if defined(H700_P3_SD_IDENTIFY_ENABLE) && H700_P3_SD_IDENTIFY_ENABLE
+/*
+ * P3 step 1 register access.
+ *
+ * There is deliberately no timer here: the minimal path never initialised one,
+ * and whether CNTPCT ticks in this state has not been observed. Timeouts are
+ * therefore counted polls, not wall-clock milliseconds - they bound the wait
+ * deterministically instead of pretending to measure it. A missing or unpowered
+ * card ends at the identify stage after that bounded count rather than hanging.
+ */
+static unsigned int h700_p3_io_counter;
+
+static unsigned int h700_p3_io_read32(void *context, uint32_t address)
+{
+    (void)context;
+    return *(volatile unsigned int *)address;
+}
+
+static void h700_p3_io_write32(void *context, uint32_t address, uint32_t value)
+{
+    (void)context;
+    *(volatile unsigned int *)address = value;
+}
+
+static uint64_t h700_p3_io_time_ms(void *context)
+{
+    (void)context;
+    return (uint64_t)(++h700_p3_io_counter);
+}
+
+static void h700_p3_io_delay_us(void *context, uint32_t microseconds)
+{
+    (void)context;
+    h700_p3_io_counter += (microseconds / 1000u) + 1u;
+}
+
+static void h700_p3_io_barrier(void *context)
+{
+    (void)context;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+static void h700_p3_io_emit(void *context, const char *tag, uint32_t value)
+{
+    (void)context;
+    h700_diag_emit(tag, value);
+}
+
+static void h700_p3_io_puts(void *context, const char *text)
+{
+    (void)context;
+    (void)_dputs(text);
+}
+#endif /* H700_P3_SD_IDENTIFY_ENABLE */
+
 void h700_minimal_boot(void)
 {
 #if defined(H700_RG34XX_PI12_EARLY_ACCESS_ENABLE) && H700_RG34XX_PI12_EARLY_ACCESS_ENABLE
@@ -366,6 +422,40 @@ void h700_minimal_boot(void)
         h700_diag_emit("SCRATCH_COHERENT_BAD",
                        h700_p2_coherence_check((void *)0x7f000000u, 0x00001000u, &ops));
         (void)_dputs("H700_COHERENCE_END\n");
+    }
+#endif
+
+#if defined(H700_P3_SD_IDENTIFY_ENABLE) && H700_P3_SD_IDENTIFY_ENABLE
+    /*
+     * P3 step 1: identify the card through SDC0 with read-only commands.
+     *
+     * Runs after the MMU block on purpose: SDC0 lives at 0x04020000, which the
+     * reviewed section table maps as its own 1 MiB Device/XN section. Without
+     * that mapping this access would fault. Card power, the regulator and the
+     * CCU parent rates remain platform preconditions that nothing here
+     * programs or verifies.
+     */
+    {
+        struct h700_p3_sd_probe probe;
+        enum h700_p3_sd_stage stage;
+
+        probe.io.context = 0;
+        probe.io.read32 = h700_p3_io_read32;
+        probe.io.write32 = h700_p3_io_write32;
+        probe.io.time_ms = h700_p3_io_time_ms;
+        probe.io.delay_us = h700_p3_io_delay_us;
+        probe.io.read_barrier = h700_p3_io_barrier;
+        probe.io.emit = h700_p3_io_emit;
+        probe.io.puts = h700_p3_io_puts;
+        probe.mmc_base = H700_P3_SDC0_BASE;
+        probe.ccu_base = H700_P3_CCU_BASE;
+        probe.pio_base = H700_P3_PIO_BASE;
+
+        stage = h700_p3_sd_probe_run(&probe);
+        h700_diag_emit("DIAG_P3_SD_STAGE", (unsigned int)stage);
+        (void)_dputs("DIAG_P3_SD_STAGE_NAME=");
+        (void)_dputs(h700_p3_sd_stage_name(stage));
+        (void)_dputs("\n");
     }
 #endif
 

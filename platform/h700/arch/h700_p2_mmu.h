@@ -12,6 +12,7 @@
  *
  *   0x40000000..0x80000000  1 GiB DRAM     Normal, write-back, write-allocate
  *   0x03000000..0x03100000  SoC MMIO       Device, XN
+ *   0x04000000..0x04100000  SDC0           Device, XN   (P3 identification)
  *   0x05000000..0x05100000  UART0          Device, XN
  *   everything else                        fault (no descriptor)
  *

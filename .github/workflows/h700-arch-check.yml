@@ -48,6 +48,7 @@ on:
       - "scripts/test-h700-sunxi-sd-csd.sh"
       - "scripts/test-h700-sunxi-sd-cid.sh"
       - "scripts/test-h700-sd-card-expectation.sh"
+      - "scripts/test-h700-p3-sd-probe.sh"
       - "platform/h700/arch/h700_p2_mmu.c"
       - "platform/h700/arch/h700_p2_mmu.h"
       - "platform/h700/arch/tests/h700_p2_mmu_test.c"
@@ -121,6 +122,7 @@ on:
       - "scripts/test-h700-sunxi-sd-csd.sh"
       - "scripts/test-h700-sunxi-sd-cid.sh"
       - "scripts/test-h700-sd-card-expectation.sh"
+      - "scripts/test-h700-p3-sd-probe.sh"
       - "platform/h700/arch/h700_p2_mmu.c"
       - "platform/h700/arch/h700_p2_mmu.h"
       - "platform/h700/arch/tests/h700_p2_mmu_test.c"
@@ -216,6 +218,7 @@ jobs:
           sh scripts/test-h700-sunxi-sd-csd.sh
           sh scripts/test-h700-sunxi-sd-cid.sh
           sh scripts/test-h700-sd-card-expectation.sh
+          sh scripts/test-h700-p3-sd-probe.sh
           sh scripts/test-h700-shim-payload.sh
           sh scripts/test-h700-shim-boot.sh
           sh scripts/test-h700-shim-fat-integration.sh
