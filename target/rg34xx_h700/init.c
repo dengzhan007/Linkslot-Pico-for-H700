@@ -2,6 +2,11 @@
 #include "../../platform/h700/arch/h700_p2_mmu.h"
 #include "../../platform/h700/arch/h700_p2_mmu_cache.h"
 #include "../../platform/h700/storage/mmc/h700_p3_sd_probe.h"
+
+#if (defined(H700_P3_SD_IDENTIFY_ENABLE) && H700_P3_SD_IDENTIFY_ENABLE) && \
+    !(defined(H700_P2_MMU_ENABLE) && H700_P2_MMU_ENABLE)
+#error "H700_P3_SD_IDENTIFY_ENABLE requires H700_P2_MMU_ENABLE: SDC0 0x04020000 is only mapped by the reviewed section table"
+#endif
 #include "../../platform/h700/power/h700_rg34xx_power_led.h"
 #include "../../platform/h700/runtime/lk_heap_service.h"
 
