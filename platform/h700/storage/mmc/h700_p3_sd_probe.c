@@ -68,7 +68,12 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     struct sunxi_mmc_io mmc_io;
     struct sunxi_h616_ccu_io ccu_io;
     struct sunxi_h616_pio_io pio_io;
-    struct sunxi_h616_sdc0_platform platform;
+    /*
+     * Eight-byte aligned on purpose. The entry SCTLR has A=1 (alignment check),
+     * so a compiler-emitted paired access to an unaligned multi-word struct is
+     * an alignment fault, and this path installs no abort handler.
+     */
+    struct sunxi_h616_sdc0_platform platform __attribute__((aligned(8)));
     struct sunxi_sd_init_host host;
     struct sunxi_sd_card_info card;
     struct sunxi_sd_cid_info cid;
@@ -115,7 +120,11 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     probe->io.puts(probe->io.context, "H700_P3_SETUP1\n");
 
     platform.mmc_io = &mmc_io;
-    platform.ccu = ccu_io;
+    /* Field-wise on purpose: a whole-struct copy of the 12-byte ccu_io can be
+     * lowered to ldrd/strd, which is an alignment fault under SCTLR.A=1. */
+    platform.ccu.context = ccu_io.context;
+    platform.ccu.read32 = ccu_io.read32;
+    platform.ccu.write32 = ccu_io.write32;
     platform.osc24m_hz = 24000000u;
     platform.pll6_effective_hz = 0u;
 
