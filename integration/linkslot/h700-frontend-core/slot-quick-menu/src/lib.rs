@@ -772,6 +772,18 @@ impl QuickRow {
     pub fn glyph(self) -> char {
         match self {
             QuickRow::FastForward | QuickRow::FastForwardSound => '\u{f04e}',
+            QuickRow::ControlPlatformDefault => '\u{f11c}',
+            QuickRow::ControlPlatformGba => '\u{f11c}',
+            QuickRow::ControlPlatformGb => '\u{f11c}',
+            QuickRow::ControlPlatformGbc => '\u{f11c}',
+            QuickRow::ControlPlatformFc => '\u{f11c}',
+            QuickRow::ControlPlatformSfc => '\u{f11c}',
+            QuickRow::ControlPlatformMd => '\u{f11c}',
+            QuickRow::ControlPlatformArcade => '\u{f11c}',
+            QuickRow::ControlPlatformNeogeo => '\u{f11c}',
+            QuickRow::ControlReset => '\u{f01e}',
+            QuickRow::ShelfJump => '\u{f1da}',
+            QuickRow::TateFlip => '\u{f10b}',
             QuickRow::Screen => '\u{f108}',
             QuickRow::Shelf => '\u{f07b}',
             QuickRow::ShelfLook => '\u{f03e}',
