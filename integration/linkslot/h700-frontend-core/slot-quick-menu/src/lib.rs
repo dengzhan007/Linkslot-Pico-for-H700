@@ -129,36 +129,9 @@ pub enum QuickRow {
     /// The link session page: who is on the other end, and start/stop. This
     /// row is intentionally absent from QuickRow::ALL.
     SplitLink,
-    /// Per-platform control pages (1.1.15 vocabulary).
-    ControlPlatformDefault,
-    ControlPlatformGba,
-    ControlPlatformGb,
-    ControlPlatformGbc,
-    ControlPlatformFc,
-    ControlPlatformSfc,
-    ControlPlatformMd,
-    ControlPlatformArcade,
-    ControlPlatformNeogeo,
-    ControlReset,
-    ShelfJump,
-    TateFlip,
 }
 
 impl QuickRow {
-    /// The platform rows that open a mapping page (1.1.15 vocabulary).
-    /// H700 surfaces only the GBA/GB/GBC rows; the rest stay for parity.
-    pub const CONTROL_PLATFORMS: [QuickRow; 9] = [
-        QuickRow::ControlPlatformDefault,
-        QuickRow::ControlPlatformGba,
-        QuickRow::ControlPlatformGb,
-        QuickRow::ControlPlatformGbc,
-        QuickRow::ControlPlatformFc,
-        QuickRow::ControlPlatformSfc,
-        QuickRow::ControlPlatformMd,
-        QuickRow::ControlPlatformArcade,
-        QuickRow::ControlPlatformNeogeo,
-    ];
-
     pub const ALL: [QuickRow; 88] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
@@ -558,18 +531,6 @@ impl QuickRow {
     fn icon_text_zh(self) -> &'static str {
         match self {
             QuickRow::Language => "语",
-            QuickRow::ControlPlatformDefault => "控",
-            QuickRow::ControlPlatformGba => "控",
-            QuickRow::ControlPlatformGb => "控",
-            QuickRow::ControlPlatformGbc => "控",
-            QuickRow::ControlPlatformFc => "控",
-            QuickRow::ControlPlatformSfc => "控",
-            QuickRow::ControlPlatformMd => "控",
-            QuickRow::ControlPlatformArcade => "控",
-            QuickRow::ControlPlatformNeogeo => "控",
-            QuickRow::ControlReset => "重",
-            QuickRow::ShelfJump => "跳",
-            QuickRow::TateFlip => "竖",
             QuickRow::CpuPerformance => "频",
             QuickRow::FastForward => "快",
             QuickRow::FastForwardSound => "音",
@@ -664,18 +625,6 @@ impl QuickRow {
     fn icon_text_en(self) -> &'static str {
         match self {
             QuickRow::Language => "L",
-            QuickRow::ControlPlatformDefault => "C",
-            QuickRow::ControlPlatformGba => "C",
-            QuickRow::ControlPlatformGb => "C",
-            QuickRow::ControlPlatformGbc => "C",
-            QuickRow::ControlPlatformFc => "C",
-            QuickRow::ControlPlatformSfc => "C",
-            QuickRow::ControlPlatformMd => "C",
-            QuickRow::ControlPlatformArcade => "C",
-            QuickRow::ControlPlatformNeogeo => "C",
-            QuickRow::ControlReset => "R",
-            QuickRow::ShelfJump => "J",
-            QuickRow::TateFlip => "T",
             QuickRow::CpuPerformance => "P",
             QuickRow::FastForward => "F",
             QuickRow::FastForwardSound => "S",
@@ -772,18 +721,6 @@ impl QuickRow {
     pub fn glyph(self) -> char {
         match self {
             QuickRow::FastForward | QuickRow::FastForwardSound => '\u{f04e}',
-            QuickRow::ControlPlatformDefault => '\u{f11c}',
-            QuickRow::ControlPlatformGba => '\u{f11c}',
-            QuickRow::ControlPlatformGb => '\u{f11c}',
-            QuickRow::ControlPlatformGbc => '\u{f11c}',
-            QuickRow::ControlPlatformFc => '\u{f11c}',
-            QuickRow::ControlPlatformSfc => '\u{f11c}',
-            QuickRow::ControlPlatformMd => '\u{f11c}',
-            QuickRow::ControlPlatformArcade => '\u{f11c}',
-            QuickRow::ControlPlatformNeogeo => '\u{f11c}',
-            QuickRow::ControlReset => '\u{f01e}',
-            QuickRow::ShelfJump => '\u{f1da}',
-            QuickRow::TateFlip => '\u{f10b}',
             QuickRow::Screen => '\u{f108}',
             QuickRow::Shelf => '\u{f07b}',
             QuickRow::ShelfLook => '\u{f03e}',
@@ -1076,18 +1013,6 @@ impl QuickRow {
             QuickRow::Language => "device.quick.label.language",
             QuickRow::CpuPerformance => "h700.quick.label.cpu_performance",
             QuickRow::SplitLink => "device.quick.label.split_link",
-            QuickRow::ControlPlatformDefault => "device.quick.label.control_platform_default",
-            QuickRow::ControlPlatformGba => "device.quick.label.control_platform_gba",
-            QuickRow::ControlPlatformGb => "device.quick.label.control_platform_gb",
-            QuickRow::ControlPlatformGbc => "device.quick.label.control_platform_gbc",
-            QuickRow::ControlPlatformFc => "device.quick.label.control_platform_fc",
-            QuickRow::ControlPlatformSfc => "device.quick.label.control_platform_sfc",
-            QuickRow::ControlPlatformMd => "device.quick.label.control_platform_md",
-            QuickRow::ControlPlatformArcade => "device.quick.label.control_platform_arcade",
-            QuickRow::ControlPlatformNeogeo => "device.quick.label.control_platform_neogeo",
-            QuickRow::ControlReset => "device.quick.label.control_reset",
-            QuickRow::ShelfJump => "device.quick.label.shelf_jump",
-            QuickRow::TateFlip => "device.quick.label.tate_flip",
         }
     }
 
