@@ -26,6 +26,7 @@ compile() {
 
 compile "$ROOT/platform/h700/boot/h700_shim_payload.c" shim.o
 compile "$ROOT/platform/h700/boot/h700_shim_boot.c" boot.o
+compile "$ROOT/platform/h700/boot/h700_shim_ab.c" ab.o
 compile "$ROOT/platform/h700/storage/fat/fat_ro.c" fat_ro.o
 compile "$ROOT/platform/h700/storage/fat/fat_exfat.c" fat_exfat.o
 compile "$ROOT/platform/h700/boot/tests/h700_shim_noexfat_stubs.c" stubs.o
@@ -47,8 +48,8 @@ measure() {
     printf '%s %s\n' "$((0x$end_hex - 0x4a000000))" "$end_hex"
 }
 
-FULL="$(measure full shim.o boot.o fat_ro.o fat_exfat.o audit.o)"
-FAT32="$(measure fat32 shim.o boot.o fat_ro.o stubs.o audit.o)"
+FULL="$(measure full shim.o boot.o ab.o fat_ro.o fat_exfat.o audit.o)"
+FAT32="$(measure fat32 shim.o boot.o ab.o fat_ro.o stubs.o audit.o)"
 
 BUDGET=$((0x4a008000 - 0x4a000000))
 set -- $FULL;  FULL_USED=$1; FULL_END=$2

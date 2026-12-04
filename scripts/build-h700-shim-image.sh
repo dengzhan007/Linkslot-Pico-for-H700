@@ -50,7 +50,8 @@ else
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_main.c" -o "$OUT/main.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/h700_shim_payload.c" -o "$OUT/payload.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/h700_shim_boot.c" -o "$OUT/boot.o"
-    OBJECTS="$OUT/start.o $OUT/main.o $OUT/payload.o $OUT/boot.o $OUT/uart.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/h700_shim_ab.c" -o "$OUT/ab.o"
+    OBJECTS="$OUT/start.o $OUT/main.o $OUT/payload.o $OUT/boot.o $OUT/ab.o $OUT/uart.o"
     if [ "$VARIANT" = "demo" ]; then
         $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_demo_source.c" -o "$OUT/demo.o"
         OBJECTS="$OBJECTS $OUT/demo.o"
