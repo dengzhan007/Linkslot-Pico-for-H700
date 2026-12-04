@@ -34,3 +34,10 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -I"$BOOT" \
     "$BOOT/tests/h700_update_flow_test.c" \
     -o "$OUT/test-h700-update-flow"
 "$OUT/test-h700-update-flow"
+# Result screen and its persisted marker.
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$BOOT" \
+    "$BOOT/h700_update_result.c" "$BOOT/h700_update_flow.c" "$BOOT/h700_update_pkg.c" \
+    "$BOOT/h700_sha256.c" "$BOOT/h700_shim_installer.c" "$BOOT/h700_shim_ab.c" \
+    "$BOOT/tests/h700_update_result_test.c" \
+    -o "$OUT/test-h700-update-result"
+"$OUT/test-h700-update-result"
