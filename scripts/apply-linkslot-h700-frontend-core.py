@@ -588,14 +588,35 @@ fn set_h700_power_led_game_active(active: bool) -> i32 {
         1,
     )
 
+    # 1.0.49 ends feed with sync_pad() directly; 1.1.15 keeps two more lines
+    # (a clock read and a prefetch) and its next function is sync_rumble. Both
+    # shapes place sync_pad() as the last input-side call, so the hook goes
+    # immediately before it either way.
     feed_anchor = "        self.sync_pad();\n    }\n\n    fn sync_pad(&mut self) {"
-    if text.count(feed_anchor) != 1:
-        raise RuntimeError("unexpected Linkslot input-feed tail")
-    text = text.replace(
-        feed_anchor,
-        "        self.sync_power_led();\n" + feed_anchor,
-        1,
+    feed_anchor_1115 = (
+        "        self.sync_pad();\n"
+        "        let now = self.app.now();\n"
+        "        self.prefetch.browse(self.app.browsed_rom(), now);\n"
+        "    }\n"
     )
+    if text.count(feed_anchor) == 1:
+        text = text.replace(
+            feed_anchor,
+            "        self.sync_power_led();\n" + feed_anchor,
+            1,
+        )
+    elif text.count(feed_anchor_1115) == 1:
+        text = text.replace(
+            feed_anchor_1115,
+            "        self.sync_power_led();\n" + feed_anchor_1115,
+            1,
+        )
+    else:
+        index = text.find("self.sync_pad();")
+        excerpt = text[index:index + 160] if index >= 0 else "<no sync_pad call>"
+        raise RuntimeError(
+            "unexpected Linkslot input-feed tail; near:\n" + excerpt
+        )
 
     update_anchor = "    pub fn update(&mut self, dt: f32) {\n        self.bridge_link(|app| app.update(dt));\n"
     if text.count(update_anchor) != 1:
