@@ -145,6 +145,9 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Add the freestanding Rust targets
+        run: rustup target add armv7a-none-eabi aarch64-unknown-none
+
       - name: Materialize the persistent no_std slot-i18n package
         run: |
           python3 scripts/audit-slot-i18n-nostd.py \
