@@ -1055,20 +1055,32 @@ def normalize_platform_vocabulary(source: Path) -> None:
             path.write_text(original, encoding="utf-8")
         out = []
         changed = False
-        for line in original.splitlines(keepends=True):
+        lines = original.splitlines(keepends=True)
+        index = 0
+        while index < len(lines):
+            line = lines[index]
             unknown = [name for name in ident.findall(line) if name in unknown_names]
             if not unknown:
                 out.append(line)
+                index += 1
                 continue
             stripped = line.lstrip()
-            if stripped.startswith("Platform::") and "=>" in line and \
-                    not any(name not in unknown_names for name in ident.findall(line)):
+            if (stripped.startswith("Platform::") and "=>" in line and
+                    not any(name not in unknown_names for name in ident.findall(line))):
+                # Drop the whole arm. A block arm keeps its body on the
+                # following lines, so follow the brace depth to its end.
+                depth = line.count("{") - line.count("}")
+                index += 1
+                while depth > 0 and index < len(lines):
+                    depth += lines[index].count("{") - lines[index].count("}")
+                    index += 1
                 changed = True
                 continue
             for name in unknown:
                 line = line.replace("Platform::" + name, "Platform::Gba")
             changed = True
             out.append(line)
+            index += 1
         text = "".join(out)
         for pattern in (
             "matches!(platform, Platform::Gba | Platform::Gba)",
