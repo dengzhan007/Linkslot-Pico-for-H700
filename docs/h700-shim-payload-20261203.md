@@ -217,3 +217,11 @@ sh scripts/build-h700-shim-package.sh \
 CI 实测（run 47060556752）：`container=build/shim-package/package.bin result=ok jumped=1 entry=0x50000000 payload=3288 size=3352`。容器 3,352 B = 64 B 头 + 3,288 B demo payload，落在 4 KiB 窗口内。
 
 **边界：**校验器只证明容器结构与 CRC 自洽、窗口放得下、入口可跳，不证明 payload 语义、不证明 FAT 路径、也不证明任何槽位所有权。
+
+### FAT source adapter (2026-12-04)
+
+The loader already took a `size` / `read_at` pair, but the only FAT adapter lived inside the host test. `h700_shim_fat_source.{h,c}` now owns that glue: `h700_shim_fat_volume_mount()` (probe MBR/VBR) or `h700_shim_fat_volume_mount_partition()` (explicit range), then `h700_shim_fat_source_open()` for one path. Nothing allocates; the volume and file objects stay caller-owned, and the block reader is the platform callback (SDC0 PIO today).
+
+`tests/h700_shim_fat_integration_test.c` now consumes this module instead of its own adapter, so the host end-to-end (synthetic FAT16 → header/CRC → jump, plus the corrupted-payload rejection) exercises the same code the target would use. Added module-level assertions: explicit partition mount parses the same volume, an empty path is rejected, and the populated interface reports the file size.
+
+**Boundary:** still a host test on a synthesized volume. The real card path waits on P3; no controller, MMIO or DMA is touched here, and the jump target remains a caller-picked window behind the ownership gate.

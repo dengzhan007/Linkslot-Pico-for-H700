@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "fat_ro.h"
+#include "../h700_shim_fat_source.h"
 #include "../h700_shim_payload.h"
 
 #define SECTOR 512u
@@ -131,16 +132,6 @@ static void build_volume(const uint8_t *file_data, uint32_t file_size)
     memcpy(data, file_data, file_size);
 }
 
-static uint32_t fat_source_size(void *ctx)
-{
-    return ((fat_file *)ctx)->size;
-}
-
-static int fat_source_read(void *ctx, uint32_t offset, void *destination, uint32_t length)
-{
-    fat_file *file = (fat_file *)ctx;
-    return fat_read(file, offset, destination, length) == length ? 0 : -1;
-}
 
 static void jump_handler(void *ctx, uint32_t entry)
 {
@@ -153,8 +144,8 @@ int main(void)
 {
     uint8_t file_data[64u + PAYLOAD_SIZE];
     uint32_t file_size;
-    fat_vol volume;
-    fat_file file;
+    struct h700_shim_fat_volume volume;
+    struct h700_shim_fat_source fat_source;
     struct h700_shim_source source;
     struct h700_shim_window window;
     struct h700_shim_target target;
@@ -166,16 +157,14 @@ int main(void)
     build_volume(file_data, file_size);
     CHECK(g_image != 0, "volume allocation");
 
-    CHECK(fat_mount(&volume, image_read, 0) == 0, "FAT16 volume mounts");
-    CHECK(volume.is_fat32 == 0, "volume classified as FAT16");
+    CHECK(h700_shim_fat_volume_mount(&volume, image_read, 0) == 0, "FAT16 volume mounts");
+    CHECK(volume.volume.is_fat32 == 0, "volume classified as FAT16");
 
-    CHECK(fat_open(&volume, "MISSING.BIN", &file) != 0, "missing file is rejected");
-    CHECK(fat_open(&volume, "SHIMPAY.BIN", &file) == 0, "payload file opens");
-    CHECK(file.size == file_size, "file size matches");
+    CHECK(h700_shim_fat_source_open(&fat_source, &volume, "MISSING.BIN") != 0, "missing file is rejected");
+    CHECK(h700_shim_fat_source_open(&fat_source, &volume, "SHIMPAY.BIN") == 0, "payload file opens");
+    CHECK(fat_source.file.size == file_size, "file size matches");
 
-    source.context = &file;
-    source.size = fat_source_size;
-    source.read_at = fat_source_read;
+    source = fat_source.source;
     window.base = WINDOW_BASE;
     window.size = WINDOW_SIZE;
     window.destination = g_window;
@@ -205,11 +194,26 @@ int main(void)
     /* Corrupt one payload byte inside the FAT data area: the chain must fail
      * closed even though the file-system read itself still succeeds. */
     g_image[(size_t)DATA_START * SECTOR + 64u + 10u] ^= 0x40u;
-    CHECK(fat_open(&volume, "SHIMPAY.BIN", &file) == 0, "reopen after corruption");
+    CHECK(h700_shim_fat_source_open(&fat_source, &volume, "SHIMPAY.BIN") == 0, "reopen after corruption");
     g_jump_calls = 0;
     result = h700_shim_load_and_jump(&target, &window, &source, &report);
     CHECK(result == H700_SHIM_PAYLOAD_CRC_MISMATCH, "corrupted payload rejected");
     CHECK(g_jump_calls == 0, "no jump on corrupted payload");
+
+    /* Module contract beyond the happy path: explicit partition mount, empty
+     * path rejection, and the interface the loader actually consumes. */
+    {
+        struct h700_shim_fat_volume partitioned;
+        CHECK(h700_shim_fat_volume_mount_partition(&partitioned, image_read, 0,
+                                                   0u, TOTAL_SECTORS) == 0,
+              "explicit partition mount parses the same volume");
+    }
+    CHECK(h700_shim_fat_source_open(&fat_source, &volume, "") != 0,
+          "empty path is rejected");
+    CHECK(fat_source.source.size != 0 && fat_source.source.read_at != 0,
+          "source interface is populated");
+    CHECK(fat_source.source.size(fat_source.source.context) == file_size,
+          "interface size reports the file size");
 
     free(g_image);
     printf("PASS: FAT -> shim -> jump integration\n");

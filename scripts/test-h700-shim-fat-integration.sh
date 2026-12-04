@@ -8,6 +8,7 @@ cc -std=c11 -O2 -Wall -Wextra -Werror \
     -I"$ROOT/platform/h700/boot" \
     -I"$ROOT/platform/h700/storage/fat" \
     "$ROOT/platform/h700/boot/h700_shim_payload.c" \
+    "$ROOT/platform/h700/boot/h700_shim_fat_source.c" \
     "$ROOT/platform/h700/storage/fat/fat_ro.c" \
     "$ROOT/platform/h700/storage/fat/fat_exfat.c" \
     "$ROOT/platform/h700/boot/tests/h700_shim_fat_integration_test.c" \
@@ -18,6 +19,7 @@ if cc -std=c11 -O1 -g -Wall -Wextra -Werror \
     -I"$ROOT/platform/h700/boot" \
     -I"$ROOT/platform/h700/storage/fat" \
     "$ROOT/platform/h700/boot/h700_shim_payload.c" \
+    "$ROOT/platform/h700/boot/h700_shim_fat_source.c" \
     "$ROOT/platform/h700/storage/fat/fat_ro.c" \
     "$ROOT/platform/h700/storage/fat/fat_exfat.c" \
     "$ROOT/platform/h700/boot/tests/h700_shim_fat_integration_test.c" \
