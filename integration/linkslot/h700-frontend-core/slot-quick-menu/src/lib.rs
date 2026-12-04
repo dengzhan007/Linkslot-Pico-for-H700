@@ -129,9 +129,36 @@ pub enum QuickRow {
     /// The link session page: who is on the other end, and start/stop. This
     /// row is intentionally absent from QuickRow::ALL.
     SplitLink,
+    /// Per-platform control pages (1.1.15 vocabulary).
+    ControlPlatformDefault,
+    ControlPlatformGba,
+    ControlPlatformGb,
+    ControlPlatformGbc,
+    ControlPlatformFc,
+    ControlPlatformSfc,
+    ControlPlatformMd,
+    ControlPlatformArcade,
+    ControlPlatformNeogeo,
+    ControlReset,
+    ShelfJump,
+    TateFlip,
 }
 
 impl QuickRow {
+    /// The platform rows that open a mapping page (1.1.15 vocabulary).
+    /// H700 surfaces only the GBA/GB/GBC rows; the rest stay for parity.
+    pub const CONTROL_PLATFORMS: [QuickRow; 9] = [
+        QuickRow::ControlPlatformDefault,
+        QuickRow::ControlPlatformGba,
+        QuickRow::ControlPlatformGb,
+        QuickRow::ControlPlatformGbc,
+        QuickRow::ControlPlatformFc,
+        QuickRow::ControlPlatformSfc,
+        QuickRow::ControlPlatformMd,
+        QuickRow::ControlPlatformArcade,
+        QuickRow::ControlPlatformNeogeo,
+    ];
+
     pub const ALL: [QuickRow; 88] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
@@ -1013,6 +1040,18 @@ impl QuickRow {
             QuickRow::Language => "device.quick.label.language",
             QuickRow::CpuPerformance => "h700.quick.label.cpu_performance",
             QuickRow::SplitLink => "device.quick.label.split_link",
+            QuickRow::ControlPlatformDefault => "device.quick.label.control_platform_default",
+            QuickRow::ControlPlatformGba => "device.quick.label.control_platform_gba",
+            QuickRow::ControlPlatformGb => "device.quick.label.control_platform_gb",
+            QuickRow::ControlPlatformGbc => "device.quick.label.control_platform_gbc",
+            QuickRow::ControlPlatformFc => "device.quick.label.control_platform_fc",
+            QuickRow::ControlPlatformSfc => "device.quick.label.control_platform_sfc",
+            QuickRow::ControlPlatformMd => "device.quick.label.control_platform_md",
+            QuickRow::ControlPlatformArcade => "device.quick.label.control_platform_arcade",
+            QuickRow::ControlPlatformNeogeo => "device.quick.label.control_platform_neogeo",
+            QuickRow::ControlReset => "device.quick.label.control_reset",
+            QuickRow::ShelfJump => "device.quick.label.shelf_jump",
+            QuickRow::TateFlip => "device.quick.label.tate_flip",
         }
     }
 
