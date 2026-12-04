@@ -50,6 +50,9 @@ on:
       - "scripts/test-h700-sd-card-expectation.sh"
       - "scripts/test-h700-p3-sd-probe.sh"
       - "scripts/test-h700-mmc-dma-guard.sh"
+      - "scripts/test-h700-mmc-clock-ladder.sh"
+      - "scripts/bench-h700-pio-model.sh"
+      - "tools/bench-h700-pio-copy.c"
       - "scripts/parse-h700-p3-capture.py"
       - "scripts/test-h700-p3-capture-verdict.py"
       - "scripts/compare-h700-cold-boots.py"
@@ -129,6 +132,9 @@ on:
       - "scripts/test-h700-sd-card-expectation.sh"
       - "scripts/test-h700-p3-sd-probe.sh"
       - "scripts/test-h700-mmc-dma-guard.sh"
+      - "scripts/test-h700-mmc-clock-ladder.sh"
+      - "scripts/bench-h700-pio-model.sh"
+      - "tools/bench-h700-pio-copy.c"
       - "scripts/parse-h700-p3-capture.py"
       - "scripts/test-h700-p3-capture-verdict.py"
       - "scripts/compare-h700-cold-boots.py"
@@ -230,6 +236,7 @@ jobs:
           sh scripts/test-h700-sd-card-expectation.sh
           sh scripts/test-h700-p3-sd-probe.sh
           sh scripts/test-h700-mmc-dma-guard.sh
+          sh scripts/test-h700-mmc-clock-ladder.sh
           python3 scripts/test-h700-p3-capture-verdict.py
           python3 scripts/test-h700-cold-boot-compare.py
           sh scripts/test-h700-shim-payload.sh
