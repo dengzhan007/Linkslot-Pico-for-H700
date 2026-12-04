@@ -277,3 +277,19 @@ v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费
 - **P3 首个可用台阶结果（2026-12-04，镜像 `e3952f74…`）：** 对齐修复后 `H700_P3_SD_BEGIN` 与 PIO_CLOCK/BUS/PINS 三步全部通过，失败在 `identify`（`DIAG_P3_SD_STAGE=0x5`），无 CID/CSD；心跳 48/48 不受影响。host 侧已核对 400 kHz 时钟计算（OSC24M 分支，24 MHz/4/15 = 400 kHz），排除"PLL6=0 致分频错"。**下一步：**给识别链加命令级标记（CMD0/CMD8/CMD55+ACMD41/CMD2/CMD3/CMD9/CMD7 各自结果），把失败收敛到具体命令。
 - **P3 批量快照结果（2026-12-04，镜像 `cacc7a74…`）：** `SD_CMD_FAILED=0`（CMD0）、`SD_INIT_CODE=-4`；但 `SD_CCU_CLK=0x8000020e`（OSC24M / N=2 / M=15 → 400 kHz，与 host 计算一致）、`SD_CLKCR` 的 `CARD_CLOCK` 已置位、`SD_CMD` 只剩 `SEND_INIT_SEQ`（START 已自清）、`SD_RINT=COMMAND_DONE`（无任何错误位），`SD_STATUS` 的 `DATA_FSM_BUSY=1`。**结论：**命令确实发出并完成，驱动是"没在 100 ms 内等到完成位"，且控制器数据状态机带着 SPL 遗留状态；不是卡未上电或时钟错误。**下一步（一个镜像内同时验证）：**CMD0 前额外复位 FIFO/数据状态机并回读 GCTRL、放宽首命令超时并在失败时立刻打印 RINT/STATUS、必要时重试一次 CMD0。
 - **P3 第一步成功（2026-12-04 23:04，镜像 `12cb3034…`）：** BL33 内只读识别出 SD 卡，`SD_STAGE=0x00000000`，`CID0..3=0x03534453/0x43333247/0x803a8c4b/0x8e011a8f`，`CSD0..3=0x400e0032/0x5b590000/0xedc87f80/0x0a4040c3`，`SD_RCA=0xaaaa`，`SD_OCR=0xc0ff8000`，容量 **62,333,952 扇区 = 29.7 GiB**（与读卡器标称一致），`SD_CID_MID=0x03`、`SD_CID_OID=0x5344`、产品名 `SC32G`，心跳 48/48，全程无块读写命令。**决定性因素**是 `ocr_timeout_ms` 1000→3000（此前 `RESP0=0x40ff8000` 已显示 READY=1 但出现在超时之后）。**下一步：** 用这组实测值填 [MMC board profile](h700-mmc-board-profile.md) 期望值并开 `sunxi_sd_identity_check()` 比对。
+- **P3 槽位硬约束（2026-12-04 深夜）：** 在 p3 诊断变体里加入镜像内 profile 比对后链接失败——`minimal LK runtime/BSS exceeds the active 32 KiB BL33 slot`（上一版 `runtime_end` 已到 `0x4a007c78`，余 904 B）。已撤销该比对（`fc89a0b2`），身份比对改在 host 侧用采集到的 CID/CSD 完成：当前卡 62,333,952 扇区（29.7 GiB，SC32G）与新增 `h700_sd_card_expectation_rg34xx_sc32g()` 匹配，与历史 14.5 GiB profile 不匹配（那是更早的另一张卡）。**结论：32 KiB 诊断变体已用满，后续镜像内功能（块读/FAT/载荷）必须走 P4 shim 形态。**
+## 下一步规划（2026-12-04 深夜，基于实测约束）
+
+**已确认的事实（不是推测）：**
+
+1. BL33 内只读识别可用：`12cb3034…` 镜像稳定输出 `SD_STAGE=0` + 完整 CID/CSD，心跳 48/48，无块读写。
+2. 32 KiB 诊断变体**已满**（链接器实测拒绝），因此"在诊断镜像里继续加功能"这条路关闭。
+3. 身份比对的正确位置是 host：采集里已有全部字段，第二次卡（29.7 GiB）与历史 profile（14.5 GiB）不是同一张卡。
+
+**下一步按优先级：**
+
+1. **P4 shim 镜像（首选）**：用「SD 初始化 + PIO 单块/多块读 + FAT32 只读 + 载荷校验跳转」替换诊断段，host 侧模块与量测都已就绪（FAT32-only 28,317 B，余 4,451 B）。它同时完成 P3 剩下的"读卡上已知字节"——因为 shim 本来就要读文件。
+2. **P3 的 LBA16 capsule 比对（若想先闭合 P3）**：需要裁剪诊断变体（去掉 `SETUP1/PRE_SAY/RUN_IN/ARGS_OK` 与寄存器快照，回收约 300–400 B）再加最小单块读；能否装下要在 CI 里实测，不预设结论。
+3. **P5 开发循环**：产品镜像不含 `baseos-update` 的结论不变；但只要 A 的启动权未取得，P5 仍属设计阶段。
+
+**不做的：** 再往诊断镜像加任何功能；用 Linux 时间点数据代替 BL33 观测；写 canary。
