@@ -169,5 +169,8 @@ jobs:
             --crate-root integration/linkslot/h700-frontend-core
 
       - name: cargo check the frontend-core patched crate
+        # No --locked here on purpose: the overlay replaces/creates workspace
+        # members, so the lock file must be regenerated. The pinned 1.0.49 lane
+        # above keeps --locked because its crate set does not change.
         working-directory: .ci/next
-        run: cargo check -p slot --locked
+        run: cargo check -p slot
