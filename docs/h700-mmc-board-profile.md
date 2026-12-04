@@ -249,3 +249,13 @@ Two pieces were added, both compile-time off by default:
 - `h700_p3_sd_probe.c` sequences the already-tested parts: PIO APB1 clock, SDC0 bus gate/reset, PF0-PF5 pinmux, the exact 400 kHz identification clock, then `sunxi_sd_card_identify()` (CMD0/CMD8/CMD55/ACMD41/CMD2/CMD3/CMD9/CMD7; CMD16 only for SDSC). Every stage is announced before it runs, so a fault or hang names the responsible step. CID/CSD words, OCR, RCA and the sector count are printed; `sunxi_sd_cid_parse()` must pass CRC7 or the run ends at the `cid` stage.
 
 Boundaries that did not move: card power and the regulator are platform preconditions this code neither programs nor checks; the minimal BL33 path has no calibrated time base, so the probe counts polls instead of milliseconds (a missing card stops after a bounded count rather than hanging); and nothing here establishes 32 KiB slot ownership or a boot right. Host coverage is `sh scripts/test-h700-p3-sd-probe.sh` plus the extended `h700_p2_mmu` test; the AArch32 object and the opt-in target variant are checked by the LK overlay script.
+
+### Multi-block read (2026-12-04)
+
+`sunxi_mmc_read_blocks()` reads up to 128 consecutive 512-byte sectors with **CMD18** and stops the transfer with **CMD12**; a single block still routes to CMD17 so the existing path is byte-identical. Bounds: 4-byte aligned buffer, capacity ≥ blocks×512, byte count within the 24-bit register, LBA range checked for both block- and byte-addressed cards.
+
+The host oracle was rewritten for this: the fake controller is now **byte-count driven** (it latches BYTECNT at the data command and serves FIFO words until that count is exhausted, then raises DATA_OVER), instead of modelling one fixed 512-byte block. Without that, a multi-block pass could not distinguish "loop stopped early" from "controller had no data".
+
+Tests cover CMD18 four blocks (command, BYTECNT, argument, 512 words, data, R1, exactly one CMD12), single-block routing to CMD17 with no CMD12, and the existing timeout/CRC/R1/recovery cases.
+
+**Boundary:** still a host model. Throughput is not measured here; the ceiling work is in [载荷加载预算](h700-payload-load-budget-20261204.md).

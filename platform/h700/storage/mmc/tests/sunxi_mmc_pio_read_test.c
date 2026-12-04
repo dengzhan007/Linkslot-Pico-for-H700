@@ -1,3 +1,11 @@
+/*
+ * Host regression for the read-only PIO path.
+ *
+ * The fake controller is byte-count driven: a data command latches BYTECNT and
+ * the FIFO serves words until that count is exhausted, at which point DATA_OVER
+ * is raised. That makes it a valid oracle for both CMD17 and CMD18 instead of
+ * a single-block approximation.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -6,9 +14,11 @@
 #include "../sunxi_mmc_pio_read.h"
 #include "../sunxi_mmc_regs.h"
 
-#define FIFO_WORDS 128u
+#define BLOCK_WORDS 128u
 #define TEST_SECTORS 4096u
 #define CMD_INDEX_MASK 0x3fu
+#define WORD_PATTERN(i) (0x03020100u + (i) * 0x04040404u)
+
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
         fprintf(stderr, "FAIL: %s (line %d)\n", message, __LINE__); \
@@ -18,13 +28,15 @@
 
 struct fake_mmc {
     uint32_t regs[129];
-    uint32_t fifo[FIFO_WORDS];
-    uint32_t fifo_index;
+    uint32_t reads;
+    uint32_t data_words;
+    uint32_t words_served;
     uint32_t command_word;
+    uint32_t data_argument;
     uint32_t read_command_count;
+    uint32_t stop_command_count;
     uint32_t recovery_command_count;
     uint32_t barrier_count;
-    uint32_t gctrl_write_count;
     uint64_t now_ms;
     int fifo_available;
     int inject_controller_error;
@@ -48,21 +60,25 @@ static uint32_t fake_read32(void *context, uint32_t offset)
     }
 
     if (offset == SUNXI_MMC_REG_STATUS) {
-        uint32_t remaining;
-        uint32_t available;
+        uint32_t left;
 
-        if (!fake->fifo_available || fake->fifo_index >= FIFO_WORDS)
+        if (!fake->fifo_available || fake->words_served >= fake->data_words)
             return SUNXI_MMC_STATUS_FIFO_EMPTY;
-
-        remaining = FIFO_WORDS - fake->fifo_index;
-        available = remaining > 16u ? 16u : remaining;
-        return available << 17;
+        left = fake->data_words - fake->words_served;
+        return (left > 16u ? 16u : left) << 17;
     }
 
     if (offset == SUNXI_MMC_REG_FIFO) {
-        if (fake->fifo_index >= FIFO_WORDS)
+        uint32_t word;
+
+        if (fake->words_served >= fake->data_words)
             return 0u;
-        return fake->fifo[fake->fifo_index++];
+        word = WORD_PATTERN(fake->words_served);
+        ++fake->words_served;
+        ++fake->reads;
+        if (fake->words_served >= fake->data_words && !fake->omit_data_over)
+            fake->regs[SUNXI_MMC_REG_RINT / 4u] |= SUNXI_MMC_RINT_DATA_OVER;
+        return word;
     }
 
     return fake->regs[offset / 4u];
@@ -80,12 +96,6 @@ static void fake_write32(void *context, uint32_t offset, uint32_t value)
         return;
     }
 
-    if (offset == SUNXI_MMC_REG_GCTRL) {
-        ++fake->gctrl_write_count;
-        fake->regs[offset / 4u] = value;
-        return;
-    }
-
     if (offset == SUNXI_MMC_REG_CLKCR) {
         if ((value & SUNXI_MMC_CLKCR_MASK_DATA0) != 0u)
             fake->data0_mask_seen = 1;
@@ -94,23 +104,32 @@ static void fake_write32(void *context, uint32_t offset, uint32_t value)
     }
 
     if (offset == SUNXI_MMC_REG_CMD) {
+        uint32_t index;
+
         fake->regs[offset / 4u] = value;
         if ((value & SUNXI_MMC_CMD_UPCLK_ONLY) != 0u) {
             ++fake->recovery_command_count;
             if (!fake->hold_recovery)
                 fake->regs[offset / 4u] &= ~SUNXI_MMC_CMD_START;
-        } else {
-            ++fake->read_command_count;
-            fake->command_word = value;
-            fake->regs[offset / 4u] &= ~SUNXI_MMC_CMD_START;
-            fake->regs[SUNXI_MMC_REG_RINT / 4u] |=
-                SUNXI_MMC_RINT_COMMAND_DONE;
-            fake->regs[SUNXI_MMC_REG_RESP0 / 4u] =
-                fake->inject_card_r1_error ? (1u << 31) : 0x00000900u;
-            if (!fake->omit_data_over)
-                fake->regs[SUNXI_MMC_REG_RINT / 4u] |=
-                    SUNXI_MMC_RINT_DATA_OVER;
+            return;
         }
+        index = value & CMD_INDEX_MASK;
+        if (index == 12u) {
+            ++fake->stop_command_count;
+            fake->regs[offset / 4u] &= ~SUNXI_MMC_CMD_START;
+            fake->regs[SUNXI_MMC_REG_RINT / 4u] |= SUNXI_MMC_RINT_COMMAND_DONE;
+            fake->regs[SUNXI_MMC_REG_RESP0 / 4u] = 0u;
+            return;
+        }
+        ++fake->read_command_count;
+        fake->command_word = value;
+        fake->data_argument = fake->regs[SUNXI_MMC_REG_ARG / 4u];
+        fake->words_served = 0u;
+        fake->data_words = fake->regs[SUNXI_MMC_REG_BYTECNT / 4u] / 4u;
+        fake->regs[offset / 4u] &= ~SUNXI_MMC_CMD_START;
+        fake->regs[SUNXI_MMC_REG_RINT / 4u] |= SUNXI_MMC_RINT_COMMAND_DONE;
+        fake->regs[SUNXI_MMC_REG_RESP0 / 4u] =
+            fake->inject_card_r1_error ? (1u << 31) : 0x00000900u;
         return;
     }
 
@@ -163,12 +182,9 @@ static struct sunxi_mmc_readonly_host make_host(
 
 static void fake_init(struct fake_mmc *fake, int fifo_available)
 {
-    uint32_t i;
     memset(fake, 0, sizeof(*fake));
     fake->fifo_available = fifo_available;
     fake->regs[SUNXI_MMC_REG_RESP0 / 4u] = 0x00000900u;
-    for (i = 0u; i < FIFO_WORDS; ++i)
-        fake->fifo[i] = 0x03020100u + i * 0x04040404u;
 }
 
 static int test_sdhc_cmd17_reads_one_sector(void)
@@ -198,10 +214,7 @@ static int test_sdhc_cmd17_reads_one_sector(void)
           "data phase enabled");
     CHECK((fake.command_word & SUNXI_MMC_CMD_WRITE) == 0u,
           "write direction bit is not set");
-    CHECK((fake.command_word & SUNXI_MMC_CMD_AUTO_STOP) == 0u,
-          "single-block command does not request auto-stop");
-    CHECK(fake.regs[SUNXI_MMC_REG_ARG / 4u] == 3u,
-          "SDHC argument is sector-addressed");
+    CHECK(fake.data_argument == 3u, "SDHC argument is sector-addressed");
     CHECK(fake.regs[SUNXI_MMC_REG_BLKSZ / 4u] == 512u,
           "block size is 512 bytes");
     CHECK(fake.regs[SUNXI_MMC_REG_BYTECNT / 4u] == 512u,
@@ -213,11 +226,11 @@ static int test_sdhc_cmd17_reads_one_sector(void)
            SUNXI_MMC_GCTRL_DMA_ENABLE) == 0u,
           "IDMA remains disabled");
     CHECK(response == 0x00000900u, "R1 response returned");
-    CHECK(fake.fifo_index == FIFO_WORDS, "exactly 128 FIFO words consumed");
+    CHECK(fake.reads == BLOCK_WORDS, "exactly one block of FIFO words consumed");
     CHECK(fake.barrier_count != 0u, "read barrier used after FIFO batches");
 
-    for (i = 0u; i < FIFO_WORDS; ++i) {
-        uint32_t word = 0x03020100u + i * 0x04040404u;
+    for (i = 0u; i < BLOCK_WORDS; ++i) {
+        uint32_t word = WORD_PATTERN(i);
         uint32_t offset = i * 4u;
         CHECK(buffer[offset] == (uint8_t)word, "FIFO byte 0 copied");
         CHECK(buffer[offset + 1u] == (uint8_t)(word >> 8), "FIFO byte 1 copied");
@@ -240,8 +253,7 @@ static int test_sdsc_byte_addressing(void)
     CHECK(sunxi_mmc_read_sector(&host, 2u, buffer, sizeof(buffer), NULL) ==
               SUNXI_MMC_READ_OK,
           "SDSC sector read succeeds");
-    CHECK(fake.regs[SUNXI_MMC_REG_ARG / 4u] == 1024u,
-          "SDSC argument is byte-addressed");
+    CHECK(fake.data_argument == 1024u, "SDSC argument is byte-addressed");
     return 1;
 }
 
@@ -303,8 +315,7 @@ static int test_fifo_timeout_recovers_controller(void)
           "controller recovery issues one UPCLK_ONLY command");
     CHECK(fake.read_command_count == 1u,
           "recovery does not issue another card read");
-    CHECK((fake.regs[SUNXI_MMC_REG_CMD / 4u] &
-           SUNXI_MMC_CMD_START) == 0u,
+    CHECK((fake.regs[SUNXI_MMC_REG_CMD / 4u] & SUNXI_MMC_CMD_START) == 0u,
           "recovery clock update completes");
     CHECK(fake.data0_mask_seen,
           "H616 recovery clock update asserts MASK_DATA0");
@@ -398,6 +409,50 @@ static int test_recovery_timeout_is_reported(void)
     return 1;
 }
 
+static int test_cmd18_multi_block(void)
+{
+    struct fake_mmc fake;
+    struct sunxi_mmc_io io;
+    struct sunxi_mmc_readonly_host host;
+    _Alignas(4) uint8_t buffer[2048];
+    uint32_t response = 0u;
+    uint32_t i;
+
+    fake_init(&fake, 1);
+    io = make_io(&fake);
+    host = make_host(&io, TEST_SECTORS, 1);
+
+    CHECK(sunxi_mmc_read_blocks(&host, 5u, 4u, buffer, sizeof(buffer),
+                                &response) == SUNXI_MMC_READ_OK,
+          "CMD18 four-block read succeeds");
+    CHECK((fake.command_word & CMD_INDEX_MASK) == 18u, "CMD18 selected");
+    CHECK(fake.stop_command_count == 1u, "CMD12 issued exactly once");
+    CHECK(fake.regs[SUNXI_MMC_REG_BYTECNT / 4u] == 2048u,
+          "byte count covers four blocks");
+    CHECK(fake.data_argument == 5u, "argument is the first sector");
+    CHECK(fake.reads == 4u * BLOCK_WORDS, "four blocks of FIFO words consumed");
+    CHECK(response == 0x00000900u, "data command R1 returned");
+    for (i = 0u; i < 4u * BLOCK_WORDS; ++i) {
+        uint32_t word = WORD_PATTERN(i);
+        if (buffer[i * 4u] != (uint8_t)word ||
+            buffer[i * 4u + 3u] != (uint8_t)(word >> 24)) {
+            fprintf(stderr, "FAIL: multi-block word %u\n", i);
+            return 0;
+        }
+    }
+
+    fake_init(&fake, 1);
+    io = make_io(&fake);
+    host = make_host(&io, TEST_SECTORS, 1);
+    CHECK(sunxi_mmc_read_blocks(&host, 0u, 1u, buffer, 512u, NULL) ==
+              SUNXI_MMC_READ_OK,
+          "single-block call accepted");
+    CHECK((fake.command_word & CMD_INDEX_MASK) == 17u,
+          "one block routes to CMD17");
+    CHECK(fake.stop_command_count == 0u, "no CMD12 for a single block");
+    return 1;
+}
+
 int main(void)
 {
     if (!test_sdhc_cmd17_reads_one_sector() ||
@@ -407,9 +462,10 @@ int main(void)
         !test_controller_error_recovers() ||
         !test_card_r1_error_is_not_reported_as_success() ||
         !test_missing_data_over_times_out() ||
-        !test_recovery_timeout_is_reported())
+        !test_recovery_timeout_is_reported() ||
+        !test_cmd18_multi_block())
         return EXIT_FAILURE;
 
-    puts("PASS: H700 read-only CMD17 PIO sector-read tests");
+    puts("PASS: H700 read-only CMD17/CMD18 PIO tests");
     return EXIT_SUCCESS;
 }

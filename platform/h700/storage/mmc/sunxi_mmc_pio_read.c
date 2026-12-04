@@ -3,10 +3,13 @@
 #include "sunxi_mmc_regs.h"
 
 #define SD_CMD_READ_SINGLE_BLOCK 17u
+#define SD_CMD_READ_MULTIPLE_BLOCK 18u
+#define SD_CMD_STOP_TRANSMISSION 12u
 #define SD_BLOCK_SIZE            512u
 #define SD_BLOCK_WORDS           (SD_BLOCK_SIZE / 4u)
 #define SD_FIFO_FALLBACK_WORDS   32u
 #define SD_POLL_DELAY_US         10u
+#define SD_BYTE_COUNT_LIMIT      0x00ffffffu
 #define SD_R1_ERROR_MASK ( \
     (1u << 31) | (1u << 30) | (1u << 29) | (1u << 28) | \
     (1u << 27) | (1u << 26) | (1u << 25) | (1u << 24) | \
@@ -57,12 +60,13 @@ static enum sunxi_mmc_read_result wait_interrupt(
 static enum sunxi_mmc_read_result drain_read_fifo(
     const struct sunxi_mmc_io *io,
     uint8_t *buffer,
+    uint32_t words,
     uint32_t timeout_ms)
 {
     uint32_t words_read = 0u;
     uint64_t start_ms = io->time_ms(io->context);
 
-    while (words_read < SD_BLOCK_WORDS) {
+    while (words_read < words) {
         uint32_t interrupt_status;
         uint32_t fifo_status;
         uint32_t fifo_words;
@@ -93,7 +97,7 @@ static enum sunxi_mmc_read_result drain_read_fifo(
             continue;
         }
 
-        remaining = SD_BLOCK_WORDS - words_read;
+        remaining = words - words_read;
         if (fifo_words > remaining)
             fifo_words = remaining;
 
@@ -173,37 +177,58 @@ static void finish_success(const struct sunxi_mmc_io *io)
                 SUNXI_MMC_GCTRL_FIFO_RESET);
 }
 
-enum sunxi_mmc_read_result sunxi_mmc_read_sector(
+static uint32_t command_argument(const struct sunxi_mmc_readonly_host *host,
+                                 uint64_t sector_lba)
+{
+    if (host->block_addressed)
+        return (uint32_t)sector_lba;
+    return (uint32_t)(sector_lba * SD_BLOCK_SIZE);
+}
+
+static enum sunxi_mmc_read_result read_blocks_common(
     const struct sunxi_mmc_readonly_host *host,
     uint64_t sector_lba,
+    uint32_t blocks,
     void *buffer,
     size_t buffer_capacity,
-    uint32_t *response)
+    uint32_t *response,
+    int multi)
 {
     const struct sunxi_mmc_io *io;
-    uint64_t command_argument;
-    uint32_t command;
+    uint32_t total_bytes;
+    uint32_t words;
     uint32_t response_word;
+    uint32_t stop_response;
     enum sunxi_mmc_read_result result;
 
-    if (!host_valid(host) || buffer == 0 ||
-        buffer_capacity < SUNXI_MMC_PIO_SECTOR_SIZE)
+    if (!host_valid(host) || buffer == 0 || blocks == 0u ||
+        blocks > SUNXI_MMC_PIO_MAX_BLOCKS)
+        return SUNXI_MMC_READ_INVALID;
+
+    if (blocks > (uint32_t)(0xffffffffu / SD_BLOCK_SIZE))
+        return SUNXI_MMC_READ_INVALID;
+    total_bytes = blocks * SD_BLOCK_SIZE;
+    if (total_bytes > SD_BYTE_COUNT_LIMIT)
+        return SUNXI_MMC_READ_INVALID;
+
+    if (buffer_capacity < (size_t)total_bytes)
         return SUNXI_MMC_READ_INVALID;
 
     if (((uintptr_t)buffer & 3u) != 0u)
         return SUNXI_MMC_READ_ALIGNMENT;
 
-    if (sector_lba >= host->sector_count)
+    if (sector_lba >= host->sector_count ||
+        (uint64_t)blocks > host->sector_count - sector_lba)
         return SUNXI_MMC_READ_RANGE;
 
     if (host->block_addressed) {
         if (sector_lba > 0xffffffffu)
             return SUNXI_MMC_READ_RANGE;
-        command_argument = sector_lba;
     } else {
         if (sector_lba > (0xffffffffu / SD_BLOCK_SIZE))
             return SUNXI_MMC_READ_RANGE;
-        command_argument = sector_lba * SD_BLOCK_SIZE;
+        if ((uint64_t)total_bytes > 0xffffffffu - sector_lba * SD_BLOCK_SIZE)
+            return SUNXI_MMC_READ_RANGE;
     }
 
     io = host->io;
@@ -215,18 +240,21 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
                  ~SUNXI_MMC_GCTRL_DMA_ENABLE) |
                 SUNXI_MMC_GCTRL_ACCESS_AHB);
     io->write32(io->context, SUNXI_MMC_REG_BLKSZ, SD_BLOCK_SIZE);
-    io->write32(io->context, SUNXI_MMC_REG_BYTECNT, SD_BLOCK_SIZE);
-    io->write32(io->context, SUNXI_MMC_REG_ARG, (uint32_t)command_argument);
+    io->write32(io->context, SUNXI_MMC_REG_BYTECNT, total_bytes);
+    io->write32(io->context, SUNXI_MMC_REG_ARG,
+                command_argument(host, sector_lba));
 
-    command = SUNXI_MMC_CMD_START |
-              SUNXI_MMC_CMD_RESP_EXPIRE |
-              SUNXI_MMC_CMD_CHK_RESPONSE_CRC |
-              SUNXI_MMC_CMD_DATA_EXPIRE |
-              SUNXI_MMC_CMD_WAIT_PRE_OVER |
-              SD_CMD_READ_SINGLE_BLOCK;
-    io->write32(io->context, SUNXI_MMC_REG_CMD, command);
+    io->write32(io->context, SUNXI_MMC_REG_CMD,
+                SUNXI_MMC_CMD_START |
+                SUNXI_MMC_CMD_RESP_EXPIRE |
+                SUNXI_MMC_CMD_CHK_RESPONSE_CRC |
+                SUNXI_MMC_CMD_DATA_EXPIRE |
+                SUNXI_MMC_CMD_WAIT_PRE_OVER |
+                (multi ? SD_CMD_READ_MULTIPLE_BLOCK : SD_CMD_READ_SINGLE_BLOCK));
 
-    result = drain_read_fifo(io, (uint8_t *)buffer, host->fifo_timeout_ms);
+    words = blocks * SD_BLOCK_WORDS;
+    result = drain_read_fifo(io, (uint8_t *)buffer, words,
+                             host->fifo_timeout_ms);
     if (result == SUNXI_MMC_READ_OK)
         result = wait_interrupt(io, SUNXI_MMC_RINT_COMMAND_DONE,
                                 host->command_timeout_ms);
@@ -240,7 +268,29 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
         return result;
     }
 
+    /* The data command's R1 must be captured before CMD12 overwrites RESP0. */
     response_word = io->read32(io->context, SUNXI_MMC_REG_RESP0);
+
+    if (multi) {
+        io->write32(io->context, SUNXI_MMC_REG_ARG, 0u);
+        io->write32(io->context, SUNXI_MMC_REG_CMD,
+                    SUNXI_MMC_CMD_START |
+                    SUNXI_MMC_CMD_RESP_EXPIRE |
+                    SUNXI_MMC_CMD_CHK_RESPONSE_CRC |
+                    SUNXI_MMC_CMD_WAIT_PRE_OVER |
+                    SD_CMD_STOP_TRANSMISSION);
+        result = wait_interrupt(io, SUNXI_MMC_RINT_COMMAND_DONE,
+                                host->command_timeout_ms);
+        if (result != SUNXI_MMC_READ_OK) {
+            if (recover_controller(io, host->recovery_timeout_ms) != 0)
+                return SUNXI_MMC_READ_RECOVERY_FAILED;
+            return result;
+        }
+        stop_response = io->read32(io->context, SUNXI_MMC_REG_RESP0);
+        if ((stop_response & SD_R1_ERROR_MASK) != 0u)
+            response_word |= stop_response;
+    }
+
     if (response != 0)
         *response = response_word;
 
@@ -253,4 +303,31 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
 
     finish_success(io);
     return SUNXI_MMC_READ_OK;
+}
+
+enum sunxi_mmc_read_result sunxi_mmc_read_sector(
+    const struct sunxi_mmc_readonly_host *host,
+    uint64_t sector_lba,
+    void *buffer,
+    size_t buffer_capacity,
+    uint32_t *response)
+{
+    return read_blocks_common(host, sector_lba, 1u, buffer, buffer_capacity,
+                              response, 0);
+}
+
+enum sunxi_mmc_read_result sunxi_mmc_read_blocks(
+    const struct sunxi_mmc_readonly_host *host,
+    uint64_t sector_lba,
+    uint32_t blocks,
+    void *buffer,
+    size_t buffer_capacity,
+    uint32_t *response)
+{
+    /* One block is cheaper with CMD17; keep that path unchanged. */
+    if (blocks == 1u)
+        return read_blocks_common(host, sector_lba, 1u, buffer,
+                                  buffer_capacity, response, 0);
+    return read_blocks_common(host, sector_lba, blocks, buffer,
+                              buffer_capacity, response, 1);
 }

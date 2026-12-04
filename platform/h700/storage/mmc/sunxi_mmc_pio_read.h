@@ -47,4 +47,19 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
     size_t buffer_capacity,
     uint32_t *response);
 
+/* Largest multi-block request accepted by one call (64 KiB). */
+#define SUNXI_MMC_PIO_MAX_BLOCKS 128u
+
+/*
+ * Read `blocks` consecutive 512-byte sectors with SD CMD18, then stop the
+ * transfer with CMD12. One block routes to CMD17 so the single-sector path is
+ * unchanged. Still read-only: no write, erase or auto-stop command is issued.
+ */
+enum sunxi_mmc_read_result sunxi_mmc_read_blocks(
+    const struct sunxi_mmc_readonly_host *host,
+    uint64_t sector_lba,
+    uint32_t blocks,
+    void *buffer,
+    size_t buffer_capacity,
+    uint32_t *response);
 #endif /* H700_SUNXI_MMC_PIO_READ_H */
