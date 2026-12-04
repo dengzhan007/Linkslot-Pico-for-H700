@@ -126,11 +126,21 @@ jobs:
             commit -qm "1.1.15 snapshot"
 
       - name: Install audio build prerequisites
+        # Best effort with a hard cap: a stalled mirror must not consume the
+        # whole job, and cargo check fails honestly if a library really matters.
+        continue-on-error: true
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
-            libx11-dev libxi-dev libxcursor-dev libxrandr-dev libegl1-mesa-dev
+          export DEBIAN_FRONTEND=noninteractive
+          sudo timeout 480 apt-get -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+            update || echo "APT-UPDATE-FAILED"
+          sudo timeout 480 apt-get -y --no-install-recommends \
+            -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+            install libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxi-dev libxcursor-dev libxrandr-dev libegl1-mesa-dev \
+            || echo "APT-INSTALL-FAILED"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
