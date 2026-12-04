@@ -444,6 +444,11 @@ void h700_minimal_boot(void)
         struct h700_p3_sd_probe probe;
         enum h700_p3_sd_stage stage;
 
+        /* Two markers that separate "never entered this block" from "entered,
+         * then died on the first SDC0 access". Both are plain UART writes with
+         * no MMIO, so they cannot be confused with a peripheral stall. */
+        (void)_dputs("H700_P3_ENTRY\n");
+
         probe.io.context = 0;
         probe.io.read32 = h700_p3_io_read32;
         probe.io.write32 = h700_p3_io_write32;
@@ -455,6 +460,8 @@ void h700_minimal_boot(void)
         probe.mmc_base = H700_P3_SDC0_BASE;
         probe.ccu_base = H700_P3_CCU_BASE;
         probe.pio_base = H700_P3_PIO_BASE;
+
+        (void)_dputs("H700_P3_STRUCT_OK\n");
 
         stage = h700_p3_sd_probe_run(&probe);
         h700_diag_emit("DIAG_P3_SD_STAGE", (unsigned int)stage);
