@@ -115,6 +115,7 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 **上游与产品**
 - [Linkslot 上游基线](upstream-baselines.md)
 - [上游升级 playbook（固定清单）](linkslot-upgrade-playbook.md)
+- [P5 设备端自升级方案](h700-p5-self-update-plan-20261204.md)
 - [Linkslot 1.1.15 / DEV 1.1.18 对 H700 三平台移植影响审计](linkslot-1.1.15-target-impact-20261201.md)
 - [Linkslot H700 runtime 架构](linkslot-h700-runtime-architecture.md)
 - [模拟器存档兼容性](emulator-save-compatibility.md)
