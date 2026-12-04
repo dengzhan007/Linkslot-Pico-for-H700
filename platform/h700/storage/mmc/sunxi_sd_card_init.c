@@ -116,6 +116,8 @@ static enum sunxi_sd_init_result controller_prepare(
  * This private command executor is intentionally not exported. Its callers
  * below are a closed list of non-writing SD identification commands.
  */
+static uint32_t last_command_index;
+
 static enum sunxi_sd_init_result send_command(
     const struct sunxi_sd_init_host *host,
     uint32_t command_index,
@@ -132,6 +134,13 @@ static enum sunxi_sd_init_result send_command(
 
     if (command_index > 63u)
         return SUNXI_SD_INIT_INVALID;
+
+    /*
+     * Diagnostic-only state: the index of the most recently attempted
+     * identification command. Single-threaded bring-up path; the value only
+     * ever names which command a failure came from, it never steers logic.
+     */
+    last_command_index = command_index;
 
     clear_interrupts(io);
     io->write32(io->context, SUNXI_MMC_REG_ARG, argument);
@@ -354,4 +363,9 @@ enum sunxi_sd_init_result sunxi_sd_card_identify(
     }
 
     return SUNXI_SD_INIT_OK;
+}
+
+uint32_t sunxi_sd_card_last_command(void)
+{
+    return last_command_index;
 }

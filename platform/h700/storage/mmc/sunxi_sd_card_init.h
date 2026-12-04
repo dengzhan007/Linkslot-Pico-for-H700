@@ -71,4 +71,11 @@ enum sunxi_sd_init_result sunxi_sd_card_identify(
     const struct sunxi_sd_init_host *host,
     struct sunxi_sd_card_info *card);
 
+/*
+ * Index of the most recently attempted identification command (CMD0, CMD8,
+ * CMD55, ACMD41, CMD2, CMD3, CMD9, CMD7, CMD16). Diagnostic only: it names the
+ * command a failure code came from. Valid on the single-threaded bring-up path.
+ */
+uint32_t sunxi_sd_card_last_command(void);
+
 #endif /* H700_SUNXI_SD_CARD_INIT_H */

@@ -129,8 +129,9 @@ int main(void)
     if (emits == 0) {
         check(1, "no card identity word emitted on failure");
     } else {
-        check(strcmp(last_emit_tag, "SD_INIT_CODE") == 0,
-              "the only emission on failure may be SD_INIT_CODE");
+        check(strcmp(last_emit_tag, "SD_INIT_CODE") == 0 ||
+              strcmp(last_emit_tag, "SD_CMD_FAILED") == 0,
+              "failure emissions are limited to the command index and the code");
         check(strncmp(last_emit_tag, "CID", 3) != 0 &&
               strncmp(last_emit_tag, "CSD", 3) != 0 &&
               strncmp(last_emit_tag, "SD_CID", 6) != 0 &&

@@ -173,6 +173,7 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
              * without another blind bisect. Negative codes print as two's
              * complement: -2..-10 map to the enum in sunxi_sd_card_init.h.
              */
+            emit(probe, "SD_CMD_FAILED", sunxi_sd_card_last_command());
             emit(probe, "SD_INIT_CODE", (unsigned int)init_result);
             return H700_P3_SD_IDENTIFY;
         }
