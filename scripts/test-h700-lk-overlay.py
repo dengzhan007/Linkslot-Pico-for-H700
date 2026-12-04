@@ -1059,11 +1059,29 @@ SECTIONS
         "sunxi_mmc_clock.o": p3_sd_dir / "sunxi_mmc_clock.c",
         "sunxi_mmc_module_clock.o": p3_sd_dir / "sunxi_mmc_module_clock.c",
     }
+    # The SD sources include <string.h> and <stdbool.h>. LK's reference headers
+    # typedef `int bool` and declare their own size_t, which collides with
+    # clang's freestanding stdbool/stddef. Compile them with the LK include
+    # pairs removed and the repository's freestanding string.h instead.
+    p3_sd_flags = []
+    skip_next = False
+    for flag in flags:
+        if skip_next:
+            skip_next = False
+            continue
+        if flag == "-I":
+            skip_next = True
+            continue
+        p3_sd_flags.append(flag)
+    p3_freestanding_include = (
+        repo_root / "platform/h700/storage/gpt/tests/freestanding_include"
+    )
     p3_sd_objs = []
     for p3_name in p3_sd_sources:
         p3_obj = out / ("p3-" + p3_name)
         run(
-            ["clang", *flags, "-I", str(p3_sd_dir), "-std=c11",
+            ["clang", *p3_sd_flags, "-I", str(p3_sd_dir),
+             "-I", str(p3_freestanding_include), "-std=c11",
              "-c", str(p3_sd_sources[p3_name]), "-o", str(p3_obj)],
             out / ("p3-" + p3_name + "-compile.log"),
         )
