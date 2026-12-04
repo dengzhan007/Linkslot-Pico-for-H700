@@ -163,9 +163,15 @@ def patch_frontend(source: Path) -> None:
     if quick_menu_text.count(value_all_anchor) != 1:
         raise RuntimeError("QuickValue::ALL append anchor changed")
     quick_menu_text = quick_menu_text.replace(value_all_anchor, value_all_new)
-    quick_menu_text = quick_menu_text.replace(
-        "pub const ALL: [QuickValue; 37]",
-        "pub const ALL: [QuickValue; 38]",
+    # Bump whatever the snapshot declares, not a hard-coded 37: 1.1.15 already
+    # grew the array, and a fixed replacement leaves 41 values behind "40".
+    length_match = re.search(r"pub const ALL: \[QuickValue; (\d+)\]", quick_menu_text)
+    if length_match is None:
+        raise RuntimeError("QuickValue::ALL declaration not found")
+    quick_menu_text = (
+        quick_menu_text[:length_match.start(1)]
+        + str(int(length_match.group(1)) + 1)
+        + quick_menu_text[length_match.end(1):]
     )
 
     value_text_anchor = (
@@ -1023,22 +1029,6 @@ def normalize_platform_vocabulary(source: Path) -> None:
                 text = text.replace(pattern, "false")
         if changed or text != original:
             path.write_text(text, encoding="utf-8")
-def fix_quick_value_all_length(source: Path) -> None:
-    """Bump the declared ALL length when 1.1.15 added an entry but not the type.
-
-    The snapshot's quick_menu.rs lists 41 values behind `[QuickValue; 40]`; the
-    extra one is CpuPerformanceUnavailable. Shape-gated: silent when absent.
-    """
-    path = source / "crates/slot-ui/src/quick_menu.rs"
-    if not path.is_file():
-        return
-    text = path.read_text(encoding="utf-8")
-    if ("QuickValue::CpuPerformanceUnavailable," in text and
-            "pub const ALL: [QuickValue; 40]" in text):
-        text = text.replace("pub const ALL: [QuickValue; 40]",
-                            "pub const ALL: [QuickValue; 41]", 1)
-        path.write_text(text, encoding="utf-8")
-
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -1079,8 +1069,6 @@ def apply(source: Path, crate_root: Path) -> None:
     add_new_package(crate_root / "slot-quick-menu", source / "crates/slot-quick-menu")
 
     normalize_platform_vocabulary(source)
-
-    fix_quick_value_all_length(source)
 
     video_mode_path = source / "crates/slot/src/video_mode.rs"
     video_mode_path.write_text(
