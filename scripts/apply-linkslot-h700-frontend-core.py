@@ -209,7 +209,7 @@ def patch_frontend(source: Path) -> None:
     # The enum has no gauge glyph upstream; the performance row needs one.
     # Anchor on the enum block rather than on a particular last variant.
     enum_match = re.search(r"pub\(crate\) enum MenuIcon \{([\s\S]*?)\n\}", quick_menu_text)
-    if enum_match is not None and "MenuIcon::Gauge" not in quick_menu_text:
+    if enum_match is not None and "Gauge," not in enum_match.group(1):
         quick_menu_text = (
             quick_menu_text[:enum_match.start(1)]
             + enum_match.group(1)
