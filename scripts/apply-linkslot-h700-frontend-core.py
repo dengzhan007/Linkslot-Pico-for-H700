@@ -974,6 +974,61 @@ mod h700_save_path_scope_tests {
     paths_path.write_text(paths, encoding="utf-8")
 
 
+def normalize_platform_vocabulary(source: Path) -> None:
+    """Remove references to Platform variants the persistent model lacks.
+
+    Upstream trees (1.1.15 in particular) still name Arcade/Neogeo after their
+    own model stopped defining them. The rule is derived from the model, not
+    from a fixed file list:
+      * a match arm whose left side is only unknown Platform variants is dropped;
+      * matches!(x, A | B) over only unknown variants becomes false;
+      * any remaining bare reference becomes Platform::Gba, so callers that
+        switch on a non-Platform key keep their exhaustive match.
+    Known variants are never touched; 1.0.49 has no such reference, so this is
+    a no-op there.
+    """
+    model = source / "crates/slot-model/src/machine.rs"
+    if not model.is_file():
+        return
+    text = model.read_text(encoding="utf-8")
+    start = text.find("pub enum Platform {")
+    if start < 0:
+        return
+    end = text.find("\n}", start)
+    block = text[start:end]
+    known = set(re.findall(r"^\s{4}([A-Z][A-Za-z0-9]*),", block, re.MULTILINE))
+    if not known:
+        return
+    ident = re.compile(r"Platform::([A-Z][A-Za-z0-9]*)")
+    for path in sorted((source / "crates").rglob("*.rs")):
+        # The model itself is ours; never rewrite it.
+        if path == model:
+            continue
+        original = path.read_text(encoding="utf-8")
+        out = []
+        changed = False
+        for line in original.splitlines(keepends=True):
+            unknown = [name for name in ident.findall(line) if name not in known]
+            if not unknown:
+                out.append(line)
+                continue
+            stripped = line.lstrip()
+            if stripped.startswith("Platform::") and "=>" in line and \
+                    not any(name in known for name in ident.findall(line)):
+                changed = True
+                continue
+            for name in unknown:
+                line = line.replace("Platform::" + name, "Platform::Gba")
+            changed = True
+            out.append(line)
+        text = "".join(out)
+        for pattern in (
+            "matches!(platform, Platform::Gba | Platform::Gba)",
+        ):
+            if pattern in text:
+                text = text.replace(pattern, "false")
+        if changed or text != original:
+            path.write_text(text, encoding="utf-8")
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -1012,6 +1067,8 @@ def apply(source: Path, crate_root: Path) -> None:
     add_new_package(crate_root / "slot-game-search", source / "crates/slot-game-search")
     add_new_package(crate_root / "slot-hold-state", source / "crates/slot-hold-state")
     add_new_package(crate_root / "slot-quick-menu", source / "crates/slot-quick-menu")
+
+    normalize_platform_vocabulary(source)
 
     video_mode_path = source / "crates/slot/src/video_mode.rs"
     video_mode_path.write_text(
