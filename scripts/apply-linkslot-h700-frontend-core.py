@@ -718,7 +718,7 @@ mod h700_scan_visibility_tests {
     app_count = app.count("Platform::ALL")
     if app_count == 3:
         app = app.replace("Platform::ALL", "Platform::H700_VISIBLE")
-    elif app_count == 5:
+    elif app_count in (5, 6):
         # 1.1.15 adds one documentation mention and keeps four code sites.
         # Replace the code sites only; the comment must keep naming Platform::ALL.
         app = "\n".join(
@@ -729,7 +729,7 @@ mod h700_scan_visibility_tests {
     else:
         raise RuntimeError(
             "Linkslot App platform enumeration changed: "
-            f"expected 3 (1.0.49) or 5 (1.1.15) Platform::ALL references, found {app_count}"
+            f"expected 3 (1.0.49), 5 (1.1.15) or 6 (1.1.15 + BUILTIN) Platform::ALL references, found {app_count}"
         )
     app_tests = r"""
 
