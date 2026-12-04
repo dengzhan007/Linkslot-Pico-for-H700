@@ -1012,6 +1012,11 @@ def drop_out_of_scope_bindings(source: Path) -> None:
                 removed += 1
         # The product model has no arcade platforms, so the hosted-pack list
         # becomes empty rather than naming variants that do not exist.
+        # The persistent model names ALL (kept wide for index compatibility);
+        # 1.1.15 names BUILTIN. Consumers filter by visibility afterwards.
+        if "Platform::BUILTIN" in text:
+            text = text.replace("Platform::BUILTIN", "Platform::ALL")
+            removed += 1
         empty_hosted = "pub const HOSTED: [Platform; 2] = [Platform::Arcade, Platform::Neogeo];"
         if empty_hosted in text:
             text = text.replace(empty_hosted, "pub const HOSTED: [Platform; 0] = [];")
