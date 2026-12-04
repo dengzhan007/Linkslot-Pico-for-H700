@@ -162,8 +162,21 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     host.clock_update_timeout_ms = 100u;
 
     say(probe, "H700_P3_STAGE_IDENTIFY?\n");
-    if (sunxi_sd_card_identify(&host, &card) != SUNXI_SD_INIT_OK)
-        return H700_P3_SD_IDENTIFY;
+    {
+        int init_result = sunxi_sd_card_identify(&host, &card);
+
+        if (init_result != SUNXI_SD_INIT_OK) {
+            /*
+             * The init module already distinguishes controller, command, OCR,
+             * busy and CSD failures. Surface that code instead of collapsing
+             * every failure to "identify", so the failing step can be named
+             * without another blind bisect. Negative codes print as two's
+             * complement: -2..-10 map to the enum in sunxi_sd_card_init.h.
+             */
+            emit(probe, "SD_INIT_CODE", (unsigned int)init_result);
+            return H700_P3_SD_IDENTIFY;
+        }
+    }
 
     for (index = 0u; index < 4u; ++index) {
         char tag[8] = { 'C', 'I', 'D', (char)('0' + index), 0, 0, 0, 0 };
