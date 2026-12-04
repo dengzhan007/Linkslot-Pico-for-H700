@@ -74,8 +74,19 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     struct sunxi_sd_cid_info cid;
     unsigned int index;
 
+    /*
+     * Two markers inside the probe itself. They separate "the call never
+     * arrived" from "the argument check failed" from "the first say() hung",
+     * which the outer H700_P3_ENTRY / H700_P3_STRUCT_OK pair cannot do.
+     */
+    if (probe != 0 && probe->io.puts != 0)
+        probe->io.puts(probe->io.context, "H700_P3_RUN_IN\n");
+
     if (probe == 0 || !io_complete(&probe->io))
         return H700_P3_SD_INVALID_ARGUMENT;
+
+    if (probe->io.puts != 0)
+        probe->io.puts(probe->io.context, "H700_P3_ARGS_OK\n");
 
     mmc.probe = probe;
     mmc.base = probe->mmc_base;
