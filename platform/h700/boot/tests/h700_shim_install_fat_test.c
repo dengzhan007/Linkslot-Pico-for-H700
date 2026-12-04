@@ -15,6 +15,8 @@
 #include "../h700_shim_ab.h"
 #include "../h700_shim_install_fat.h"
 #include "../h700_shim_installer.h"
+#include "../h700_update_flow.h"
+#include "../h700_update_pkg.h"
 
 #define SECTOR 512u
 #define TOTAL_SECTORS 4200u
@@ -25,6 +27,7 @@
 #define DATA_START (ROOT_START + 1u)
 #define LINKSLOT_CLUSTER 2u
 #define PAYLOAD_BYTES 300u
+#define TOTAL_PKG (H700_UPDATE_PKG_HEADER_BYTES + 64u + PAYLOAD_BYTES)
 
 static uint8_t *g_image;
 static uint8_t g_final[64u + PAYLOAD_BYTES];
@@ -150,6 +153,58 @@ static void build_container(void)
     put32(g_package + 28u, crc);
 }
 
+
+static unsigned char g_pkg[TOTAL_PKG];
+static unsigned char g_pkg_read[TOTAL_PKG];
+static unsigned g_reboots;
+static char g_reason[32];
+
+static void build_udp1_package(void)
+{
+    uint32_t index;
+    uint8_t digest[H700_SHA256_DIGEST_BYTES];
+
+    memset(g_pkg, 0, sizeof(g_pkg));
+    put32(g_pkg + 0u, H700_UPDATE_PKG_MAGIC);
+    put32(g_pkg + 4u, H700_UPDATE_PKG_HEADER_BYTES);
+    put32(g_pkg + 8u, H700_UPDATE_PKG_FORMAT);
+    put32(g_pkg + 12u, H700_UPDATE_PKG_HEADER_BYTES);
+    put32(g_pkg + 16u, sizeof(g_package));
+    memcpy(g_pkg + H700_UPDATE_PKG_HEADER_BYTES, g_package, sizeof(g_package));
+    h700_sha256(g_package, sizeof(g_package), digest);
+    for (index = 0u; index < H700_SHA256_DIGEST_BYTES; ++index)
+        g_pkg[20u + index] = digest[index];
+}
+
+static int read_package_fat(void *context, const void **data, uint32_t *length)
+{
+    fat_vol *volume = (fat_vol *)context;
+    fat_file file;
+
+    if (fat_open(volume, "/update.pkg", &file) != 0)
+        return 1;
+    if (file.size > sizeof(g_pkg_read))
+        return 1;
+    if (fat_read(&file, 0u, g_pkg_read, file.size) != file.size)
+        return 1;
+    *data = g_pkg_read;
+    *length = file.size;
+    return 0;
+}
+
+static void flow_reboot(void *context)
+{
+    (void)context;
+    ++g_reboots;
+}
+
+static void flow_report(void *context, const char *message)
+{
+    (void)context;
+    strncpy(g_reason, message, sizeof(g_reason) - 1u);
+    g_reason[sizeof(g_reason) - 1u] = '\0';
+}
+
 static int failures;
 
 static void check(int condition, const char *message)
@@ -221,7 +276,45 @@ int main(void)
               "the package was deleted from the root");
     }
 
+
+    /* Corrupt package: the flow must reject it without touching the card. */
     free(g_image);
+    build_volume();
+    build_container();
+    check(fat_mount(&volume, image_read, 0) == 0, "rebuilt volume mounts");
+    fat_set_writer(&volume, image_write);
+    build_udp1_package();
+    g_pkg[H700_UPDATE_PKG_HEADER_BYTES + 10u] ^= 0x40u;   /* corrupt after hashing */
+    check(fat_wr_put(&volume, "/", "update.pkg", g_pkg, sizeof(g_pkg)) == 0,
+          "the corrupt package is placed at the root");
+
+    {
+        struct h700_update_flow_host flow;
+        enum h700_update_flow_result flow_result;
+        fat_vol *volume_ptr = &volume;
+
+        flow.context = volume_ptr;
+        flow.read_package = read_package_fat;
+        flow.reboot = flow_reboot;
+        flow.report = flow_report;
+        flow.install = &host;
+
+        g_reboots = 0u;
+        flow_result = h700_update_flow_run(&state, &flow);
+        check(flow_result == H700_UPDATE_FLOW_INVALID_PACKAGE,
+              "a corrupt package is rejected by the flow");
+        check(g_reboots == 0u, "a corrupt package does not reboot");
+        check(strcmp(g_reason, "hash-mismatch") == 0, "the flow names the reason");
+        {
+            fat_file file;
+            check(fat_open(&volume, "/linkSlot/payload.b.bin", &file) != 0,
+                  "no slot file is written for a corrupt package");
+            check(fat_open(&volume, "/linkSlot/update.state", &file) != 0,
+                  "the state is untouched by a corrupt package");
+            check(fat_open(&volume, "/update.pkg", &file) == 0,
+                  "the corrupt package is left in place");
+        }
+    }
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);
         return 1;

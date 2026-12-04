@@ -22,6 +22,7 @@ fi
 FAT="$ROOT/platform/h700/storage/fat"
 cc -std=c11 -O2 -Wall -Wextra -Werror -I"$BOOT" -I"$FAT" \
     "$BOOT/h700_shim_install_fat.c" "$BOOT/h700_shim_installer.c" "$BOOT/h700_shim_ab.c" \
+    "$BOOT/h700_update_flow.c" "$BOOT/h700_update_pkg.c" "$BOOT/h700_sha256.c" \
     "$FAT/fat_ro.c" "$FAT/fat_wr.c" "$FAT/fat_exfat.c" \
     "$BOOT/tests/h700_shim_install_fat_test.c" \
     -o "$OUT/test-h700-shim-install-fat"
