@@ -1098,6 +1098,79 @@ def normalize_platform_vocabulary(source: Path) -> None:
                 text = text.replace(pattern, "false")
         if changed or text != original:
             path.write_text(text, encoding="utf-8")
+def extend_quick_row_vocabulary(source: Path) -> None:
+    """Add the thirteen 1.1.15 rows to the snapshot's own crate copy.
+
+    The shared crate stays at the 1.0.49 vocabulary because upstream 1.0.49
+    matches QuickRow exhaustively. Only the 1.1.15 tree gets these rows.
+    """
+    ui = source / "crates/slot-ui/src/quick_menu.rs"
+    if not ui.is_file() or "row.menu_icon(), row.menu_badge()" not in ui.read_text(encoding="utf-8"):
+        return
+    path = source / "crates/slot-quick-menu/src/lib.rs"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    if "ControlPlatformDefault," in text:
+        return
+
+    names = [
+        "ControlPlatformDefault", "ControlPlatformGba", "ControlPlatformGb",
+        "ControlPlatformGbc", "ControlPlatformFc", "ControlPlatformSfc",
+        "ControlPlatformMd", "ControlPlatformArcade", "ControlPlatformNeogeo",
+        "ControlReset", "ShelfJump", "TateFlip",
+    ]
+    keys = [
+        "control_platform_default", "control_platform_gba", "control_platform_gb",
+        "control_platform_gbc", "control_platform_fc", "control_platform_sfc",
+        "control_platform_md", "control_platform_arcade", "control_platform_neogeo",
+        "control_reset", "shelf_jump", "tate_flip",
+    ]
+
+    variants = "".join("    %s,\n" % name for name in names)
+    anchor = "\n}\n\nimpl QuickRow {\n"
+    if text.count(anchor) != 1:
+        raise RuntimeError("slot-quick-menu enum anchor changed")
+    text = text.replace(anchor, "\n" + variants + "}\n\nimpl QuickRow {\n", 1)
+
+    const = (
+        "    /// Per-platform control rows (1.1.15 vocabulary).\n"
+        "    /// H700 surfaces only the GBA/GB/GBC rows.\n"
+        "    pub const CONTROL_PLATFORMS: [QuickRow; 9] = [\n"
+        + "".join("        QuickRow::%s,\n" % name for name in names[:9])
+        + "    ];\n\n"
+    )
+    text = text.replace("impl QuickRow {\n", "impl QuickRow {\n" + const, 1)
+
+    key_arms = "".join(
+        '            QuickRow::%s => "device.quick.label.%s",\n' % (name, key)
+        for name, key in zip(names, keys)
+    )
+    key_anchor = '            QuickRow::SplitLink => "device.quick.label.split_link",\n'
+    if text.count(key_anchor) != 1:
+        raise RuntimeError("slot-quick-menu key anchor changed")
+    text = text.replace(key_anchor, key_anchor + key_arms, 1)
+
+    glyph_arms = "".join("            QuickRow::%s => '•',\n" % name for name in names)
+    glyph_anchor = "            QuickRow::FastForward | QuickRow::FastForwardSound =>"
+    if text.count(glyph_anchor) != 1:
+        raise RuntimeError("slot-quick-menu glyph anchor changed")
+    text = text.replace(glyph_anchor, glyph_arms + glyph_anchor, 1)
+
+    zh_arms = "".join('            QuickRow::%s => "控",\n' % name for name in names)
+    zh_anchor = '            QuickRow::Language => "语",\n'
+    if text.count(zh_anchor) != 1:
+        raise RuntimeError("slot-quick-menu zh icon anchor changed")
+    text = text.replace(zh_anchor, zh_anchor + zh_arms, 1)
+
+    en_arms = "".join('            QuickRow::%s => "C",\n' % name for name in names)
+    en_anchor = '            QuickRow::Language => "L",\n'
+    if text.count(en_anchor) != 1:
+        raise RuntimeError("slot-quick-menu en icon anchor changed")
+    text = text.replace(en_anchor, en_anchor + en_arms, 1)
+
+    path.write_text(text, encoding="utf-8")
+
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -1136,6 +1209,7 @@ def apply(source: Path, crate_root: Path) -> None:
     add_new_package(crate_root / "slot-game-search", source / "crates/slot-game-search")
     add_new_package(crate_root / "slot-hold-state", source / "crates/slot-hold-state")
     add_new_package(crate_root / "slot-quick-menu", source / "crates/slot-quick-menu")
+    extend_quick_row_vocabulary(source)
 
     normalize_platform_vocabulary(source)
 
