@@ -5,6 +5,16 @@
 
 #define H700_RG34XX_SECTOR_COUNT 30375936ull
 
+#define H700_RG34XX_SC32G_SECTOR_COUNT 62333952ull
+
+static const struct h700_sd_card_expectation g_rg34xx_sc32g = {
+    true,
+    true,
+    H700_RG34XX_SC32G_SECTOR_COUNT,
+    true,
+    H700_RG34XX_SC32G_SECTOR_COUNT
+};
+
 static const struct h700_sd_card_expectation g_rg34xx = {
     true,
     true,
@@ -56,4 +66,8 @@ const char *h700_sd_card_expectation_result_name(
         return "capacity-mismatch";
     }
     return "unknown";
+}
+const struct h700_sd_card_expectation *h700_sd_card_expectation_rg34xx_sc32g(void)
+{
+    return &g_rg34xx_sc32g;
 }

@@ -42,6 +42,14 @@ enum h700_sd_card_expectation_result h700_sd_card_expectation_check(
 /* The profile captured from the RG34XX inventory (SDHC, 30,375,936 sectors). */
 const struct h700_sd_card_expectation *h700_sd_card_expectation_rg34xx(void);
 
+/*
+ * The card measured in the device on 2026-12-04 from BL33 (SDHC, 62,333,952
+ * sectors = 29.7 GiB, CID MID 0x03 / OID 0x5344 / "SC32G"). It is kept beside
+ * the earlier capture instead of replacing it: the two describe two different
+ * media, and overwriting one with the other would manufacture a false "match".
+ */
+const struct h700_sd_card_expectation *h700_sd_card_expectation_rg34xx_sc32g(void);
+
 /* Stable diagnostic name. */
 const char *h700_sd_card_expectation_result_name(
     enum h700_sd_card_expectation_result result);
