@@ -628,7 +628,7 @@ jobs:
           assert preflight["source_sha256"] == expected_source
           assert preflight["output_bytes"] == 1498415104
           assert preflight["output_sha256"] == hashlib.sha256(image.read_bytes()).hexdigest()
-          assert preflight["raw_lk_sha256"] == os.environ["P0_RAW_SHA256"]
+          assert preflight["raw_lk_sha256"] == os.environ["LK_RAW_SHA256"]
           assert preflight["source_unchanged"] is True
           assert all(preflight["readback_checks"].values()), preflight["readback_checks"]
           assert preflight["hardware_qualified"] is False
@@ -638,7 +638,7 @@ jobs:
           assert preflight["payload_execution_authorized"] is False
           summary = {
               "target": "rg34xx",
-              "purpose": "P0 finite-watchdog one-boot diagnostic candidate", "p0": {"feed_count": int(os.environ["P0_FEED_COUNT"]), "delay_iterations": int(os.environ["P0_DELAY_ITERATIONS"])},
+              "purpose": "One-boot diagnostic candidate (variant selected at dispatch; P0 watchdog body or P3 SD identification body)", "p0": {"feed_count": int(os.environ["P0_FEED_COUNT"]), "delay_iterations": int(os.environ["P0_DELAY_ITERATIONS"])},
               "source_image": {"bytes": source["source_bytes"], "sha256": source["source_sha256"]},
               "candidate_image": {"file": image.name, "bytes": image.stat().st_size,
                                   "sha256": hashlib.sha256(image.read_bytes()).hexdigest()},
