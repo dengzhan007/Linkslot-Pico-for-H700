@@ -175,6 +175,28 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
              */
             emit(probe, "SD_CMD_FAILED", sunxi_sd_card_last_command());
             emit(probe, "SD_INIT_CODE", (unsigned int)init_result);
+
+            /*
+             * One boot should answer several questions at once, so the
+             * controller and clock state are captured here rather than in a
+             * follow-up image: is the card clock enabled and stable, is the
+             * controller still command-inhibited, and what did the last
+             * command leave in RINT/STATUS/RESP0.
+             */
+            emit(probe, "SD_CCU_CLK",
+                 ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
+            emit(probe, "SD_CLKCR",
+                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CLKCR));
+            emit(probe, "SD_GCTRL",
+                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_GCTRL));
+            emit(probe, "SD_RINT",
+                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_RINT));
+            emit(probe, "SD_STATUS",
+                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_STATUS));
+            emit(probe, "SD_CMD",
+                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CMD));
+            emit(probe, "SD_RESP0",
+                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_RESP0));
             return H700_P3_SD_IDENTIFY;
         }
     }

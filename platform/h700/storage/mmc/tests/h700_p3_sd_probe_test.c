@@ -47,23 +47,28 @@ static void fake_barrier(void *context)
     (void)context;
 }
 
-static char last_emit_tag[24];
+#define MAX_EMIT_TAGS 32u
+#define MAX_TAG_LEN 24u
+
+static char emit_tags[MAX_EMIT_TAGS][MAX_TAG_LEN];
+static unsigned int emit_tag_count;
 
 static void fake_emit(void *context, const char *tag, uint32_t value)
 {
     (void)context;
     (void)value;
-    /* Keep the tag: the failure contract is about card data, not about a
-     * diagnostic code, so the tag is what has to be asserted. */
-    if (tag != 0) {
+    /*
+     * Record every tag. The failure contract is about card identity data, not
+     * about diagnostic values, so the assertion has to look at each emission.
+     */
+    if (tag != 0 && emit_tag_count < MAX_EMIT_TAGS) {
         size_t i = 0;
-        while (i + 1 < sizeof(last_emit_tag) && tag[i] != '\0') {
-            last_emit_tag[i] = tag[i];
+        while (i + 1 < MAX_TAG_LEN && tag[i] != '\0') {
+            emit_tags[emit_tag_count][i] = tag[i];
             ++i;
         }
-        last_emit_tag[i] = '\0';
-    } else {
-        last_emit_tag[0] = '\0';
+        emit_tags[emit_tag_count][i] = '\0';
+        ++emit_tag_count;
     }
     ++emits;
 }
@@ -100,6 +105,7 @@ int main(void)
     memset(registers, 0, sizeof(registers));
     fake_ms = 0;
     emits = 0;
+    emit_tag_count = 0;
     puts_calls = 0;
 
     probe.io.context = 0;
@@ -123,20 +129,20 @@ int main(void)
           "an unresponsive controller must stop at the identify stage");
     /*
      * Contract, stated precisely: a failed identification must not leak card
-     * identity data. The probe may emit its own diagnostic code, but no tag
-     * that carries CID/CSD/OCR/RCA or capacity may appear.
+     * identity data. Diagnostic tags (command index, init code, controller and
+     * clock registers) are allowed; identity words are not.
      */
-    if (emits == 0) {
-        check(1, "no card identity word emitted on failure");
-    } else {
-        check(strcmp(last_emit_tag, "SD_INIT_CODE") == 0 ||
-              strcmp(last_emit_tag, "SD_CMD_FAILED") == 0,
-              "failure emissions are limited to the command index and the code");
-        check(strncmp(last_emit_tag, "CID", 3) != 0 &&
-              strncmp(last_emit_tag, "CSD", 3) != 0 &&
-              strncmp(last_emit_tag, "SD_CID", 6) != 0 &&
-              strncmp(last_emit_tag, "SD_SECTORS", 10) != 0,
-              "no CID/CSD word may be emitted on failure");
+    {
+        unsigned int tag_index;
+
+        for (tag_index = 0u; tag_index < emit_tag_count; ++tag_index) {
+            const char *tag = emit_tags[tag_index];
+            check(strncmp(tag, "CID", 3) != 0 && strncmp(tag, "CSD", 3) != 0 &&
+                  strncmp(tag, "SD_CID", 6) != 0 && strncmp(tag, "SD_CSD", 6) != 0 &&
+                  strncmp(tag, "SD_SECTORS", 10) != 0 && strncmp(tag, "SD_RCA", 6) != 0 &&
+                  strncmp(tag, "SD_OCR", 6) != 0,
+                  "no card identity word may be emitted on failure");
+        }
     }
     check(puts_calls > 0, "stages must be announced before they run");
 
