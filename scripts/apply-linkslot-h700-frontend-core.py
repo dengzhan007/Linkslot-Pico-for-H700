@@ -974,6 +974,27 @@ mod h700_save_path_scope_tests {
     paths_path.write_text(paths, encoding="utf-8")
 
 
+def drop_out_of_scope_bindings(source: Path) -> None:
+    """Remove platform arms the persistent slot-model does not define.
+
+    Upstream 1.1.15 still maps Platform::Arcade/Neogeo to a pad layout, but the
+    H700 product model deliberately has no such variants, so keeping the arm
+    cannot compile after the model is replaced. 1.0.49 has no such arm; the
+    removal is therefore shape-gated and silent when absent.
+    """
+    bindings = source / "crates/slot-store/src/bindings.rs"
+    if not bindings.is_file():
+        return
+    text = bindings.read_text(encoding="utf-8")
+    block = (
+        "            // TODO(phase 5): FBNeo 的街机面板是 4 键 / 6 键，具体排布要看柜子\n"
+        "            // 与核心的 retropad 映射。先沿用 MD 的六键布局，至少能让手柄映射\n"
+        "            // 页面画出完整的按键表。\n"
+        "            Platform::Arcade | Platform::Neogeo => &GameButton::SFC,\n"
+    )
+    if block in text:
+        bindings.write_text(text.replace(block, "", 1), encoding="utf-8")
+
 def apply(source: Path, crate_root: Path) -> None:
     source = source.resolve()
     crate_root = crate_root.resolve()
@@ -1012,6 +1033,8 @@ def apply(source: Path, crate_root: Path) -> None:
     add_new_package(crate_root / "slot-game-search", source / "crates/slot-game-search")
     add_new_package(crate_root / "slot-hold-state", source / "crates/slot-hold-state")
     add_new_package(crate_root / "slot-quick-menu", source / "crates/slot-quick-menu")
+
+    drop_out_of_scope_bindings(source)
 
     video_mode_path = source / "crates/slot/src/video_mode.rs"
     video_mode_path.write_text(
