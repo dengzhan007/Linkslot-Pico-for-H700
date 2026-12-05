@@ -52,7 +52,7 @@ elif [ "$VARIANT" = "b-demo" ]; then
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_gicv2_dispatch.c" -o "$OUT/dispatch.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_p2_mmu_cache.c" -o "$OUT/mmu.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_ppi_profile.c" -o "$OUT/ppi.o"
-    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_demo_divmod.S" -o "$OUT/divmod.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_arm_divmod.S" -o "$OUT/divmod.o"
     OBJECTS="$OUT/start.o $OUT/main.o $OUT/timer.o $OUT/gic.o $OUT/dispatch.o $OUT/mmu.o $OUT/ppi.o $OUT/divmod.o $OUT/uart.o"
 else
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_main.c" -o "$OUT/main.o"
@@ -84,7 +84,7 @@ else
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_memcmp.c" -o "$OUT/sd_memcmp.o"
         # 64-bit division in the CNTPCT millisecond conversion needs the same
         # compiler-rt helper the b-demo variant already ships.
-        $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_demo_divmod.S" -o "$OUT/sd_divmod.o"
+        $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_arm_divmod.S" -o "$OUT/sd_divmod.o"
         # GPT + FAT + PIO read: the shim reads its payload from the card.
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/h700_sunxi_mmc_block_device.c" -o "$OUT/sd_block.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/h700_sunxi_mmc_fat.c" -o "$OUT/sd_fat_glue.o"
