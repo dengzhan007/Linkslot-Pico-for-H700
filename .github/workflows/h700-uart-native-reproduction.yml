@@ -761,10 +761,29 @@ jobs:
             build/reproduction/candidate/rg34xx-h700-test-candidate.img \
             -o build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
           zstd -t build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
-          sha256sum build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst \
-            >> build/reproduction/candidate/SHA256SUMS.txt
-          sha256sum build/reproduction/candidate/rg34xx-h700-test-candidate.img \
-            build/reproduction/candidate/rg34xx-h700-test-candidate.img.zst
+          # Regenerate the image lines instead of appending: the line written
+          # before the payload injection described different bytes, and a
+          # checksum that disagrees with the shipped file is worse than none.
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("build/reproduction/candidate")
+          sums = root / "SHA256SUMS.txt"
+          keep = [l for l in sums.read_text().splitlines()
+                  if "rg34xx-h700-test-candidate.img" not in l]
+          names = ("rg34xx-h700-test-candidate.img", "rg34xx-h700-test-candidate.img.zst")
+          for name in names:
+              keep.append(f"{hashlib.sha256((root / name).read_bytes()).hexdigest()}  {name}")
+          sums.write_text("\n".join(keep) + "\n")
+          artifact = json.loads((root / "candidate-artifact.json").read_text())
+          actual = hashlib.sha256((root / names[0]).read_bytes()).hexdigest()
+          assert actual == artifact["candidate_image"]["sha256"], (actual, artifact["candidate_image"]["sha256"])
+          listed = {l.split()[1]: l.split()[0] for l in sums.read_text().splitlines() if l.strip()}
+          for name, digest in listed.items():
+              path = root / name
+              if path.is_file():
+                  assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+          print(json.dumps({"manifest_matches_image": True, "sums_entries": len(listed)}, indent=2))
+          PY
       - name: Upload verified P0 watchdog candidate image artifact
         if: success()
         uses: actions/upload-artifact@v4
