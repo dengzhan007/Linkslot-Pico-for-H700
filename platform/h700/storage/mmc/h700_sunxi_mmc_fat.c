@@ -40,13 +40,17 @@ unsigned h700_sunxi_mmc_fat_read(
 
         /*
          * Multi-block needs a 4-byte aligned destination and more than one
-         * sector; anything else keeps the CMD17 path.
+         * sector; anything else keeps the CMD17 path. Clamping below 2 is a
+         * routing decision, not just a size cap: a 1-block call must not go
+         * through the multi-block entry point, because that path is what fails
+         * on this board.
          */
+        if (device->fat_max_blocks != 0u && chunk > device->fat_max_blocks)
+            chunk = device->fat_max_blocks;
+        if (chunk > SUNXI_MMC_PIO_MAX_BLOCKS)
+            chunk = SUNXI_MMC_PIO_MAX_BLOCKS;
+
         if (chunk > 1u && (((uintptr_t)target & 3u) == 0u)) {
-            if (chunk > SUNXI_MMC_PIO_MAX_BLOCKS)
-                chunk = SUNXI_MMC_PIO_MAX_BLOCKS;
-            if (device->fat_max_blocks != 0u && chunk > device->fat_max_blocks)
-                chunk = device->fat_max_blocks;
             result = sunxi_mmc_read_blocks(
                 &device->host, (uint64_t)lba + completed, chunk,
                 target, (size_t)chunk * SUNXI_MMC_PIO_SECTOR_SIZE, 0);

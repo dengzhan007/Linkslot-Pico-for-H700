@@ -57,8 +57,8 @@ enum sunxi_mmc_read_result sunxi_mmc_read_blocks(
     if (blocks > g_block_max_blocks)
         g_block_max_blocks = blocks;
     ++g_block_calls;
-    if (g_fail_blocks)
-        return SUNXI_MMC_READ_RANGE; /* what the board looks like */
+    if (g_fail_blocks && blocks > 1u)
+        return SUNXI_MMC_READ_RANGE; /* CMD18 is what the board rejects */
     if (buffer_capacity < (size_t)blocks * SECTOR_SIZE ||
         sector_lba + blocks > SECTORS)
         return SUNXI_MMC_READ_RANGE;
@@ -199,18 +199,18 @@ int main(int argc, char **argv)
     if (!run_case("uncapped-7", 0u, 0, 7u, 1u, 7u, 7u))
         return 1;
 
-    /* 2. Cap=1 must still satisfy the whole request, within one sector per
-     * command (the implementation routes a 1-block call to CMD17 internally). */
-    if (!run_case("capped-7", 1u, 0, 7u, 7u, 1u, 7u))
+    /* 2. Cap=1 must still satisfy the whole request, and route every command
+     * through the single-sector entry point (no multi-block call at all). */
+    if (!run_case("capped-7", 1u, 0, 7u, 7u, 0u, 7u))
         return 1;
 
-    /* 3. Cap=1 with the board's multi-block failure pinned on: if any
-     * multi-block command were issued this would return less than 7. */
-    if (!run_case("capped-7-board-fails", 1u, 1, 7u, 7u, 1u, 7u))
+    /* 3. Cap=1 with multi-block rejected the way the board does: the read must
+     * still complete, which is only possible if no CMD18 is issued. */
+    if (!run_case("capped-7-board-fails", 1u, 1, 7u, 7u, 0u, 7u))
         return 1;
 
     /* 4. Single sector request stays on one command with or without a cap. */
-    if (!run_case("capped-1", 1u, 0, 1u, 1u, 1u, 1u))
+    if (!run_case("capped-1", 1u, 0, 1u, 1u, 0u, 1u))
         return 1;
 
     printf("PASS: cap=1 satisfies the full count on single-sector commands only\n");
