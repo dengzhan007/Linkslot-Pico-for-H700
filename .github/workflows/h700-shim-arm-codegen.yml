@@ -1,0 +1,47 @@
+name: H700 shim ARM codegen check
+
+# Host-only: compile the FAT reader for the same target the shim uses and dump
+# the functions the walker depends on. The question this answers is whether the
+# compiled code still matches the source (LTO/ICF, struct copies, alignment
+# lowering) before any silicon time is spent on it.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  codegen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang and ARM binutils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang binutils-arm-none-eabi
+
+      - name: Compile the FAT reader exactly as the shim does
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          clang --target=arm-none-eabi -marm -mcpu=cortex-a53 -mfloat-abi=soft \
+            -Oz -ffunction-sections -fdata-sections -fno-unwind-tables -std=c11 \
+            -ffreestanding -Wall -Wextra \
+            -Iplatform/h700/storage/fat \
+            -Iplatform/h700/storage/gpt/tests/freestanding_include \
+            -c platform/h700/storage/fat/fat_ro.c -o work/fat_ro.o
+          arm-none-eabi-objdump -t work/fat_ro.o | grep -E 'dir_init|next_raw|fat_opendir|fat_open|fat_readdir' || true
+
+      - name: Disassemble the walker and the open path
+        run: |
+          set -euo pipefail
+          for fn in dir_init next_raw fat_readdir fat_opendir fat_open; do
+            echo "===== ${fn} ====="
+            arm-none-eabi-objdump -d --disassemble="${fn}" work/fat_ro.o || true
+          done
+
+      - name: Flag alignment-hazard instructions
+        run: |
+          set -euo pipefail
+          echo "--- ldrd/strd anywhere in the object ---"
+          arm-none-eabi-objdump -d work/fat_ro.o | grep -nE '\b(ldrd|strd)\b' || echo "none"
