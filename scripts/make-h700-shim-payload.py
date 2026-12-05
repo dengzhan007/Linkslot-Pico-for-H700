@@ -45,15 +45,22 @@ def main() -> int:
     parser.add_argument("--arch", type=int, default=1)
     args = parser.parse_args()
 
-    payload = args.input.read_bytes()
-    if not payload:
+    raw = args.input.read_bytes()
+    if not raw:
         raise SystemExit("payload is empty")
+    # The loader rejects a payload_size that is zero or not a multiple of 4
+    # (H700_SHIM_BAD_PAYLOAD_SIZE), because it copies word-wise on the target.
+    # Pad the ARTEFACT to the next word boundary and report both lengths.
+    padding = (-len(raw)) % 4
+    payload = raw + b"\x00" * padding
     header = build_header(payload, args.load, args.entry, args.api, args.arch)
     args.output.write_bytes(header + payload)
     print(
-        "payload=%d header_crc=0x%08x payload_crc=0x%08x container=%d"
+        "payload=%d raw=%d pad=%d header_crc=0x%08x payload_crc=0x%08x container=%d"
         % (
             len(payload),
+            len(raw),
+            padding,
             struct.unpack_from("<I", header, 28)[0],
             struct.unpack_from("<I", header, 32)[0],
             len(header) + len(payload),
