@@ -83,7 +83,7 @@ else
         # The compiler lowers struct copies to __aeabi_memcpy/__aeabi_memclr.
         # With -nostdlib those must be provided here or the copy silently does
         # nothing on the target (that is what broke fat_opendir on silicon).
-        $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_runtime.c" -o "$OUT/sd_runtime.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_runtime.c" -o "$OUT/sd_runtime.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/runtime/h700_freestanding_mem.c" -o "$OUT/sd_mem.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_memcmp.c" -o "$OUT/sd_memcmp.o"
         # 64-bit division in the CNTPCT millisecond conversion needs the same

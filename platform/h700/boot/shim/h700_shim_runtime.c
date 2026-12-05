@@ -17,7 +17,9 @@
  */
 #include <stddef.h>
 
-/* ---- memory helpers ---- */
+/* These are only referenced by compiler-generated libcalls, which LTO cannot
+ * see; keep the definitions alive regardless. */
+#pragma clang attribute push (__attribute__((used)), apply_to = function)
 
 void __aeabi_memcpy(void *destination, const void *source, size_t length)
 {
@@ -157,3 +159,5 @@ void __aeabi_unwind_cpp_pr0(void)
 void __aeabi_unwind_cpp_pr1(void)
 {
 }
+
+#pragma clang attribute pop
