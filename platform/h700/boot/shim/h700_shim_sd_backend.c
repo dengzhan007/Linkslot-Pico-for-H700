@@ -64,16 +64,33 @@ static void sd_put_u32(uint32_t value)
     sd_puts(line);
 }
 
-static uint32_t sd_read32(void *context, uint32_t address)
+/*
+ * The SD, CCU and PIO stacks all address their registers as offsets from a
+ * per-block base. The first silicon run proved why that matters: passing an
+ * absolute reader with context 0 made the APB1 clock write land on physical
+ * 0x520, the read-back never matched, and the shim stopped at
+ * H700_SHIM_SD_PIO_CLOCK_FAIL. Each block therefore carries its own base.
+ */
+struct sd_block_base {
+    uint32_t base;
+};
+
+static struct sd_block_base g_mmc_base = { H700_SHIM_SDC0_BASE };
+static struct sd_block_base g_ccu_base = { H700_SHIM_CCU_BASE };
+static struct sd_block_base g_pio_base = { H700_SHIM_PIO_BASE };
+
+static uint32_t sd_block_read32(void *context, uint32_t offset)
 {
-    (void)context;
-    return *(volatile uint32_t *)(uintptr_t)address;
+    const struct sd_block_base *block = (const struct sd_block_base *)context;
+
+    return *(volatile uint32_t *)(uintptr_t)(block->base + offset);
 }
 
-static void sd_write32(void *context, uint32_t address, uint32_t value)
+static void sd_block_write32(void *context, uint32_t offset, uint32_t value)
 {
-    (void)context;
-    *(volatile uint32_t *)(uintptr_t)address = value;
+    const struct sd_block_base *block = (const struct sd_block_base *)context;
+
+    *(volatile uint32_t *)(uintptr_t)(block->base + offset) = value;
 }
 
 static uint64_t sd_time_ms(void *context)
@@ -128,18 +145,18 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     (void)window;
     (void)source;
 
-    mmc_io.context = 0;
-    mmc_io.read32 = sd_read32;
+    mmc_io.context = &g_mmc_base;
+    mmc_io.read32 = sd_block_read32;
     mmc_io.time_ms = sd_time_ms;
     mmc_io.delay_us = sd_delay_us;
     mmc_io.read_barrier = sd_barrier;
-    mmc_io.write32 = sd_write32;
-    ccu_io.context = 0;
-    ccu_io.read32 = sd_read32;
-    ccu_io.write32 = sd_write32;
-    pio_io.context = 0;
-    pio_io.read32 = sd_read32;
-    pio_io.write32 = sd_write32;
+    mmc_io.write32 = sd_block_write32;
+    ccu_io.context = &g_ccu_base;
+    ccu_io.read32 = sd_block_read32;
+    ccu_io.write32 = sd_block_write32;
+    pio_io.context = &g_pio_base;
+    pio_io.read32 = sd_block_read32;
+    pio_io.write32 = sd_block_write32;
 
     platform.mmc_io = &mmc_io;
     platform.ccu.context = ccu_io.context;
