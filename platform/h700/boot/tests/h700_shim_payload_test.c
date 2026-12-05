@@ -37,6 +37,23 @@ static struct h700_shim_source g_source;
 static struct h700_shim_target g_target;
 static int g_jump_calls;
 static uint32_t g_jump_entry;
+
+/* Observation hook: records what the loader saw for each CRC verdict. */
+struct observation {
+    uint32_t seen;
+    uint32_t computed;
+    uint32_t expected;
+};
+static struct observation g_obs[3];
+
+void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
+{
+    if (kind < 3u) {
+        g_obs[kind].seen++;
+        g_obs[kind].computed = computed;
+        g_obs[kind].expected = expected;
+    }
+}
 static uint8_t g_window[WINDOW_SIZE + GUARD_BYTES];
 static uint8_t g_file[MAX_FILE];
 
@@ -78,6 +95,7 @@ static void reset_harness(void)
     memset(g_file, 0, sizeof(g_file));
     g_jump_calls = 0;
     g_jump_entry = 0;
+    memset(g_obs, 0, sizeof(g_obs));
     g_mem.bytes = g_file;
     g_mem.size = 0;
     g_mem.read_calls = 0;
@@ -186,6 +204,16 @@ static int test_success(void)
     CHECK(g_jump_entry == WINDOW_BASE + 0x40u, "entry address");
     CHECK(report.payload_size == 1000u && report.entry_addr == WINDOW_BASE + 0x40u,
           "report fields");
+    CHECK(g_obs[H700_SHIM_OBSERVE_HEADER_CRC].seen == 1u,
+          "header CRC observed once");
+    CHECK(g_obs[H700_SHIM_OBSERVE_HEADER_CRC].computed ==
+              g_obs[H700_SHIM_OBSERVE_HEADER_CRC].expected,
+          "header CRC computed equals on-disk value");
+    CHECK(g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].seen == 1u,
+          "payload CRC observed once");
+    CHECK(g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].computed ==
+              g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].expected,
+          "payload CRC computed equals on-disk value");
     CHECK(guard_intact(1000u), "no write beyond payload size");
     for (index = 0u; index < 1000u; ++index) {
         if (g_window[index] != (uint8_t)((index * 37u + 11u) & 0xffu)) {
@@ -324,6 +352,12 @@ static int test_header_crc_mismatch(void)
     build_valid_payload(64u, 0u);
     g_file[28] ^= 0x01u;
     CHECK(expect(H700_SHIM_HEADER_CRC_MISMATCH, 0, "header CRC"), "header CRC mismatch");
+    CHECK(g_obs[H700_SHIM_OBSERVE_HEADER_CRC].seen == 1u &&
+              g_obs[H700_SHIM_OBSERVE_HEADER_CRC].computed !=
+                  g_obs[H700_SHIM_OBSERVE_HEADER_CRC].expected,
+          "header CRC mismatch visible as computed != on-disk");
+    CHECK(g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].seen == 0u,
+          "payload CRC not reached after header rejection");
     return 1;
 }
 
@@ -333,6 +367,10 @@ static int test_payload_crc_mismatch(void)
     build_valid_payload(256u, 0u);
     g_file[64u + 100u] ^= 0x80u;
     CHECK(expect(H700_SHIM_PAYLOAD_CRC_MISMATCH, 0, "payload CRC"), "payload CRC mismatch");
+    CHECK(g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].seen == 1u &&
+              g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].computed !=
+                  g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].expected,
+          "payload CRC mismatch visible as computed != on-disk");
     CHECK(guard_intact(256u), "no write beyond payload after CRC failure");
     return 1;
 }

@@ -389,3 +389,19 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     sd_puts("H700_SHIM_SD_READY\n");
     return 0;
 }
+
+/*
+ * Strong override of the loader's CRC observation hook: the two verdicts are
+ * printed with both the computed and the on-disk value, so a mismatch is
+ * visible even when the loader refuses to jump.
+ */
+void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
+{
+    if (kind == 1u) {
+        sd_emit(0, "SHIM_CRC_HDR_CALC", computed);
+        sd_emit(0, "SHIM_CRC_HDR_WANT", expected);
+    } else if (kind == 2u) {
+        sd_emit(0, "SHIM_CRC_PAY_CALC", computed);
+        sd_emit(0, "SHIM_CRC_PAY_WANT", expected);
+    }
+}

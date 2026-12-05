@@ -115,6 +115,18 @@ enum h700_shim_result h700_shim_load_and_jump(
 /* Streaming CRC-32 (IEEE 802.3, reflected, init 0xFFFFFFFF, final xor). */
 uint32_t h700_shim_crc32(uint32_t crc, const void *data, uint32_t length);
 
+/*
+ * Observation hook for the two CRC checks. It is called with the value just
+ * computed and the value stored in the header *before* the verdict is applied,
+ * so a mismatch is reportable instead of only aborting the load. Weak no-op by
+ * default; a board backend overrides it to print markers.
+ */
+enum {
+    H700_SHIM_OBSERVE_HEADER_CRC = 1,
+    H700_SHIM_OBSERVE_PAYLOAD_CRC = 2
+};
+void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected);
+
 /* Stable diagnostic name; returns static storage and never allocates. */
 const char *h700_shim_result_name(enum h700_shim_result result);
 

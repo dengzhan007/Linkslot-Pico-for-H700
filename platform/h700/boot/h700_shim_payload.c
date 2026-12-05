@@ -9,6 +9,16 @@
 
 #define H700_SHIM_COPY_CHUNK 4096u
 
+/* Weak default: the loader stays usable on host and in images without a
+ * printing backend. A board backend overrides this to emit markers. */
+__attribute__((weak)) void h700_shim_boot_observe(uint32_t kind, uint32_t computed,
+                                                  uint32_t expected)
+{
+    (void)kind;
+    (void)computed;
+    (void)expected;
+}
+
 static uint32_t h700_shim_read_le32(const uint8_t *bytes)
 {
     return (uint32_t)bytes[0] |
@@ -143,6 +153,8 @@ enum h700_shim_result h700_shim_load_and_jump(
     header_crc = h700_shim_crc32(0u, raw, H700_SHIM_HEADER_SIZE);
     if (report != 0)
         report->header_crc32 = header_crc;
+    h700_shim_boot_observe(H700_SHIM_OBSERVE_HEADER_CRC, header_crc,
+                           header.header_crc32);
     if (header_crc != header.header_crc32)
         return H700_SHIM_HEADER_CRC_MISMATCH;
 
@@ -169,6 +181,8 @@ enum h700_shim_result h700_shim_load_and_jump(
         report->entry_addr = header.entry_addr;
         report->payload_crc32 = crc;
     }
+    h700_shim_boot_observe(H700_SHIM_OBSERVE_PAYLOAD_CRC, crc,
+                           header.payload_crc32);
     if (crc != header.payload_crc32)
         return H700_SHIM_PAYLOAD_CRC_MISMATCH;
 
