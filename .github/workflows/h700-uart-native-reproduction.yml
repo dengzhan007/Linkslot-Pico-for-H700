@@ -259,9 +259,9 @@ jobs:
           import pathlib, sys
           raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-selected.raw").read_bytes()
           assert len(raw) % 512 == 0, len(raw)
-          assert raw[0] == 0x0a and raw[1] == 0x00, raw[0:4].hex()
+          assert raw[3] == 0xea, raw[0:4].hex()   # unconditional A32 branch (cond=0xE, op=0xA)
           assert raw[4:0x640] == b"\0" * (0x640 - 4), "vendor header window not zero"
-          assert raw[0x1000] & 0x0f == 0x0a, "no branch at the vector table"
+          assert raw[0x1003] == 0xea, "no branch at the vector table"
           print({"variant": "bl33", "bytes": len(raw), "header_window_zero": True})
           PY
       - name: Record exact source and pinned builder provenance
