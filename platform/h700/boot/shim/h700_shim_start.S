@@ -31,6 +31,10 @@ h700_shim_vectors:
 .type h700_shim_reset, %function
 h700_shim_reset:
     ldr     sp, =h700_shim_stack_top
+    /* Point VBAR at this image's own table: the slot layout moves it to
+     * +0x1000, and nothing upstream guarantees the register still matches. */
+    ldr     r3, =h700_shim_vectors
+    mcr     p15, 0, r3, c12, c0, 0
     ldr     r0, =__bss_start
     ldr     r1, =__bss_end
     mov     r2, #0

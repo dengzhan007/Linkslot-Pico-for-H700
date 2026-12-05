@@ -61,7 +61,7 @@ else
         $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_demo_source.c" -o "$OUT/demo.o"
         OBJECTS="$OBJECTS $OUT/demo.o"
     fi
-    if [ "$VARIANT" = "sd" ]; then
+    if [ "$VARIANT" = "sd" ] || [ "$VARIANT" = "bl33" ]; then
         # Real board backend: SDC0 identify inside the shim image. The SD
         # sources need their own include dir and the freestanding memory
         # primitives the LK link also uses.
@@ -95,13 +95,38 @@ else
     fi
 fi
 
+if [ "$VARIANT" = "bl33" ]; then
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_bl33_entry.S" -o "$OUT/bl33_entry.o"
+    OBJECTS="$OUT/bl33_entry.o $OBJECTS"
+fi
+# The bl33 variant is the same shim content in the deployed slot layout:
+# a branch at +0, the vendor header window left zero, vectors at +0x1000.
+case "$VARIANT" in
+    payload) LINKER_LD=h700_payload_image.ld; LINKER_ENTRY=h700_shim_vectors ;;
+    bl33)    LINKER_LD=h700_shim_bl33_image.ld; LINKER_ENTRY=h700_shim_bl33_entry ;;
+    *)       LINKER_LD=h700_shim_image.ld; LINKER_ENTRY=h700_shim_vectors ;;
+esac
+
 $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
     -Wl,-Map,"$OUT/shim.map" \
-    -Wl,-T,"$ROOT/platform/h700/boot/shim/$( [ "$VARIANT" = "payload" ] && echo h700_payload_image.ld || echo h700_shim_image.ld )" \
-    -Wl,--gc-sections -Wl,--icf=all -flto -Wl,--noinhibit-exec -Wl,-e,h700_shim_vectors \
+    -Wl,-T,"$ROOT/platform/h700/boot/shim/$LINKER_LD" \
+    -Wl,--gc-sections -Wl,--icf=all -flto -Wl,--noinhibit-exec -Wl,-e,"$LINKER_ENTRY" \
     $OBJECTS -o "$OUT/shim.elf"
 
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
+
+if [ "$VARIANT" = "bl33" ]; then
+    # The packager expects a 512-byte multiple.
+    python3 - "$OUT/shim.bin" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+raw = p.read_bytes()
+pad = (-len(raw)) % 512
+if pad:
+    p.write_bytes(raw + b"\0" * pad)
+print("bl33 image padded to %d bytes" % p.stat().st_size)
+PY
+fi
 
 if [ "$VARIANT" = "payload" ]; then EXPECT_ENTRY=0x50000000; else EXPECT_ENTRY=0x4a000000; fi
 $READELF -h "$OUT/shim.elf" | grep -qi "Entry point address: *$EXPECT_ENTRY" || {
