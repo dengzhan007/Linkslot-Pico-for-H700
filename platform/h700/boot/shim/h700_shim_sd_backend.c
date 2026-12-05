@@ -146,6 +146,10 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     host.ocr_timeout_ms = 3000u;
     host.busy_timeout_ms = 2000u;
     host.clock_update_timeout_ms = 100u;
+    host.delay_us = sd_delay_us;
+    host.read_barrier = sd_barrier;
+    host.emit = sd_emit;
+    host.puts = sd_puts;
     result = (int)sunxi_sd_card_identify(&host, &card);
     sd_emit(0, "SHIM_SD_IDENTIFY", (uint32_t)result);
     if (result != 0) {
