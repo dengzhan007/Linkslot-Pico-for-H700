@@ -27,7 +27,7 @@ SECTIONS
 
     .stack (NOLOAD) : ALIGN(8)
     {
-        . = . + 0x2000;          /* 8 KiB: the FAT mount path needs more than the first 4 KiB */
+        . = . + 0x2400;          /* 9 KiB: mount leaves ~1.1 KiB in 8 KiB, not enough for open */
         h700_shim_stack_top = .;
     }
 

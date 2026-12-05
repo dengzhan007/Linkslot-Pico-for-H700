@@ -377,7 +377,11 @@ static void dir_init(fat_vol *v, fat_dir *d, uint32_t first_clus)
 static int next_raw(fat_dir *d, uint8_t out[32])
 {
 	fat_vol *v = d->v;
-	uint8_t sb[512];
+	/* One sector of scratch. It used to live on the stack, where the shim's
+	 * 8 KiB budget could not hold fat_open -> fat_readdir -> next_raw; the
+	 * overflow landed in .bss and corrupted the volume. Directory iteration is
+	 * serialised per volume, so a file-scope buffer is safe here. */
+	static uint8_t sb[512];
 
 	++fat_ro_raw_calls;
 	fat_ro_dir_cluster = d->cluster;
@@ -513,13 +517,13 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 int fat_open(fat_vol *v, const char *path, fat_file *f)
 {
 	const char *slash = 0, *p = path;
-	char dirpath[256]; int dn;
+	char dirpath[64]; int dn;
 	fat_dir d; fat_dirent e;
 	if (!v->mounted) return -1;
 	if (v->is_exfat) return exfat_open(v, path, f);
 	for (; *p; p++) if (*p == '/') slash = p;         /* last slash */
 	dn = slash ? (int)(slash - path) : 0;
-	if (dn >= 256) return -1;
+	if (dn >= 64) return -1;
 	for (p = path; p < path + dn; p++) dirpath[p - path] = *p;
 	dirpath[dn] = 0;
 	if (fat_opendir(v, dn ? dirpath : "/", &d) != 0) { fat_ro_open_rc = -2; return -2; }
