@@ -275,6 +275,22 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         extern unsigned fat_ro_raw_calls;
 
         sd_emit(0, "SHIM_RAW_CALLS", fat_ro_raw_calls);
+        {
+            fat_dir listing;
+            fat_dirent entry;
+            int shown = 0;
+
+            if (fat_opendir(&g_volume.volume, "/", &listing) == 0) {
+                while (shown < 3 && fat_readdir(&listing, &entry)) {
+                    sd_puts("SHIM_ENTRY=");
+                    sd_puts(entry.name);
+                    sd_puts("\n");
+                    sd_emit(0, "SHIM_ENTRY_SIZE", entry.size);
+                    ++shown;
+                }
+            }
+            sd_emit(0, "SHIM_ENTRIES", (uint32_t)shown);
+        }
         sd_emit(0, "SHIM_STACK_LOW", stack_low_water());
         sd_puts("H700_SHIM_OPEN_FAIL\n");
         return -1;
