@@ -665,11 +665,11 @@ jobs:
           # container hash are recorded below so the change stays explicit.
           # ------------------------------------------------------------------
           sudo apt-get update -qq >/dev/null
-          sudo apt-get install -y -qq mtools >/dev/null
+          sudo apt-get install -y -qq mtools binutils-arm-none-eabi >/dev/null
           # This job installs binutils, not LLVM; the shim script honours these.
-          export H700_OBJCOPY=objcopy H700_NM=nm H700_READELF=readelf
+          export H700_OBJCOPY=arm-none-eabi-objcopy H700_NM=arm-none-eabi-nm H700_READELF=arm-none-eabi-readelf
           sh scripts/build-h700-shim-image.sh --out build/shim-payload --payload
-          objcopy -O binary build/shim-payload/shim.elf build/shim-payload/payload.bin
+          arm-none-eabi-objcopy -O binary build/shim-payload/shim.elf build/shim-payload/payload.bin
           python3 scripts/make-h700-shim-payload.py \
             --input build/shim-payload/payload.bin \
             --load 0x50000000 --entry 0x50000000 \
