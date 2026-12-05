@@ -5,6 +5,14 @@ on:
     branches: [porting/linkslot-1.0.45-feasibility]
     paths:
       - ".github/workflows/h700-uart-native-reproduction.yml"
+      # The candidate now carries a shim payload, so its inputs belong here.
+      - "scripts/make-h700-shim-payload.py"
+      - "scripts/build-h700-shim-image.sh"
+      - "scripts/build-h700-shim-package.sh"
+      - "platform/h700/boot/h700_shim_layout.h"
+      - "platform/h700/boot/h700_shim_payload.c"
+      - "platform/h700/boot/h700_shim_payload.h"
+      - "platform/h700/boot/shim/**"
   workflow_dispatch:
     inputs:
       lk_variant:
