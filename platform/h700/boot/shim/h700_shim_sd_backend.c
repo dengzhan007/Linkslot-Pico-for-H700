@@ -332,8 +332,15 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                                   H700_SHIM_PAYLOAD_PATH) != 0) {
         extern unsigned fat_ro_raw_calls;
         extern unsigned fat_ro_read_calls, fat_ro_read_fails, fat_ro_read_last_lba;
+        extern unsigned fat_ro_dir_cluster, fat_ro_dir_root_left;
+        extern unsigned fat_ro_dir_total_clus;
 
         sd_emit(0, "SHIM_RAW_CALLS", fat_ro_raw_calls);
+        sd_emit(0, "SHIM_IS_FAT32", (uint32_t)g_volume.volume.is_fat32);
+        sd_emit(0, "SHIM_TOTAL_CLUS", (uint32_t)g_volume.volume.total_clusters);
+        sd_emit(0, "SHIM_DIR_CLUSTER", fat_ro_dir_cluster);
+        sd_emit(0, "SHIM_DIR_ROOTLEFT", fat_ro_dir_root_left);
+        sd_emit(0, "SHIM_DIR_TOTALCLUS", fat_ro_dir_total_clus);
         sd_emit(0, "SHIM_FAT_RD_CALLS", fat_ro_read_calls);
         sd_emit(0, "SHIM_FAT_RD_FAILS", fat_ro_read_fails);
         sd_emit(0, "SHIM_FAT_RD_LBA", fat_ro_read_last_lba);
