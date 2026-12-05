@@ -29,17 +29,22 @@ GICC_BASE = 0x03022000
 GICC_IAR = GICC_BASE + 0x00C
 GICC_EOIR = GICC_BASE + 0x010
 
+# Every variant starts in h700_shim_start.S, which emits the four earliest
+# markers (E, M, V, B) before anything else runs; the silicon capture shows the
+# same prefix, so the expectation has to start with it too.
+ENTRY_MARKERS = b"EMVB"
+
 MODES = {
     "entry": {
-        "expected": b"H700_SHIM_ENTRY\nH700_SHIM_NO_SOURCE\n",
+        "expected": ENTRY_MARKERS + b"H700_SHIM_ENTRY\nH700_SHIM_NO_SOURCE\n",
         "expect_jump": False,
     },
     "demo": {
-        "expected": b"H700_SHIM_ENTRY\n",
+        "expected": ENTRY_MARKERS + b"H700_SHIM_ENTRY\n",
         "expect_jump": True,
     },
     "b-demo": {
-        "expected": b"H700_B_ENTRY\nH700_B_MMU cached\nH700_B_DUE\nH700_B_TICK\n"
+        "expected": ENTRY_MARKERS + b"H700_B_ENTRY\nH700_B_MMU cached\nH700_B_DUE\nH700_B_TICK\n"
                     b"H700_B_SERVED\n"
                     b"H700_B_SPURIOUS\nH700_B_DONE\n",
         "expect_jump": False,
