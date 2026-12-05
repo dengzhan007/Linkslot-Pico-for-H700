@@ -80,6 +80,10 @@ else
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_h616_sdc0_pins.c" -o "$OUT/sd_pins.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_clock.c" -o "$OUT/sd_clock.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_module_clock.c" -o "$OUT/sd_module_clock.o"
+        # The compiler lowers struct copies to __aeabi_memcpy/__aeabi_memclr.
+        # With -nostdlib those must be provided here or the copy silently does
+        # nothing on the target (that is what broke fat_opendir on silicon).
+        $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_runtime.c" -o "$OUT/sd_runtime.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/runtime/h700_freestanding_mem.c" -o "$OUT/sd_mem.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_memcmp.c" -o "$OUT/sd_memcmp.o"
         # 64-bit division in the CNTPCT millisecond conversion needs the same
@@ -94,7 +98,7 @@ else
         # FAT32-only: the shim image does not carry exFAT, so the exFAT entry
         # points are stubbed the same way the host tests stub them.
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/tests/h700_shim_noexfat_stubs.c" -o "$OUT/sd_noexfat.o"
-        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_mem.o $OUT/sd_memcmp.o $OUT/sd_divmod.o $OUT/sd_block.o $OUT/sd_fat_glue.o $OUT/sd_pio.o $OUT/sd_fat_ro.o $OUT/sd_shim_fat.o $OUT/sd_noexfat.o"
+        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_runtime.o $OUT/sd_mem.o $OUT/sd_memcmp.o $OUT/sd_divmod.o $OUT/sd_block.o $OUT/sd_fat_glue.o $OUT/sd_pio.o $OUT/sd_fat_ro.o $OUT/sd_shim_fat.o $OUT/sd_noexfat.o"
     fi
 fi
 
@@ -115,6 +119,15 @@ $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
     -Wl,-T,"$ROOT/platform/h700/boot/shim/$LINKER_LD" \
     -Wl,--gc-sections -Wl,--icf=all -flto -Wl,--noinhibit-exec -Wl,-e,"$LINKER_ENTRY" \
     $OBJECTS -o "$OUT/shim.elf"
+
+# Fail the build on undefined symbols: --noinhibit-exec otherwise lets a
+# missing runtime helper reach the image and only show up on the target.
+UNDEF="$($NM -u "$OUT/shim.elf" | awk '{print $2}' | grep -v '^$' || true)"
+if [ -n "$UNDEF" ]; then
+    echo "error: undefined symbols in the shim image:" >&2
+    echo "$UNDEF" >&2
+    exit 1
+fi
 
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
 
@@ -156,9 +169,11 @@ if [ "$VARIANT" = "sd" ] && [ -f "$OUT/shim.map" ]; then
     awk '/^ \./{obj=$0} /^ +0x[0-9a-f]+ +0x[0-9a-f]+/{ }' "$OUT/shim.map" >/dev/null 2>&1 || true
     grep -oE '0x[0-9a-f]{4,} +[A-Za-z0-9_.-]+\.o' "$OUT/shim.map" | sort -k1 -r | head -8 || true
 fi
-printf 'P4 shim image (%s): _end=0x%x, slot use %d of %d bytes, raw %d bytes\n' \
+printf 'P4 shim image (%s): _end=0x%x, slot use %d of %d bytes, raw %d bytes
+' \
     "$VARIANT" "$END" "$USED" "$BUDGET" "$RAW_BYTES"
-printf '{"variant":"%s","entry":"%s","used_bytes":%d,"budget_bytes":%d,"raw_bytes":%d,"out":"%s"}\n' \
+printf '{"variant":"%s","entry":"%s","used_bytes":%d,"budget_bytes":%d,"raw_bytes":%d,"out":"%s"}
+' \
     "$VARIANT" "$EXPECT_ENTRY" "$USED" "$BUDGET" "$RAW_BYTES" "$OUT"
 
 if [ "$USED" -gt "$BUDGET" ]; then
