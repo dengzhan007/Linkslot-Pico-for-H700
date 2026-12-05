@@ -35,15 +35,18 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
 {
     (void)host;
     (void)response;
-    if (buffer_capacity < SECTOR_SIZE || sector_lba >= SECTORS)
+    if (buffer_capacity < SECTOR_SIZE)
         return SUNXI_MMC_READ_RANGE;
-    ++g_sector_calls;
     if (g_data != 0) {
         if ((size_t)(sector_lba + 1u) * SECTOR_SIZE > g_data_bytes)
             return SUNXI_MMC_READ_RANGE;
+        ++g_sector_calls;
         memcpy(buffer, g_data + (size_t)sector_lba * SECTOR_SIZE, SECTOR_SIZE);
         return SUNXI_MMC_READ_OK;
     }
+    if (sector_lba >= SECTORS)
+        return SUNXI_MMC_READ_RANGE;
+    ++g_sector_calls;
     memcpy(buffer, g_backing + (size_t)sector_lba * SECTOR_SIZE, SECTOR_SIZE);
     return SUNXI_MMC_READ_OK;
 }
