@@ -124,7 +124,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     platform.pll6_effective_hz = 0u;
 
     sd_puts("H700_SHIM_SD_BEGIN\n");
-    sd_emit("SHIM_SDC0_BASE", H700_SHIM_SDC0_BASE);
+    sd_emit(0, "SHIM_SDC0_BASE", H700_SHIM_SDC0_BASE);
     if (sunxi_h616_pio_enable_apb1_24m(&platform) != 0) {
         sd_puts("H700_SHIM_SD_PIO_CLOCK_FAIL\n");
         return -1;
@@ -147,14 +147,14 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     host.busy_timeout_ms = 2000u;
     host.clock_update_timeout_ms = 100u;
     result = (int)sunxi_sd_card_identify(&host, &card);
-    sd_emit("SHIM_SD_IDENTIFY", (uint32_t)result);
+    sd_emit(0, "SHIM_SD_IDENTIFY", (uint32_t)result);
     if (result != 0) {
         sd_puts("H700_SHIM_SD_IDENTIFY_FAIL\n");
         return -1;
     }
 
-    sd_emit("SHIM_SD_SECTORS_HI", (uint32_t)(card.capacity.sector_count >> 32));
-    sd_emit("SHIM_SD_SECTORS_LO", (uint32_t)(card.capacity.sector_count));
+    sd_emit(0, "SHIM_SD_SECTORS_HI", (uint32_t)(card.capacity.sector_count >> 32));
+    sd_emit(0, "SHIM_SD_SECTORS_LO", (uint32_t)(card.capacity.sector_count));
     sd_puts("H700_SHIM_SD_IDENTIFIED\n");
 
     /* Stage 1 stops here on purpose: GPT and FAT come next, and only once the
