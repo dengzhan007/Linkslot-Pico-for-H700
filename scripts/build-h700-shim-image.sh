@@ -79,7 +79,6 @@ else
         # compiler-rt helper the b-demo variant already ships.
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_demo_divmod.S" -o "$OUT/sd_divmod.o"
         # GPT + FAT + PIO read: the shim reads its payload from the card.
-        $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/gpt/h700_gpt_readonly.c" -o "$OUT/sd_gpt.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/h700_sunxi_mmc_block_device.c" -o "$OUT/sd_block.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/h700_sunxi_mmc_fat.c" -o "$OUT/sd_fat_glue.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_pio_read.c" -o "$OUT/sd_pio.o"
@@ -88,7 +87,7 @@ else
         # FAT32-only: the shim image does not carry exFAT, so the exFAT entry
         # points are stubbed the same way the host tests stub them.
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/tests/h700_shim_noexfat_stubs.c" -o "$OUT/sd_noexfat.o"
-        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_mem.o $OUT/sd_memcmp.o $OUT/sd_divmod.o $OUT/sd_gpt.o $OUT/sd_block.o $OUT/sd_fat_glue.o $OUT/sd_pio.o $OUT/sd_fat_ro.o $OUT/sd_shim_fat.o $OUT/sd_noexfat.o"
+        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_mem.o $OUT/sd_memcmp.o $OUT/sd_divmod.o $OUT/sd_block.o $OUT/sd_fat_glue.o $OUT/sd_pio.o $OUT/sd_fat_ro.o $OUT/sd_shim_fat.o $OUT/sd_noexfat.o"
     fi
 fi
 

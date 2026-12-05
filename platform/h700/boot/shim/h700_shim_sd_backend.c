@@ -13,7 +13,6 @@
 #include <stdint.h>
 
 #include "h700_shim_boot.h"
-#include "h700_gpt_readonly.h"
 #include "h700_shim_fat_source.h"
 #include "h700_sunxi_mmc_block_device.h"
 #include "h700_sunxi_mmc_fat.h"
@@ -30,25 +29,23 @@
 #define H700_SHIM_WINDOW_BYTES 0x00200000u
 #define H700_SHIM_PAYLOAD_PATH "lk-payload.bin"
 
+/*
+ * Boot partition geometry, read from this image's GPT on 2026-12-05:
+ *   entry 4 "boot"  first=303104  last=434175  (131,072 sectors = 64 MiB)
+ * The shim uses the constant instead of parsing GPT: the parse plus its two
+ * CRC32 passes cost more than the 32 KiB slot had left, and the packer asserts
+ * this value against the image layout so a mismatch fails before flashing.
+ *
+ * Note the GPT-based first version picked the first basic-data entry, which is
+ * "special" at LBA 73,728 - not a FAT volume at all. Naming the partition is
+ * both smaller and more correct.
+ */
+#define H700_SHIM_BOOT_PARTITION_LBA 303104u
+#define H700_SHIM_BOOT_PARTITION_SECTORS 131072u
+
 static struct h700_shim_fat_volume g_volume;
 static struct h700_shim_fat_source g_source;
-static struct h700_gpt_partition g_partitions[H700_GPT_MAX_ENTRIES];
 
-/* Primary GPT basic-data type GUID: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7. */
-static int partition_is_basic_data(const struct h700_gpt_partition *partition)
-{
-    static const uint8_t basic[16] = {
-        0xa2u, 0xa0u, 0xd0u, 0xebu, 0xe5u, 0xb9u, 0x33u, 0x44u,
-        0x87u, 0xc0u, 0x68u, 0xb6u, 0xb7u, 0x26u, 0x99u, 0xc7u
-    };
-    unsigned int index;
-
-    for (index = 0u; index < 16u; ++index) {
-        if (partition->type_guid[index] != basic[index])
-            return 0;
-    }
-    return 1;
-}
 
 static void sd_puts(const char *text)
 {
@@ -131,9 +128,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     struct h700_sunxi_mmc_block_device device;
     struct h700_block_reader reader;
     struct h700_sunxi_mmc_block_timeouts timeouts = { 500u, 500u, 2000u, 500u };
-    struct h700_gpt_table table;
-    const struct h700_gpt_partition *boot_partition = 0;
-    size_t index;
+
     int result;
 
     (void)window;
@@ -200,28 +195,11 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         return -1;
     }
 
-    result = (int)h700_gpt_read_primary(&reader, g_partitions,
-                                        H700_GPT_MAX_ENTRIES, &table);
-    sd_emit(0, "SHIM_GPT", (uint32_t)result);
-    if (result != (int)H700_GPT_OK) {
-        sd_puts("H700_SHIM_GPT_FAIL\n");
-        return -1;
-    }
-
-    for (index = 0u; index < table.partition_count; ++index) {
-        if (partition_is_basic_data(&g_partitions[index])) {
-            boot_partition = &g_partitions[index];
-            break;
-        }
-    }
-    if (boot_partition == 0) {
-        sd_puts("H700_SHIM_NO_FAT_PARTITION\n");
-        return -1;
-    }
-    sd_emit(0, "SHIM_PART_LBA", (uint32_t)boot_partition->first_lba);
-
-    if (h700_sunxi_mmc_fat_mount_gpt_partition(&device, &g_volume.volume,
-                                               boot_partition) != 0) {
+    sd_emit(0, "SHIM_PART_LBA", H700_SHIM_BOOT_PARTITION_LBA);
+    if (h700_shim_fat_volume_mount_partition(&g_volume, h700_sunxi_mmc_fat_read,
+                                             &device,
+                                             H700_SHIM_BOOT_PARTITION_LBA,
+                                             H700_SHIM_BOOT_PARTITION_SECTORS) != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");
         return -1;
     }
