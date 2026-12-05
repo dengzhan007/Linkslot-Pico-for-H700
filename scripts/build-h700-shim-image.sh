@@ -63,7 +63,7 @@ else
         # primitives the LK link also uses.
         # The SD sources include <string.h>; the repository ships a freestanding
         # one next to the GPT tests. No LK reference headers are on this path.
-        SDFLAGS="$CFLAGS -Os"
+        SDFLAGS="$CFLAGS -Oz -flto"
         SDINC="-I$ROOT/platform/h700/storage/mmc -I$ROOT/platform/h700/storage/gpt -I$ROOT/platform/h700/storage/fat -I$ROOT/platform/h700/storage/gpt/tests/freestanding_include"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_sd_backend.c" -o "$OUT/sd_backend.o"
         $CC $SDFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_card_init.c" -o "$OUT/sd_init.o"
@@ -94,7 +94,7 @@ fi
 
 $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
     -Wl,-T,"$ROOT/platform/h700/boot/shim/h700_shim_image.ld" \
-    -Wl,--gc-sections -Wl,--noinhibit-exec -Wl,-e,h700_shim_vectors \
+    -Wl,--gc-sections -Wl,--icf=all -flto -Wl,--noinhibit-exec -Wl,-e,h700_shim_vectors \
     $OBJECTS -o "$OUT/shim.elf"
 
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
