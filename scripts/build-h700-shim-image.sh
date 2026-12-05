@@ -73,7 +73,10 @@ else
         $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_clock.c" -o "$OUT/sd_clock.o"
         $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_module_clock.c" -o "$OUT/sd_module_clock.o"
         $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/runtime/h700_freestanding_mem.c" -o "$OUT/sd_mem.o"
-        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_mem.o"
+        # 64-bit division in the CNTPCT millisecond conversion needs the same
+        # compiler-rt helper the b-demo variant already ships.
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_demo_divmod.S" -o "$OUT/sd_divmod.o"
+        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_mem.o $OUT/sd_divmod.o"
     fi
 fi
 
