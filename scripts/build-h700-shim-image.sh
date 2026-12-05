@@ -61,7 +61,9 @@ else
         # Real board backend: SDC0 identify inside the shim image. The SD
         # sources need their own include dir and the freestanding memory
         # primitives the LK link also uses.
-        SDINC="-I$ROOT/platform/h700/storage/mmc -I$ROOT/platform/h700/runtime"
+        # The SD sources include <string.h>; the repository ships a freestanding
+        # one next to the GPT tests. No LK reference headers are on this path.
+        SDINC="-I$ROOT/platform/h700/storage/mmc -I$ROOT/platform/h700/storage/gpt/tests/freestanding_include"
         $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_sd_backend.c" -o "$OUT/sd_backend.o"
         $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_card_init.c" -o "$OUT/sd_init.o"
         $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_cid.c" -o "$OUT/sd_cid.o"
