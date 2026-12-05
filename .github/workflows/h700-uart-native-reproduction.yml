@@ -21,6 +21,7 @@ on:
         options:
           - p0
           - p3
+          - shim
         default: p0
 
 permissions:
@@ -237,6 +238,22 @@ jobs:
           PY
           echo "LK_RAW_SHA256=${P3_RAW_SHA256}" >> "$GITHUB_ENV"
           echo "LK_RAW_BYTES=${P3_RAW_BYTES}" >> "$GITHUB_ENV"
+      - name: Build the P4 shim BL33 image instead (variant shim)
+        if: ${{ (inputs.lk_variant || 'p0') == 'shim' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq binutils-arm-none-eabi >/dev/null
+          export H700_OBJCOPY=arm-none-eabi-objcopy H700_NM=arm-none-eabi-nm H700_READELF=arm-none-eabi-readelf
+          sh scripts/build-h700-shim-image.sh --out build/shim-sd --sd
+          cp build/shim-sd/shim.bin .ci/baseos/work/rg34xx/lk-bl33-selected.raw
+          SIZE=$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-selected.raw)
+          test "$SIZE" -le 32768
+          SHA=$(sha256sum .ci/baseos/work/rg34xx/lk-bl33-selected.raw | cut -d' ' -f1)
+          cp .ci/baseos/work/rg34xx/lk-bl33-selected.raw build/p0/shim-selected.raw
+          echo "LK_RAW_SHA256=${SHA}" >> "$GITHUB_ENV"
+          echo "LK_RAW_BYTES=${SIZE}" >> "$GITHUB_ENV"
+          printf '{"variant":"shim","raw_bytes":%s,"raw_sha256":"%s"}\n' "$SIZE" "$SHA"
       - name: Record exact source and pinned builder provenance
         run: |
           set -euo pipefail
