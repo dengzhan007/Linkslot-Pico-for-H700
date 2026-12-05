@@ -27,6 +27,7 @@ jobs:
             -Iplatform/h700/runtime/include \
             platform/h700/storage/mmc/h700_sunxi_mmc_fat.c \
             platform/h700/storage/fat/fat_ro.c \
+            platform/h700/boot/tests/h700_shim_noexfat_stubs.c \
             platform/h700/storage/mmc/tests/h700_mmc_fat_read_cap_test.c \
             -o /tmp/h700-cap-test
           /tmp/h700-cap-test
