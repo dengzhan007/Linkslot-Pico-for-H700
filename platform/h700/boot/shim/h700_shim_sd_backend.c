@@ -242,10 +242,35 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     }
 
     sd_emit(0, "SHIM_PART_LBA", H700_SHIM_BOOT_PARTITION_LBA);
-    if (h700_shim_fat_volume_mount_partition(&g_volume, h700_sunxi_mmc_fat_read,
-                                             &device,
-                                             H700_SHIM_BOOT_PARTITION_LBA,
-                                             H700_SHIM_BOOT_PARTITION_SECTORS) != 0) {
+    /* Read the VBR through the same path the mount will use and print what came
+     * back, so a failed mount separates "the read failed" from "the BPB was
+     * rejected". Buffer is a word array: SCTLR.A is set on this path. */
+    {
+        static uint32_t vbr_words[128];
+        uint8_t *vbr = (uint8_t *)vbr_words;
+
+        if (h700_sunxi_mmc_fat_read(&device, H700_SHIM_BOOT_PARTITION_LBA, 1u,
+                                    vbr_words) == 1u) {
+            sd_emit(0, "SHIM_VBR_W0", vbr_words[0]);
+            sd_emit(0, "SHIM_VBR_BPS",
+                    (uint32_t)(vbr[11] | ((uint32_t)vbr[12] << 8)));
+            sd_emit(0, "SHIM_VBR_SPC", (uint32_t)vbr[13]);
+            sd_emit(0, "SHIM_VBR_TOTAL32",
+                    (uint32_t)vbr[32] | ((uint32_t)vbr[33] << 8) |
+                    ((uint32_t)vbr[34] << 16) | ((uint32_t)vbr[35] << 24));
+            sd_emit(0, "SHIM_VBR_SIG",
+                    (uint32_t)(vbr[510] | ((uint32_t)vbr[511] << 8)));
+        } else {
+            sd_puts("H700_SHIM_VBR_READ_FAIL\n");
+        }
+    }
+
+    result = h700_shim_fat_volume_mount_partition(&g_volume, h700_sunxi_mmc_fat_read,
+                                                 &device,
+                                                 H700_SHIM_BOOT_PARTITION_LBA,
+                                                 H700_SHIM_BOOT_PARTITION_SECTORS);
+    sd_emit(0, "SHIM_MOUNT_RESULT", (uint32_t)result);
+    if (result != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");
         return -1;
     }
