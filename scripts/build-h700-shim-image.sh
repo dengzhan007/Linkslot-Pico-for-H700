@@ -1,9 +1,11 @@
 #!/bin/sh
 # Build the standalone P4 shim image (vectors + CRT0 + UART + load path).
 #
-# Usage: build-h700-shim-image.sh [--out DIR] [--demo | --b-demo]
+# Usage: build-h700-shim-image.sh [--out DIR] [--demo | --b-demo | --sd | --payload | --bl33]
 #   --demo    links the synthetic payload source (P4 load path demo)
 #   --b-demo  links the B-stage demo main (Timer + GICv2 integration)
+#   --bl33    the same SD shim in the deployed BL33 slot layout (+0 branch,
+#             zero vendor header window, vectors at +0x1000, 512-byte padded)
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 OUT=""
@@ -14,6 +16,7 @@ while [ $# -gt 0 ]; do
         --demo) VARIANT="demo"; shift ;;
         --b-demo) VARIANT="b-demo"; shift ;;
         --sd) VARIANT="sd"; shift ;;
+        --bl33) VARIANT="bl33"; shift ;;
         --payload) VARIANT="payload"; shift ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
