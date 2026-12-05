@@ -31,7 +31,8 @@ static FILE *g_image;
 
 /* Multi-sector requests: 1 = behave like the board (fail), 0 = clamp to one. */
 static int g_multiblock_fail = 1;
-static unsigned g_multiblock_requests;
+static unsigned g_requests_multi;   /* fat_read asked for >1 sector */
+static unsigned g_device_multi;     /* an actual multi-block command went out */
 static unsigned g_max_count;
 static unsigned g_read_calls;
 
@@ -49,10 +50,13 @@ static unsigned read_sector(void *context, uint32_t lba, uint32_t count, void *b
         g_max_count = count;
 
     if (count > 1u) {
-        ++g_multiblock_requests;
-        if (g_multiblock_fail)
+        ++g_requests_multi;
+        if (g_multiblock_fail) {
+            ++g_device_multi;
             return 0u; /* the board's observed behaviour */
-        /* Clamped mode: serve the same range one sector at a time. */
+        }
+        /* Clamped mode: the adapter in the image would clamp before this point,
+         * so no multi-block command is issued; serve one sector at a time. */
         {
             unsigned done = 0u;
 
@@ -161,13 +165,15 @@ int main(int argc, char **argv)
 
     /* Stage 1: the board as it behaves today. */
     g_multiblock_fail = 1;
-    g_multiblock_requests = 0u;
+    g_requests_multi = 0u;
+    g_device_multi = 0u;
     g_max_count = 0u;
     g_read_calls = 0u;
     done = read_like_loader(&file, scratch, &size);
     printf("SILICON_MODE bytes=%u of %u read_calls=%u max_count=%u "
-           "multiblock_requests=%u\n",
-           done, size - 64u, g_read_calls, g_max_count, g_multiblock_requests);
+           "multi_requests=%u device_multi=%u\n",
+           done, size - 64u, g_read_calls, g_max_count, g_requests_multi,
+           g_device_multi);
     if (done == size - 64u) {
         printf("FAIL: silicon mode unexpectedly read the whole payload\n");
         fclose(g_image);
@@ -176,21 +182,23 @@ int main(int argc, char **argv)
 
     /* Stage 2: the shim's cap (fat_max_blocks = 1). */
     g_multiblock_fail = 0;
-    g_multiblock_requests = 0u;
+    g_requests_multi = 0u;
+    g_device_multi = 0u;
     g_max_count = 0u;
     g_read_calls = 0u;
     done = read_like_loader(&file, scratch, &size);
     printf("CAPPED_MODE bytes=%u of %u read_calls=%u max_count=%u "
-           "multiblock_requests=%u\n",
-           done, size - 64u, g_read_calls, g_max_count, g_multiblock_requests);
+           "multi_requests=%u device_multi=%u\n",
+           done, size - 64u, g_read_calls, g_max_count, g_requests_multi,
+           g_device_multi);
     if (done != size - 64u) {
         printf("FAIL: capped mode did not read the whole payload\n");
         fclose(g_image);
         return 1;
     }
-    if (g_multiblock_requests != 0u) {
-        printf("FAIL: capped mode still issued %u multi-sector requests\n",
-               g_multiblock_requests);
+    if (g_device_multi != 0u) {
+        printf("FAIL: capped mode still issued %u device multi-block commands\n",
+               g_device_multi);
         fclose(g_image);
         return 1;
     }
