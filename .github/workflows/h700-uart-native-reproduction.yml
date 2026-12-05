@@ -245,15 +245,25 @@ jobs:
           sudo apt-get update -qq >/dev/null
           sudo apt-get install -y -qq binutils-arm-none-eabi >/dev/null
           export H700_OBJCOPY=arm-none-eabi-objcopy H700_NM=arm-none-eabi-nm H700_READELF=arm-none-eabi-readelf
-          # The deployed BL33 slot needs the +0 branch / zero vendor header /\n          # +0x1000 vector layout, not the flat emulator image.\n          sh scripts/build-h700-shim-image.sh --out build/shim-bl33 --bl33
+          # The deployed BL33 slot needs the +0 branch, the zero vendor header
+          # window and the +0x1000 vector table, not the flat emulator image.
+          sh scripts/build-h700-shim-image.sh --out build/shim-bl33 --bl33
           cp build/shim-bl33/shim.bin .ci/baseos/work/rg34xx/lk-bl33-selected.raw
+          cp .ci/baseos/work/rg34xx/lk-bl33-selected.raw build/p0/shim-selected.raw
           SIZE=$(stat -c '%s' .ci/baseos/work/rg34xx/lk-bl33-selected.raw)
           test "$SIZE" -le 32768
           SHA=$(sha256sum .ci/baseos/work/rg34xx/lk-bl33-selected.raw | cut -d' ' -f1)
-          cp .ci/baseos/work/rg34xx/lk-bl33-selected.raw build/p0/shim-selected.raw\n          python3 - <<'PY'\n          import pathlib\n          raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-selected.raw").read_bytes()\n          assert len(raw) % 512 == 0, len(raw)\n          assert raw[0:4] == bytes([0x00, 0x00, 0x00, 0xea]) or (raw[0] & 0x0f) == 0x0a, raw[0:4].hex()\n          assert raw[4:0x640] == b"\\0" * (0x640 - 4), "vendor header window not zero"\n          assert raw[0x1000] & 0x0f == 0x0a, "no branch at the vector table"\n          print({"variant": "bl33", "bytes": len(raw), "header_window_zero": True})\n          PY
           echo "LK_RAW_SHA256=${SHA}" >> "$GITHUB_ENV"
           echo "LK_RAW_BYTES=${SIZE}" >> "$GITHUB_ENV"
-          printf '{"variant":"shim","raw_bytes":%s,"raw_sha256":"%s"}\n' "$SIZE" "$SHA"
+          python3 - "$SIZE" "$SHA" <<'PY'
+          import pathlib, sys
+          raw = pathlib.Path(".ci/baseos/work/rg34xx/lk-bl33-selected.raw").read_bytes()
+          assert len(raw) % 512 == 0, len(raw)
+          assert raw[0] == 0x0a and raw[1] == 0x00, raw[0:4].hex()
+          assert raw[4:0x640] == b"\0" * (0x640 - 4), "vendor header window not zero"
+          assert raw[0x1000] & 0x0f == 0x0a, "no branch at the vector table"
+          print({"variant": "bl33", "bytes": len(raw), "header_window_zero": True})
+          PY
       - name: Record exact source and pinned builder provenance
         run: |
           set -euo pipefail
@@ -792,3 +802,4 @@ jobs:
             .ci/baseos/work/rg34xx/boot-gzip/
           if-no-files-found: warn
           retention-days: 30
+
