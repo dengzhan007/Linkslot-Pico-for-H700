@@ -1,0 +1,31 @@
+name: H700 MMC FAT read host test
+
+# Exercises the real h700_sunxi_mmc_fat_read adapter on the host with the PIO
+# entry points stubbed, so the single-sector cap is checked without a board.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/storage/mmc/**"
+      - ".github/workflows/h700-mmc-fat-read-host.yml"
+
+jobs:
+  cap-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the cap test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/storage/mmc \
+            -Iplatform/h700/storage/fat \
+            -Iplatform/h700/storage/gpt \
+            -Iplatform/h700/runtime/include \
+            platform/h700/storage/mmc/h700_sunxi_mmc_fat.c \
+            platform/h700/storage/mmc/tests/h700_mmc_fat_read_cap_test.c \
+            -o /tmp/h700-cap-test
+          /tmp/h700-cap-test
