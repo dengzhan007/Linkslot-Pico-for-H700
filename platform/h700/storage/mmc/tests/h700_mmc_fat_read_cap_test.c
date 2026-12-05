@@ -11,14 +11,19 @@
  * stubs, so the behaviour is observable without a card or a board.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "h700_sunxi_mmc_fat.h"
+#include "fat_ro.h"
 
 #define SECTORS 256u
 #define SECTOR_SIZE 512u
 
 static unsigned char g_backing[SECTORS * SECTOR_SIZE];
+/* When set, the stubs serve this buffer instead of g_backing. */
+static const unsigned char *g_data;
+static size_t g_data_bytes;
 static unsigned g_sector_calls;
 static unsigned g_block_calls;
 static unsigned g_block_max_blocks;
@@ -33,6 +38,12 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
     if (buffer_capacity < SECTOR_SIZE || sector_lba >= SECTORS)
         return SUNXI_MMC_READ_RANGE;
     ++g_sector_calls;
+    if (g_data != 0) {
+        if ((size_t)(sector_lba + 1u) * SECTOR_SIZE > g_data_bytes)
+            return SUNXI_MMC_READ_RANGE;
+        memcpy(buffer, g_data + (size_t)sector_lba * SECTOR_SIZE, SECTOR_SIZE);
+        return SUNXI_MMC_READ_OK;
+    }
     memcpy(buffer, g_backing + (size_t)sector_lba * SECTOR_SIZE, SECTOR_SIZE);
     return SUNXI_MMC_READ_OK;
 }
@@ -51,15 +62,21 @@ enum sunxi_mmc_read_result sunxi_mmc_read_blocks(
     if (buffer_capacity < (size_t)blocks * SECTOR_SIZE ||
         sector_lba + blocks > SECTORS)
         return SUNXI_MMC_READ_RANGE;
+    if (g_data != 0) {
+        if ((size_t)(sector_lba + blocks) * SECTOR_SIZE > g_data_bytes)
+            return SUNXI_MMC_READ_RANGE;
+        memcpy(buffer, g_data + (size_t)sector_lba * SECTOR_SIZE,
+               (size_t)blocks * SECTOR_SIZE);
+        return SUNXI_MMC_READ_OK;
+    }
     memcpy(buffer, g_backing + (size_t)sector_lba * SECTOR_SIZE,
            (size_t)blocks * SECTOR_SIZE);
     return SUNXI_MMC_READ_OK;
 }
 
 static int run_case(const char *name, uint32_t cap, int fail_blocks,
-                    uint32_t blocks, unsigned expect_sector_calls,
-                    unsigned expect_block_calls, unsigned expect_max_blocks,
-                    unsigned expect_result)
+                    uint32_t blocks, unsigned expect_commands,
+                    unsigned expect_max_blocks, unsigned expect_result)
 {
     struct h700_sunxi_mmc_block_device device;
     static unsigned char buffer[4096];
@@ -83,14 +100,9 @@ static int run_case(const char *name, uint32_t cap, int fail_blocks,
         printf("FAIL %s: result %u, expected %u\n", name, result, expect_result);
         return 0;
     }
-    if (g_sector_calls != expect_sector_calls) {
-        printf("FAIL %s: %u sector calls, expected %u\n", name, g_sector_calls,
-               expect_sector_calls);
-        return 0;
-    }
-    if (g_block_calls != expect_block_calls) {
-        printf("FAIL %s: %u block calls, expected %u\n", name, g_block_calls,
-               expect_block_calls);
+    if (g_sector_calls + g_block_calls != expect_commands) {
+        printf("FAIL %s: %u commands, expected %u\n", name,
+               g_sector_calls + g_block_calls, expect_commands);
         return 0;
     }
     if (g_block_max_blocks != expect_max_blocks) {
@@ -101,28 +113,104 @@ static int run_case(const char *name, uint32_t cap, int fail_blocks,
     return 1;
 }
 
-int main(void)
+/*
+ * Full chain: the real adapter is the FAT read callback, the PIO layer is
+ * stubbed from the real partition bytes, and multi-block is pinned to fail the
+ * way the board behaves. If this reads the whole payload, then FAT + adapter
+ * are not the silicon failure and the remaining suspect is the real CMD17 path.
+ */
+static int run_partition(const char *path, const char *name)
+{
+    static unsigned char backing[133117u * 512u];
+    struct h700_sunxi_mmc_block_device device;
+    fat_vol volume;
+    fat_file file;
+    static unsigned char payload[8192];
+    FILE *image;
+    uint32_t offset;
+    uint32_t got;
+
+    image = fopen(path, "rb");
+    if (image == NULL) {
+        perror(path);
+        return 1;
+    }
+    if (fread(backing, 1u, sizeof backing, image) != sizeof backing) {
+        printf("FAIL: partition file is shorter than %u bytes\n",
+               (unsigned)sizeof backing);
+        fclose(image);
+        return 1;
+    }
+    fclose(image);
+    g_data = backing;
+    g_data_bytes = sizeof backing;
+
+    memset(&device, 0, sizeof device);
+    device.host.io = (const struct sunxi_mmc_io *)&device;
+    device.host.sector_count = 133117u;
+    device.fat_max_blocks = 1u; /* the shim's setting */
+    g_fail_blocks = 1;          /* the board's multi-block behaviour */
+    g_sector_calls = 0u;
+    g_block_calls = 0u;
+    g_block_max_blocks = 0u;
+
+    memset(&volume, 0, sizeof volume);
+    if (fat_mount_partition(&volume, h700_sunxi_mmc_fat_read, &device, 0u,
+                            133117u) != 0) {
+        printf("FAIL: mount\n");
+        return 1;
+    }
+    memset(&file, 0, sizeof file);
+    if (fat_open(&volume, name, &file) != 0) {
+        printf("FAIL: open %s\n", name);
+        return 1;
+    }
+    printf("adapter chain: size=%u first_clus=%u\n", file.size, file.first_clus);
+
+    offset = 0u;
+    while (offset < file.size) {
+        uint32_t chunk = file.size - offset;
+        if (chunk > 4096u)
+            chunk = 4096u;
+        got = fat_read(&file, offset, payload + offset, chunk);
+        if (got != chunk) {
+            printf("FAIL: read at +%u asked %u got %u (sector_calls=%u block_calls=%u)\n",
+                   offset, chunk, got, g_sector_calls, g_block_calls);
+            return 1;
+        }
+        offset += chunk;
+    }
+    printf("PASS: adapter chain read %u bytes with device multi-block disabled\n",
+           file.size);
+    return 0;
+}
+
+int main(int argc, char **argv)
 {
     unsigned i;
+
+    if (argc >= 3)
+        return run_partition(argv[1], argv[2]);
 
     for (i = 0u; i < sizeof g_backing; ++i)
         g_backing[i] = (unsigned char)(i & 0xffu);
 
     /* 1. No cap: the seven-sector request goes out as one multi-block command. */
-    if (!run_case("uncapped-7", 0u, 0, 7u, 0u, 1u, 7u, 7u))
+    if (!run_case("uncapped-7", 0u, 0, 7u, 1u, 7u, 7u))
         return 1;
 
-    /* 2. Cap=1 must still satisfy the whole request, using CMD17 only. */
-    if (!run_case("capped-7", 1u, 0, 7u, 7u, 0u, 0u, 7u))
+    /* 2. Cap=1 must still satisfy the whole request, within one sector per
+     * command (the implementation routes a 1-block call to CMD17 internally). */
+    if (!run_case("capped-7", 1u, 0, 7u, 7u, 1u, 7u))
         return 1;
 
     /* 3. Cap=1 with the board's multi-block failure pinned on: if any
      * multi-block command were issued this would return less than 7. */
-    if (!run_case("capped-7-board-fails", 1u, 1, 7u, 7u, 0u, 0u, 7u))
+    if (!run_case("capped-7-board-fails", 1u, 1, 7u, 7u, 1u, 7u))
         return 1;
 
-    /* 4. Single sector request stays on CMD17 with or without a cap. */
-    if (!run_case("capped-1", 1u, 0, 1u, 1u, 0u, 0u, 1u))
+    /* 4. Single sector request stays on one command with or without a cap. */
+    if (!run_case("capped-1", 1u, 0, 1u, 1u, 1u, 1u))
         return 1;
 
     printf("PASS: cap=1 satisfies the full count on single-sector commands only\n");

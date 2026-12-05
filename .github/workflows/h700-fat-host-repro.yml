@@ -88,3 +88,23 @@ jobs:
 
       - name: Run at -Oz -flto
         run: ./work/repro-oz work/partition.bin "${{ inputs.file_name }}" || echo "harness exited non-zero"
+
+      - name: Build the adapter chain test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra \
+            -Iplatform/h700/storage/mmc \
+            -Iplatform/h700/storage/fat \
+            -Iplatform/h700/storage/gpt \
+            -Iplatform/h700/runtime/include \
+            platform/h700/storage/mmc/h700_sunxi_mmc_fat.c \
+            platform/h700/storage/fat/fat_ro.c \
+            platform/h700/boot/tests/h700_shim_noexfat_stubs.c \
+            platform/h700/storage/mmc/tests/h700_mmc_fat_read_cap_test.c \
+            -o work/adapter-chain
+
+      - name: Unit cases for the single-sector cap
+        run: ./work/adapter-chain
+
+      - name: Adapter + FAT against the real partition, multi-block pinned off
+        run: ./work/adapter-chain work/partition.bin "${{ inputs.file_name }}"
