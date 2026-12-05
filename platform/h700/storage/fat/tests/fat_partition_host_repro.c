@@ -81,7 +81,8 @@ static unsigned read_sector(void *context, uint32_t lba, uint32_t count, void *b
 }
 
 /* Mirrors h700_shim_load_and_jump: 64-byte header, then 4096-byte chunks. */
-static uint32_t read_like_loader(fat_file *file, uint32_t *scratch, uint32_t *out_size)
+static uint32_t read_like_loader(fat_file *file, uint32_t *scratch, uint32_t *out_size,
+                                 uint32_t *out_magic)
 {
     uint32_t header[16];
     uint32_t size;
@@ -94,6 +95,7 @@ static uint32_t read_like_loader(fat_file *file, uint32_t *scratch, uint32_t *ou
         return 0u;
 
     got = fat_read(file, 0u, header, 64u);
+    *out_magic = header[0];
     if (got != 64u) {
         printf("  header read returned %u of 64\n", got);
         return 0u;
@@ -126,6 +128,7 @@ int main(int argc, char **argv)
     int shown = 0;
     static uint32_t scratch[8192];
     uint32_t size = 0u;
+    uint32_t magic = 0u;
     uint32_t done;
 
     if (argc < 3) {
@@ -169,7 +172,7 @@ int main(int argc, char **argv)
     g_device_multi = 0u;
     g_max_count = 0u;
     g_read_calls = 0u;
-    done = read_like_loader(&file, scratch, &size);
+    done = read_like_loader(&file, scratch, &size, &magic);
     printf("SILICON_MODE bytes=%u of %u read_calls=%u max_count=%u "
            "multi_requests=%u device_multi=%u\n",
            done, size - 64u, g_read_calls, g_max_count, g_requests_multi,
@@ -186,7 +189,7 @@ int main(int argc, char **argv)
     g_device_multi = 0u;
     g_max_count = 0u;
     g_read_calls = 0u;
-    done = read_like_loader(&file, scratch, &size);
+    done = read_like_loader(&file, scratch, &size, &magic);
     printf("CAPPED_MODE bytes=%u of %u read_calls=%u max_count=%u "
            "multi_requests=%u device_multi=%u\n",
            done, size - 64u, g_read_calls, g_max_count, g_requests_multi,
@@ -202,8 +205,14 @@ int main(int argc, char **argv)
         fclose(g_image);
         return 1;
     }
-    if (scratch[0] != 0x31594150u) {
-        printf("FAIL: payload does not start with PAY1 (0x%08x)\n", scratch[0]);
+    if (magic != 0x31594150u) {
+        printf("FAIL: header magic is 0x%08x, not PAY1\n", magic);
+        fclose(g_image);
+        return 1;
+    }
+    if (scratch[0] != 0xea000006u) {
+        printf("FAIL: payload body does not start with its branch (0x%08x)\n",
+               scratch[0]);
         fclose(g_image);
         return 1;
     }
