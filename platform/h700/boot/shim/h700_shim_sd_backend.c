@@ -281,6 +281,11 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     }
 
     sd_emit(0, "SHIM_PART_LBA", H700_SHIM_BOOT_PARTITION_LBA);
+    /* Only the CMD17 single-sector path has ever completed on this board; the
+     * first multi-block read of the larger payload ended in read-failed. Stay on
+     * the path the mount already proved. */
+    device.fat_max_blocks = 1u;
+    sd_emit(0, "SHIM_FAT_MAX_BLOCKS", device.fat_max_blocks);
     result = h700_shim_fat_volume_mount_partition(&g_volume,
                                                  h700_sunxi_mmc_fat_read,
                                                  &device,

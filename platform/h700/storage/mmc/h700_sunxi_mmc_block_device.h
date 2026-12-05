@@ -17,6 +17,12 @@ struct h700_sunxi_mmc_block_timeouts {
 
 struct h700_sunxi_mmc_block_device {
     struct sunxi_mmc_readonly_host host;
+    /* Upper bound on sectors per FAT read; 0 means no bound. The BL33 shim sets
+     * this to 1 because only the CMD17 single-sector path has been exercised on
+     * silicon: the first multi-block (CMD18) read of a larger payload failed
+     * there with H700_SHIM_LOAD read-failed. Kept as data so host callers and the
+     * LK build keep their existing behaviour. */
+    uint32_t fat_max_blocks;
 };
 
 /*

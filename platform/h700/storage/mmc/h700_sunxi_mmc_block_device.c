@@ -43,6 +43,7 @@ int h700_sunxi_mmc_block_device_init(
 
     device->host.io = io;
     device->host.sector_count = card->capacity.sector_count;
+    device->fat_max_blocks = 0u;
     device->host.block_addressed = card->capacity.block_addressed;
     device->host.command_timeout_ms = timeouts->command_timeout_ms;
     device->host.fifo_timeout_ms = timeouts->fifo_timeout_ms;
