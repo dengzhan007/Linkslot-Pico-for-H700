@@ -40,6 +40,15 @@
 static struct h700_shim_fat_volume g_volume;
 static struct h700_shim_fat_source g_source;
 
+/*
+ * Pass-through reader for the mount, with the request recorded. The mount keeps
+ * its boot sector in a local array, so this is also the cheapest way to see
+ * whether the read itself failed or the BPB was rejected. Bytes are emitted
+ * after the read completes so the log order matches the call order.
+ */
+static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
+                                   uint32_t count, void *buffer);
+
 
 static void sd_puts(const char *text)
 {
@@ -146,6 +155,19 @@ static void sd_emit(void *context, const char *tag, uint32_t value)
     sd_puts("\n");
 }
 
+static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
+                                   uint32_t count, void *buffer)
+{
+    uint32_t got = h700_sunxi_mmc_fat_read(
+        (const struct h700_sunxi_mmc_block_device *)context, lba, count, buffer);
+
+    sd_emit(0, "SHIM_MRD_LBA", lba);
+    sd_emit(0, "SHIM_MRD_CNT", count);
+    sd_emit(0, "SHIM_MRD_ALIGN", (uint32_t)((uintptr_t)buffer & 3u));
+    sd_emit(0, "SHIM_MRD_GOT", got);
+    return got;
+}
+
 int h700_shim_platform_open(struct h700_shim_window *window,
                             struct h700_shim_source *source)
 {
@@ -242,6 +264,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     }
 
     sd_emit(0, "SHIM_PART_LBA", H700_SHIM_BOOT_PARTITION_LBA);
+    sd_emit(0, "SHIM_PART_SECTORS", H700_SHIM_BOOT_PARTITION_SECTORS);
     /* Read the VBR through the same path the mount will use and print what came
      * back, so a failed mount separates "the read failed" from "the BPB was
      * rejected". Buffer is a word array: SCTLR.A is set on this path. */
@@ -265,7 +288,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         }
     }
 
-    result = h700_shim_fat_volume_mount_partition(&g_volume, h700_sunxi_mmc_fat_read,
+    result = h700_shim_fat_volume_mount_partition(&g_volume, sd_fat_read_logged,
                                                  &device,
                                                  H700_SHIM_BOOT_PARTITION_LBA,
                                                  H700_SHIM_BOOT_PARTITION_SECTORS);
