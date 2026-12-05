@@ -1,0 +1,90 @@
+name: H700 FAT host reproduction
+
+# Runs the shim's FAT open path on the host against the real partition bytes of
+# a candidate image. No hardware, no boot: this is the loop that should have
+# caught the mount/open failures before they reached silicon.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Candidate run id whose image should be reproduced'
+        required: true
+        default: '47512282742'
+      file_name:
+        description: 'Payload file name inside the FAT volume'
+        required: true
+        default: 'lk-payload.bin'
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install zstd
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zstd
+
+      - name: Fetch the candidate image of that run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          ARTIFACT_ID=$(curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); hits=[a for a in d.get("artifacts",[]) if "candidate" in a.get("name","") and not a.get("expired")]; sys.exit("no candidate artifact") if not hits else print(hits[0]["id"])')
+          echo "artifact ${ARTIFACT_ID}"
+          curl --fail --location --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            -o work/candidate.zip
+          unzip -o -q work/candidate.zip -d work
+          zstd -d -q -f work/candidate/rg34xx-h700-test-candidate.img.zst \
+            -o work/candidate.img
+          ls -l work/candidate.img
+
+      - name: Extract the FAT partition
+        run: |
+          set -euo pipefail
+          dd if=work/candidate.img of=work/partition.bin bs=512 skip=2793472 count=133117 status=none
+          ls -l work/partition.bin
+          python3 - <<'PY'
+          import hashlib, pathlib
+          p = pathlib.Path("work/partition.bin").read_bytes()
+          print("partition sha256", hashlib.sha256(p).hexdigest(), "bytes", len(p))
+          print("vbr", p[:16].hex())
+          PY
+
+      - name: Build the harness at -O1
+        run: |
+          set -euo pipefail
+          clang -std=c11 -O1 -g -Wall -Wextra \
+            -Iplatform/h700/storage/fat \
+            -Iplatform/h700/storage/gpt/tests/freestanding_include \
+            platform/h700/storage/fat/fat_ro.c \
+            platform/h700/boot/tests/h700_shim_noexfat_stubs.c \
+            platform/h700/storage/fat/tests/fat_partition_host_repro.c \
+            -o work/repro-o1
+
+      - name: Run at -O1
+        run: ./work/repro-o1 work/partition.bin "${{ inputs.file_name }}" || echo "harness exited non-zero"
+
+      - name: Build the harness like the shim (-Oz -flto)
+        run: |
+          set -euo pipefail
+          clang -std=c11 -Oz -flto -Wall -Wextra \
+            -Iplatform/h700/storage/fat \
+            -Iplatform/h700/storage/gpt/tests/freestanding_include \
+            platform/h700/storage/fat/fat_ro.c \
+            platform/h700/boot/tests/h700_shim_noexfat_stubs.c \
+            platform/h700/storage/fat/tests/fat_partition_host_repro.c \
+            -o work/repro-oz
+
+      - name: Run at -Oz -flto
+        run: ./work/repro-oz work/partition.bin "${{ inputs.file_name }}" || echo "harness exited non-zero"
