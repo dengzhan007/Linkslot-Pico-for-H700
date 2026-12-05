@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "h700_shim_boot.h"
+#include "h700_shim_layout.h"
 #include "h700_shim_fat_source.h"
 #include "h700_sunxi_mmc_block_device.h"
 #include "h700_sunxi_mmc_fat.h"
@@ -30,18 +31,11 @@
 #define H700_SHIM_PAYLOAD_PATH "lk-payload.bin"
 
 /*
- * Boot partition geometry, read from this image's GPT on 2026-12-05:
- *   entry 4 "boot"  first=303104  last=434175  (131,072 sectors = 64 MiB)
- * The shim uses the constant instead of parsing GPT: the parse plus its two
- * CRC32 passes cost more than the 32 KiB slot had left, and the packer asserts
- * this value against the image layout so a mismatch fails before flashing.
- *
- * Note the GPT-based first version picked the first basic-data entry, which is
- * "special" at LBA 73,728 - not a FAT volume at all. Naming the partition is
- * both smaller and more correct.
+ * Boot partition geometry lives in h700_shim_layout.h so the shim and the host
+ * packer share one definition. It replaces GPT parsing: the parse plus its two
+ * CRC32 passes cost more than the slot had left, and the GPT-based first
+ * version actually selected "special" (LBA 73,728), which is not a FAT volume.
  */
-#define H700_SHIM_BOOT_PARTITION_LBA 303104u
-#define H700_SHIM_BOOT_PARTITION_SECTORS 131072u
 
 static struct h700_shim_fat_volume g_volume;
 static struct h700_shim_fat_source g_source;
