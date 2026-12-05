@@ -93,23 +93,42 @@ static void sd_block_write32(void *context, uint32_t offset, uint32_t value)
     *(volatile uint32_t *)(uintptr_t)(block->base + offset) = value;
 }
 
-static uint64_t sd_time_ms(void *context)
+/*
+ * Time base.
+ *
+ * The first silicon runs of the SD stage never returned from identify, and the
+ * reason is structural: every wait loop polls time_ms() and every poll calls
+ * delay_us(), so a counter that does not advance turns a timeout into an
+ * infinite loop. The shim therefore owns a tick that always increases:
+ * delay_us() advances it, and time_ms() reports it. Identify timing does not
+ * need wall-clock accuracy, but it does need every loop to terminate.
+ */
+static volatile uint32_t g_shim_ms_tick;
+
+static uint32_t sd_cntpct_low(void)
 {
     uint32_t low;
     uint32_t high;
 
-    (void)context;
     __asm__ volatile("mrrc p15, 0, %0, %1, c14" : "=r"(low), "=r"(high));
-    return (((uint64_t)high << 32) | low) / (H700_SHIM_CNTFRQ_HZ / 1000u);
+    return low;
+}
+
+static uint64_t sd_time_ms(void *context)
+{
+    (void)context;
+    return (uint64_t)g_shim_ms_tick;
 }
 
 static void sd_delay_us(void *context, uint32_t microseconds)
 {
-    uint64_t start = sd_time_ms(context);
-    uint64_t target = (uint64_t)microseconds / 1000u + 1u;
+    volatile uint32_t index;
+    uint32_t loops = microseconds * 12u + 12u;
 
-    while (sd_time_ms(context) - start < target)
-        ;
+    (void)context;
+    for (index = 0u; index < loops; ++index)
+        __asm__ volatile("nop");
+    g_shim_ms_tick += (microseconds + 999u) / 1000u;
 }
 
 static void sd_barrier(void *context)
@@ -185,6 +204,16 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         return -1;
     }
     sd_puts("H700_SHIM_SD_IDENTIFY\n");
+    /* One line that says whether the architectural counter runs at all. The
+     * tick above no longer depends on it, but the answer decides whether later
+     * stages may use CNTPCT for real timing. */
+    {
+        uint32_t before = sd_cntpct_low();
+        volatile uint32_t spin;
+        for (spin = 0u; spin < 100000u; ++spin)
+            __asm__ volatile("nop");
+        sd_emit(0, "SHIM_CNT_MOVES", sd_cntpct_low() != before ? 1u : 0u);
+    }
 
     host.io = &mmc_io;
     host.clock_context = &platform;
