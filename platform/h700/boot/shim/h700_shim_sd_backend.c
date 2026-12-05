@@ -182,6 +182,34 @@ static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
         sd_emit(0, "SHIM_MRD_W9", w[9]);
         sd_emit(0, "SHIM_MRD_W10", w[10]);
         sd_emit(0, "SHIM_MRD_W11", w[11]);
+        /* Recompute the BPB arithmetic from the same bytes the parser gets.
+         * If these disagree with the reject code, the parser is not looking at
+         * this buffer at all. */
+        {
+            const uint8_t *v = (const uint8_t *)buffer;
+            uint32_t bps = (uint32_t)v[11] | ((uint32_t)v[12] << 8);
+            uint32_t spc = v[13];
+            uint32_t rsvd = (uint32_t)v[14] | ((uint32_t)v[15] << 8);
+            uint32_t nfats = v[16];
+            uint32_t root_ents = (uint32_t)v[17] | ((uint32_t)v[18] << 8);
+            uint32_t tot16 = (uint32_t)v[19] | ((uint32_t)v[20] << 8);
+            uint32_t fatsz16 = (uint32_t)v[22] | ((uint32_t)v[23] << 8);
+            uint32_t tot32 = (uint32_t)v[32] | ((uint32_t)v[33] << 8) |
+                             ((uint32_t)v[34] << 16) | ((uint32_t)v[35] << 24);
+            uint32_t fatsz32 = (uint32_t)v[36] | ((uint32_t)v[37] << 8) |
+                               ((uint32_t)v[38] << 16) | ((uint32_t)v[39] << 24);
+            uint32_t total = tot16 ? tot16 : tot32;
+            uint32_t fatsz = fatsz16 ? fatsz16 : fatsz32;
+            uint32_t first = rsvd + nfats * fatsz;
+
+            sd_emit(0, "SHIM_CALC_BPS", bps);
+            sd_emit(0, "SHIM_CALC_SPC", spc);
+            sd_emit(0, "SHIM_CALC_FATSZ", fatsz);
+            sd_emit(0, "SHIM_CALC_FIRST", first);
+            sd_emit(0, "SHIM_CALC_TOTAL", total);
+            sd_emit(0, "SHIM_CALC_CLUS",
+                    (total > first && spc != 0u) ? (total - first) / spc : 0u);
+        }
     }
     return got;
 }
@@ -325,8 +353,10 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     /* Which check inside fat_ro refused it; 0 would mean accepted. */
     {
         extern int fat_ro_last_reject;
+        extern int fat_ro_mount_attempts;
 
         sd_emit(0, "SHIM_MOUNT_REJECT", (uint32_t)fat_ro_last_reject);
+        sd_emit(0, "SHIM_MOUNT_TRIES", (uint32_t)fat_ro_mount_attempts);
     }
     if (result != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");

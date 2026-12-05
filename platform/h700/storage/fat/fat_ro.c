@@ -5,6 +5,8 @@
 /* Diagnostic only: the last check that refused a mount, 0 when accepted.
  * Declared before parse_bpb(), which sets it at every checkpoint. */
 int fat_ro_last_reject;
+/* Diagnostic only: how many try_vbr attempts ran for the last mount. */
+int fat_ro_mount_attempts;
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
@@ -159,6 +161,7 @@ static int try_vbr(fat_vol *v, fat_read_fn rd, void *ctx,
 	uint8_t vbr[512];
 
 	fat_ro_last_reject = 1;
+	++fat_ro_mount_attempts;
 	if (partition_sectors != 0u &&
 	    (uint64_t)lba + partition_sectors - 1u > 0xffffffffull)
 		return -1;
