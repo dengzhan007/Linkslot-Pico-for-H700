@@ -401,6 +401,26 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
     if (h700_shim_fat_source_open(&g_source, &g_volume,
                                   H700_SHIM_PAYLOAD_PATH) != 0) {
+        /* Say why the open failed and what the directory actually holds: a
+         * name mismatch and a directory-walk failure look identical otherwise. */
+        extern int fat_ro_open_rc;
+
+        sd_emit(0, "SHIM_OPEN_RC", (uint32_t)fat_ro_open_rc);
+        {
+            fat_dir d;
+            fat_dirent e;
+            int shown = 0;
+
+            if (fat_opendir(&g_volume.volume, "/", &d) == 0) {
+                while (shown < 6 && fat_readdir(&d, &e)) {
+                    sd_puts("SHIM_ENTRY=");
+                    sd_puts(e.name);
+                    sd_puts("\n");
+                    sd_emit(0, "SHIM_ENTRY_SIZE", e.size);
+                    shown++;
+                }
+            }
+        }
         sd_puts("H700_SHIM_OPEN_FAIL\n");
         return -1;
     }

@@ -9,6 +9,8 @@ int fat_ro_last_reject;
 int fat_ro_mount_attempts;
 /* Diagnostic only: the values parse_bpb actually used for the cluster count. */
 unsigned fat_ro_trace_total, fat_ro_trace_first, fat_ro_trace_spc, fat_ro_trace_clus;
+/* Diagnostic only: why fat_open refused the path (0 ok, -2 opendir, -3 not found). */
+int fat_ro_open_rc;
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
@@ -486,15 +488,18 @@ int fat_open(fat_vol *v, const char *path, fat_file *f)
 	if (dn >= 256) return -1;
 	for (p = path; p < path + dn; p++) dirpath[p - path] = *p;
 	dirpath[dn] = 0;
-	if (fat_opendir(v, dn ? dirpath : "/", &d) != 0) return -2;
+	if (fat_opendir(v, dn ? dirpath : "/", &d) != 0) { fat_ro_open_rc = -2; return -2; }
 	{
 		const char *fname = slash ? slash + 1 : path;
 		while (fat_readdir(&d, &e)) {
 			if (!e.is_dir && fat_name_eq(fname, e.name)) {
-				f->v = v; f->first_clus = e.first_clus; f->size = e.size; f->ex_nofat = 0; return 0;
+				f->v = v; f->first_clus = e.first_clus; f->size = e.size; f->ex_nofat = 0;
+				fat_ro_open_rc = 0;
+				return 0;
 			}
 		}
 	}
+	fat_ro_open_rc = -3;
 	return -3;
 }
 
