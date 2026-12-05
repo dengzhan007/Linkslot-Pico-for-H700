@@ -253,8 +253,28 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         return -1;
     }
 
+    /*
+     * Call fat_open directly before the wrapper: the wrapper turns every
+     * failure into -1, which hides whether the lookup, the size check or the
+     * directory walk is the one refusing.
+     */
+    {
+        fat_file probe_file;
+        int probe_rc;
+
+        probe_file.size = 0u;
+        probe_rc = fat_open(&g_volume.volume, H700_SHIM_PAYLOAD_PATH, &probe_file);
+        sd_emit(0, "SHIM_RAW_OPEN", (uint32_t)probe_rc);
+        sd_emit(0, "SHIM_RAW_SIZE", probe_rc == 0 ? probe_file.size : 0u);
+        sd_emit(0, "SHIM_DATA_START", g_volume.volume.data_start);
+        sd_emit(0, "SHIM_ROOT_CLUS", g_volume.volume.root_cluster);
+    }
+
     if (h700_shim_fat_source_open(&g_source, &g_volume,
                                   H700_SHIM_PAYLOAD_PATH) != 0) {
+        extern unsigned fat_ro_raw_calls;
+
+        sd_emit(0, "SHIM_RAW_CALLS", fat_ro_raw_calls);
         sd_emit(0, "SHIM_STACK_LOW", stack_low_water());
         sd_puts("H700_SHIM_OPEN_FAIL\n");
         return -1;
