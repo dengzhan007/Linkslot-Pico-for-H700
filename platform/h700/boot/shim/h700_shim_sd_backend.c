@@ -93,36 +93,73 @@ static void sd_block_write32(void *context, uint32_t offset, uint32_t value)
 }
 
 /*
- * Time base. Every wait loop polls time_ms() and every poll calls delay_us(),
- * so a counter that does not advance turns a timeout into an infinite loop.
- * The tick below always advances; the architectural counter is only reported.
+ * Time base.
+ *
+ * Every wait loop polls time_ms() and every poll calls delay_us(), so the two
+ * must agree on real time or a timeout fires too early (or never). The previous
+ * version advanced one millisecond per 10 µs poll, which compressed a 500 ms
+ * command timeout into about 5 ms of real time: two reads completed, the third
+ * timed out, and the directory walk ended after two records.
+ *
+ * CNTPCT is preferred because it is real wall-clock; the earlier hang blamed on
+ * it was actually the stub __aeabi_uldivmod returning zero for the 64-bit
+ * division. That stub is now a real divider, so the counter is usable again. If
+ * the counter does not advance, the fallback accumulates microseconds instead
+ * of milliseconds.
  */
-static volatile uint32_t g_shim_ms_tick;
+static volatile uint32_t g_fallback_us;
+static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
 
-static uint32_t sd_cntpct_low(void)
+static uint64_t sd_cntpct(void)
 {
     uint32_t low;
     uint32_t high;
 
     __asm__ volatile("mrrc p15, 0, %0, %1, c14" : "=r"(low), "=r"(high));
-    return low;
+    return ((uint64_t)high << 32) | (uint64_t)low;
+}
+
+static uint32_t sd_cntpct_low(void)
+{
+    return (uint32_t)sd_cntpct();
+}
+
+static void sd_time_init(void)
+{
+    uint64_t start = sd_cntpct();
+    volatile uint32_t spin;
+
+    for (spin = 0u; spin < 200000u; ++spin)
+        __asm__ volatile("nop");
+    g_time_mode = (sd_cntpct() != start) ? 1u : 2u;
 }
 
 static uint64_t sd_time_ms(void *context)
 {
     (void)context;
-    return (uint64_t)g_shim_ms_tick;
+    if (g_time_mode == 1u)
+        return sd_cntpct() / (uint64_t)(H700_SHIM_CNTFRQ_HZ / 1000u);
+    return (uint64_t)(g_fallback_us / 1000u);
 }
 
 static void sd_delay_us(void *context, uint32_t microseconds)
 {
-    volatile uint32_t index;
-    uint32_t loops = microseconds * 12u + 12u;
-
     (void)context;
-    for (index = 0u; index < loops; ++index)
-        __asm__ volatile("nop");
-    g_shim_ms_tick += (microseconds + 999u) / 1000u;
+    if (g_time_mode == 1u) {
+        uint64_t start = sd_cntpct();
+        uint64_t ticks = (uint64_t)microseconds *
+                         (uint64_t)(H700_SHIM_CNTFRQ_HZ / 1000000u);
+
+        while ((sd_cntpct() - start) < ticks)
+            ;
+    } else {
+        volatile uint32_t index;
+        uint32_t loops = microseconds * 12u + 12u;
+
+        for (index = 0u; index < loops; ++index)
+            __asm__ volatile("nop");
+    }
+    g_fallback_us += microseconds;
 }
 
 static void sd_barrier(void *context)
@@ -174,6 +211,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     (void)source;
 
     stack_paint();
+    sd_time_init();
+    sd_emit(0, "SHIM_TIME_MODE", g_time_mode);
 
     mmc_io.context = &g_mmc_base;
     mmc_io.read32 = sd_block_read32;
