@@ -269,6 +269,17 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                                                  &device,
                                                  H700_SHIM_BOOT_PARTITION_LBA,
                                                  H700_SHIM_BOOT_PARTITION_SECTORS);
+    /* Stack headroom evidence: .stack sits above .bss and grows down, so a
+     * small gap means a deep call corrupted globals (which is one way a mount
+     * can return -1 with a perfectly valid VBR). */
+    {
+        extern char __bss_end[];
+        uint32_t sp;
+
+        __asm__ volatile("mov %0, sp" : "=r"(sp));
+        sd_emit(0, "SHIM_BSS_END", (uint32_t)(uintptr_t)__bss_end);
+        sd_emit(0, "SHIM_SP_NOW", sp);
+    }
     sd_emit(0, "SHIM_MOUNT_RESULT", (uint32_t)result);
     if (result != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");
