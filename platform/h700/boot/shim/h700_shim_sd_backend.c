@@ -270,11 +270,34 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_emit(0, "SHIM_ROOT_CLUS", g_volume.volume.root_cluster);
     }
 
+    /*
+     * Block-layer self test: the directory walk stopped after two records,
+     * which means the third read of the same sector failed. Reading the same
+     * LBA four times in a row separates a repeat-read bug from a FAT bug.
+     */
+    {
+        static uint32_t probe[128];
+        int i;
+
+        for (i = 0; i < 4; ++i) {
+            unsigned got = h700_sunxi_mmc_fat_read(&device,
+                                                   g_volume.volume.data_start,
+                                                   1u, probe);
+            sd_emit(0, "SHIM_RD_I", (uint32_t)i);
+            sd_emit(0, "SHIM_RD_GOT", (uint32_t)got);
+            sd_emit(0, "SHIM_RD_W0", got == 1u ? probe[0] : 0u);
+        }
+    }
+
     if (h700_shim_fat_source_open(&g_source, &g_volume,
                                   H700_SHIM_PAYLOAD_PATH) != 0) {
         extern unsigned fat_ro_raw_calls;
+        extern unsigned fat_ro_read_calls, fat_ro_read_fails, fat_ro_read_last_lba;
 
         sd_emit(0, "SHIM_RAW_CALLS", fat_ro_raw_calls);
+        sd_emit(0, "SHIM_FAT_RD_CALLS", fat_ro_read_calls);
+        sd_emit(0, "SHIM_FAT_RD_FAILS", fat_ro_read_fails);
+        sd_emit(0, "SHIM_FAT_RD_LBA", fat_ro_read_last_lba);
         {
             fat_dir listing;
             fat_dirent entry;

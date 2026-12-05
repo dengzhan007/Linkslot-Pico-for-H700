@@ -15,6 +15,8 @@ int fat_ro_open_rc;
 unsigned fat_ro_raw_calls, fat_ro_raw_rc, fat_ro_raw_b0;
 unsigned fat_ro_dir_cluster, fat_ro_dir_root_left, fat_ro_dir_total_clus;
 unsigned fat_ro_probe_mounted, fat_ro_probe_exfat, fat_ro_probe_first_clus;
+/* Diagnostic only: sector reads attempted by the FAT layer and the last failure. */
+unsigned fat_ro_read_calls, fat_ro_read_fails, fat_ro_read_last_lba;
 
 /* Diagnostic entry point: walk one raw record without going through
  * fat_readdir, so a fault in that wrapper cannot hide the walker's behaviour. */
@@ -50,7 +52,13 @@ static uint32_t rd32(const uint8_t *p)
 /* read one 512B sector into the caller's buffer: each reader has its own, so threads reading the
  * card at once (the menu, the card writer, the settings writer, fastboot) never share one */
 static int read_sec(fat_vol *v, uint32_t lba, uint8_t *buf)
-{ return v->rd(v->ctx, lba, 1, buf) == 1 ? 0 : -1; }
+{
+	++fat_ro_read_calls;
+	if (v->rd(v->ctx, lba, 1, buf) == 1) return 0;
+	++fat_ro_read_fails;
+	fat_ro_read_last_lba = lba;
+	return -1;
+}
 
 /* absolute LBA of data cluster N (>=2) */
 static uint32_t clus_lba(fat_vol *v, uint32_t n)
