@@ -119,14 +119,14 @@ $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
 
 if [ "$VARIANT" = "bl33" ]; then
-    # The packager expects a 512-byte multiple.
+    # Occupy the whole 32 KiB loader extent: the deployed slot is sized for it
+    # and a short image leaves the rest to whatever the packager fills in.
     python3 - "$OUT/shim.bin" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 raw = p.read_bytes()
-pad = (-len(raw)) % 512
-if pad:
-    p.write_bytes(raw + b"\0" * pad)
+assert len(raw) <= 0x8000, len(raw)
+p.write_bytes(raw + b"\0" * (0x8000 - len(raw)))
 print("bl33 image padded to %d bytes" % p.stat().st_size)
 PY
 fi
