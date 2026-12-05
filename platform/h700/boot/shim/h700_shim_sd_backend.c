@@ -165,6 +165,16 @@ static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
     sd_emit(0, "SHIM_MRD_CNT", count);
     sd_emit(0, "SHIM_MRD_ALIGN", (uint32_t)((uintptr_t)buffer & 3u));
     sd_emit(0, "SHIM_MRD_GOT", got);
+    /* Dump what the caller will parse. If these words differ from the VBR we
+     * read ourselves, the problem is the copy path, not the BPB checks. */
+    if (got == 1u && count == 1u) {
+        const uint32_t *w = (const uint32_t *)buffer;
+
+        sd_emit(0, "SHIM_MRD_W0", w[0]);
+        sd_emit(0, "SHIM_MRD_W1", w[1]);
+        sd_emit(0, "SHIM_MRD_W2", w[2]);
+        sd_emit(0, "SHIM_MRD_W3", w[3]);
+    }
     return got;
 }
 
@@ -304,6 +314,12 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_emit(0, "SHIM_SP_NOW", sp);
     }
     sd_emit(0, "SHIM_MOUNT_RESULT", (uint32_t)result);
+    /* Which check inside fat_ro refused it; 0 would mean accepted. */
+    {
+        extern int fat_ro_last_reject;
+
+        sd_emit(0, "SHIM_MOUNT_REJECT", (uint32_t)fat_ro_last_reject);
+    }
     if (result != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");
         return -1;

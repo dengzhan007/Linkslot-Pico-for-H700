@@ -2,6 +2,10 @@
 #include "fat_ro.h"
 #include "fat_exfat.h"
 
+/* Diagnostic only: the last check that refused a mount, 0 when accepted.
+ * Declared before parse_bpb(), which sets it at every checkpoint. */
+int fat_ro_last_reject;
+
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
 { unsigned char *dp = d; const unsigned char *sp = s; while (n--) *dp++ = *sp++; }
@@ -51,10 +55,12 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 	uint64_t root_dir_secs, first_data, fat_entries;
 	int fat32 = (fatsz16 == 0);
 
+	fat_ro_last_reject = 11;
 	if (bps != 512u || spc == 0u || (spc & (spc - 1u)) != 0u ||
 	    reserved == 0u || nfats == 0u || nfats > 2u)
 		return -1;
 
+	fat_ro_last_reject = 12;
 	if (fat32) {
 		fatsz = rd32(b + 0x24);
 		if (root_ents != 0u)
@@ -63,6 +69,7 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 		return -1;
 	}
 
+	fat_ro_last_reject = 13;
 	total = tot16 ? tot16 : tot32;
 	if (total == 0u || fatsz == 0u)
 		return -1;
@@ -71,11 +78,13 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 	if ((uint64_t)part_lba + total - 1u > 0xffffffffull)
 		return -1;
 
+	fat_ro_last_reject = 14;
 	root_dir_secs = ((uint64_t)root_ents * 32u + (bps - 1u)) / bps;
 	first_data = (uint64_t)reserved + (uint64_t)nfats * fatsz + root_dir_secs;
 	if (first_data >= total || first_data > 0xffffffffull)
 		return -1;
 
+	fat_ro_last_reject = 15;
 	dataclus = (uint32_t)(((uint64_t)total - first_data) / spc);
 	if (dataclus == 0u)
 		return -1;
@@ -84,10 +93,12 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 	if (fat32 && (dataclus < 4085u || dataclus > 0x0FFFFFF5u))
 		return -1; /* Keep FAT32 cluster IDs representable and out of reserved values. */
 
+	fat_ro_last_reject = 16;
 	fat_entries = ((uint64_t)fatsz * 512u) / (fat32 ? 4u : 2u);
 	if (fat_entries < (uint64_t)dataclus + 2u)
 		return -1;
 
+	fat_ro_last_reject = 17;
 	if (fat32) {
 		root_cluster = rd32(b + 0x2C);
 		if (root_cluster < 2u || (uint64_t)root_cluster >= (uint64_t)dataclus + 2u)
@@ -115,6 +126,7 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 		v->root_start = part_lba + reserved + (uint32_t)nfats * fatsz;
 		v->root_sectors = (uint32_t)root_dir_secs;
 	}
+	fat_ro_last_reject = 0;
 	return 0;
 }
 
@@ -140,16 +152,21 @@ static int try_vbr(fat_vol *v, fat_read_fn rd, void *ctx,
 {
 	uint8_t vbr[512];
 
+	fat_ro_last_reject = 1;
 	if (partition_sectors != 0u &&
 	    (uint64_t)lba + partition_sectors - 1u > 0xffffffffull)
 		return -1;
+	fat_ro_last_reject = 2;
 	if (rd(ctx, lba, 1, vbr) != 1) return -1;
+	fat_ro_last_reject = 3;
 	if (vbr[510] != 0x55 || vbr[511] != 0xAA) return -1;
+	fat_ro_last_reject = 4;
 	if (is_exfat_vbr(vbr)) {
 		if (exfat_mount(v, lba, vbr, partition_sectors) == 0) return 0;
 		s_saw_bad_exfat = 1;
 		return -4;
 	}
+	fat_ro_last_reject = 5;
 	if ((vbr[0] == 0xEB || vbr[0] == 0xE9) &&
 	    parse_bpb(v, vbr, lba, partition_sectors) == 0)
 		return 0;
