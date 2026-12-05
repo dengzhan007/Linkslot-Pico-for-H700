@@ -358,6 +358,15 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
         sd_emit(0, "SHIM_MOUNT_REJECT", (uint32_t)fat_ro_last_reject);
         sd_emit(0, "SHIM_MOUNT_TRIES", (uint32_t)fat_ro_mount_attempts);
+        {
+            extern unsigned fat_ro_trace_total, fat_ro_trace_first;
+            extern unsigned fat_ro_trace_spc, fat_ro_trace_clus;
+
+            sd_emit(0, "SHIM_TRACE_TOTAL", (uint32_t)fat_ro_trace_total);
+            sd_emit(0, "SHIM_TRACE_FIRST", (uint32_t)fat_ro_trace_first);
+            sd_emit(0, "SHIM_TRACE_SPC", (uint32_t)fat_ro_trace_spc);
+            sd_emit(0, "SHIM_TRACE_CLUS", (uint32_t)fat_ro_trace_clus);
+        }
     }
     if (result != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");

@@ -7,6 +7,8 @@
 int fat_ro_last_reject;
 /* Diagnostic only: how many try_vbr attempts ran for the last mount. */
 int fat_ro_mount_attempts;
+/* Diagnostic only: the values parse_bpb actually used for the cluster count. */
+unsigned fat_ro_trace_total, fat_ro_trace_first, fat_ro_trace_spc, fat_ro_trace_clus;
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
@@ -88,6 +90,10 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 
 	fat_ro_last_reject = 15;
 	dataclus = (uint32_t)(((uint64_t)total - first_data) / spc);
+	fat_ro_trace_total = total;
+	fat_ro_trace_first = (unsigned)first_data;
+	fat_ro_trace_spc = spc;
+	fat_ro_trace_clus = dataclus;
 	if (dataclus == 0u) {
 		fat_ro_last_reject = 151;   /* total <= first_data, or spc larger than the volume */
 		return -1;
