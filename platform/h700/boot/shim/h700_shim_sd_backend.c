@@ -167,18 +167,24 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
     sd_puts("H700_SHIM_SD_BEGIN\n");
     sd_emit(0, "SHIM_SDC0_BASE", H700_SHIM_SDC0_BASE);
+    /* A marker before every call: a hang inside a step is then distinguishable
+     * from a hang between steps, without another boot. */
+    sd_puts("H700_SHIM_SD_PIO_CLOCK\n");
     if (sunxi_h616_pio_enable_apb1_24m(&platform) != 0) {
         sd_puts("H700_SHIM_SD_PIO_CLOCK_FAIL\n");
         return -1;
     }
+    sd_puts("H700_SHIM_SD_BUS\n");
     if (sunxi_h616_sdc0_enable_bus(&platform) != 0) {
         sd_puts("H700_SHIM_SD_BUS_FAIL\n");
         return -1;
     }
+    sd_puts("H700_SHIM_SD_PINS\n");
     if (sunxi_h616_sdc0_configure_pins(&pio_io) != 0) {
         sd_puts("H700_SHIM_SD_PINS_FAIL\n");
         return -1;
     }
+    sd_puts("H700_SHIM_SD_IDENTIFY\n");
 
     host.io = &mmc_io;
     host.clock_context = &platform;

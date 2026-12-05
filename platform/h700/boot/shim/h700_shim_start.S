@@ -43,6 +43,16 @@ h700_shim_reset:
     str     r0, [r1, #0x00]
 
     ldr     sp, =h700_shim_stack_top
+    /* BL31 leaves EL1 with the MMU on and a table that only covers RAM, so the
+     * first CCU/PIO access faults (confirmed on silicon: output stopped right
+     * after SHIM_SDC0_BASE). Turn translation and caches off and run on
+     * physical addresses, which is what every register access below assumes. */
+    mrc     p15, 0, r0, c1, c0, 0
+    bic     r0, r0, #0x00000005   /* SCTLR.M | SCTLR.C */
+    mcr     p15, 0, r0, c1, c0, 0
+    isb
+    mov     r0, #77          /* 'M' */
+    bl      h700_shim_early_putc
     /* Point VBAR at this image's own table: the slot layout moves it to
      * +0x1000, and nothing upstream guarantees the register still matches. */
     ldr     r3, =h700_shim_vectors
