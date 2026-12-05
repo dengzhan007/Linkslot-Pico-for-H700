@@ -437,6 +437,19 @@ int h700_shim_platform_open(struct h700_shim_window *window,
             sd_emit(0, "SHIM_DIR_TOTALCLUS", fat_ro_dir_total_clus);
             sd_emit(0, "SHIM_SEC_PER_CLUS", (uint32_t)g_volume.volume.sec_per_clus);
             sd_emit(0, "SHIM_TOTAL_CLUS", (uint32_t)g_volume.volume.total_clusters);
+            {
+                extern int fat_ro_probe_next(fat_vol *, unsigned *, unsigned *);
+                extern unsigned fat_ro_probe_mounted, fat_ro_probe_exfat;
+                extern unsigned fat_ro_probe_first_clus;
+                unsigned probe_b0 = 0u, probe_rc = 0u;
+                int probe = fat_ro_probe_next(&g_volume.volume, &probe_b0, &probe_rc);
+
+                sd_emit(0, "SHIM_PROBE_RC", (uint32_t)probe);
+                sd_emit(0, "SHIM_PROBE_B0", probe_b0);
+                sd_emit(0, "SHIM_PROBE_MOUNTED", fat_ro_probe_mounted);
+                sd_emit(0, "SHIM_PROBE_EXFAT", fat_ro_probe_exfat);
+                sd_emit(0, "SHIM_PROBE_CLUS", fat_ro_probe_first_clus);
+            }
         }
         {
             fat_dir d;

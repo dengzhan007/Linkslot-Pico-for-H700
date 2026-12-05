@@ -14,6 +14,30 @@ int fat_ro_open_rc;
 /* Diagnostic only: how far the raw directory walker got. */
 unsigned fat_ro_raw_calls, fat_ro_raw_rc, fat_ro_raw_b0;
 unsigned fat_ro_dir_cluster, fat_ro_dir_root_left, fat_ro_dir_total_clus;
+unsigned fat_ro_probe_mounted, fat_ro_probe_exfat, fat_ro_probe_first_clus;
+
+/* Diagnostic entry point: walk one raw record without going through
+ * fat_readdir, so a fault in that wrapper cannot hide the walker's behaviour. */
+static void dir_init(fat_vol *v, fat_dir *d, uint32_t first_clus);
+static int next_raw(fat_dir *d, uint8_t out[32]);
+
+int fat_ro_probe_next(fat_vol *v, unsigned *out_b0, unsigned *out_rc)
+{
+	fat_dir d;
+	uint8_t rec[32];
+	int r;
+
+	if (v == 0)
+		return -1;
+	dir_init(v, &d, v->is_fat32 ? v->root_cluster : 0);
+	fat_ro_probe_mounted = v->mounted;
+	fat_ro_probe_exfat = v->is_exfat;
+	fat_ro_probe_first_clus = d.cluster;
+	r = next_raw(&d, rec);
+	*out_b0 = r ? rec[0] : 0u;
+	*out_rc = r ? 1u : 0u;
+	return r;
+}
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
