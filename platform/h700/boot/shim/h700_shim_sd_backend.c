@@ -174,6 +174,14 @@ static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
         sd_emit(0, "SHIM_MRD_W1", w[1]);
         sd_emit(0, "SHIM_MRD_W2", w[2]);
         sd_emit(0, "SHIM_MRD_W3", w[3]);
+        sd_emit(0, "SHIM_MRD_W4", w[4]);
+        sd_emit(0, "SHIM_MRD_W5", w[5]);
+        sd_emit(0, "SHIM_MRD_W6", w[6]);
+        sd_emit(0, "SHIM_MRD_W7", w[7]);
+        sd_emit(0, "SHIM_MRD_W8", w[8]);
+        sd_emit(0, "SHIM_MRD_W9", w[9]);
+        sd_emit(0, "SHIM_MRD_W10", w[10]);
+        sd_emit(0, "SHIM_MRD_W11", w[11]);
     }
     return got;
 }

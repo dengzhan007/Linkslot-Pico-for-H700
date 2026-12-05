@@ -86,12 +86,18 @@ static int parse_bpb(fat_vol *v, const uint8_t *b,
 
 	fat_ro_last_reject = 15;
 	dataclus = (uint32_t)(((uint64_t)total - first_data) / spc);
-	if (dataclus == 0u)
+	if (dataclus == 0u) {
+		fat_ro_last_reject = 151;   /* total <= first_data, or spc larger than the volume */
 		return -1;
-	if (!fat32 && (dataclus < 4085u || dataclus >= 65525u))
-		return -1; /* FAT12 and FAT32-shaped FAT16 layouts are unsupported. */
-	if (fat32 && (dataclus < 4085u || dataclus > 0x0FFFFFF5u))
-		return -1; /* Keep FAT32 cluster IDs representable and out of reserved values. */
+	}
+	if (!fat32 && (dataclus < 4085u || dataclus >= 65525u)) {
+		fat_ro_last_reject = 152;   /* FAT12 and FAT32-shaped FAT16 layouts are unsupported. */
+		return -1;
+	}
+	if (fat32 && (dataclus < 4085u || dataclus > 0x0FFFFFF5u)) {
+		fat_ro_last_reject = 153;   /* FAT32 cluster count outside the representable range */
+		return -1;
+	}
 
 	fat_ro_last_reject = 16;
 	fat_entries = ((uint64_t)fatsz * 512u) / (fat32 ? 4u : 2u);
