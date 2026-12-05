@@ -103,8 +103,9 @@ $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
 
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
 
-$READELF -h "$OUT/shim.elf" | grep -qi 'Entry point address: *0x4a000000' || {
-    echo "error: shim entry point is not 0x4a000000" >&2
+if [ "$VARIANT" = "payload" ]; then EXPECT_ENTRY=0x50000000; else EXPECT_ENTRY=0x4a000000; fi
+$READELF -h "$OUT/shim.elf" | grep -qi "Entry point address: *$EXPECT_ENTRY" || {
+    echo "error: entry point is not $EXPECT_ENTRY ()" >&2
     $READELF -h "$OUT/shim.elf" >&2
     exit 1
 }
@@ -129,8 +130,8 @@ if [ "$VARIANT" = "sd" ] && [ -f "$OUT/shim.map" ]; then
 fi
 printf 'P4 shim image (%s): _end=0x%x, slot use %d of %d bytes, raw %d bytes\n' \
     "$VARIANT" "$END" "$USED" "$BUDGET" "$RAW_BYTES"
-printf '{"variant":"%s","entry":"0x4a000000","used_bytes":%d,"budget_bytes":%d,"raw_bytes":%d,"out":"%s"}\n' \
-    "$VARIANT" "$USED" "$BUDGET" "$RAW_BYTES" "$OUT"
+printf '{"variant":"%s","entry":"%s","used_bytes":%d,"budget_bytes":%d,"raw_bytes":%d,"out":"%s"}\n' \
+    "$VARIANT" "$EXPECT_ENTRY" "$USED" "$BUDGET" "$RAW_BYTES" "$OUT"
 
 if [ "$USED" -gt "$BUDGET" ]; then
     echo "error: image does not fit its window ($VARIANT)" >&2

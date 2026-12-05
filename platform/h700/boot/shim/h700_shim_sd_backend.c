@@ -197,10 +197,55 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_puts("H700_SHIM_MOUNT_FAIL\n");
         return -1;
     }
+    /*
+     * Read-only evidence, all of it inside one boot:
+     *   BLOCK0          - the FAT VBR actually read through CMD17
+     *   BLOCK0_SIG      - 0x55AA, so a wrong LBA is visible immediately
+     *   CAPSULE_CRC32   - the LBA16 capsule block (P3's known-byte check)
+     * The buffer is a word array: the entry SCTLR has A=1, so a byte array
+     * cast to a struct would raise an alignment fault on this path.
+     */
+    {
+        static uint32_t block[128];
+
+        if (h700_sunxi_mmc_fat_read(&device, H700_SHIM_BOOT_PARTITION_LBA, 1u,
+                                    block) == 1u) {
+            sd_emit(0, "SHIM_BLOCK0", block[0]);
+            sd_emit(0, "SHIM_BLOCK0_SIG", block[127] >> 16);
+        } else {
+            sd_puts("H700_SHIM_BLOCK0_READ_FAIL\n");
+        }
+
+        if (h700_sunxi_mmc_fat_read(&device, 16u, 1u, block) == 1u) {
+            sd_emit(0, "SHIM_CAPSULE_CRC32",
+                    h700_shim_crc32(0u, block, 512u));
+        } else {
+            sd_puts("H700_SHIM_CAPSULE_READ_FAIL\n");
+        }
+    }
+
     if (h700_shim_fat_source_open(&g_source, &g_volume,
                                   H700_SHIM_PAYLOAD_PATH) != 0) {
         sd_puts("H700_SHIM_OPEN_FAIL\n");
         return -1;
+    }
+
+    /*
+     * Header words of the payload, printed before the loader validates them, so
+     * a mismatch is visible even when the loader refuses to jump.
+     */
+    sd_emit(0, "SHIM_FILE_BYTES", g_source.source.size(g_source.source.context));
+    {
+        static uint32_t header[16];
+
+        if (g_source.source.read_at(g_source.source.context, 0u, header, 64u) == 0) {
+            sd_emit(0, "SHIM_HDR_MAGIC", header[0]);
+            sd_emit(0, "SHIM_HDR_LOAD", header[4]);
+            sd_emit(0, "SHIM_HDR_LEN", header[5]);
+            sd_emit(0, "SHIM_HDR_ENTRY", header[6]);
+        } else {
+            sd_puts("H700_SHIM_HDR_READ_FAIL\n");
+        }
     }
 
     window->base = H700_SHIM_WINDOW_BASE;
