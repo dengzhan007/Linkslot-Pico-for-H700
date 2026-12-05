@@ -94,7 +94,7 @@ fi
 
 $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
     -Wl,-T,"$ROOT/platform/h700/boot/shim/h700_shim_image.ld" \
-    -Wl,--gc-sections -Wl,-e,h700_shim_vectors \
+    -Wl,--gc-sections -Wl,--noinhibit-exec -Wl,-e,h700_shim_vectors \
     $OBJECTS -o "$OUT/shim.elf"
 
 $OBJCOPY -O binary "$OUT/shim.elf" "$OUT/shim.bin"
