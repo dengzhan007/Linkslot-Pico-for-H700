@@ -9,6 +9,9 @@ on:
       - "scripts/audit-h700-shim-size.sh"
       - "scripts/build-h700-shim-image.sh"
       - "platform/h700/boot/shim/h700_shim_sd_backend.c"
+      - "platform/h700/boot/shim/h700_payload_demo_main.c"
+      - "platform/h700/boot/shim/h700_payload_image.ld"
+      - "platform/h700/boot/h700_shim_layout.h"
       - "scripts/build-h700-shim-package.sh"
       - "scripts/test-h700-shim-entry-unicorn.py"
       - "scripts/test-h700-cpu-performance-policy.sh"
@@ -101,6 +104,9 @@ on:
       - "scripts/audit-h700-shim-size.sh"
       - "scripts/build-h700-shim-image.sh"
       - "platform/h700/boot/shim/h700_shim_sd_backend.c"
+      - "platform/h700/boot/shim/h700_payload_demo_main.c"
+      - "platform/h700/boot/shim/h700_payload_image.ld"
+      - "platform/h700/boot/h700_shim_layout.h"
       - "scripts/build-h700-shim-package.sh"
       - "scripts/test-h700-shim-entry-unicorn.py"
       - "scripts/test-h700-cpu-performance-service.sh"
@@ -319,6 +325,7 @@ jobs:
           sh scripts/build-h700-shim-image.sh --out build/shim-demo --demo
           sh scripts/build-h700-shim-image.sh --out build/shim-b-demo --b-demo
           sh scripts/build-h700-shim-image.sh --out build/shim-sd --sd
+          sh scripts/build-h700-shim-image.sh --out build/shim-payload --payload
       - name: Verify the AArch32 IRQ entry and bridge
         run: sh scripts/test-h700-irq-vector.sh
       - name: Verify the VBAR contract and AArch32 mcr/mrc

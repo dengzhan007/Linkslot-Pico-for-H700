@@ -14,6 +14,7 @@ while [ $# -gt 0 ]; do
         --demo) VARIANT="demo"; shift ;;
         --b-demo) VARIANT="b-demo"; shift ;;
         --sd) VARIANT="sd"; shift ;;
+        --payload) VARIANT="payload"; shift ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -38,7 +39,10 @@ INC="-I$ROOT/platform/h700 -I$ROOT/platform/h700/boot -I$ROOT/platform/h700/runt
 $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_start.S" -o "$OUT/start.o"
 $CC $CFLAGS $INC -c "$ROOT/platform/h700/uart0_inherited.c" -o "$OUT/uart.o"
 
-if [ "$VARIANT" = "b-demo" ]; then
+if [ "$VARIANT" = "payload" ]; then
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_payload_demo_main.c" -o "$OUT/main.o"
+    OBJECTS="$OUT/start.o $OUT/main.o $OUT/uart.o"
+elif [ "$VARIANT" = "b-demo" ]; then
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_b_demo_main.c" -o "$OUT/main.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/runtime/h700_arch_timer_deadline.c" -o "$OUT/timer.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/arch/h700_gicv2.c" -o "$OUT/gic.o"
@@ -93,7 +97,7 @@ fi
 
 $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
     -Wl,-Map,"$OUT/shim.map" \
-    -Wl,-T,"$ROOT/platform/h700/boot/shim/h700_shim_image.ld" \
+    -Wl,-T,"$ROOT/platform/h700/boot/shim/$( [ "$VARIANT" = "payload" ] && echo h700_payload_image.ld || echo h700_shim_image.ld )" \
     -Wl,--gc-sections -Wl,--icf=all -flto -Wl,--noinhibit-exec -Wl,-e,h700_shim_vectors \
     $OBJECTS -o "$OUT/shim.elf"
 
@@ -108,8 +112,14 @@ $READELF -h "$OUT/shim.elf" | grep -qi 'Entry point address: *0x4a000000' || {
 END_HEX="$($NM "$OUT/shim.elf" | awk '$3=="_end"{print $1}')"
 [ -n "$END_HEX" ] || { echo "error: _end not found" >&2; exit 2; }
 END=$((0x$END_HEX))
-USED=$((END - 0x4a000000))
-BUDGET=$((0x4a008000 - 0x4a000000))
+# The payload variant lives in the 2 MiB shim window, not the 32 KiB slot.
+if [ "$VARIANT" = "payload" ]; then
+    USED=$((END - 0x50000000))
+    BUDGET=$((0x50200000 - 0x50000000))
+else
+    USED=$((END - 0x4a000000))
+    BUDGET=$((0x4a008000 - 0x4a000000))
+fi
 RAW_BYTES=$(wc -c < "$OUT/shim.bin" | tr -d ' ')
 
 if [ "$VARIANT" = "sd" ] && [ -f "$OUT/shim.map" ]; then
@@ -123,6 +133,6 @@ printf '{"variant":"%s","entry":"0x4a000000","used_bytes":%d,"budget_bytes":%d,"
     "$VARIANT" "$USED" "$BUDGET" "$RAW_BYTES" "$OUT"
 
 if [ "$USED" -gt "$BUDGET" ]; then
-    echo "error: image does not fit the 32 KiB BL33 slot" >&2
+    echo "error: image does not fit its window ($VARIANT)" >&2
     exit 1
 fi
