@@ -425,6 +425,20 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
         sd_emit(0, "SHIM_OPEN_RC", (uint32_t)fat_ro_open_rc);
         {
+            extern unsigned fat_ro_raw_calls, fat_ro_raw_rc, fat_ro_raw_b0;
+            extern unsigned fat_ro_dir_cluster, fat_ro_dir_root_left;
+            extern unsigned fat_ro_dir_total_clus;
+
+            sd_emit(0, "SHIM_RAW_CALLS", fat_ro_raw_calls);
+            sd_emit(0, "SHIM_RAW_RC", fat_ro_raw_rc);
+            sd_emit(0, "SHIM_RAW_B0", fat_ro_raw_b0);
+            sd_emit(0, "SHIM_DIR_CLUSTER", fat_ro_dir_cluster);
+            sd_emit(0, "SHIM_DIR_ROOTLEFT", fat_ro_dir_root_left);
+            sd_emit(0, "SHIM_DIR_TOTALCLUS", fat_ro_dir_total_clus);
+            sd_emit(0, "SHIM_SEC_PER_CLUS", (uint32_t)g_volume.volume.sec_per_clus);
+            sd_emit(0, "SHIM_TOTAL_CLUS", (uint32_t)g_volume.volume.total_clusters);
+        }
+        {
             fat_dir d;
             fat_dirent e;
             int shown = 0;

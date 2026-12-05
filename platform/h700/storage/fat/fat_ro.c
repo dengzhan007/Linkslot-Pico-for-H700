@@ -11,6 +11,9 @@ int fat_ro_mount_attempts;
 unsigned fat_ro_trace_total, fat_ro_trace_first, fat_ro_trace_spc, fat_ro_trace_clus;
 /* Diagnostic only: why fat_open refused the path (0 ok, -2 opendir, -3 not found). */
 int fat_ro_open_rc;
+/* Diagnostic only: how far the raw directory walker got. */
+unsigned fat_ro_raw_calls, fat_ro_raw_rc, fat_ro_raw_b0;
+unsigned fat_ro_dir_cluster, fat_ro_dir_root_left, fat_ro_dir_total_clus;
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
@@ -351,6 +354,11 @@ static int next_raw(fat_dir *d, uint8_t out[32])
 {
 	fat_vol *v = d->v;
 	uint8_t sb[512];
+
+	++fat_ro_raw_calls;
+	fat_ro_dir_cluster = d->cluster;
+	fat_ro_dir_root_left = d->root_left;
+	fat_ro_dir_total_clus = v->total_clusters;
 	for (;;) {
 		uint32_t lba;
 		if (d->end) return 0;
@@ -378,6 +386,8 @@ static int next_raw(fat_dir *d, uint8_t out[32])
 				}
 			}
 			if (rec[0] == 0x00) { d->end = 1; return 0; }   /* end of dir */
+			fat_ro_raw_b0 = rec[0];
+			fat_ro_raw_rc = 1;
 			fr_memcpy(out, rec, 32);
 			return 1;
 		}
