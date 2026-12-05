@@ -13,6 +13,7 @@ while [ $# -gt 0 ]; do
         --out) OUT="$2"; shift 2 ;;
         --demo) VARIANT="demo"; shift ;;
         --b-demo) VARIANT="b-demo"; shift ;;
+        --sd) VARIANT="sd"; shift ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -55,6 +56,22 @@ else
     if [ "$VARIANT" = "demo" ]; then
         $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_demo_source.c" -o "$OUT/demo.o"
         OBJECTS="$OBJECTS $OUT/demo.o"
+    fi
+    if [ "$VARIANT" = "sd" ]; then
+        # Real board backend: SDC0 identify inside the shim image. The SD
+        # sources need their own include dir and the freestanding memory
+        # primitives the LK link also uses.
+        SDINC="-I$ROOT/platform/h700/storage/mmc -I$ROOT/platform/h700/runtime"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/boot/shim/h700_shim_sd_backend.c" -o "$OUT/sd_backend.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_card_init.c" -o "$OUT/sd_init.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_cid.c" -o "$OUT/sd_cid.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_sd_csd.c" -o "$OUT/sd_csd.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_h616_sdc0_platform.c" -o "$OUT/sd_platform.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_h616_sdc0_pins.c" -o "$OUT/sd_pins.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_clock.c" -o "$OUT/sd_clock.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/storage/mmc/sunxi_mmc_module_clock.c" -o "$OUT/sd_module_clock.o"
+        $CC $CFLAGS $INC $SDINC -c "$ROOT/platform/h700/runtime/h700_freestanding_mem.c" -o "$OUT/sd_mem.o"
+        OBJECTS="$OBJECTS $OUT/sd_backend.o $OUT/sd_init.o $OUT/sd_cid.o $OUT/sd_csd.o $OUT/sd_platform.o $OUT/sd_pins.o $OUT/sd_clock.o $OUT/sd_module_clock.o $OUT/sd_mem.o"
     fi
 fi
 
