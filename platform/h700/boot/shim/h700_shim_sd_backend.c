@@ -158,8 +158,8 @@ static void sd_emit(void *context, const char *tag, uint32_t value)
 static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
                                    uint32_t count, void *buffer)
 {
-    uint32_t got = h700_sunxi_mmc_fat_read(
-        (const struct h700_sunxi_mmc_block_device *)context, lba, count, buffer);
+    /* The reader's first parameter is void *, so no cast is needed here. */
+    uint32_t got = h700_sunxi_mmc_fat_read(context, lba, count, buffer);
 
     sd_emit(0, "SHIM_MRD_LBA", lba);
     sd_emit(0, "SHIM_MRD_CNT", count);
