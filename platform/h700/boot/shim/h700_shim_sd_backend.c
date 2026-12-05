@@ -200,7 +200,8 @@ static uint32_t sd_fat_read_logged(void *context, uint32_t lba,
                                ((uint32_t)v[38] << 16) | ((uint32_t)v[39] << 24);
             uint32_t total = tot16 ? tot16 : tot32;
             uint32_t fatsz = fatsz16 ? fatsz16 : fatsz32;
-            uint32_t first = rsvd + nfats * fatsz;
+            uint32_t root_dir_secs = (root_ents * 32u + (bps - 1u)) / bps;
+            uint32_t first = rsvd + nfats * fatsz + root_dir_secs;
 
             sd_emit(0, "SHIM_CALC_BPS", bps);
             sd_emit(0, "SHIM_CALC_SPC", spc);
