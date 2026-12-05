@@ -351,6 +351,24 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_emit(0, "SHIM_SP_NOW", sp);
     }
     sd_emit(0, "SHIM_MOUNT_RESULT", (uint32_t)result);
+    /* Volume shape and a direct read of the root directory sector. If the read
+     * returns the label entry, the directory walker is at fault; if it fails,
+     * the block path is. */
+    if (result == 0) {
+        static uint32_t dir_words[128];
+
+        sd_emit(0, "SHIM_IS_FAT32", (uint32_t)g_volume.volume.is_fat32);
+        sd_emit(0, "SHIM_ROOT_CLUS", g_volume.volume.root_cluster);
+        sd_emit(0, "SHIM_DATA_START", g_volume.volume.data_start);
+        if (h700_sunxi_mmc_fat_read(&device, g_volume.volume.data_start, 1u,
+                                    dir_words) == 1u) {
+            sd_emit(0, "SHIM_DIR_W0", dir_words[0]);
+            sd_emit(0, "SHIM_DIR_W1", dir_words[1]);
+            sd_emit(0, "SHIM_DIR_W2", dir_words[2]);
+        } else {
+            sd_puts("H700_SHIM_DIR_READ_FAIL\n");
+        }
+    }
     /* Which check inside fat_ro refused it; 0 would mean accepted. */
     {
         extern int fat_ro_last_reject;
