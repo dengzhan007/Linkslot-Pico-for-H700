@@ -93,6 +93,7 @@ else
 fi
 
 $CC --target=arm-none-eabi -nostdlib -fuse-ld=lld \
+    -Wl,-Map,"$OUT/shim.map" \
     -Wl,-T,"$ROOT/platform/h700/boot/shim/h700_shim_image.ld" \
     -Wl,--gc-sections -Wl,--icf=all -flto -Wl,--noinhibit-exec -Wl,-e,h700_shim_vectors \
     $OBJECTS -o "$OUT/shim.elf"
@@ -112,6 +113,11 @@ USED=$((END - 0x4a000000))
 BUDGET=$((0x4a008000 - 0x4a000000))
 RAW_BYTES=$(wc -c < "$OUT/shim.bin" | tr -d ' ')
 
+if [ "$VARIANT" = "sd" ] && [ -f "$OUT/shim.map" ]; then
+    echo "--- largest inputs (sd) ---"
+    awk '/^ \./{obj=$0} /^ +0x[0-9a-f]+ +0x[0-9a-f]+/{ }' "$OUT/shim.map" >/dev/null 2>&1 || true
+    grep -oE '0x[0-9a-f]{4,} +[A-Za-z0-9_.-]+\.o' "$OUT/shim.map" | sort -k1 -r | head -8 || true
+fi
 printf 'P4 shim image (%s): _end=0x%x, slot use %d of %d bytes, raw %d bytes\n' \
     "$VARIANT" "$END" "$USED" "$BUDGET" "$RAW_BYTES"
 printf '{"variant":"%s","entry":"0x4a000000","used_bytes":%d,"budget_bytes":%d,"raw_bytes":%d,"out":"%s"}\n' \
