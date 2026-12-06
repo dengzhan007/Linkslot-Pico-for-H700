@@ -393,6 +393,10 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                 clock_result = 0;
         }
         sd_emit(0, "SHIM_SD_DATA_CLOCK", (uint32_t)clock_result);
+        /* Read the CCU divider back as well: CLKCR only proves the controller
+         * side of the tree, not what the module clock actually selects. */
+        sd_emit(0, "SHIM_CCU_MMC0_CFG",
+                ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
         /* Readback: reveals whether the divider field really returned to /1
          * and whether the card clock stayed enabled after the update. */
         sd_emit(0, "SHIM_CLKCR_AFTER",
