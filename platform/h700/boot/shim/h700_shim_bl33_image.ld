@@ -27,7 +27,7 @@ SECTIONS
 
     .stack (NOLOAD) : ALIGN(8)
     {
-        . = . + 0x2400;          /* 9 KiB: mount leaves ~1.1 KiB in 8 KiB, not enough for open */
+        . = . + 0x2300;          /* 8.75 KiB: measured depth is ~3.2 KiB; 256 B back to code */
         h700_shim_stack_top = .;
     }
 
