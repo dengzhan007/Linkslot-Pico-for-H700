@@ -193,6 +193,44 @@ static uint32_t stack_low_water(void)
     return (uint32_t)(uintptr_t)p;
 }
 
+/*
+ * Read-path instrumentation. The loader's read_at is wrapped so a short read
+ * reports the call index, the offset/length it asked for, what it got, and the
+ * last sector command the adapter issued. Without those, a failure only says
+ * "read-failed" and the next image has to guess.
+ */
+static uint32_t g_ra_calls;
+static uint32_t g_io_lba;
+static uint32_t g_io_count;
+static uint32_t g_io_ok;
+
+void h700_mmc_read_probe(uint32_t lba, uint32_t count, int ok)
+{
+    g_io_lba = lba;
+    g_io_count = count;
+    g_io_ok = (uint32_t)(ok != 0);
+}
+
+static int shim_counted_read_at(void *context, uint32_t offset, void *destination,
+                                uint32_t length)
+{
+    uint32_t got;
+
+    ++g_ra_calls;
+    got = fat_read((fat_file *)context, offset, destination, length);
+    if (got != length) {
+        sd_emit(0, "SHIM_RA_CALLS", g_ra_calls);
+        sd_emit(0, "SHIM_RA_OFF", offset);
+        sd_emit(0, "SHIM_RA_LEN", length);
+        sd_emit(0, "SHIM_RA_GOT", got);
+        sd_emit(0, "SHIM_IO_LBA", g_io_lba);
+        sd_emit(0, "SHIM_IO_COUNT", g_io_count);
+        sd_emit(0, "SHIM_IO_OK", g_io_ok);
+        return -1;
+    }
+    return 0;
+}
+
 int h700_shim_platform_open(struct h700_shim_window *window,
                             struct h700_shim_source *source)
 {
@@ -369,6 +407,10 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_puts("H700_SHIM_OPEN_FAIL\n");
         return -1;
     }
+
+    /* Route the loader's reads through the instrumented wrapper. The open path
+     * above is unchanged; only the loader's view is wrapped. */
+    g_source.source.read_at = shim_counted_read_at;
 
     /* Header words before the loader validates them, so a mismatch is visible
      * even when the loader refuses to jump. */

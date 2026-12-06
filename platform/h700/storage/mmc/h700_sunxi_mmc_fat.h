@@ -32,4 +32,11 @@ int h700_sunxi_mmc_fat_mount_gpt_partition(
     fat_vol *volume,
     const struct h700_gpt_partition *partition);
 
+/*
+ * Observation hook for every sector command the adapter issues. Weak no-op by
+ * default; a backend can record the last command so a failed FAT read can name
+ * the LBA that actually failed instead of only reporting "read-failed".
+ */
+void h700_mmc_read_probe(uint32_t lba, uint32_t count, int ok);
+
 #endif /* H700_SUNXI_MMC_FAT_H */

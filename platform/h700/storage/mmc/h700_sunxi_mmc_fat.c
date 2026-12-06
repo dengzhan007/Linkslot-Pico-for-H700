@@ -11,6 +11,13 @@ static void copy_bytes(uint8_t *destination,
         destination[i] = source[i];
 }
 
+__attribute__((weak)) void h700_mmc_read_probe(uint32_t lba, uint32_t count, int ok)
+{
+    (void)lba;
+    (void)count;
+    (void)ok;
+}
+
 unsigned h700_sunxi_mmc_fat_read(
     void *context,
     uint32_t lba,
@@ -54,6 +61,8 @@ unsigned h700_sunxi_mmc_fat_read(
             result = sunxi_mmc_read_blocks(
                 &device->host, (uint64_t)lba + completed, chunk,
                 target, (size_t)chunk * SUNXI_MMC_PIO_SECTOR_SIZE, 0);
+            h700_mmc_read_probe((uint32_t)(lba + completed), chunk,
+                                result == SUNXI_MMC_READ_OK);
             if (result != SUNXI_MMC_READ_OK)
                 break;
             completed += chunk;
@@ -66,6 +75,8 @@ unsigned h700_sunxi_mmc_fat_read(
             result = sunxi_mmc_read_sector(
                 &device->host, (uint64_t)lba + completed,
                 sector, sizeof(sector), 0);
+            h700_mmc_read_probe((uint32_t)(lba + completed), 1u,
+                                result == SUNXI_MMC_READ_OK);
             if (result != SUNXI_MMC_READ_OK)
                 break;
             copy_bytes(target, sector, SUNXI_MMC_PIO_SECTOR_SIZE);
