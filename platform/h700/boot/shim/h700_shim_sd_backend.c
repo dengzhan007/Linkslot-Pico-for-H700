@@ -415,9 +415,6 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                 mhz = 24u;
             sd_emit(0, "SHIM_PLL1_CFG", pll1);
             sd_emit(0, "SHIM_CPU_AXI_CFG", axi);
-            sd_emit(0, "SHIM_CPUX_MUX", mux);
-            sd_emit(0, "SHIM_PLL1_N", n);
-            sd_emit(0, "SHIM_PLL1_P", p);
             sd_emit(0, "SHIM_CPUX_MHZ", mhz);
         }
         /* SCTLR tells whether the core is even running with caches and MMU on:
@@ -428,9 +425,6 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
             __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
             sd_emit(0, "SHIM_SCTLR", sctlr);
-            sd_emit(0, "SHIM_SCTLR_MMU", (sctlr >> 0) & 1u);
-            sd_emit(0, "SHIM_SCTLR_DCACHE", (sctlr >> 2) & 1u);
-            sd_emit(0, "SHIM_SCTLR_ICACHE", (sctlr >> 12) & 1u);
         }
         /* Fixed iteration count, small enough to keep the boot near a second
          * even on a very slow core. */
@@ -450,7 +444,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                 spin = spin + 1u;
             sd_emit(0, "SHIM_CPU_CAL_ITERS", SHIM_CPU_CAL_ITERS);
             sd_emit(0, "SHIM_CPU_CAL_CNT", sd_cntpct_low() - t0);
-            sd_emit(0, "SHIM_CPU_CAL_TAIL", spin);
+            (void)spin;
         }
         /* Readback: reveals whether the divider field really returned to /1
          * and whether the card clock stayed enabled after the update. */
