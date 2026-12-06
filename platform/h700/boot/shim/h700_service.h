@@ -52,6 +52,7 @@ struct h700_service_io {
 struct h700_service {
     uint32_t start;
     uint32_t last_feed;
+    uint32_t last_beat;
     uint32_t feeds;
     uint32_t frames_ok;
     uint32_t frames_bad;
@@ -69,6 +70,17 @@ void h700_service_rx_byte(struct h700_service *service,
                           const struct h700_service_io *io, uint8_t byte);
 void h700_service_poll_wdt(struct h700_service *service,
                            const struct h700_service_io *io);
+
+/*
+ * One iteration of the product loop: schedule the watchdog, drain every
+ * available RX byte through the parser, and report when `beat_ticks` reloads
+ * have elapsed. `rx` returns 1 with a byte, 0 when empty (same contract as the
+ * UART helper). Returns 1 on a heartbeat iteration, 0 otherwise.
+ */
+int h700_service_step(struct h700_service *service,
+                      const struct h700_service_io *io,
+                      int (*rx)(void *ctx, uint8_t *byte), void *rx_ctx,
+                      uint32_t beat_ticks);
 uint16_t h700_service_crc16(const uint8_t *data, uint32_t length);
 
 #endif /* H700_SERVICE_H */

@@ -77,6 +77,20 @@ static const struct h700_service_io g_io = {
     0, tx, now, period, read32, write32
 };
 
+/* Byte source for the interleaved loop: a plain queue the parser drains. */
+static uint8_t g_queue[256];
+static unsigned g_q_len;
+static unsigned g_q_pos;
+
+static int fake_rx(void *ctx, uint8_t *byte)
+{
+    (void)ctx;
+    if (g_q_pos >= g_q_len)
+        return 0;
+    *byte = g_queue[g_q_pos++];
+    return 1;
+}
+
 static void reset_world(void)
 {
     g_now = 0u;
@@ -343,6 +357,42 @@ int main(void)
     if (g_reloads != 3600u || g_stray_writes != 0u) {
         printf("FAIL: 30-minute schedule\n");
         return 1;
+    }
+
+    /* 10. Thirty minutes with commands interleaved, through the real step(). */
+    {
+        unsigned responses = 0u;
+        unsigned beats = 0u;
+        unsigned injected = 0u;
+        unsigned round;
+
+        reset_world();
+        h700_service_init(&service, g_now);
+        g_q_len = 0u;
+        g_q_pos = 0u;
+
+        for (round = 0u; round < 3600u; ++round) {
+            g_now += PERIOD;
+            if (round % 300u == 0u) {
+                uint8_t ping[16];
+                unsigned n2 = build_frame(ping, H700_CMD_PING, 0, 0u);
+                unsigned k;
+
+                for (k = 0u; k < n2 && g_q_len < sizeof g_queue; ++k)
+                    g_queue[g_q_len++] = ping[k];
+                ++injected;
+            }
+            if (h700_service_step(&service, &g_io, fake_rx, 0, 60u) != 0)
+                ++beats;
+            g_tx_len = 0u; /* keep the capture buffer bounded */
+        }
+        responses = service.frames_ok;
+        printf("interleaved: reloads=%u beats=%u injected=%u frames_ok=%u\n",
+               g_reloads, beats, injected, responses);
+        if (g_reloads != 3600u || beats != 60u || responses != injected) {
+            printf("FAIL: interleaved 30-minute run\n");
+            return 1;
+        }
     }
 
     printf("PASS: protocol matrix and 30-minute watchdog schedule\n");

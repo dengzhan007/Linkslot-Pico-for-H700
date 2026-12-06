@@ -1,19 +1,23 @@
 /*
- * P4 payload v3: verified load has handed control here. This image runs for
- * five minutes while reloading the inherited watchdog once per 0.5 s tick, and
- * timestamps every tick from CNTPCT so the capture measures real time rather
- * than a loop count.
+ * P4 payload v4: the product loop skeleton.
  *
- * The policy and pacing live in h700_payload_wdt.c so the host can run the same
- * code against fakes; this file only supplies MMIO and UART.
+ * The verified load has handed control here. From this point the image runs
+ * indefinitely: the service loop reloads the inherited watchdog every 0.5 s,
+ * drains commands from UART0, and emits a heartbeat every 30 s. A five-minute
+ * marker stays so the earlier milestone is still observable.
+ *
+ * Protocol and scheduling live in h700_service.c and are host-tested; this file
+ * only supplies MMIO and the UART byte source.
  */
 #include <stdint.h>
 
 #include "h700_payload_wdt.h"
+#include "h700_service.h"
 #include "uart0_inherited.h"
 
-#define PAYLOAD_TICKS 600u /* 0.5 s each -> a five-minute window */
 #define FALLBACK_FREQ 24000000u
+#define BEAT_TICKS 60u     /* 30 s at 0.5 s per reload */
+#define FIVE_MIN_TICKS 600u
 
 static void payload_puts(void *context, const char *text)
 {
@@ -59,6 +63,17 @@ static uint32_t payload_counter(void *context)
     return low;
 }
 
+static uint32_t payload_tick_period(void *context)
+{
+    uint32_t frequency;
+
+    (void)context;
+    __asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frequency));
+    if (frequency == 0u)
+        frequency = FALLBACK_FREQ;
+    return frequency / 2u;
+}
+
 static uint32_t payload_read(void *context, uint32_t address)
 {
     (void)context;
@@ -72,29 +87,48 @@ static void payload_write(void *context, uint32_t address, uint32_t value)
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
+static void payload_tx(void *context, uint8_t byte)
+{
+    (void)context;
+    (void)h700_uart0_putc_inherited(byte);
+}
+
+static int payload_rx(void *context, uint8_t *byte)
+{
+    (void)context;
+    return h700_uart0_getc_inherited(byte);
+}
+
 void h700_shim_main(void)
 {
-    struct h700_payload_wdt_io io;
+    struct h700_service_io io;
+    static struct h700_service service;
     uint32_t frequency;
+    uint32_t five_min_announced = 0u;
 
     __asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frequency));
-    if (frequency == 0u)
-        frequency = FALLBACK_FREQ;
 
     io.ctx = 0;
-    io.puts = payload_puts;
-    io.emit = payload_emit;
-    io.counter = payload_counter;
-    io.read = payload_read;
-    io.write = payload_write;
+    io.tx = payload_tx;
+    io.now = payload_counter;
+    io.tick_period = payload_tick_period;
+    io.read32 = payload_read;
+    io.write32 = payload_write;
 
-    payload_puts(0, "H700_PAYLOAD_V3\n");
+    h700_service_init(&service, io.now(io.ctx));
+
+    payload_puts(0, "H700_PAYLOAD_V4\n");
     payload_emit(0, "H700_PAYLOAD_FREQ", frequency);
-    payload_emit(0, "H700_PAYLOAD_TICKS", PAYLOAD_TICKS);
+    payload_emit(0, "H700_PAYLOAD_TICK_MS",
+                 frequency == 0u ? 0u : (frequency / 2u) / 1000u);
 
-    if (h700_payload_wdt_run(&io, PAYLOAD_TICKS, frequency / 2u) == PAYLOAD_TICKS)
-        payload_emit(0, "H700_PAYLOAD_SURVIVED", PAYLOAD_TICKS);
-
-    for (;;)
-        __asm__ volatile("wfi");
+    for (;;) {
+        if (h700_service_step(&service, &io, payload_rx, 0, BEAT_TICKS) != 0) {
+            payload_emit(0, "H700_PAYLOAD_HEARTBEAT", service.feeds);
+            if (five_min_announced == 0u && service.feeds >= FIVE_MIN_TICKS) {
+                five_min_announced = 1u;
+                payload_emit(0, "H700_PAYLOAD_OK_5MIN", service.feeds);
+            }
+        }
+    }
 }

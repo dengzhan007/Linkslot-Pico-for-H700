@@ -146,6 +146,7 @@ void h700_service_init(struct h700_service *service, uint32_t now)
 
     service->start = now;
     service->last_feed = now;
+    service->last_beat = 0u;
     service->feeds = 0u;
     service->frames_ok = 0u;
     service->frames_bad = 0u;
@@ -249,4 +250,26 @@ void h700_service_poll_wdt(struct h700_service *service,
             break;
         }
     }
+}
+
+int h700_service_step(struct h700_service *service,
+                      const struct h700_service_io *io,
+                      int (*rx)(void *ctx, uint8_t *byte), void *rx_ctx,
+                      uint32_t beat_ticks)
+{
+    uint8_t byte;
+
+    h700_service_poll_wdt(service, io);
+    while (rx != 0) {
+        int got = rx(rx_ctx, &byte);
+        if (got != 1)
+            break;
+        h700_service_rx_byte(service, io, byte);
+    }
+    if (beat_ticks != 0u &&
+        (uint32_t)(service->feeds - service->last_beat) >= beat_ticks) {
+        service->last_beat = service->feeds;
+        return 1;
+    }
+    return 0;
 }

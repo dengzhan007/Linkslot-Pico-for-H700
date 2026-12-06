@@ -30,3 +30,14 @@ jobs:
             platform/h700/boot/tests/h700_service_host_test.c \
             -o /tmp/h700-service-test
           /tmp/h700-service-test
+
+      - name: Build and run the UART RX test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -DH700_UART0_HOST_TEST -DH700_UART0_DEBUG_ENABLE=1 \
+            -Iplatform/h700 \
+            platform/h700/uart0_inherited.c \
+            platform/h700/runtime/tests/h700_uart0_rx_test.c \
+            -o /tmp/h700-uart-rx-test
+          /tmp/h700-uart-rx-test

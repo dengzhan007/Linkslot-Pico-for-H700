@@ -44,3 +44,23 @@ int h700_uart0_putc_inherited(uint8_t byte)
     return -1;
 #endif
 }
+
+int h700_uart0_getc_inherited(uint8_t *byte)
+{
+#if !H700_UART0_DEBUG_ENABLE
+    (void)byte;
+    return -2;
+#else
+    uint32_t status;
+
+    if (byte == 0)
+        return -1;
+    status = H700_UART0_READ32(H700_UART0_BASE + H700_UART0_LSR);
+    if ((status & H700_UART0_LSR_DR) == 0u)
+        return 0;
+    H700_UART0_IO_BARRIER();
+    *byte = (uint8_t)(H700_UART0_READ32(H700_UART0_BASE + H700_UART0_RBR) & 0xffu);
+    H700_UART0_IO_BARRIER();
+    return 1;
+#endif
+}
