@@ -27,6 +27,10 @@ on:
         description: "Zero-pad the payload to this size (0 = natural size)"
         type: string
         default: "0"
+      shim_multiblock_sectors:
+        description: "CMD18 block cap for the shim (empty/1 = CMD17 baseline, 8 = experimental)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -39,6 +43,9 @@ concurrency:
 env:
   BASEOS_REPOSITORY: dengzhan007/BaseOS-MultiFrontend
   H700_PAYLOAD_PAD_BYTES: "${{ inputs.payload_pad_bytes }}"
+  # Only exported when the dispatch asks for it, so the default build keeps the
+  # verified CMD17 path.
+  SHIM_FAT_MULTIBLOCK_SECTORS: "${{ inputs.shim_multiblock_sectors }}"
   BASEOS_COMMIT: cbe253a43f46cf551cc9a6c79a84015bde3686cf
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
