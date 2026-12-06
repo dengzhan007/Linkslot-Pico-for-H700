@@ -8,6 +8,7 @@
 #define SD_BLOCK_SIZE            512u
 #define SD_BLOCK_WORDS           (SD_BLOCK_SIZE / 4u)
 #define SD_FIFO_FALLBACK_WORDS   32u
+#define SD_SPIN_BUDGET           1024u
 /* Poll back-off. 10 us was ~= the cost of one 32-bit FIFO word at 24 MHz
  * four-bit, which made every FIFO refill cost a full delay slot. */
 #define SD_POLL_DELAY_US         1u
@@ -67,6 +68,7 @@ static enum sunxi_mmc_read_result drain_read_fifo(
 {
     uint32_t words_read = 0u;
     uint64_t start_ms = io->time_ms(io->context);
+    uint32_t spins = 0u;
 
     while (words_read < words) {
         uint32_t interrupt_status;
@@ -80,19 +82,25 @@ static enum sunxi_mmc_read_result drain_read_fifo(
             return SUNXI_MMC_READ_CONTROLLER_ERROR;
 
         fifo_status = io->read32(io->context, SUNXI_MMC_REG_STATUS);
-        if ((fifo_status & SUNXI_MMC_STATUS_FIFO_EMPTY) != 0u) {
-            if ((io->time_ms(io->context) - start_ms) >= timeout_ms)
-                return SUNXI_MMC_READ_TIMEOUT;
-            poll_delay(io);
-            continue;
+        if ((fifo_status & SUNXI_MMC_STATUS_FIFO_EMPTY) == 0u) {
+            fifo_words = SUNXI_MMC_STATUS_FIFO_LEVEL(fifo_status);
+            if (fifo_words == 0u &&
+                (fifo_status & SUNXI_MMC_STATUS_FIFO_FULL) != 0u)
+                fifo_words = SD_FIFO_FALLBACK_WORDS;
+        } else {
+            fifo_words = 0u;
         }
 
-        fifo_words = SUNXI_MMC_STATUS_FIFO_LEVEL(fifo_status);
-        if (fifo_words == 0u &&
-            (fifo_status & SUNXI_MMC_STATUS_FIFO_FULL) != 0u)
-            fifo_words = SD_FIFO_FALLBACK_WORDS;
-
         if (fifo_words == 0u) {
+            /* The FIFO refills one word per ~0.17 us at 24 MHz four-bit, so
+             * sleeping here costs far more than re-reading STATUS. Spin a
+             * bounded number of times, then fall back to the timed delay so
+             * a stalled card still hits the timeout path. */
+            if (++spins < SD_SPIN_BUDGET) {
+                io->read_barrier(io->context);
+                continue;
+            }
+            spins = 0u;
             if ((io->time_ms(io->context) - start_ms) >= timeout_ms)
                 return SUNXI_MMC_READ_TIMEOUT;
             poll_delay(io);
