@@ -84,7 +84,8 @@ int sunxi_h616_sdc0_set_clock_hz(
     int result;
 
     if (!platform_valid(platform) || update_timeout_ms == 0u ||
-        target_hz == 0u)
+        target_hz == 0u ||
+        (target_hz > platform->osc24m_hz && platform->pll6_effective_hz == 0u))
         return -1;
 
     /*
