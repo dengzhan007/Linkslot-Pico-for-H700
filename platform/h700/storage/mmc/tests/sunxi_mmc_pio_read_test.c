@@ -414,7 +414,7 @@ static int test_cmd18_multi_block(void)
     struct fake_mmc fake;
     struct sunxi_mmc_io io;
     struct sunxi_mmc_readonly_host host;
-    _Alignas(4) uint8_t buffer[2048];
+    _Alignas(4) uint8_t buffer[4096];
     uint32_t response = 0u;
     uint32_t i;
 
@@ -450,6 +450,34 @@ static int test_cmd18_multi_block(void)
     CHECK((fake.command_word & CMD_INDEX_MASK) == 17u,
           "one block routes to CMD17");
     CHECK(fake.stop_command_count == 0u, "no CMD12 for a single block");
+
+    /* Eight blocks is the shim's opt-in ceiling. It must use the same CMD18
+     * routing, a 4096-byte transfer count and exactly one CMD12 stop. */
+    fake_init(&fake, 1);
+    io = make_io(&fake);
+    host = make_host(&io, TEST_SECTORS, 1);
+    CHECK(sunxi_mmc_read_blocks(&host, 7u, 8u, buffer, sizeof(buffer),
+                                &response) == SUNXI_MMC_READ_OK,
+          "CMD18 eight-block read succeeds");
+    CHECK((fake.command_word & CMD_INDEX_MASK) == 18u, "eight blocks use CMD18");
+    CHECK(fake.stop_command_count == 1u, "eight blocks issue one CMD12");
+    CHECK(fake.regs[SUNXI_MMC_REG_BYTECNT / 4u] == 4096u,
+          "byte count covers eight blocks");
+    CHECK(fake.regs[SUNXI_MMC_REG_BLKSZ / 4u] == 512u,
+          "block size stays 512 for eight blocks");
+    CHECK(fake.data_argument == 7u, "eight-block argument is the first sector");
+    CHECK(fake.reads == 8u * BLOCK_WORDS, "eight blocks of FIFO words consumed");
+    CHECK((fake.regs[SUNXI_MMC_REG_GCTRL / 4u] &
+           SUNXI_MMC_GCTRL_ACCESS_AHB) != 0u,
+          "eight blocks stay on the AHB path");
+    for (i = 0u; i < 8u * BLOCK_WORDS; ++i) {
+        uint32_t word = WORD_PATTERN(i);
+        if (buffer[i * 4u] != (uint8_t)word ||
+            buffer[i * 4u + 3u] != (uint8_t)(word >> 24)) {
+            fprintf(stderr, "FAIL: eight-block word %u\n", i);
+            return 0;
+        }
+    }
     return 1;
 }
 
