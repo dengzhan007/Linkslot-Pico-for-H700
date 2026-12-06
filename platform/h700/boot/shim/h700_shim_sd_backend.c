@@ -393,6 +393,10 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                 clock_result = 0;
         }
         sd_emit(0, "SHIM_SD_DATA_CLOCK", (uint32_t)clock_result);
+        /* Readback: reveals whether the divider field really returned to /1
+         * and whether the card clock stayed enabled after the update. */
+        sd_emit(0, "SHIM_CLKCR_AFTER",
+                mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CLKCR));
     }
 
     if (h700_sunxi_mmc_block_device_init(&device, &reader, &mmc_io, &card,
