@@ -31,3 +31,12 @@ jobs:
             platform/h700/storage/mmc/tests/h700_mmc_fat_read_cap_test.c \
             -o /tmp/h700-cap-test
           /tmp/h700-cap-test
+
+      - name: Build and run the IDMAC descriptor test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/storage/mmc \
+            platform/h700/storage/mmc/tests/h700_mmc_dma_desc_test.c \
+            -o /tmp/h700-dma-desc-test
+          /tmp/h700-dma-desc-test
