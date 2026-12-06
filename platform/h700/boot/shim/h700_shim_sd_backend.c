@@ -412,6 +412,27 @@ int h700_shim_platform_open(struct h700_shim_window *window,
      * above is unchanged; only the loader's view is wrapped. */
     g_source.source.read_at = shim_counted_read_at;
 
+    /* Independent re-read of the FAT entry for the payload's first cluster.
+     * The loader stopped exactly at the end of the first 4 KiB cluster with the
+     * FAT sector command reported OK, so the next question is what that sector
+     * actually contains when read from here. */
+    {
+        static uint32_t fatsec[128];
+        uint32_t first = g_source.file.first_clus;
+        uint32_t byteoff = first * 4u;
+        uint32_t sector = g_volume.volume.fat_start + byteoff / 512u;
+        uint32_t index = (byteoff % 512u) / 4u;
+
+        sd_emit(0, "SHIM_FAT_FIRST_CLUS", first);
+        sd_emit(0, "SHIM_FAT_SECTOR", sector);
+        if (h700_sunxi_mmc_fat_read(&device, sector, 1u, fatsec) == 1u) {
+            sd_emit(0, "SHIM_FAT_ENTRY", fatsec[index]);
+            sd_emit(0, "SHIM_FAT_ENTRY_NEXT", fatsec[index + 1u]);
+        } else {
+            sd_puts("H700_SHIM_FAT_ENTRY_READ_FAIL\n");
+        }
+    }
+
     /* Header words before the loader validates them, so a mismatch is visible
      * even when the loader refuses to jump. */
     sd_emit(0, "SHIM_FILE_BYTES", g_source.source.size(g_source.source.context));
