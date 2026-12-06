@@ -119,8 +119,12 @@ void h700_shim_main(void)
 
     payload_puts(0, "H700_PAYLOAD_V4\n");
     payload_emit(0, "H700_PAYLOAD_FREQ", frequency);
-    payload_emit(0, "H700_PAYLOAD_TICK_MS",
-                 frequency == 0u ? 0u : (frequency / 2u) / 1000u);
+    {
+        uint32_t per_ms = frequency / 1000u;
+
+        payload_emit(0, "H700_PAYLOAD_TICK_MS",
+                     per_ms == 0u ? 0u : (frequency / 2u) / per_ms);
+    }
 
     for (;;) {
         if (h700_service_step(&service, &io, payload_rx, 0, BEAT_TICKS) != 0) {
