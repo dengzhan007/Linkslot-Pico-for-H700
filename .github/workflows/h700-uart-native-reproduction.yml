@@ -732,9 +732,15 @@ jobs:
           PART_LBA=$(python3 -c "import re,pathlib;t=pathlib.Path('platform/h700/boot/h700_shim_layout.h').read_text();print(int(re.search(r'H700_SHIM_BOOT_PARTITION_LBA\s+(\d+)',t).group(1)))")
           PART_SECTORS=$(python3 -c "import re,pathlib;t=pathlib.Path('platform/h700/boot/h700_shim_layout.h').read_text();print(int(re.search(r'H700_SHIM_BOOT_PARTITION_SECTORS\s+(\d+)',t).group(1)))")
           IMG=build/reproduction/candidate/rg34xx-h700-test-candidate.img
-          mcopy -o -i "${IMG}@@$((PART_LBA * 512))" build/shim-payload/lk-payload.pkg ::lk-payload.bin
-          mtype -i "${IMG}@@$((PART_LBA * 512))" ::lk-payload.bin > build/shim-payload/readback.pkg
-          cmp build/shim-payload/lk-payload.pkg build/shim-payload/readback.pkg
+          # Loop-mount the FAT partition instead of writing through
+          # mcopy's @@offset mode: mtools segfaults once the payload grows past
+          # a few hundred KiB, which blocks the sustained-rate probe.
+          MNT=$(mktemp -d)
+          sudo mount -o "loop,offset=$((PART_LBA * 512)),sizelimit=$((PART_SECTORS * 512))" "$IMG" "$MNT"
+          sudo cp build/shim-payload/lk-payload.pkg "$MNT/lk-payload.bin"
+          sync
+          cmp build/shim-payload/lk-payload.pkg "$MNT/lk-payload.bin"
+          sudo umount "$MNT"
           python3 - "$PART_LBA" "$PART_SECTORS" <<'PY'
           import hashlib, json, os, pathlib, sys
           lba = int(sys.argv[1]); sectors = int(sys.argv[2])
