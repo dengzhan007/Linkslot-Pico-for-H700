@@ -110,6 +110,7 @@ payload_execution_authorized = false   (全局门)
 - [载荷加载预算与读卡上限](h700-payload-load-budget-20261204.md)
 - [P4 验收现状](p4-acceptance-status-20261206.md)
 - [P5 开发循环与镜像形态](p5-dev-loop-20261206.md)
+- [P1 owner 清单（已排除/仍未知）](p1-owner-inventory-20261206.md)
 
 **B 侧 host 模块（2026-12-03）**
 - [GICv2 与中断分发](h700-gicv2-20261203.md)

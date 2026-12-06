@@ -171,7 +171,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 **结论：** 继续读寄存器只会产出不可解释的 0 或无语义的原值。要推进 P1，必须先取得一种能覆盖 BL31 运行期的观测能力（插桩 BL31 或外部 trace），在此之前不再安排上机探测。已排除/仍未知的完整清单见 [P1 owner 清单](p1-owner-inventory-20261206.md)。
 
-**最近提交审查：** 当前 HEAD 为 `21cdf811`（P4 收尾：CMD18 opt-in、8 扇区测试、4 MiB 流式用例、CCU/CPUX/SCTLR 读回、I-cache 实验、IDMAC 描述符契约）。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d` 的净结果：24 MHz 数据时钟与 CCU 读回在硅片上确认；CMD18 改为显式 opt-in，默认回到已在板上验证的 CMD17；I-cache 带来 1.33× 但不足以改变结论；DMA 保持关闭。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致。
+**最近提交审查：** 当前 HEAD 为 `85d082a9`（代码提交停在 `21cdf811`，其后仅文档变更：P4 归因、P1 清单、FEL/门控读数、暂停点）。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d` 的净结果：24 MHz 数据时钟与 CCU 读回在硅片上确认；CMD18 改为显式 opt-in，默认回到已在板上验证的 CMD17；I-cache 带来 1.33× 但不足以改变结论；DMA 保持关闭。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致。
 
 **当前 HEAD 的 CI 判读：**
 - H700 AArch32/AArch64 compile check #1011 / run [47635586907](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586907) @ `88dc5d10`：success；storage host regression、PIO CMD17/CMD18 测试、FAT32-only P4 shim 32 KiB size gate、shim 构建及 Unicorn 合成入口检查通过。
