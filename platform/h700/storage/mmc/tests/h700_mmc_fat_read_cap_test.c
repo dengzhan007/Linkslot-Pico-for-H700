@@ -289,10 +289,133 @@ static int run_disk(const char *path, const char *name, uint32_t part_lba,
     return 0;
 }
 
+/*
+ * Fragmented-chain case. The real card stores the payload in two adjacent
+ * clusters, so the walker's jump path has only ever run as 3 -> 4. This builds
+ * a synthetic FAT16 volume whose file lives at 2 -> 5 -> 9 and checks that the
+ * adapter (single-sector only) returns every byte in order.
+ */
+#define FRAG_SECTORS 5000u
+#define FRAG_SPC 1u
+#define FRAG_RESERVED 1u
+#define FRAG_FATSZ 20u
+#define FRAG_ROOT_ENTS 512u
+#define FRAG_ROOT_SECS ((FRAG_ROOT_ENTS * 32u) / 512u)
+#define FRAG_FIRST_DATA (FRAG_RESERVED + FRAG_FATSZ + FRAG_ROOT_SECS)
+
+static unsigned char g_frag[FRAG_SECTORS * 512u];
+
+static void put16(unsigned char *p, unsigned v)
+{
+    p[0] = (unsigned char)(v & 0xffu);
+    p[1] = (unsigned char)((v >> 8) & 0xffu);
+}
+
+static void put32(unsigned char *p, unsigned v)
+{
+    p[0] = (unsigned char)(v & 0xffu);
+    p[1] = (unsigned char)((v >> 8) & 0xffu);
+    p[2] = (unsigned char)((v >> 16) & 0xffu);
+    p[3] = (unsigned char)((v >> 24) & 0xffu);
+}
+
+static int run_fragmented(void)
+{
+    static const unsigned chain[3] = { 2u, 5u, 9u };
+    struct h700_sunxi_mmc_block_device device;
+    fat_vol volume;
+    fat_file file;
+    static unsigned char out[2048];
+    unsigned char *vbr = g_frag;
+    unsigned char *fat = g_frag + 512u;
+    unsigned char *root = g_frag + (FRAG_RESERVED + FRAG_FATSZ) * 512u;
+    unsigned i;
+    uint32_t got;
+
+    memset(g_frag, 0, sizeof g_frag);
+
+    vbr[0] = 0xEB; vbr[1] = 0x3C; vbr[2] = 0x90;
+    put16(vbr + 0x0B, 512u);
+    vbr[0x0D] = FRAG_SPC;
+    put16(vbr + 0x0E, FRAG_RESERVED);
+    vbr[0x10] = 1u;                 /* one FAT */
+    put16(vbr + 0x11, FRAG_ROOT_ENTS);
+    put16(vbr + 0x13, FRAG_SECTORS);
+    vbr[0x15] = 0xF8;
+    put16(vbr + 0x16, FRAG_FATSZ);
+    vbr[510] = 0x55; vbr[511] = 0xAA;
+
+    put16(fat + 0u, 0xFFF8u);
+    put16(fat + 2u, 0xFFFFu);
+    put16(fat + 2u * 5u, 0xFFFFu); /* unused placeholder, overwritten below */
+    put16(fat + 2u * 2u, 5u);      /* 2 -> 5 */
+    put16(fat + 2u * 5u, 9u);      /* 5 -> 9 */
+    put16(fat + 2u * 9u, 0xFFFFu); /* 9 = end */
+
+    memset(root, 0, 512u);
+    memcpy(root, "PAY     BIN", 11u);
+    root[11] = 0x20;
+    put16(root + 26u, 2u); /* first cluster */
+    put32(root + 28u, 3u * 512u);
+
+    for (i = 0u; i < 3u; ++i)
+        memset(g_frag + (FRAG_FIRST_DATA + chain[i] - 2u) * 512u,
+               (int)('A' + i), 512u);
+
+    g_data = g_frag;
+    g_data_bytes = sizeof g_frag;
+    g_disk = NULL;
+    g_fail_blocks = 1;
+    g_sector_calls = 0u;
+    g_block_calls = 0u;
+    g_block_max_blocks = 0u;
+
+    memset(&device, 0, sizeof device);
+    device.host.io = (const struct sunxi_mmc_io *)&device;
+    device.host.sector_count = FRAG_SECTORS;
+    device.fat_max_blocks = 1u;
+
+    memset(&volume, 0, sizeof volume);
+    if (fat_mount_partition(&volume, h700_sunxi_mmc_fat_read, &device, 0u,
+                            FRAG_SECTORS) != 0) {
+        printf("FAIL: fragmented mount\n");
+        return 1;
+    }
+    memset(&file, 0, sizeof file);
+    if (fat_open(&volume, "pay.bin", &file) != 0) {
+        printf("FAIL: fragmented open\n");
+        return 1;
+    }
+    printf("frag: size=%u first_clus=%u\n", file.size, file.first_clus);
+
+    got = fat_read(&file, 0u, out, file.size);
+    printf("frag: got=%u blocks=%u max_blocks=%u\n", got, g_block_calls,
+           g_block_max_blocks);
+    if (got != file.size || file.size != 3u * 512u) {
+        printf("FAIL: fragmented read returned %u\n", got);
+        return 1;
+    }
+    for (i = 0u; i < 3u; ++i) {
+        if (out[i * 512u] != (unsigned char)('A' + i) ||
+            out[i * 512u + 511u] != (unsigned char)('A' + i)) {
+            printf("FAIL: cluster %u content out of order\n", i);
+            return 1;
+        }
+    }
+    if (g_block_max_blocks > 1u) {
+        printf("FAIL: issued a multi-block command\n");
+        return 1;
+    }
+    printf("PASS: fragmented chain 2->5->9 read in order, single-sector only\n");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     unsigned i;
 
+    if (argc >= 2 && strcmp(argv[1], "frag") == 0)
+        return run_fragmented();
     if (argc >= 4)
         return run_disk(argv[1], argv[2], (uint32_t)strtoul(argv[3], NULL, 0),
                         133117u);
