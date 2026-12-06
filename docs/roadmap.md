@@ -45,7 +45,7 @@ A 剩两条验收没闭合：**槽位的硅片侧生命周期**与**可重复冷
 | **P2** 入口 MMU/cache（**2026-12-03 完成**） | 先只读打印 SCTLR，确认 M/C 位与 BL31 留下的映射窗口；仅在 P1 已批准的独立 scratch 范围内做 cache 行为测试 | SCTLR 的 M/C 位取值确定且两次冷启动一致；scratch 写后回读及必要的受控 invalidate/clean 对照能解释 cache 命中与直通 | 不在这一步 install 自己的 MMU，不改 vendor BL31；不复用执行区或未经 P1 批准的地址 |
 | **P3** SDC0 只读 + 身份比对 | BL33 内只读初始化 SDC0，读取 CID/CSD 并验证目标数据分区中的已知字节 | CID/CSD 与 RG34XX 板级 profile 一致；实际 FAT32 载荷文件通过长度及双 CRC 校验，可作为比原定 LBA16 单点读取更贴近产品的只读数据路径证据。无需为形式重复单独读取 LBA16 capsule | 不发写命令、不写卡；DMA 读必须先声明并单独评估 |
 | **P4** 二级装载与运行时入口（架构分界） | BL33 保持为不超过 32 KiB 的最小 shim；从固定 FAT32 boot 分区读取 `lk-payload.bin` 到独立第二级窗口，校验后跳转。完整 LK/H700 runtime、Rust 前端和模拟器核心不得塞入 BL33 slot | payload 版本标识、双 CRC、fail-closed 跳转和长时服务已在此前测试镜像上实测；性能门仍要求 **4 MiB 冷启动加载 ≤ 1.5 s、读速保底 ≥ 3 MB/s（目标 ≥ 15 MB/s）、AArch32 CRC32 ≥ 50 MB/s**。目标窗口属性必须明确为 Normal-cacheable，或通过单独设计评审证明 uncached 路径满足性能与指令一致性要求。DMA 仅在 ownership/cache 守卫全绿且实测 ≥ PIO + 30% 后才可切换（见 [载荷加载预算](h700-payload-load-budget-20261204.md)） | 校验未通过不得跳转；shim 内不做文件系统写；不以扩大 32 KiB slot 解决链接超限 |
-| **P5** 重复实验与打包 | 把"一次启动即还原"变成可控开发循环，并定下产品镜像形态 | 两条可复现路径（重刷整卡 / 设备侧还原）各有明确步骤、耗时与失败兜底；产品镜像不含 BaseOS 用户空间的 `baseos-update`，候选不再被回写 | 不伪造 generation 去骗 `baseos-update`，也不把"骗得过它"当成产品行为 |
+| **P5** 开发循环、恢复与发行封装 | 分离测试载体恢复、最终产品启动链更新和普通 payload A/B 更新；产品镜像不包含 BaseOS `baseos-update` | 整卡重刷路径有 SHA/readback/恢复步骤；设备侧恢复只有在写路径、原子提交、掉电一致性和可信源均闭合后才实施；native-attempt 闩锁按正式 generation/capsule 流程处理 | 不伪造 generation、不篡改 attempt pair、不写 RTC/GP 以绕过测试载体状态 |
 
 
 ### P4 实施顺序与架构边界
@@ -57,7 +57,7 @@ A 剩两条验收没闭合：**槽位的硅片侧生命周期**与**可重复冷
 5. **内存属性。** 当前 shim 明确在 MMU 关闭状态下进行物理访问；P2 的 cache/scratch 证据来自另一诊断镜像，不能当成 P4 payload window 已是 Normal-cacheable 的证据。第二级窗口的 owner、地址范围、页表属性、I-cache 同步和跳转约定必须独立闭合。
 6. **DMA 暂缓。** 保持 AHB/PIO 为默认。DMA descriptor、IOMMU/cache 所有权未闭合时不启用 DMA；只有通过 guard、cache 操作、descriptor 生命周期和相同 4 MiB workload 的实测，并达到 PIO 的 1.3 倍吞吐，才可提出切换。
 
-P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推进；但它们都不能提前打开 A/B/C 的安全门。下一次硅片测试需在 P1 核心 gate 闭合且取得精确 SHA 的独立授权后进行，并将 4 MiB 吞吐、CRC 速率、MMC clock readback、CMD18、双 CRC、服务通道和供电域观察合并到同一镜像。
+P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推进；但它们都不能提前打开 A/B/C 的安全门。下一次硅片测试需在 P1 的 32 KiB extent owner gate 与 P4 第二级窗口 owner/属性/执行一致性 gate 均闭合、且取得精确 SHA 的独立授权后进行，并将 4 MiB 吞吐、CRC 速率、MMC clock readback、CMD18、双 CRC、服务通道和供电域观察合并到同一镜像。
 
 
 **P0 实测结论（2026-12-02 14:17 +08，镜像 `9733a861…`，48 × 4,000,000）：** 心跳 `0x01`–`0x2f` 从 `+16.962 s` 连续打印到 `+176.636 s`，间隔稳定在 3.429–3.522 s，**LK marker 之后没有任何 stock 标记**。armed watchdog 若不被 reload，第 1 次喂狗后 16.7 s（`+33.7 s`）必复位，`+33.7 s` 之后不可能再出现 40 余条心跳；实际跑了近 10 个窗口 → **`CTRL=0x000014af` 确实 reload 看门狗，P0 成立**。观测 47/48 条是因为序列需要 `16.962 + 47×3.471 ≈ 180.1 s` 而采集窗口只有 180 s，属窗口预算错误，由截断档记录，不推断缺失尾条。同一次实测给出速率标定 ≈1.15 M 次迭代/秒，据此 v1/v2 的 1 条心跳得到定量解释，此前的"喂狗是否生效"歧义闭合。**本次不闭合 P1**：喂狗延展窗口与 BL33 槽位所有权无关。
