@@ -1,7 +1,8 @@
 # 当前状态（唯一事实源）
 
-**更新：** 2026-12-02  
+**更新：** 2026-12-06  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
+**最新审查 HEAD：** `88dc5d10a70d99edb457aebee1e0f0128a48fdda`（2026-12-06 09:54 UTC）  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -23,7 +24,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK BL33 proof-of-life | **进行中**：BL33 入口可写已由硅片证实（2026-12-01），诊断块完整捕获、复位源已确认（2026-12-02）；未取得启动权，因此 A 仍未闭合 |
+| **A** | 最小、可诊断的 LK BL33 proof-of-life | **进行中**：P0 喂狗窗口与 P2 MMU/cache 判据已闭合；P1 的 32 KiB BL33 extent 排他所有权仍未闭合，重复启动也受测试载体 attempt-ACK 闩锁影响；P3 识卡及 P4 第二级载荷已有实机证据，但不替代 A 的硬门 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
@@ -138,11 +139,30 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-Milestone A 的 host 候选、整卡镜像与观测通道均已就绪，**已完成六次实机冷启动**：2026-12-01 19:30 marker 后复位回退（`PASS_WITH_FALLBACK_BOOT`）；2026-12-01 19:51 同卡 stock 分派（`STOCK_DISPATCH_ATTEMPT_CONSUMED`，随后确认为 `baseos-update` 回写 pinned loader）；2026-12-02 08:47 完整诊断、确认 watchdog armed（`PASS_WITH_FALLBACK_BOOT`）；2026-12-02 10:37 P0 v1 候选 `4935c4e5…` 只出现 1/8 心跳；2026-12-02 13:25 P0 v2 候选 `0279d25d…` 仍只出现 1/8 心跳；2026-12-02 14:17 **P0 v3 候选 `9733a861…` 连续 47 条心跳、跨度 159.674 s、无 stock fallback，判读 `PASS_P0_FEED_EXTENDS_WINDOW`（exit 9，截断档）——P0 通过**。前五次均是已结束的观测；第六次只闭合「喂狗延展窗口」，不构成 A 启动权、ownership 或重复性验收通过。
+**当前状态（2026-12-06）：** 项目仍处于 Milestone A → B 的过渡阶段。P0（有界喂狗）与 P2（入口 MMU/cache 状态及 scratch 相干性）已闭合；P1 的 scratch 补充判据已满足，但 **32 KiB BL33 extent 的排他所有权仍未证明**，因此 A 未闭合、B 不得开始。P3 已取得 RG34XX SD 卡 CID/CSD 并完成身份资料比对；P4 已在此前获批的测试镜像上实测 FAT32 文件读取、双 CRC、二级 payload 跳转、看门狗服务和 UART 控制通道。P4 最近提交新增的 24 MHz 数据时钟、CMD18 多块读取和 FIFO 轮询优化尚未在硅片上验证。
 
-**当前步 = P3（SDC0 只读 + CID/CSD 身份比对）。** P0（喂狗窗口）、P1 补充判据（隔离 scratch 两次一致）、P2（入口 MMU/cache 状态 + cache 相干性）均已闭合，判据与硅片读数见 [roadmap.md](roadmap.md) 与当日 journal。P1 的**核心**闸门——32 KiB extent 的排他所有权——仍未闭合，因此 `H700_MEMORY_LAYOUT_APPROVED` 保持 false、canary 仍禁止；P3 只做只读识别，不触碰该槽位的所有权结论。
+**最近提交审查：** 当前 HEAD 为 `88dc5d10a70d99edb457aebee1e0f0128a48fdda`。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d`，新增 24 个提交，主要变更是 shim-only 24 MHz 数据时钟、CMD18 多块 PIO（当前 shim 上限设为 8 扇区）、CLKCR 读回、FIFO 轮询退避缩短及有界 spin。工具打包的 mmap 生命周期缺陷与 loop-mount CI 方案也已修正。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致；但这些性能优化目前只能视为待资格化候选，不能据此宣称达到 4 MB / 1.5 s 指标。
 
-**P1 当前下一项（不刷写、不上电）：** 最新只读 inventory 已补齐 Linux 时间点的 DMA/IOMMU 配置与 driver binding（见 [2026-12-02 inventory](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261202/README.md)），因此不再把“本机 Linux 是否启用/绑定这些驱动”列为待采集项。接下来继续 host-only：把目标报告中的 `sunxi_dmac` / `sunxi-iommu` 绑定事实与 H700-family source 的 probe/init/submit 路径逐项对照，并保持“Linux 已绑定”与“BL33/BL31 阶段所有权”分开；同时继续审查匹配 BL31 / stock SPL 对 CPUCFG/PSCI、副核状态、DMA channel 和 IOMMU context 的可证路径。当前 exact kernel source commit 仍未恢复，任何无法匹配的 silicon semantics 保留 UNKNOWN。无需再做一次相同 inventory；不做 speculative MMIO 读取，不刷写、不冷启动、不写 canary，不推进 P2。
+**当前 HEAD 的 CI 判读：**
+- H700 AArch32/AArch64 compile check #1011 / run [47635586907](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586907) @ `88dc5d10`：success；storage host regression、PIO CMD17/CMD18 测试、FAT32-only P4 shim 32 KiB size gate、shim 构建及 Unicorn 合成入口检查通过。
+- H700 MMC FAT read host test #22 / run [47635586928](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586928) @ `88dc5d10`：success；仅覆盖 host adapter/read-cap，不是 SD 卡实测。
+- H700 P0 watchdog native SPL capsule reproduction #198 / run [47635587856](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635587856) @ `88dc5d10`：success；产出候选与诊断 artifacts，不等于已刷卡或硬件通过。
+- H700 minimal LK link regression #187 / run [47635586931](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586931) @ `88dc5d10`：failure；P0 8-feed variant 在 32 KiB 内通过，但 P3 SD hardware-opt-in variant 因 runtime/BSS 超过活动 32 KiB slot 被链接器拒绝。这是有效的尺寸保护，不得扩大槽位掩盖。
+- Linkslot LK Rust feasibility #1497 / run [47635586940](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586940) @ `88dc5d10`：failure；step 36 把完整 GammaOS LK H700 BL33 overlay 链接进 32 KiB 活动槽时超限，之后的 BaseOS override、no_std frontend 和静态核心步骤被跳过。此处测试形态与 P4 二级载荷架构不匹配：完整 LK/runtime 应在独立第二级窗口构建，不能要求塞进 32 KiB shim 槽。
+
+**接下来按以下顺序推进（先全部 host-only）：**
+1. **修正 CI 构建分层。** 保留 32 KiB BL33 尺寸硬门；让该目标只构建最小 shim。把完整 LK/H700 runtime + Linkslot overlay 改为第二级载荷目标，使用独立 linker script、load window 和 artifact manifest。不要通过放宽 32 KiB、关闭尺寸断言或缩减安全检查来“修绿”。
+2. **闭合 P4 的 host 性能前置。** 对当前 shim 选择的 8 扇区上限补齐 CMD18/CMD12、R1、FIFO timeout、controller recovery 与边界测试；当前 PIO 单元测试覆盖 CMD18 四扇区，而设备配置为八扇区。对真实分区绝对 LBA 的 FAT32 文件构建 4 MiB host 端到端用例，覆盖连续与碎片簇链、64 B 头 + body 读法、CRC 与窗口边界。保留 CMD17 作为已在设备上验证的基准路径；CMD18 在硅片资格化前应作为明确标记的试验配置。
+3. **闭合 P4 时钟与计量契约。** 在 host 侧验证 24 MHz clock tree 配置、读回 CCU 的 MMC0 clock config（当前 shim 只读回 CLKCR）并补齐降档/失败行为；在载荷读取开始、完成和 CRC 完成处记录 CNTPCT、字节数、读取次数与 CRC 值。x86 4 MiB CRC benchmark 不代表 Cortex-A53 性能。
+4. **继续 P1 所有权审查。** 精确匹配 RG34XX kernel source/build、BL31、stock SPL 及 handoff；把 CPU1–CPU3、secure-world、DMA channel/descriptor、IOMMU context 与所有其他 bus master 的 owner 逐项闭合。未知项继续标记 UNKNOWN；不做 speculative MMIO，不写 canary，不把 Linux-time driver binding 当成 BL33 证据。
+5. **单独解决测试载体启动闩锁。** 目前已定位到 BaseOS native-attempt attempt-pair / vendor_resume / Linux attempt_ack 机制；裸 shim/payload 没有 Linux ACK，因此会回到 STOCK_RECOVERY。下一步使用受版本锁保护的 capsule generation/rebuild 路径取得只读状态证据，并单独设计可重复测试介质流程。不得直接写 RTC/GP、不得伪造 generation 或篡改 attempt 状态绕过检查。
+6. **只有在 P1 核心门闭合、P4 host 门通过且取得针对精确 SHA 的新授权后，才进行下一次合并硅片测试。** 同一镜像一次采集 4 MiB 读取时间、CRC32 速率、实际 MMC clock readback、CMD18 稳定性、双 CRC、payload 版本/心跳、UART 命令压力与供电域行为；读卡整盘 SHA 不符即停止。当前没有有效的一次性实机授权。
+
+B 侧已有的 GIC、timer、input、newlib 和 renderer host 预集成可以继续作为隔离组件维护，但不计作 B 已开始，也不得接入未经批准的硬件路径。C 侧 Linkslot 1.0.49 overlay、GB/GBC/GBA 可见性和核心 ABI 研究继续保持 host-only；上游升级仍按既定策略等待稳定启动链，不提前把 1.1.15/1.1.18 导入产品基线。
+
+### 历史 P0 / P1 证据
+
+以下保留此前 P0 构建、实机捕获和 P1 静态审计记录；当前结论以本节开头和 §5 安全门为准。
  P0 的 host 前置判据早已通过：minimal-link #61 / run 46789636564 @ `e7819f071d896746be94e2a6318bac220f3bec5c` / artifact #15561656287，opt-in A32 raw 7,920 B（SHA-256 `c655ba5df5cda7cdc6c2c42d839d49fce8e872b3ec813dd99372ee2fc23b32d8`），runtime `_end=0x4a003f14`，槽尾 `0x4a008000`，无未解析符号；Make dry-run #58 / run 46789013031 验证默认关闭、合法 opt-in 与非法配置 fail-closed；Unicorn 合成模型精确观测 heartbeat 1、2 和两次 `WDT_CTRL=0x14af` 写入，没有其他 SoC 写；firstboot 判读器增加 `-ExpectedHeartbeatCount`，Windows fixture #2634 / run 46791343801 @ `b6f633ba1a5073371c50e4b6a15c5ea7e9ce5cd4` 通过有效序列、跳号失败与 legacy capture 兼容测试。AArch32/AArch64 compile check #815 / run 46789636399 同一 commit 成功。扩展的 8/750M 硬件候选 raw 与整卡镜像也已通过 host/CI：minimal-link #63 / run 46793246290 @ `d15107d9a45f3cde4717e1386acb66898e500127` / artifact #15562548337，raw 7,924 B、SHA-256 `26cd79d354789efdff4cf48392ce27c31ed05c4719e72f3e66ff243ee13cce7f`，`_end=0x4a003f1c`，feed count 8、delay iterations 750,000,000；full candidate #36 / run 46793571144 / artifact #15562654261 / commit `2984d8b5b52f47d2515aba274c13bd9658034302`，整卡 SHA-256 `4935c4e512af62cbebc29669beef44385f61eb594eb3406bafe37b5e077121c6`，压缩 SHA-256 `8e0afb86907d7067171b25a70cbef4844d5c9444a441172429cd3d364cc88101`；五项读回全 true、源镜像未变、范围外字节零差异。用户已于 2026-12-02 10:03 +08 授权该精确 SHA 进行一次 receive-only 实机冷启动，运行已于 10:37 消费：**只出现 1 条心跳**（`+16.927 s`），静默 16.806 s 后 stock BOOT0 在 `+33.733 s` 出现，判读 `FAIL_P0_HEARTBEAT_SEQUENCE`（exit 8）。原因已定位到循环时序而非喂狗原语：v1 先打心跳再喂狗，随后的 750,000,000 次延迟实测 ≥16.79 s，本身就是一个窗口，第 2 条心跳来不及打印，捕获无法区分"喂狗延展窗口"与"喂狗无效"。
 
 **P0 v2 已执行：仍是 1/8 心跳，失败点在延迟量级而非喂狗原语。** `target/rg34xx_h700/init.c` 的循环顺序为 **喂狗 → 打印本轮心跳 → 有界延迟**，"心跳 N"表示第 N 次喂狗已返回；v2 硬件变体为 8 feeds × 150,000,000 次迭代，当时按"≈44.7 M 次/秒"估算单步约 3.4 s。实测推翻了这个估算：150,000,000 次迭代仍然 ≥16.774 s（心跳 1 在 `+26.724 s`，stock BOOT0 在 `+43.498 s`），**真实速率上界为 ≤8.94 M 次/秒**。原先的 44.7 M/s 是从"750M 跑满 16.79 s 被打断"反推的**下界**，把它当速率用是这轮判断错误。判读器 `-P0MinimumSequenceSpanSeconds` 默认 16.7 s，并按 raw `.bin` 字节偏移映射跨 UART read chunk 的心跳时间；Windows/Linux host 回归已通过。
@@ -165,7 +185,7 @@ P0 v2 link-only raw（已被 v3 取代，仅作追溯）：minimal-link #64 / ru
 
 preflight：源镜像 SHA-256 `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0`、`source_unchanged=true`；capsule SHA-256 `344cbfc11cd9baa5aba0aa0fbed4548dbb1dcbe239829838c50e8cf5c81cff0e`，firmware SHA-256 `fe3603d69272a1d7a956cf8a688c9ad024835f952cf165780e05c673684daa36`；五项 `readback_checks` 全为 true。仅更改 offset 8,192 B 起 131,072 B primary capsule，以及 offset 197,132,288 B 起 287,232 B paired firmware；secondary Boot0、BOL4 与声明范围外内容均保持不变。候选 manifest 仍为 `bootable=false`、`installable=false`、`hardware_qualified=false`、`device_io_performed=false`、`payload_execution_authorized=false`、`H700_MEMORY_LAYOUT_APPROVED=false`。
 
-v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费（一次冷启动，`hardware_applied` 因此记为 4），**当前不存在任何有效的实机授权**；v3 整卡镜像尚未产出，写卡与冷启动都必须先有新的“仅此 SHA”授权。P0 硅片喂狗节奏仍未被定性：v1/v2 两次都只给出 1 条心跳，既不能判“喂狗延展窗口”，也不能判“喂狗无效”。P0 通过也不闭合 P1 槽位所有权，不得写 canary。P4 之前不得把 B 的服务塞进 32 KiB extent；stock 首启后的回写问题仍是 P5 开发循环问题，不是产品行为。
+（更正于 2026-12-06：原段“P0 硅片喂狗节奏仍未被定性”已作废，P0 v3 已于 2026-12-02 闭合。）v2 整卡 SHA `0279d25d…` 的一次性授权已于 2026-12-02 13:25 +08 消费；P0 v3 的一次性授权也已消费。当前没有有效的实机写入或 payload 执行授权。P1 的 32 KiB BL33 extent 排他所有权仍未闭合，禁止 canary；P4 新增的 24 MHz / CMD18 性能路径仍未取得硅片资格化。任何下一次设备操作均须先绑定新产物的完整 SHA、介质、观测方案和恢复步骤，并单独获得授权.
 
 **不要**为复位状态断电池或写 RTC/GP 寄存器——那条路已被证伪。
 
