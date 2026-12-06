@@ -84,7 +84,16 @@ int sunxi_h616_sdc0_set_clock_hz(
     int result;
 
     if (!platform_valid(platform) || update_timeout_ms == 0u ||
-        target_hz != SUNXI_SD_IDENTIFICATION_CLOCK_HZ)
+        target_hz == 0u)
+        return -1;
+
+    /*
+     * Identification uses 400 kHz, and bulk reads need the card clock raised.
+     * A rate above the oscillator can only come from PLL6; this backend leaves
+     * PLL6 unconfigured, so refuse such a request instead of silently keeping
+     * the identification clock.
+     */
+    if (target_hz > platform->osc24m_hz && platform->pll6_effective_hz == 0u)
         return -1;
 
     result = sunxi_mmc_calculate_module_clock(

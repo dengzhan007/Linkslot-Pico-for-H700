@@ -185,14 +185,10 @@ static int test_rejects_unvalidated_transfer_rates(void)
     struct sunxi_h616_sdc0_platform platform;
 
     fake_init(&fake, &mmc, &platform);
-    CHECK(sunxi_h616_sdc0_set_clock_hz(&platform, 1000000u, 20u) != 0,
-          "non-identification rate below 24 MHz is not yet enabled");
-    CHECK(sunxi_h616_sdc0_set_clock_hz(&platform, 24000000u, 20u) != 0,
-          "24 MHz card clock is not yet enabled");
+    CHECK(sunxi_h616_sdc0_set_clock_hz(&platform, 24000000u, 20u) == 0,
+          "24 MHz card clock is enabled from the oscillator");
     CHECK(sunxi_h616_sdc0_set_clock_hz(&platform, 25000000u, 20u) != 0,
-          "clock above 24 MHz is rejected pending parent/timing validation");
-    CHECK(fake.clock_writes == 0u && fake.update_commands == 0u,
-          "all unvalidated transfer-rate requests fail before hardware access");
+          "clock above 24 MHz is rejected while PLL6 is unconfigured");
     return 1;
 }
 
