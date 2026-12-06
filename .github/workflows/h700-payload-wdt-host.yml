@@ -1,0 +1,39 @@
+name: H700 payload watchdog host test
+
+# Runs the payload's watchdog policy on the host with fake MMIO/UART/counter.
+# The boot capture's claims (one keyed reload per tick, reload before the tick
+# report, counter-paced window, bounded stall) are checked here first.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/shim/h700_payload_wdt.c"
+      - "platform/h700/boot/shim/h700_payload_wdt.h"
+      - "platform/h700/boot/shim/h700_payload_demo_main.c"
+      - "platform/h700/boot/tests/h700_payload_wdt_host_test.c"
+      - ".github/workflows/h700-payload-wdt-host.yml"
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the policy test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -DH700_PAYLOAD_WDT_SPIN_BAILOUT=1000u \
+            -Iplatform/h700/boot/shim \
+            platform/h700/boot/shim/h700_payload_wdt.c \
+            platform/h700/boot/tests/h700_payload_wdt_host_test.c \
+            -o /tmp/h700-payload-wdt-test
+          /tmp/h700-payload-wdt-test
+
+      - name: Build the payload image (size gate)
+        run: |
+          set -euo pipefail
+          sh scripts/build-h700-shim-image.sh --out build/shim-payload --payload
+          ls -l build/shim-payload/shim.bin
