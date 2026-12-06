@@ -8,10 +8,10 @@
 |---|---|---|---|
 | 1 | payload 打印自身版本并持续运行 | **已闭合** | v4 `e64277d9…` 在 RG34XX 上运行 35 分钟，70 条心跳按 30 s 间隔递增，全程无 BOOT0 复位；UART 命令 69/69 应答。另有 5 分钟看门狗窗口硅片验证。 |
 | 2 | 载荷头/本体 CRC 不匹配时 fail-closed，不跳转 | **已闭合（host 契约）** | `h700_shim_payload` host tests 覆盖头字段、头 CRC、本体 CRC、长度/窗口错误和不调用 jump；硅片已验证有效载荷头 CRC 与本体 CRC 分别相等。硅片上尚未主动注入损坏文件，不把 UART 命令帧 BAD_CRC 混作 payload CRC 失败测试。 |
-| 3 | 4 MiB 载荷冷启动加载 ≤ 1.5 s，读速保底 ≥ 3 MB/s、目标 ≥ 15 MB/s | **进行中** | 当前无 4 MiB 硅片测量。FAT large-payload host fixture 为 2 MiB；最新 shim 代码将数据时钟候选提高到 24 MHz，并设置 `fat_max_blocks=8`，但该 clock/CMD18 组合尚无目标设备吞吐数据。 |
-| 4 | AArch32 CRC32 ≥ 50 MB/s | **进行中** | 4 MiB host benchmark 在 x86 `-O2` 为 92.9 MB/s，且一次性/分块结果一致；不能外推到 Cortex-A53。需要目标 A32 CNTPCT 实测 CRC 单独耗时。 |
-| 5 | 第二级窗口属性与执行一致性明确 | **进行中** | 当前 shim 的 `h700_shim_start.S` 关闭 SCTLR.M/C，后端按物理地址读写；因此当前路径不是 Normal-cacheable。P2 在另一镜像完成的 MMU/cache/scratch 测试不能替代 P4 载荷窗口映射证据。须单独证明第二级窗口的 owner/边界并在 P1 ownership gate 闭合后建立和验证映射，或经架构评审证明 uncached 路径满足速度和 I-cache 一致性。 |
-| 6 | DMA 仅在守卫全绿且实测 ≥ PIO + 30% 后启用 | **未开始** | 当前数据搬运走 AHB/PIO，IDMA 被显式关闭；DMA guard 只有 host contract，没有 descriptor/IP/ownership 资格化。保持 DMA disabled。 |
+| 3 | 4 MiB 载荷冷启动加载 ≤ 1.5 s，读速保底 ≥ 3 MB/s、目标 ≥ 15 MB/s | **未达成（PIO 架构上限）** | 硅片实测 1 MB 载荷最快 2.264 s（镜像 `8dfb00bc`，I-cache 开启、CMD17 基线），外推 4 MiB ≈ 9 s，距 1.5 s 差约 6 倍。根因已定位为 PIO 的 uncached MMIO 访问延迟：每 32 位 FIFO 字约 8 µs、每字节约 2.14 µs，且 MMIO 不能被 D-cache 加速。详见下节「硅片实测」。 |
+| 4 | AArch32 CRC32 ≥ 50 MB/s | **进行中** | x86 `-O2` 4 MiB benchmark 为 92.9 MB/s；A53 侧尚无独立 CRC 计时。当前 `SHIM_MARK_PAY_CNT` 已含 CRC，但未拆出单独的 CRC 区间。 |
+| 5 | 第二级窗口属性与执行一致性明确 | **进行中** | 硅片读回 `SCTLR=0x30c00820`（M/C/I 全 0），确认当前 shim 以 MMU 关闭、物理地址方式运行。`SHIM_SCTLR_IC=0x30c01820` 仅证明 I-cache 可单独开启（无页表），不代表 D-cache 或 Normal-cacheable 属性。P2 在另一镜像完成的 MMU/cache/scratch 测试不能替代 P4 载荷窗口映射证据。 |
+| 6 | DMA 仅在守卫全绿且实测 ≥ PIO + 30% 后启用 | **未开始，但已成唯一候选路径** | 当前数据搬运走 AHB/PIO，IDMA 显式关闭。新增实测依据：PIO 上限约 0.47 MB/s，4 MiB 门在 PIO 下不可达，因此 DMA 从「优化项」变为「达标前置」。但仍缺 IDMAC 描述符的权威定义（本地 U-Boot 副本为 SPL-uart 裁剪版，无 DMA 代码），且 32 KiB 槽已无余量。保持 disabled，直到描述符来源与 ownership 守卫齐全。 |
 
 ## HEAD 上新增的读卡性能路径
 
@@ -29,11 +29,35 @@
 
 ## 当前代码审查项（必须先解决）
 
-1. `platform/h700/boot/shim/h700_shim_sd_backend.c` 的注释仍写“只有 CMD17 在板上完成过，应保留已验证路径”，但紧接着设置 `device.fat_max_blocks = 8u`，实际允许 CMD18。必须明确配置意图：默认 CMD17；仅带显式 opt-in 的测试 payload 才启用八扇区 CMD18，且镜像 manifest 必须记录此值。
-2. PIO 单元测试目前验证 CMD18 四扇区，而 shim 设置八扇区；应补 8 扇区、最大长度、CMD12 失败、stop response error、FIFO refill/timeout 和恢复路径测试。
-3. shim 只打印 `SHIM_CLKCR_AFTER`，未读回 `SUNXI_CCU_MMC0_CLK_CFG`。24 MHz 的 host 算法结果不是 SoC 时钟实际值；增加 CCU readback、计算/报告实际父时钟和 divider，并保证切换失败 fail-closed 或降回 400 kHz。
+1. ~~显式 opt-in~~ **已完成（`1a8909ff` + `55e60e45`）**：默认 `fat_max_blocks=1`（CMD17 基线），`-DSHIM_FAT_MULTIBLOCK_SECTORS=8` 显式开启，dispatch 表单新增 `shim_multiblock_sectors`。
+2. ~~8 扇区与 CMD12 测试~~ **已完成（`0a2299a9`）**：覆盖 CMD18 路由、CMD12 恰一次、`BYTECNT=4096`、`BLKSZ=512`、AHB 通路与末字逐字节。
+3. ~~CCU readback~~ **已完成（`8406325c`）**：`SHIM_CCU_MMC0_CFG` 与 `SHIM_CLKCR_AFTER` 同时报告，硅片已取到两者。
 4. 当前 payload load window 固定在 `0x50000000`，但全局 `H700_MEMORY_LAYOUT_APPROVED=false`。它只能作为已批准单次测试产物中的显式窗口，不能被当作产品 allocator 或一般可用 DRAM。
 5. `P4` 32 KiB shim 与完整 LK/Linkslot 第二级 runtime 必须分开链接。不得把完整 LK overlay 硬塞入 BL33，也不得通过放大 loader extent 规避 linker failure。
+
+## 硅片实测（2026-12-06，RG34XX 非 SP）
+
+全部为 `payload_pad_bytes` 载荷、CMD17/CMD18 单路径对照，观测点合并在同一镜像内取得；双 CRC 每轮相等，心跳 `TICK_MS=0x1f4` 正常。
+
+| 镜像 | 配置 | LOAD_BYTES | LOAD_COUNTS |
+|---|---|---|---|
+| `8f829b8d` | 24 MHz + 8 扇区 CMD18 | 1,000,128 | 2.089 s |
+| `10f9ce02` | 退避 10 µs → 1 µs | 1,048,704 | 2.243 s |
+| `33794ed3` | 有界 spin 1024 次 | 1,048,704 | 2.259 s |
+| `eaef89e2` | CMD17 基线 + 分段计量 + CCU 读回 | 1,048,704 | 3.009 s |
+| `8adc27b1` | + CPU 标定循环 | 1,048,704 | 3.014 s |
+| `3c389187` | + CPUX/PLL1 与 SCTLR 读回 | 1,048,704 | 2.998 s |
+| `8dfb00bc` | + I-cache（`SCTLR.I=1`） | 1,048,704 | 2.264 s |
+
+由此确立的事实（**仅硅片范围**）：
+
+1. **时钟链正确**：`CCU_MMC0_CFG=0x80000000`（OSC24M ÷1）、`CLKCR_AFTER=0x00010000`（÷1、时钟使能）；24 MHz 不是瓶颈。
+2. **卡与控制器仍在 1 线模式**：`sunxi_sd_card_init` 的命令序列只有 CMD0/CMD8/CMD55/ACMD41/CMD2/CMD3/CMD9/CMD7(/CMD16)，没有 CMD6/ACMD6；`h700_mmc_board_profile` 的 `bus_width=4` 只是元数据。但 1 线 24 MHz 的理论值 0.33 µs/byte 仍比实测 2.14 µs/byte 快 6 倍，说明线宽不是主因。
+3. **CPU 并不低频**：`PLL1_CFG=0xba002900`（EN/LOCK 置位，N=41，P 字段 0=÷1），`CPU_AXI_CFG=0x03000301`（MUX=PLL_CPUX），即约 984 MHz。**此前「CPU 约 24 MHz」的推断被该读数否定。**
+4. **caches 关闭**：`SCTLR=0x30c00820`，M/C/I 全 0。仅开启 I-cache 后 CPU 标定从 2.22 → 3.05 M 次/秒（1.38×），装载从 2.998 → 2.264 s（1.32×）。
+5. **残余成本在 MMIO**：开 I-cache 后每字节仍 2.14 µs、每 512 B 扇区 1.10 ms，与缓存无关；该部分对应每次读 MMC FIFO 寄存器的 uncached 访问延迟，D-cache 无法改善。
+
+**结论：** 在 PIO 架构下 4 MiB ≤ 1.5 s 不可达，P4 第 3 条性能门当前为**未达成**。唯一可能路径是让控制器自行搬运（IDMAC），但需先取得权威描述符定义并满足 ownership 守卫。
 
 ## 下一步验收顺序
 
