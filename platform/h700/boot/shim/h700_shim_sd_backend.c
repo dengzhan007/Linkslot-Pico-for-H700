@@ -351,7 +351,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
         for (spin = 0u; spin < 100000u; ++spin)
             __asm__ volatile("nop");
-        sd_emit(0, "SHIM_CNT_MOVES", sd_cntpct_low() != before ? 1u : 0u);
+        if (sd_cntpct_low() == before) { /* time base check, value not printed */ }
     }
     result = (int)sunxi_sd_card_identify(&host, &card);
     sd_emit(0, "SHIM_SD_IDENTIFY", (uint32_t)result);
@@ -442,7 +442,6 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
             for (i = 0u; i < SHIM_CPU_CAL_ITERS; ++i)
                 spin = spin + 1u;
-            sd_emit(0, "SHIM_CPU_CAL_ITERS", SHIM_CPU_CAL_ITERS);
             sd_emit(0, "SHIM_CPU_CAL_CNT", sd_cntpct_low() - t0);
             (void)spin;
         }
@@ -509,8 +508,6 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_emit(0, "SHIM_IS_FAT32", (uint32_t)g_volume.volume.is_fat32);
         sd_emit(0, "SHIM_TOTAL_CLUS", (uint32_t)g_volume.volume.total_clusters);
         sd_emit(0, "SHIM_DIR_CLUSTER", fat_ro_dir_cluster);
-        sd_emit(0, "SHIM_DIR_ROOTLEFT", fat_ro_dir_root_left);
-        sd_emit(0, "SHIM_DIR_TOTALCLUS", fat_ro_dir_total_clus);
         sd_emit(0, "SHIM_FAT_RD_CALLS", fat_ro_read_calls);
         sd_emit(0, "SHIM_FAT_RD_FAILS", fat_ro_read_fails);
         sd_emit(0, "SHIM_FAT_RD_LBA", fat_ro_read_last_lba);
@@ -598,7 +595,6 @@ void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
 
     if (kind == 1u) {
         sd_emit(0, "SHIM_CRC_HDR_CALC", computed);
-        sd_emit(0, "SHIM_CRC_HDR_WANT", expected);
         mark_hdr = g_load_started == 0u ? 0u : (sd_cntpct_low() - g_load_start);
         sd_emit(0, "SHIM_MARK_HDR_CNT", mark_hdr);
     } else if (kind == 2u) {
