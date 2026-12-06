@@ -1,0 +1,32 @@
+name: H700 service loop host test
+
+# Proves the payload's control channel, error handling and watchdog schedule on
+# the host. The 30-minute case advances a fake counter instead of waiting, which
+# is what a boot would otherwise cost.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/shim/h700_service.c"
+      - "platform/h700/boot/shim/h700_service.h"
+      - "platform/h700/boot/shim/h700_payload_wdt.h"
+      - "platform/h700/boot/tests/h700_service_host_test.c"
+      - ".github/workflows/h700-service-host.yml"
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the service test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/boot/shim \
+            platform/h700/boot/shim/h700_service.c \
+            platform/h700/boot/tests/h700_service_host_test.c \
+            -o /tmp/h700-service-test
+          /tmp/h700-service-test
