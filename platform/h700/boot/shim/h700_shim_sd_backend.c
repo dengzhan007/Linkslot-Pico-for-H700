@@ -365,8 +365,9 @@ int h700_shim_platform_open(struct h700_shim_window *window,
      * the card clock before any bulk read.
      */
     sd_emit(0, "SHIM_SD_DATA_CLOCK",
-            (uint32_t)(int)sunxi_h616_sdc0_set_clock_hz(&platform, 24000000u,
-                                                       100u));
+            (uint32_t)(int)sunxi_h616_sdc0_set_data_clock_hz(&platform,
+                                                             24000000u,
+                                                             100u));
 
     if (h700_sunxi_mmc_block_device_init(&device, &reader, &mmc_io, &card,
                                          &timeouts) != 0) {

@@ -54,4 +54,10 @@ int sunxi_h616_sdc0_set_clock_hz(
     uint32_t target_hz,
     uint32_t update_timeout_ms);
 
+/* Post-identification data clock (currently 24 MHz only). */
+int sunxi_h616_sdc0_set_data_clock_hz(
+    void *context,
+    uint32_t target_hz,
+    uint32_t update_timeout_ms);
+
 #endif /* H700_SUNXI_H616_SDC0_PLATFORM_H */
