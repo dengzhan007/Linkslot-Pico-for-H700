@@ -23,6 +23,10 @@ on:
           - p3
           - shim
         default: p0
+      payload_pad_bytes:
+        description: "Zero-pad the payload to this size (0 = natural size)"
+        type: string
+        default: "0"
 
 permissions:
   contents: read
@@ -34,6 +38,7 @@ concurrency:
 
 env:
   BASEOS_REPOSITORY: dengzhan007/BaseOS-MultiFrontend
+  H700_PAYLOAD_PAD_BYTES: "${{ inputs.payload_pad_bytes }}"
   BASEOS_COMMIT: cbe253a43f46cf551cc9a6c79a84015bde3686cf
   BASEOS_RUN_ID: "44694656416"
   BASEOS_ARTIFACT_ID: "14609459432"
@@ -705,6 +710,12 @@ jobs:
           export H700_OBJCOPY=arm-none-eabi-objcopy H700_NM=arm-none-eabi-nm H700_READELF=arm-none-eabi-readelf
           sh scripts/build-h700-shim-image.sh --out build/shim-payload --payload
           arm-none-eabi-objcopy -O binary build/shim-payload/shim.elf build/shim-payload/payload.bin
+          # Optional capacity probe: zero-fill the payload so a single boot can
+          # measure the sustained load rate instead of a 4 KiB sample.
+          if [ -n "${H700_PAYLOAD_PAD_BYTES:-}" ] && [ "$H700_PAYLOAD_PAD_BYTES" != "0" ]; then
+            truncate -s "$H700_PAYLOAD_PAD_BYTES" build/shim-payload/payload.bin
+            ls -l build/shim-payload/payload.bin
+          fi
           # Pack with the loader's own CRC implementation: a separate
           # reimplementation produced a header CRC the target rejected.
           clang -std=c11 -O2 -Wall -Wextra -Werror -Iplatform/h700/boot \
