@@ -24,6 +24,17 @@ static unsigned char g_backing[SECTORS * SECTOR_SIZE];
 /* When set, the stubs serve this buffer instead of g_backing. */
 static const unsigned char *g_data;
 static size_t g_data_bytes;
+/* When set, the stubs read straight out of the whole-disk image. */
+static FILE *g_disk;
+
+static int disk_read(uint64_t lba, unsigned blocks, void *buffer)
+{
+    if (fseek(g_disk, (long)(lba * 512u), SEEK_SET) != 0)
+        return -1;
+    if (fread(buffer, 512u, blocks, g_disk) != blocks)
+        return -1;
+    return 0;
+}
 static unsigned g_sector_calls;
 static unsigned g_block_calls;
 static unsigned g_block_max_blocks;
@@ -37,6 +48,11 @@ enum sunxi_mmc_read_result sunxi_mmc_read_sector(
     (void)response;
     if (buffer_capacity < SECTOR_SIZE)
         return SUNXI_MMC_READ_RANGE;
+    if (g_disk != NULL) {
+        ++g_sector_calls;
+        return disk_read(sector_lba, 1u, buffer) == 0 ? SUNXI_MMC_READ_OK
+                                                       : SUNXI_MMC_READ_RANGE;
+    }
     if (g_data != 0) {
         if ((size_t)(sector_lba + 1u) * SECTOR_SIZE > g_data_bytes)
             return SUNXI_MMC_READ_RANGE;
@@ -62,6 +78,9 @@ enum sunxi_mmc_read_result sunxi_mmc_read_blocks(
     ++g_block_calls;
     if (g_fail_blocks && blocks > 1u)
         return SUNXI_MMC_READ_RANGE; /* CMD18 is what the board rejects */
+    if (g_disk != NULL)
+        return disk_read(sector_lba, blocks, buffer) == 0 ? SUNXI_MMC_READ_OK
+                                                          : SUNXI_MMC_READ_RANGE;
     if (buffer_capacity < (size_t)blocks * SECTOR_SIZE ||
         sector_lba + blocks > SECTORS)
         return SUNXI_MMC_READ_RANGE;
@@ -188,10 +207,79 @@ static int run_partition(const char *path, const char *name)
     return 0;
 }
 
+/*
+ * Whole-disk mode: the same chain with an absolute partition LBA, which is what
+ * the board does. The partition must live at `part_lba` inside the image.
+ */
+static int run_disk(const char *path, const char *name, uint32_t part_lba,
+                    uint32_t sectors)
+{
+    struct h700_sunxi_mmc_block_device device;
+    fat_vol volume;
+    fat_file file;
+    static unsigned char payload[8192];
+    uint32_t offset;
+
+    g_disk = fopen(path, "rb");
+    if (g_disk == NULL) {
+        perror(path);
+        return 1;
+    }
+
+    memset(&device, 0, sizeof device);
+    device.host.io = (const struct sunxi_mmc_io *)&device;
+    device.host.sector_count = (uint64_t)part_lba + sectors;
+    device.fat_max_blocks = 1u;
+    g_fail_blocks = 1;
+    g_sector_calls = 0u;
+    g_block_calls = 0u;
+    g_block_max_blocks = 0u;
+
+    memset(&volume, 0, sizeof volume);
+    if (fat_mount_partition(&volume, h700_sunxi_mmc_fat_read, &device, part_lba,
+                            sectors) != 0) {
+        printf("FAIL: mount at lba %u\n", part_lba);
+        fclose(g_disk);
+        return 1;
+    }
+    printf("disk chain: part_lba=%u data_start=%u root=%u\n", part_lba,
+           volume.data_start, volume.root_cluster);
+    memset(&file, 0, sizeof file);
+    if (fat_open(&volume, name, &file) != 0) {
+        printf("FAIL: open %s\n", name);
+        fclose(g_disk);
+        return 1;
+    }
+    printf("disk chain: size=%u first_clus=%u\n", file.size, file.first_clus);
+
+    for (offset = 0u; offset < file.size;) {
+        uint32_t chunk = file.size - offset;
+        uint32_t got;
+
+        if (chunk > 4096u)
+            chunk = 4096u;
+        got = fat_read(&file, offset, payload + offset, chunk);
+        if (got != chunk) {
+            printf("FAIL: read at +%u asked %u got %u (sectors=%u blocks=%u)\n",
+                   offset, chunk, got, g_sector_calls, g_block_calls);
+            fclose(g_disk);
+            return 1;
+        }
+        offset += chunk;
+    }
+    printf("PASS: disk chain read %u bytes at absolute lba %u, single-sector only\n",
+           file.size, part_lba);
+    fclose(g_disk);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     unsigned i;
 
+    if (argc >= 4)
+        return run_disk(argv[1], argv[2], (uint32_t)strtoul(argv[3], NULL, 0),
+                        133117u);
     if (argc >= 3)
         return run_partition(argv[1], argv[2]);
 

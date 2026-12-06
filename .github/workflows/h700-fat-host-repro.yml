@@ -108,3 +108,6 @@ jobs:
 
       - name: Adapter + FAT against the real partition, multi-block pinned off
         run: ./work/adapter-chain work/partition.bin "${{ inputs.file_name }}"
+
+      - name: Adapter + FAT against the whole disk at the absolute partition LBA
+        run: ./work/adapter-chain work/candidate.img "${{ inputs.file_name }}" 2793472
