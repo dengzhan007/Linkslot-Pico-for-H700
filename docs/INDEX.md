@@ -1,7 +1,8 @@
 # 仓库索引与 Agent 接手指南
 
-**更新：** 2026-12-03  
-**活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名；已验证 overlay 仍基于 main 1.0.49，最新 1.1.15/1.1.18 快照待定向导入）
+**更新：** 2026-12-06  
+**活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
+**最新审查 HEAD：** `88dc5d10a70d99edb457aebee1e0f0128a48fdda`；产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -10,9 +11,10 @@
 - **目标设备：** Anbernic RG34XX 非 SP，Allwinner H700，1 GiB DRAM。
 - **产品目标：** 裸机启动后进入 Linkslot；仅显示和运行 GB / GBC / GBA，其他平台不进入 UI。
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
-- **当前里程碑：** A — 最小可诊断 LK BL33 启动；B/C 尚未开始。
-- **首要硬阻断：** BL33 32 KiB 槽的硅片侧内存所有权与生命周期尚未证明。
-- **安全状态：** 不可刷写、不可执行、未完成实机资格化；所有安全门保持关闭。
+- **当前里程碑：** A → B 过渡；P4 二级载荷链已有实机运行证据，B/C 仍未开始。
+- **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
+- **当前工程阻断：** 最新综合 CI 将完整 LK overlay 错放进 32 KiB 槽，需按 shim / second-stage 分层修正，而不是扩大槽位。
+- **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
 
@@ -29,7 +31,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；P0 v2 整卡候选已由 #38 host 构建并经独立 zstd/整卡 SHA 校验，五项 preflight readback 全 true；用户已授权绑定精确 SHA 的一次性实机冷启动，尚待写卡读回与 UART 采集。32 KiB 槽位 ownership 和重复冷启动仍未闭合；A 未闭合，按 roadmap P0–P5 推进 |
+| **A** | 最小 LK BL33 入口、UART proof-of-life、专用测试介质 | **进行中**；P0 与 P2 已闭合，P1 scratch 补充判据满足但核心 extent ownership 未闭合；P3 识卡及 P4 shim/payload 有实机证据；A 仍未闭合 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -44,10 +46,11 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门)
-hardware_applied            = 3         (前三次实机候选；P0 v2 新授权待执行，未计入)
 ```
 
-任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。P0 v2 当前已有一个绑定整卡 SHA 的一次性实机授权待执行；精确镜像、范围及限制以 [CURRENT-STATE.md](CURRENT-STATE.md) §5 为准。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权；此前所有一次性授权均不延续到第二次冷启动或其他镜像。
+当前没有有效的一次性实机授权。已消费授权的详细清单与硬件应用计数只以 [CURRENT-STATE.md](CURRENT-STATE.md) §5 为准。
+
+任何硬件写入或 payload 执行都需要针对精确镜像、介质、观测方案和恢复步骤单独审核，并获得用户明确授权。当前没有有效授权；精确历史记录以 [CURRENT-STATE.md](CURRENT-STATE.md) §5 为准。Linux-time ADB 采集不能证明 BL33 handoff 时的内存所有权；此前所有一次性授权均不延续到第二次冷启动或其他镜像。
 
 ## 分支地图与清理状态
 
@@ -105,6 +108,8 @@ hardware_applied            = 3         (前三次实机候选；P0 v2 新授权
 - [显示刷新策略](h700-display-refresh-policy.md)
 - [RG34XX 硬件基线](rg34xx-hardware-profile.md)
 - [载荷加载预算与读卡上限](h700-payload-load-budget-20261204.md)
+- [P4 验收现状](p4-acceptance-status-20261206.md)
+- [P5 开发循环与镜像形态](p5-dev-loop-20261206.md)
 
 **B 侧 host 模块（2026-12-03）**
 - [GICv2 与中断分发](h700-gicv2-20261203.md)
