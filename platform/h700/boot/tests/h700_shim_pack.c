@@ -66,11 +66,11 @@ int main(int argc, char **argv)
     int ok = fwrite(header, 1, sizeof(header), out) == sizeof(header) &&
              fwrite(payload, 1, payload_size, out) == payload_size;
     fclose(out);
-    free(payload);
-    if (!ok) return 2;
+    if (!ok) { free(payload); return 2; }
     printf("payload=%u raw=%ld header_crc=0x%08x payload_crc=0x%08x\n",
            payload_size, raw_size,
            h700_shim_crc32(0u, header, H700_SHIM_HEADER_SIZE),
            h700_shim_crc32(0u, payload, payload_size));
+    free(payload);
     return 0;
 }
