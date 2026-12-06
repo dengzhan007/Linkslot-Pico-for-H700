@@ -543,16 +543,29 @@ int h700_shim_platform_open(struct h700_shim_window *window,
  */
 void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
 {
+    /* Split the load budget in two: the header verdict marks the end of the
+     * header read plus header CRC, so the payload figure excludes it. */
+    static uint32_t mark_hdr;
+
     if (kind == 1u) {
         sd_emit(0, "SHIM_CRC_HDR_CALC", computed);
         sd_emit(0, "SHIM_CRC_HDR_WANT", expected);
+        mark_hdr = g_load_started == 0u ? 0u : (sd_cntpct_low() - g_load_start);
+        sd_emit(0, "SHIM_MARK_HDR_CNT", mark_hdr);
     } else if (kind == 2u) {
         sd_emit(0, "SHIM_CRC_PAY_CALC", computed);
         sd_emit(0, "SHIM_CRC_PAY_WANT", expected);
         /* Load budget: counters since the loader's first read, plus how many
          * bytes it took. FREQ is the fixed 24 MHz CNTFRQ, so it is not emitted. */
-        sd_emit(0, "SHIM_LOAD_COUNTS",
-                g_load_started == 0u ? 0u : (sd_cntpct_low() - g_load_start));
-        sd_emit(0, "SHIM_LOAD_BYTES", g_load_bytes);
+        {
+            uint32_t total = g_load_started == 0u
+                                 ? 0u
+                                 : (sd_cntpct_low() - g_load_start);
+
+            sd_emit(0, "SHIM_LOAD_COUNTS", total);
+            sd_emit(0, "SHIM_LOAD_BYTES", g_load_bytes);
+            sd_emit(0, "SHIM_MARK_PAY_CNT",
+                    g_load_started == 0u ? 0u : (total - mark_hdr));
+        }
     }
 }
