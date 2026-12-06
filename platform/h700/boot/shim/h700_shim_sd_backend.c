@@ -397,6 +397,18 @@ int h700_shim_platform_open(struct h700_shim_window *window,
          * side of the tree, not what the module clock actually selects. */
         sd_emit(0, "SHIM_CCU_MMC0_CFG",
                 ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
+        /* SCTLR tells whether the core is even running with caches and MMU on:
+         * instruction fetch from DRAM with C/I clear is a plausible cause for
+         * the measured ~2.3 M iterations/s. */
+        {
+            uint32_t sctlr;
+
+            __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
+            sd_emit(0, "SHIM_SCTLR", sctlr);
+            sd_emit(0, "SHIM_SCTLR_MMU", (sctlr >> 0) & 1u);
+            sd_emit(0, "SHIM_SCTLR_DCACHE", (sctlr >> 2) & 1u);
+            sd_emit(0, "SHIM_SCTLR_ICACHE", (sctlr >> 12) & 1u);
+        }
         /* Fixed iteration count, small enough to keep the boot near a second
          * even on a very slow core. */
 #ifndef SHIM_CPU_CAL_ITERS
