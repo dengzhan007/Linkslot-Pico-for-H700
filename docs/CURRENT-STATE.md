@@ -139,9 +139,28 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-06）：** 项目仍处于 Milestone A → B 的过渡阶段。P0（有界喂狗）与 P2（入口 MMU/cache 状态及 scratch 相干性）已闭合；P1 的 scratch 补充判据已满足，但 **32 KiB BL33 extent 的排他所有权仍未证明**，因此 A 未闭合、B 不得开始。P3 已取得 RG34XX SD 卡 CID/CSD 并完成身份资料比对；P4 已在此前获批的测试镜像上实测 FAT32 文件读取、双 CRC、二级 payload 跳转、看门狗服务和 UART 控制通道；但第二级窗口 `0x50000000` 的排他 owner、Normal-cacheable 属性与执行一致性仍未闭合。P4 最近提交新增的 24 MHz 数据时钟、CMD18 多块读取和 FIFO 轮询优化尚未在硅片上验证。
+**当前状态（2026-12-06 晚）：** 项目仍处于 Milestone A → B 的过渡阶段。P0（有界喂狗）与 P2（入口 MMU/cache 状态及 scratch 相干性）已闭合；P1 的 scratch 补充判据已满足，但 **32 KiB BL33 extent 的排他所有权仍未证明**，因此 A 未闭合、B 不得开始。P3 已取得 RG34XX SD 卡 CID/CSD 并完成身份资料比对；P4 已实测 FAT32 读取、双 CRC、二级 payload 跳转、看门狗服务与 UART 控制通道，并在 2026-12-06 完成一轮性能归因（见下）。**P4 的性能门判定为未达成，本轮工作转回 P1。**
 
-**最近提交审查：** 当前 HEAD 为 `88dc5d10a70d99edb457aebee1e0f0128a48fdda`。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d`，新增 24 个提交，主要变更是 shim-only 24 MHz 数据时钟、CMD18 多块 PIO（当前 shim 上限设为 8 扇区）、CLKCR 读回、FIFO 轮询退避缩短及有界 spin。工具打包的 mmap 生命周期缺陷与 loop-mount CI 方案也已修正。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致；但这些性能优化目前只能视为待资格化候选，不能据此宣称达到 4 MB / 1.5 s 指标。
+### P4 性能归因结果（2026-12-06，硅片实测）
+
+七张镜像的计时与结论已记入 [p4-acceptance-status](p4-acceptance-status-20261206.md) 的「硅片实测」小节。关键结论：
+
+1. **时钟链无问题**：`CCU_MMC0_CFG=0x80000000`（OSC24M ÷1）、`CLKCR_AFTER=0x00010000`（÷1、时钟使能）。
+2. **卡与控制器仍在 1 线**：`sunxi_sd_card_init` 的命令序列不含 CMD6/ACMD6；`h700_mmc_board_profile` 的 `bus_width=4` 只是元数据。但 1 线理论值仍是实测的 6 倍，线宽不是主因。
+3. **CPU 不低频**：`PLL1_CFG=0xba002900`（EN/LOCK 置位、N=41、P=0 即 ÷1）、`CPU_AXI_CFG=0x03000301`（MUX=PLL_CPUX），约 984 MHz。此前「CPU 约 24 MHz」的推断**已被该读数否定**。
+4. **caches 全关**：`SCTLR=0x30c00820`；仅开 I-cache 后 CPU 标定 2.22 → 3.05 M 次/秒（1.38×），1 MB 装载 2.998 → 2.264 s（1.32×）。
+5. **残余成本在 MMIO**：开 I-cache 后每字节仍 2.14 µs、每 512 B 扇区 1.10 ms，与缓存无关；PIO 每次读 FIFO 寄存器的 uncached 访问延迟无法用 D-cache 消除。
+
+由此判定：**PIO 架构下 4 MiB ≤ 1.5 s 不可达**，实测上限约 0.47 MB/s。IDMAC 是唯一可能的达标路径，但其前置（描述符来源、ownership 守卫、第二级载荷构建目标）尚未齐备，因此**不启用 DMA**，仅保留已完成的描述符契约与 host 测试（`h700_mmc_dma_desc.h`，CI run 47652336192 通过）。
+
+### 转回 P1 的下一步
+
+按 roadmap 的 P1 停止条件，不做重复扫描、不写 canary、不 speculative MMIO。下一轮只做两类工作：
+
+1. **补可达证据**：对匹配 BL31/SPL 的 DMA 与 IOMMU 提交路径、CPU1–CPU3 交接状态，继续收集能回答具体 owner 问题的证据；取得新来源时先确认其与目标 build ID 的匹配度，不把 family 资料当作 exact target。
+2. **为 P4 的遗留项保持待办**：第二级窗口 `0x50000000` 的 owner/属性/执行一致性、第二级载荷构建目标（CI 分层）、IDMA 描述符在真实镜像中的落位，均等待 P1 或架构决策，不在本轮推进。
+
+**最近提交审查：** 当前 HEAD 为 `21cdf811`（P4 收尾：CMD18 opt-in、8 扇区测试、4 MiB 流式用例、CCU/CPUX/SCTLR 读回、I-cache 实验、IDMAC 描述符契约）。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d` 的净结果：24 MHz 数据时钟与 CCU 读回在硅片上确认；CMD18 改为显式 opt-in，默认回到已在板上验证的 CMD17；I-cache 带来 1.33× 但不足以改变结论；DMA 保持关闭。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致。
 
 **当前 HEAD 的 CI 判读：**
 - H700 AArch32/AArch64 compile check #1011 / run [47635586907](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586907) @ `88dc5d10`：success；storage host regression、PIO CMD17/CMD18 测试、FAT32-only P4 shim 32 KiB size gate、shim 构建及 Unicorn 合成入口检查通过。
