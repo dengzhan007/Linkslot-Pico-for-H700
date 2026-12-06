@@ -409,7 +409,13 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     /* Only the CMD17 single-sector path has ever completed on this board; the
      * first multi-block read of the larger payload ended in read-failed. Stay on
      * the path the mount already proved. */
-    device.fat_max_blocks = 8u;
+    /* CMD18 is an experimental configuration until it is qualified on
+     * silicon: the default stays on the CMD17 path that is already proven on
+     * the board. Build with -DSHIM_FAT_MULTIBLOCK_SECTORS=8 to opt in. */
+#ifndef SHIM_FAT_MULTIBLOCK_SECTORS
+#define SHIM_FAT_MULTIBLOCK_SECTORS 1u
+#endif
+    device.fat_max_blocks = SHIM_FAT_MULTIBLOCK_SECTORS;
     sd_emit(0, "SHIM_FAT_MAX_BLOCKS", device.fat_max_blocks);
     result = h700_shim_fat_volume_mount_partition(&g_volume,
                                                  h700_sunxi_mmc_fat_read,
