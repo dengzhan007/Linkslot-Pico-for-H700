@@ -301,6 +301,12 @@ int fat_readdir(fat_dir *d, fat_dirent *e);
 /* Open a file by full path. 0 on ok, negative if not found / is a dir. */
 int fat_open(fat_vol *v, const char *path, fat_file *f);
 /* Read `len` bytes at byte offset `off`. Returns bytes read (may be < len at EOF). */
+/*
+ * Observation hook for chain resolution: reports (clus, next) for every link
+ * the walker takes. Weak no-op by default so host builds and other users are
+ * unchanged; the shim prints the last link when a read comes up short.
+ */
+void h700_fat_chain_probe(uint32_t clus, uint32_t next);
 uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len);
 
 #endif

@@ -203,6 +203,14 @@ static uint32_t g_ra_calls;
 static uint32_t g_io_lba;
 static uint32_t g_io_count;
 static uint32_t g_io_ok;
+static uint32_t g_chain_from;
+static uint32_t g_chain_to;
+
+void h700_fat_chain_probe(uint32_t clus, uint32_t next)
+{
+    g_chain_from = clus;
+    g_chain_to = next;
+}
 
 void h700_mmc_read_probe(uint32_t lba, uint32_t count, int ok)
 {
@@ -226,6 +234,8 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
         sd_emit(0, "SHIM_IO_LBA", g_io_lba);
         sd_emit(0, "SHIM_IO_COUNT", g_io_count);
         sd_emit(0, "SHIM_IO_OK", g_io_ok);
+        sd_emit(0, "SHIM_CHAIN_FROM", g_chain_from);
+        sd_emit(0, "SHIM_CHAIN_TO", g_chain_to);
         /* Deepest point of the whole chain: if the FAT sector buffer or the
          * walker locals were overwritten, the watermark is what shows it. */
         sd_emit(0, "SHIM_RA_STACK_LOW", stack_low_water());

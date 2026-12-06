@@ -41,8 +41,7 @@ int fat_ro_probe_next(fat_vol *v, unsigned *out_b0, unsigned *out_rc)
 	return r;
 }
 
-/* ---- tiny mem helpers (no libc dependency in LK) ---- */
-static void fr_memcpy(void *d, const void *s, unsigned n)
+/* ---- tiny mem helpers (no libc dependency in LK) ---- */static void fr_memcpy(void *d, const void *s, unsigned n)
 { unsigned char *dp = d; const unsigned char *sp = s; while (n--) *dp++ = *sp++; }
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -65,6 +64,11 @@ static uint32_t clus_lba(fat_vol *v, uint32_t n)
 { return v->data_start + (n - 2) * v->sec_per_clus; }
 
 /* next cluster in the chain, or 0 on end-of-chain / error */
+__attribute__((weak)) void h700_fat_chain_probe(uint32_t clus, uint32_t next)
+{
+	(void)clus;
+	(void)next;
+}
 static uint32_t next_cluster(fat_vol *v, uint32_t n)
 {
 	uint32_t byteoff = v->is_fat32 ? n * 4u : n * 2u;
@@ -563,9 +567,11 @@ static uint32_t nextc_cached(fat_vol *v, uint32_t n, uint8_t *fatb, uint32_t *fa
 		if (v->rd(v->ctx, sec, 1, fatb) != 1) return 0;
 		*fatb_sec = sec;
 	}
-	if (v->is_fat32) { val = rd32(fatb + off) & 0x0FFFFFFFu; return (val >= 0x0FFFFFF8u) ? 0 : val; }
+	if (v->is_fat32) { val = rd32(fatb + off) & 0x0FFFFFFFu; val = (val >= 0x0FFFFFF8u) ? 0 : val; h700_fat_chain_probe(n, val); return val; }
 	val = rd16(fatb + off);
-	return (val >= 0xFFF8u) ? 0 : val;
+	val = (val >= 0xFFF8u) ? 0 : val;
+	h700_fat_chain_probe(n, val);
+	return val;
 }
 
 uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
