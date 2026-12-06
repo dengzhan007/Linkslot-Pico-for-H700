@@ -206,6 +206,10 @@ static uint32_t g_io_ok;
 static uint32_t g_chain_from;
 static uint32_t g_chain_to;
 static uint32_t g_ex_got, g_ex_len, g_ex_clus, g_ex_inclus, g_ex_cbytes, g_ex_reason;
+static uint32_t g_load_start;
+static uint32_t g_load_bytes;
+static uint32_t g_load_reads;
+static uint32_t g_load_started;
 
 void h700_fat_read_exit_probe(uint32_t got, uint32_t len, uint32_t clus,
                               uint32_t inclus, uint32_t cbytes, uint32_t reason)
@@ -230,14 +234,21 @@ void h700_mmc_read_probe(uint32_t lba, uint32_t count, int ok)
     g_io_count = count;
     g_io_ok = (uint32_t)(ok != 0);
 }
-
 static int shim_counted_read_at(void *context, uint32_t offset, void *destination,
                                 uint32_t length)
 {
     uint32_t got;
 
     ++g_ra_calls;
+    if (g_load_started == 0u) {
+        g_load_started = 1u;
+        g_load_start = sd_cntpct_low();
+    }
     got = fat_read((fat_file *)context, offset, destination, length);
+    if (got == length) {
+        g_load_bytes += got;
+        ++g_load_reads;
+    }
     if (got != length) {
         sd_emit(0, "SHIM_RA_CALLS", g_ra_calls);
         sd_emit(0, "SHIM_RA_OFF", offset);
@@ -510,5 +521,12 @@ void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
     } else if (kind == 2u) {
         sd_emit(0, "SHIM_CRC_PAY_CALC", computed);
         sd_emit(0, "SHIM_CRC_PAY_WANT", expected);
+        /* Load budget: counters since the loader's first read, plus how many
+         * bytes and read calls it took. The host divides counts by FREQ. */
+        sd_emit(0, "SHIM_LOAD_COUNTS",
+                g_load_started == 0u ? 0u : (sd_cntpct_low() - g_load_start));
+        sd_emit(0, "SHIM_LOAD_BYTES", g_load_bytes);
+        sd_emit(0, "SHIM_LOAD_READS", g_load_reads);
+        sd_emit(0, "SHIM_LOAD_FREQ", H700_SHIM_CNTFRQ_HZ);
     }
 }
