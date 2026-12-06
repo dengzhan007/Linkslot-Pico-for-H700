@@ -119,7 +119,7 @@ hardware_qualified          = false
 bootable                    = false
 installable                 = false
 payload_execution_authorized = false   (全局门；见下方一次性授权记录)
-hardware_applied            = 11        (2026-12-03 22:01 + 21:48 coherence candidate d46e893c…、21:00 + 20:20 MMU candidate 2dbcf139…；此前 12-02 21:30 scratch candidate f27f0b2a…、20:58 CPUCFG candidate 9630d926…；此前 14:17 candidate 9733a861…，P0 v3 通过；此前 13:25 candidate 0279d25d…、10:37 candidate 4935c4e5…、08:47 candidate 91e08006…、2026-12-01 candidate 88d6ec75…)
+hardware_applied            = 11        (截至 2026-12-03 已核对；2026-12-04 之后的 P3/P4 设备尝试见对应 journal，尚未并入累计计数，因此 11 不是截至 2026-12-06 的总数)
 ```
 
 **一次性执行授权（已消费，`2026-12-01 19:30`）：** 用户授权对 SHA-256 `88d6ec7501379c6caa769a20dcc60047065154481a70f38ff842e228536b8918` 的候选镜像执行**一次**冷启动，范围仅限该镜像、该次上电、`GND→P1 + RXD→P3 + TXD 悬空` 的 receive-only 观测。该授权已随这次运行消费完毕，**不延续到第二次冷启动、不延续到任何其他镜像**。全局 `payload_execution_authorized` 仍为 false。
