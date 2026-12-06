@@ -406,6 +406,31 @@ static int run_fragmented(void)
         printf("FAIL: issued a multi-block command\n");
         return 1;
     }
+
+    /* The loader never reads from 0 in one call: it takes a 64-byte header,
+     * then reads the body from +64. That combination with a fragmented chain
+     * is the case silicon actually runs. */
+    {
+        unsigned char header[64];
+        unsigned char body[2048];
+        uint32_t body_size = file.size - 64u;
+
+        if (fat_read(&file, 0u, header, 64u) != 64u) {
+            printf("FAIL: fragmented header read\n");
+            return 1;
+        }
+        if (fat_read(&file, 64u, body, body_size) != body_size) {
+            printf("FAIL: fragmented body read at +64\n");
+            return 1;
+        }
+        for (i = 0u; i < body_size; ++i) {
+            if (body[i] != out[64u + i]) {
+                printf("FAIL: fragmented body differs at +%u\n", i);
+                return 1;
+            }
+        }
+    }
+
     printf("PASS: fragmented chain 2->5->9 read in order, single-sector only\n");
     return 0;
 }
