@@ -37,6 +37,12 @@ trap '[ -z "$CLEAN_TARGET" ] || rm -rf "$CLEAN_TARGET"' EXIT HUP INT TERM
 CFLAGS="--target=arm-none-eabi -marm -mcpu=cortex-a53 -mfloat-abi=soft -O2 \
 -ffunction-sections -fdata-sections -fno-unwind-tables -std=c11 -ffreestanding \
 -DH700_UART0_DEBUG_ENABLE=1 -Wall -Wextra -Werror"
+
+# CMD18 stays an experiment: the default is the CMD17 path already proven on
+# the board, and multi-block only comes back through an explicit opt-in.
+if [ -n "${SHIM_FAT_MULTIBLOCK_SECTORS:-}" ]; then
+    CFLAGS="$CFLAGS -DSHIM_FAT_MULTIBLOCK_SECTORS=$SHIM_FAT_MULTIBLOCK_SECTORS"
+fi
 INC="-I$ROOT/platform/h700 -I$ROOT/platform/h700/boot -I$ROOT/platform/h700/runtime -I$ROOT/platform/h700/arch"
 
 $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_start.S" -o "$OUT/start.o"
