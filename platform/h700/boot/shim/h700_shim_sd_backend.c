@@ -265,15 +265,20 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
 int h700_shim_platform_open(struct h700_shim_window *window,
                             struct h700_shim_source *source)
 {
-    struct sunxi_mmc_io mmc_io;
-    struct sunxi_h616_ccu_io ccu_io;
-    struct sunxi_h616_pio_io pio_io;
-    struct sunxi_h616_sdc0_platform platform;
-    struct sunxi_sd_init_host host;
-    struct sunxi_sd_card_info card;
-    struct h700_sunxi_mmc_block_device device;
-    struct h700_block_reader reader;
-    struct h700_sunxi_mmc_block_timeouts timeouts = { 500u, 500u, 2000u, 500u };
+    /* Everything the FAT volume points at must outlive this call: platform_open
+     * returns before the loader reads the payload, and fat_vol keeps
+     * v->ctx = &device. With these as locals the loader ran on a dead stack
+     * frame: the FAT sector read still succeeded by luck, but the next cluster's
+     * tail read failed with no sector command reaching the controller. */
+    static struct sunxi_mmc_io mmc_io;
+    static struct sunxi_h616_ccu_io ccu_io;
+    static struct sunxi_h616_pio_io pio_io;
+    static struct sunxi_h616_sdc0_platform platform;
+    static struct sunxi_sd_init_host host;
+    static struct sunxi_sd_card_info card;
+    static struct h700_sunxi_mmc_block_device device;
+    static struct h700_block_reader reader;
+    static struct h700_sunxi_mmc_block_timeouts timeouts = { 500u, 500u, 2000u, 500u };
     int result;
 
     (void)window;
