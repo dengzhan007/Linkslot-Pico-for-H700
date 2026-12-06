@@ -208,7 +208,6 @@ static uint32_t g_chain_to;
 static uint32_t g_ex_got, g_ex_len, g_ex_clus, g_ex_inclus, g_ex_cbytes, g_ex_reason;
 static uint32_t g_load_start;
 static uint32_t g_load_bytes;
-static uint32_t g_load_reads;
 static uint32_t g_load_started;
 
 void h700_fat_read_exit_probe(uint32_t got, uint32_t len, uint32_t clus,
@@ -247,7 +246,6 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
     got = fat_read((fat_file *)context, offset, destination, length);
     if (got == length) {
         g_load_bytes += got;
-        ++g_load_reads;
     }
     if (got != length) {
         sd_emit(0, "SHIM_RA_CALLS", g_ra_calls);
@@ -522,11 +520,9 @@ void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
         sd_emit(0, "SHIM_CRC_PAY_CALC", computed);
         sd_emit(0, "SHIM_CRC_PAY_WANT", expected);
         /* Load budget: counters since the loader's first read, plus how many
-         * bytes and read calls it took. The host divides counts by FREQ. */
+         * bytes it took. FREQ is the fixed 24 MHz CNTFRQ, so it is not emitted. */
         sd_emit(0, "SHIM_LOAD_COUNTS",
                 g_load_started == 0u ? 0u : (sd_cntpct_low() - g_load_start));
         sd_emit(0, "SHIM_LOAD_BYTES", g_load_bytes);
-        sd_emit(0, "SHIM_LOAD_READS", g_load_reads);
-        sd_emit(0, "SHIM_LOAD_FREQ", H700_SHIM_CNTFRQ_HZ);
     }
 }
