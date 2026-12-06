@@ -425,6 +425,14 @@ int h700_shim_platform_open(struct h700_shim_window *window,
 
             __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
             sd_emit(0, "SHIM_SCTLR", sctlr);
+            /* ARMv7-A allows SCTLR.I without an MMU; the D-cache does not.
+             * Enabling I alone tests whether instruction fetch is the cost. */
+            sctlr |= (1u << 12);
+            __asm__ volatile("mcr p15, 0, %0, c1, c0, 0" ::
+                             "r"(sctlr) : "memory");
+            __asm__ volatile("isb" ::: "memory");
+            __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
+            sd_emit(0, "SHIM_SCTLR_IC", sctlr);
         }
         /* Fixed iteration count, small enough to keep the boot near a second
          * even on a very slow core. */
