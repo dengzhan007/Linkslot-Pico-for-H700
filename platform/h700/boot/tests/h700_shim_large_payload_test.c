@@ -190,6 +190,38 @@ int main(void)
         }
     }
 
+    /*
+     * The acceptance number is 4 MiB but the payload window is 2 MiB, so a
+     * single-window 4 MiB load is not representable. Run a second full pass
+     * over the same container and count both: this exercises 4 MiB of FAT
+     * chaining, container CRC and window copies. It measures streaming rate
+     * only; it is not equivalent to a 4 MiB single-window load.
+     */
+    g_jump = 0;
+    memset(g_window, 0xa5, PAYLOAD_BYTES + GUARD);
+    check(fat_open(&volume, "PAYLOAD.BIN", &file) == 0,
+          "the container re-opens for the second pass");
+    result = h700_shim_load_and_jump(&target, &window, &source, &report);
+    check(result == H700_SHIM_OK, "the second pass verifies through FAT");
+    check(g_jump == 1, "exactly one jump on the second pass");
+    check(report.payload_size == PAYLOAD_BYTES,
+          "the second pass report carries the payload size");
+    for (index = 0u; index < PAYLOAD_BYTES; index += 65536u) {
+        if (g_window[index] != (uint8_t)((index * 31u + 7u) & 0xffu)) {
+            printf("FAIL: second pass byte %u mismatch\n", index);
+            return 1;
+        }
+    }
+    for (index = PAYLOAD_BYTES; index < PAYLOAD_BYTES + GUARD; ++index) {
+        if (g_window[index] != 0xa5u) {
+            printf("FAIL: second pass guard byte %u changed\n", index);
+            return 1;
+        }
+    }
+
+    printf("streamed %u bytes through a %u-byte window\n",
+           (unsigned)(2u * PAYLOAD_BYTES), (unsigned)PAYLOAD_BYTES);
+
     free(g_window);
     free(g_container);
     free(g_image);
