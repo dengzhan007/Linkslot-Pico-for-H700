@@ -83,17 +83,14 @@ int sunxi_h616_sdc0_set_clock_hz(
     uint32_t clkcr;
     int result;
 
-    if (!platform_valid(platform) || update_timeout_ms == 0u ||
-        target_hz != SUNXI_SD_IDENTIFICATION_CLOCK_HZ)
-        return -1;
-
     /*
-     * Identification uses 400 kHz, and bulk reads need the card clock raised.
-     * A rate above the oscillator can only come from PLL6; this backend leaves
-     * PLL6 unconfigured, so refuse such a request instead of silently keeping
-     * the identification clock.
+     * Identification runs at 400 kHz; bulk reads need the card clock at
+     * 24 MHz (the HOSC itself). Anything above that would need PLL6, which
+     * this backend leaves unconfigured. A single comparison keeps the code
+     * size equal to the identification-only build, whose slot is full.
      */
-    if (target_hz > platform->osc24m_hz && platform->pll6_effective_hz == 0u)
+    if (!platform_valid(platform) || update_timeout_ms == 0u ||
+        target_hz > 24000000u)
         return -1;
 
     result = sunxi_mmc_calculate_module_clock(
@@ -126,53 +123,6 @@ int sunxi_h616_sdc0_set_clock_hz(
     result = sunxi_mmc_set_output_clock(platform->mmc_io, true, true,
                                         update_timeout_ms);
     if (result != SUNXI_MMC_CLOCK_OK)
-        return -1;
-
-    return 0;
-}
-
-/*
- * Raise the card clock from the identification rate to 24 MHz after CMD0/CMD2/
- * CMD3 have completed. 24 MHz is the HOSC itself (divider 0), so no PLL6 setup
- * is involved. Kept separate from sunxi_h616_sdc0_set_clock_hz() so the
- * identification-only link does not pay for it: unread code is dropped by
- * --gc-sections.
- */
-int sunxi_h616_sdc0_set_data_clock_hz(
-    void *context,
-    uint32_t target_hz,
-    uint32_t update_timeout_ms)
-{
-    const struct sunxi_h616_sdc0_platform *platform =
-        (const struct sunxi_h616_sdc0_platform *)context;
-    struct sunxi_mmc_module_clock_config module_clock;
-    uint32_t clkcr;
-
-    if (!platform_valid(platform) || update_timeout_ms == 0u ||
-        target_hz != 24000000u)
-        return -1;
-
-    if (sunxi_mmc_calculate_module_clock(
-            target_hz, platform->osc24m_hz, platform->pll6_effective_hz,
-            &module_clock) != SUNXI_MMC_MODULE_CLOCK_OK)
-        return -1;
-
-    if (sunxi_mmc_set_output_clock(platform->mmc_io, false, true,
-                                   update_timeout_ms) != SUNXI_MMC_CLOCK_OK)
-        return -1;
-
-    platform->ccu.write32(platform->ccu.context,
-                          SUNXI_CCU_MMC0_CLK_CFG,
-                          module_clock.register_value);
-
-    clkcr = platform->mmc_io->read32(platform->mmc_io->context,
-                                     SUNXI_MMC_REG_CLKCR);
-    clkcr &= ~SUNXI_MMC_CLKCR_DIVIDER_MASK;
-    platform->mmc_io->write32(platform->mmc_io->context,
-                              SUNXI_MMC_REG_CLKCR, clkcr);
-
-    if (sunxi_mmc_set_output_clock(platform->mmc_io, true, true,
-                                   update_timeout_ms) != SUNXI_MMC_CLOCK_OK)
         return -1;
 
     return 0;
