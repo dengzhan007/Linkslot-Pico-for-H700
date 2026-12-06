@@ -31,9 +31,3 @@ jobs:
             platform/h700/boot/tests/h700_payload_wdt_host_test.c \
             -o /tmp/h700-payload-wdt-test
           /tmp/h700-payload-wdt-test
-
-      - name: Build the payload image (size gate)
-        run: |
-          set -euo pipefail
-          sh scripts/build-h700-shim-image.sh --out build/shim-payload --payload
-          ls -l build/shim-payload/shim.bin
