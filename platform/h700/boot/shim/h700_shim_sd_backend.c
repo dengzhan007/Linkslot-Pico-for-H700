@@ -226,6 +226,9 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
         sd_emit(0, "SHIM_IO_LBA", g_io_lba);
         sd_emit(0, "SHIM_IO_COUNT", g_io_count);
         sd_emit(0, "SHIM_IO_OK", g_io_ok);
+        /* Deepest point of the whole chain: if the FAT sector buffer or the
+         * walker locals were overwritten, the watermark is what shows it. */
+        sd_emit(0, "SHIM_RA_STACK_LOW", stack_low_water());
         return -1;
     }
     return 0;
