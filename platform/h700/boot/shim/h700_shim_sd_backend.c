@@ -270,15 +270,18 @@ int h700_shim_platform_open(struct h700_shim_window *window,
      * v->ctx = &device. With these as locals the loader ran on a dead stack
      * frame: the FAT sector read still succeeded by luck, but the next cluster's
      * tail read failed with no sector command reaching the controller. */
+    /* Only these four outlive the call: fat_vol keeps v->ctx = &device, and
+     * device->host.io points at mmc_io. The rest are init-time only, so they
+     * stay on the stack to keep the 32 KiB slot within budget. */
     static struct sunxi_mmc_io mmc_io;
     static struct sunxi_h616_ccu_io ccu_io;
     static struct sunxi_h616_pio_io pio_io;
-    static struct sunxi_h616_sdc0_platform platform;
-    static struct sunxi_sd_init_host host;
-    static struct sunxi_sd_card_info card;
     static struct h700_sunxi_mmc_block_device device;
-    static struct h700_block_reader reader;
-    static struct h700_sunxi_mmc_block_timeouts timeouts = { 500u, 500u, 2000u, 500u };
+    struct sunxi_h616_sdc0_platform platform;
+    struct sunxi_sd_init_host host;
+    struct sunxi_sd_card_info card;
+    struct h700_block_reader reader;
+    struct h700_sunxi_mmc_block_timeouts timeouts = { 500u, 500u, 2000u, 500u };
     int result;
 
     (void)window;
