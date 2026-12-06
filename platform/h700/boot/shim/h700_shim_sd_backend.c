@@ -18,6 +18,8 @@
 #include "h700_sunxi_mmc_fat.h"
 #include "sunxi_h616_sdc0_pins.h"
 #include "sunxi_h616_sdc0_platform.h"
+#include "sunxi_mmc_module_clock.h"
+#include "sunxi_mmc_regs.h"
 #include "sunxi_sd_card_init.h"
 #include "uart0_inherited.h"
 
@@ -364,9 +366,34 @@ int h700_shim_platform_open(struct h700_shim_window *window,
      * costs about 10 ms, which puts the 4 MB load budget out of reach, so raise
      * the card clock before any bulk read.
      */
-    sd_emit(0, "SHIM_SD_DATA_CLOCK",
-            (uint32_t)(int)sunxi_h616_sdc0_set_clock_hz(&platform, 24000000u,
-                                                       100u));
+    /*
+     * Identification leaves the controller at 400 kHz. Raise the card clock to
+     * 24 MHz (the HOSC itself, divider 0) before any bulk read. Done here, not
+     * through sunxi_h616_sdc0_set_clock_hz(), because that entry point is
+     * shared with the identification-only link whose 32 KiB slot is full.
+     */
+    {
+        struct sunxi_mmc_module_clock_config module_clock;
+        uint32_t clkcr;
+        int clock_result = -1;
+
+        if (sunxi_mmc_calculate_module_clock(24000000u, platform.osc24m_hz,
+                                             platform.pll6_effective_hz,
+                                             &module_clock) ==
+                SUNXI_MMC_MODULE_CLOCK_OK &&
+            sunxi_mmc_set_output_clock(&mmc_io, false, true, 100u) ==
+                SUNXI_MMC_CLOCK_OK) {
+            ccu_io.write32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG,
+                           module_clock.register_value);
+            clkcr = mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CLKCR);
+            clkcr &= ~SUNXI_MMC_CLKCR_DIVIDER_MASK;
+            mmc_io.write32(mmc_io.context, SUNXI_MMC_REG_CLKCR, clkcr);
+            if (sunxi_mmc_set_output_clock(&mmc_io, true, true, 100u) ==
+                SUNXI_MMC_CLOCK_OK)
+                clock_result = 0;
+        }
+        sd_emit(0, "SHIM_SD_DATA_CLOCK", (uint32_t)clock_result);
+    }
 
     if (h700_sunxi_mmc_block_device_init(&device, &reader, &mmc_io, &card,
                                          &timeouts) != 0) {

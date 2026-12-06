@@ -83,14 +83,8 @@ int sunxi_h616_sdc0_set_clock_hz(
     uint32_t clkcr;
     int result;
 
-    /*
-     * Identification runs at 400 kHz; bulk reads need the card clock at
-     * 24 MHz (the HOSC itself). Anything above that would need PLL6, which
-     * this backend leaves unconfigured. A single comparison keeps the code
-     * size equal to the identification-only build, whose slot is full.
-     */
     if (!platform_valid(platform) || update_timeout_ms == 0u ||
-        target_hz > 24000000u)
+        target_hz != SUNXI_SD_IDENTIFICATION_CLOCK_HZ)
         return -1;
 
     result = sunxi_mmc_calculate_module_clock(
