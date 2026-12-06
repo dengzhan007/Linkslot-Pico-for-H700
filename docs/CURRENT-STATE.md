@@ -155,7 +155,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ### 转回 P1 的下一步
 
-按 roadmap 的 P1 停止条件，不做重复扫描、不写 canary、不 speculative MMIO。下一轮只做两类工作：
+按 roadmap 的 P1 停止条件，不做重复扫描、不写 canary、不 speculative MMIO。**已排除项、仍未知项与各自的证据边界统一整理在 [P1 owner 清单](p1-owner-inventory-20261206.md)。** 下一轮只做两类工作：
 
 1. **补可达证据**：对匹配 BL31/SPL 的 DMA 与 IOMMU 提交路径、CPU1–CPU3 交接状态，继续收集能回答具体 owner 问题的证据；取得新来源时先确认其与目标 build ID 的匹配度，不把 family 资料当作 exact target。
 2. **为 P4 的遗留项保持待办**：第二级窗口 `0x50000000` 的 owner/属性/执行一致性、第二级载荷构建目标（CI 分层）、IDMA 描述符在真实镜像中的落位，均等待 P1 或架构决策，不在本轮推进。
