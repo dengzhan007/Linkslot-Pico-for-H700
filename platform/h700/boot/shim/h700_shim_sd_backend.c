@@ -397,6 +397,26 @@ int h700_shim_platform_open(struct h700_shim_window *window,
          * side of the tree, not what the module clock actually selects. */
         sd_emit(0, "SHIM_CCU_MMC0_CFG",
                 ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
+        /* Fixed iteration count, small enough to keep the boot near a second
+         * even on a very slow core. */
+#ifndef SHIM_CPU_CAL_ITERS
+#define SHIM_CPU_CAL_ITERS 1000000u
+#endif
+        /* CPU calibration, independent of the card: a fixed 32-bit add loop
+         * timed with CNTPCT. P0 measured ~1.15 M iterations/s, which is far
+         * below A53 expectations, so this separates "slow core" from "slow
+         * SD transfer" before any further SD tuning. */
+        {
+            volatile uint32_t spin = 0u;
+            uint32_t i;
+            uint32_t t0 = sd_cntpct_low();
+
+            for (i = 0u; i < SHIM_CPU_CAL_ITERS; ++i)
+                spin = spin + 1u;
+            sd_emit(0, "SHIM_CPU_CAL_ITERS", SHIM_CPU_CAL_ITERS);
+            sd_emit(0, "SHIM_CPU_CAL_CNT", sd_cntpct_low() - t0);
+            sd_emit(0, "SHIM_CPU_CAL_TAIL", spin);
+        }
         /* Readback: reveals whether the divider field really returned to /1
          * and whether the card clock stayed enabled after the update. */
         sd_emit(0, "SHIM_CLKCR_AFTER",
