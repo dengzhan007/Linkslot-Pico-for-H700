@@ -252,13 +252,29 @@ static int run_disk(const char *path, const char *name, uint32_t part_lba,
     }
     printf("disk chain: size=%u first_clus=%u\n", file.size, file.first_clus);
 
-    for (offset = 0u; offset < file.size;) {
+    /* Exactly the loader's pattern: 64-byte header first, then 4096-byte
+     * payload chunks. Reading from offset 0 instead takes fat_ro's
+     * whole-cluster fast path and never exercises the partial-cluster branch
+     * that the board actually fails in. */
+    {
+        uint32_t header[16];
+
+        if (fat_read(&file, 0u, header, 64u) != 64u) {
+            printf("FAIL: header read\n");
+            fclose(g_disk);
+            return 1;
+        }
+        printf("disk chain: header magic=0x%08x\n", header[0]);
+    }
+
+    for (offset = 64u; offset < file.size;) {
         uint32_t chunk = file.size - offset;
         uint32_t got;
 
         if (chunk > 4096u)
             chunk = 4096u;
-        got = fat_read(&file, offset, payload + offset, chunk);
+        got = fat_read(&file, offset, payload + (offset - 64u), chunk);
+        printf("disk chain: read +%u len=%u got=%u\n", offset, chunk, got);
         if (got != chunk) {
             printf("FAIL: read at +%u asked %u got %u (sectors=%u blocks=%u)\n",
                    offset, chunk, got, g_sector_calls, g_block_calls);
