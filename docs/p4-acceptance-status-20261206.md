@@ -10,7 +10,7 @@
 | 2 | 载荷头/本体 CRC 不匹配时 fail-closed，不跳转 | **已闭合（host 契约）** | `h700_shim_payload` host tests 覆盖头字段、头 CRC、本体 CRC、长度/窗口错误和不调用 jump；硅片已验证有效载荷头 CRC 与本体 CRC 分别相等。硅片上尚未主动注入损坏文件，不把 UART 命令帧 BAD_CRC 混作 payload CRC 失败测试。 |
 | 3 | 4 MiB 载荷冷启动加载 ≤ 1.5 s，读速保底 ≥ 3 MB/s、目标 ≥ 15 MB/s | **进行中** | 当前无 4 MiB 硅片测量。FAT large-payload host fixture 为 2 MiB；最新 shim 代码将数据时钟候选提高到 24 MHz，并设置 `fat_max_blocks=8`，但该 clock/CMD18 组合尚无目标设备吞吐数据。 |
 | 4 | AArch32 CRC32 ≥ 50 MB/s | **进行中** | 4 MiB host benchmark 在 x86 `-O2` 为 92.9 MB/s，且一次性/分块结果一致；不能外推到 Cortex-A53。需要目标 A32 CNTPCT 实测 CRC 单独耗时。 |
-| 5 | 第二级窗口属性与执行一致性明确 | **进行中** | 当前 shim 的 `h700_shim_start.S` 关闭 SCTLR.M/C，后端按物理地址读写；因此当前路径不是 Normal-cacheable。P2 在另一镜像完成的 MMU/cache/scratch 测试不能替代 P4 载荷窗口映射证据。须在 P1 ownership 闭合后建立并验证第二级窗口映射，或经架构评审证明 uncached 路径满足速度和 I-cache 一致性。 |
+| 5 | 第二级窗口属性与执行一致性明确 | **进行中** | 当前 shim 的 `h700_shim_start.S` 关闭 SCTLR.M/C，后端按物理地址读写；因此当前路径不是 Normal-cacheable。P2 在另一镜像完成的 MMU/cache/scratch 测试不能替代 P4 载荷窗口映射证据。须单独证明第二级窗口的 owner/边界并在 P1 ownership gate 闭合后建立和验证映射，或经架构评审证明 uncached 路径满足速度和 I-cache 一致性。 |
 | 6 | DMA 仅在守卫全绿且实测 ≥ PIO + 30% 后启用 | **未开始** | 当前数据搬运走 AHB/PIO，IDMA 被显式关闭；DMA guard 只有 host contract，没有 descriptor/IP/ownership 资格化。保持 DMA disabled。 |
 
 ## HEAD 上新增的读卡性能路径
@@ -41,6 +41,6 @@
 2. 建立 4 MiB 真实 FAT32 host fixture，使用实际分区绝对 LBA、连续/碎片簇链和 loader 的 64 B + body 读法；逐字节比对读出内容、header CRC 和 payload CRC。
 3. 在第二级 payload 构建中增加 CNTPCT 读耗时与 CRC 耗时报告；独立验证 A32 汇编/编译代码，不使用 x86 benchmark 代替。
 4. 修复 workflow 架构：32 KiB job 只链接 shim；完整 GammaOS LK/H700 runtime + Linkslot overlay 在独立第二级窗口编译/链接，独立检查 BSS、heap、stack、entry 和 artifact manifest。
-5. P1 core memory-ownership gate 闭合并取得对应精确镜像的一次性授权后，才做一次硅片测量；同时观察 24 MHz readback、CMD17 基准、CMD18 八扇区、4 MiB 读/CRC、双 CRC、payload loop 与命令通道。性能不达标时先降回 CMD17/低时钟定位，不自动引入 DMA。
+5. P1 的 32 KiB extent owner gate 与第二级 payload window owner/属性 gate 均闭合，并取得对应精确镜像的一次性授权后，才做一次硅片测量；同时观察 24 MHz readback、CMD17 基准、CMD18 八扇区、4 MiB 读/CRC、双 CRC、payload loop 与命令通道。性能不达标时先降回 CMD17/低时钟定位，不自动引入 DMA。
 
 **禁止的捷径：** 不扩大 32 KiB 槽、不跳过 memory owner gate、不把 Linux-time 读数当作 BL33 所有权、不把 x86 吞吐当成 A53 吞吐、不在 DMA 未资格化时启用 DMA。
