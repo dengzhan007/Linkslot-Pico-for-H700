@@ -64,6 +64,19 @@ static uint32_t clus_lba(fat_vol *v, uint32_t n)
 { return v->data_start + (n - 2) * v->sec_per_clus; }
 
 /* next cluster in the chain, or 0 on end-of-chain / error */
+__attribute__((weak)) void h700_fat_read_exit_probe(uint32_t got, uint32_t len,
+                                                    uint32_t clus, uint32_t inclus,
+                                                    uint32_t cbytes, uint32_t reason)
+{
+	(void)got; (void)len; (void)clus; (void)inclus; (void)cbytes; (void)reason;
+}
+
+static uint32_t fat_read_stop(uint32_t got, uint32_t len, uint32_t clus,
+                              uint32_t inclus, uint32_t cbytes, uint32_t reason)
+{
+	h700_fat_read_exit_probe(got, len, clus, inclus, cbytes, reason);
+	return got;
+}
 __attribute__((weak)) void h700_fat_chain_probe(uint32_t clus, uint32_t next)
 {
 	(void)clus;
@@ -605,7 +618,7 @@ uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
 				succ = nextc_cached(v, c, fatb, &fatb_sec);
 			}
 			nsec = run * (uint32_t)v->sec_per_clus;
-			if (v->rd(v->ctx, clus_lba(v, clus), nsec, out + got) != nsec) return got;
+			if (v->rd(v->ctx, clus_lba(v, clus), nsec, out + got) != nsec) return fat_read_stop(got, len, clus, inclus, cbytes, 1u);
 			got += nsec * 512u; len -= nsec * 512u;
 			clus = succ;                              /* successor of the last cluster in the run */
 			continue;
@@ -621,13 +634,13 @@ uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
 					uint32_t maxsec = v->sec_per_clus - sec;
 					uint32_t wantsec = len / 512u;
 					uint32_t nsec = wantsec < maxsec ? wantsec : maxsec;
-					if (v->rd(v->ctx, lba, nsec, out + got) != nsec) return got;
+					if (v->rd(v->ctx, lba, nsec, out + got) != nsec) return fat_read_stop(got, len, clus, inclus, cbytes, 2u);
 					got += nsec * 512u; len -= nsec * 512u;
 					sec += nsec; lba += nsec;
 				} else {
 					uint32_t n = 512u - so; if (n > len) n = len;
 					uint8_t sb[512];
-					if (read_sec(v, lba, sb) != 0) return got;
+					if (read_sec(v, lba, sb) != 0) return fat_read_stop(got, len, clus, inclus, cbytes, 3u);
 					fr_memcpy(out + got, sb + so, n);
 					got += n; len -= n; so = 0; sec++; lba++;
 				}
@@ -636,5 +649,5 @@ uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
 			if (len) clus = nextc_cached(v, clus, fatb, &fatb_sec);
 		}
 	}
-	return got;
+	return fat_read_stop(got, len, clus, inclus, cbytes, 0u);
 }

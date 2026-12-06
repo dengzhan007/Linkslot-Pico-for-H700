@@ -205,6 +205,18 @@ static uint32_t g_io_count;
 static uint32_t g_io_ok;
 static uint32_t g_chain_from;
 static uint32_t g_chain_to;
+static uint32_t g_ex_got, g_ex_len, g_ex_clus, g_ex_inclus, g_ex_cbytes, g_ex_reason;
+
+void h700_fat_read_exit_probe(uint32_t got, uint32_t len, uint32_t clus,
+                              uint32_t inclus, uint32_t cbytes, uint32_t reason)
+{
+    g_ex_got = got;
+    g_ex_len = len;
+    g_ex_clus = clus;
+    g_ex_inclus = inclus;
+    g_ex_cbytes = cbytes;
+    g_ex_reason = reason;
+}
 
 void h700_fat_chain_probe(uint32_t clus, uint32_t next)
 {
@@ -236,6 +248,12 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
         sd_emit(0, "SHIM_IO_OK", g_io_ok);
         sd_emit(0, "SHIM_CHAIN_FROM", g_chain_from);
         sd_emit(0, "SHIM_CHAIN_TO", g_chain_to);
+        sd_emit(0, "SHIM_EXIT_GOT", g_ex_got);
+        sd_emit(0, "SHIM_EXIT_LEN", g_ex_len);
+        sd_emit(0, "SHIM_EXIT_CLUS", g_ex_clus);
+        sd_emit(0, "SHIM_EXIT_INCLUS", g_ex_inclus);
+        sd_emit(0, "SHIM_EXIT_CBYTES", g_ex_cbytes);
+        sd_emit(0, "SHIM_EXIT_REASON", g_ex_reason);
         /* Deepest point of the whole chain: if the FAT sector buffer or the
          * walker locals were overwritten, the watermark is what shows it. */
         sd_emit(0, "SHIM_RA_STACK_LOW", stack_low_water());

@@ -307,6 +307,11 @@ int fat_open(fat_vol *v, const char *path, fat_file *f);
  * unchanged; the shim prints the last link when a read comes up short.
  */
 void h700_fat_chain_probe(uint32_t clus, uint32_t next);
+
+/* Where fat_read stopped and with what state. reason: 0 = end of loop,
+ * 1/2 = an rd() came up short, 3 = a partial-sector read failed. */
+void h700_fat_read_exit_probe(uint32_t got, uint32_t len, uint32_t clus,
+                              uint32_t inclus, uint32_t cbytes, uint32_t reason);
 uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len);
 
 #endif
