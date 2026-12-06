@@ -19,13 +19,14 @@
 | 9 | 该 BL31 镜像内不存在可经实参传入的 IOMMU 基址构造 | host（MOVZ 扫描 + 调用边界传播） | 本地只读解码 2,520 条 MOVZ，0 条构造 `0x030f0000` | 不覆盖总线活动、表驱动路径、SPL |
 | 10 | 入口 SCTLR 与 cache/scratch 相干性可复现 | **硅片** | P2：`DIAG_SCTLR=0x30c00822`、`MMU_TABLE_DEV=0`、`SCRATCH_*_BAD=0`，两次冷启动一致 | 仅 `0x7f000000` 4 KiB，不代表 32 KiB extent 或第二级窗口 |
 | 11 | 已批准 scratch `0x7f000000` 4 KiB 两次冷启动零不一致 | **硅片** | P1 补充判据，约 170 s 持续区间 | 不等于所有权；不覆盖 DMA/secure world |
+| 12 | **BootROM 保留 FEL**：无卡 + USB 上电时枚举出 `USB\VID_1F3A&PID_EFE8`（Allwinner FEL） | **硅片** | 2026-12-06 一次性上电，主机侧 PnP 枚举，设备处于 FEL 静止状态 | 只证明存在早期观测通道；不证明可读 DRAM/CPUCFG（需 xfel 加载载荷），也不构成任何所有权结论 |
 
 ## 二、仍未知（P1 的核心未闭合项）
 
 | # | 未知项 | 为什么现在答不了 | 可推进的方式（host 优先） |
 |---|---|---|---|
 | 1 | 32 KiB extent 的**排他所有权** | 现有证据全部是 CPU 侧；无总线 trace | 只接受新的、能回答具体 owner 的证据；不重复扫描 |
-| 2 | CPU1–CPU3 在 BL33 entry 的状态 | 匹配 BL31 有 `CPU_ON` 回调，但无证据表明 handoff 时执行 | 寻找可信早期启动捕获路径；不得调用 SMC 探针 |
+| 2 | CPU1–CPU3 在 BL33 entry 的状态 | 匹配 BL31 有 `CPU_ON` 回调，但无证据表明 handoff 时执行 | 已确认 FEL 可用（本表 #12），可经 FEL 早期视角读取；不得调用 SMC 探针 |
 | 3 | secure world / TEE 在 BL33 时刻的活动 | `CONFIG_TEE/OPTEE=y`，但只有 Linux-time 证据 | 需要早期捕获或匹配固件路径分析 |
 | 4 | DMA 是否真的发生过 transfer | 只证到寄存器写入，无 LLI 提交与通道 enable 的正向证据 | 静态追踪 `DMA_ENABLE`/`LLI_ADDR` 写入路径 |
 | 5 | IOMMU context / 页表在 BL33 时刻的状态 | 只有 aperture 基址不可构造的负向证据 | 追踪 context 描述符写入路径 |
