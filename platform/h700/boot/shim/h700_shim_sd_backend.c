@@ -397,6 +397,29 @@ int h700_shim_platform_open(struct h700_shim_window *window,
          * side of the tree, not what the module clock actually selects. */
         sd_emit(0, "SHIM_CCU_MMC0_CFG",
                 ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
+        /* CPUX source and divider, from the sun50iw9 CCU layout:
+         *   0x000 pll1_cfg   EN b31, P b[17:16], N b[15:8]
+         *   0x500 cpu_axi    MUX b[25:24] (0=OSC24M, 3=PLL_CPUX), AXI div b[1:0]
+         * This is a read-only readback of documented fields. */
+        {
+            uint32_t pll1 = ccu_io.read32(ccu_io.context, 0x000u);
+            uint32_t axi = ccu_io.read32(ccu_io.context, 0x500u);
+            uint32_t n = (pll1 >> 8) & 0xffu;
+            uint32_t p = (pll1 >> 16) & 0x3u;
+            uint32_t mux = (axi >> 24) & 0x3u;
+            uint32_t mhz = 0u;
+
+            if (mux == 3u && p != 0u && n != 0u)
+                mhz = (24u * n) / p;
+            else if (mux == 0u)
+                mhz = 24u;
+            sd_emit(0, "SHIM_PLL1_CFG", pll1);
+            sd_emit(0, "SHIM_CPU_AXI_CFG", axi);
+            sd_emit(0, "SHIM_CPUX_MUX", mux);
+            sd_emit(0, "SHIM_PLL1_N", n);
+            sd_emit(0, "SHIM_PLL1_P", p);
+            sd_emit(0, "SHIM_CPUX_MHZ", mhz);
+        }
         /* SCTLR tells whether the core is even running with caches and MMU on:
          * instruction fetch from DRAM with C/I clear is a plausible cause for
          * the measured ~2.3 M iterations/s. */
