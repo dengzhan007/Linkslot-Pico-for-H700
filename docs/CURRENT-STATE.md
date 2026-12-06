@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-06  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**最新审查 HEAD：** `88dc5d10a70d99edb457aebee1e0f0128a48fdda`（2026-12-06 09:54 UTC）  
+**本轮代码审查基线（文档修订前 HEAD）：** `88dc5d10a70d99edb457aebee1e0f0128a48fdda`（2026-12-06 09:54 UTC）  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -139,7 +139,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-06）：** 项目仍处于 Milestone A → B 的过渡阶段。P0（有界喂狗）与 P2（入口 MMU/cache 状态及 scratch 相干性）已闭合；P1 的 scratch 补充判据已满足，但 **32 KiB BL33 extent 的排他所有权仍未证明**，因此 A 未闭合、B 不得开始。P3 已取得 RG34XX SD 卡 CID/CSD 并完成身份资料比对；P4 已在此前获批的测试镜像上实测 FAT32 文件读取、双 CRC、二级 payload 跳转、看门狗服务和 UART 控制通道。P4 最近提交新增的 24 MHz 数据时钟、CMD18 多块读取和 FIFO 轮询优化尚未在硅片上验证。
+**当前状态（2026-12-06）：** 项目仍处于 Milestone A → B 的过渡阶段。P0（有界喂狗）与 P2（入口 MMU/cache 状态及 scratch 相干性）已闭合；P1 的 scratch 补充判据已满足，但 **32 KiB BL33 extent 的排他所有权仍未证明**，因此 A 未闭合、B 不得开始。P3 已取得 RG34XX SD 卡 CID/CSD 并完成身份资料比对；P4 已在此前获批的测试镜像上实测 FAT32 文件读取、双 CRC、二级 payload 跳转、看门狗服务和 UART 控制通道；但第二级窗口 `0x50000000` 的排他 owner、Normal-cacheable 属性与执行一致性仍未闭合。P4 最近提交新增的 24 MHz 数据时钟、CMD18 多块读取和 FIFO 轮询优化尚未在硅片上验证。
 
 **最近提交审查：** 当前 HEAD 为 `88dc5d10a70d99edb457aebee1e0f0128a48fdda`。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d`，新增 24 个提交，主要变更是 shim-only 24 MHz 数据时钟、CMD18 多块 PIO（当前 shim 上限设为 8 扇区）、CLKCR 读回、FIFO 轮询退避缩短及有界 spin。工具打包的 mmap 生命周期缺陷与 loop-mount CI 方案也已修正。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致；但这些性能优化目前只能视为待资格化候选，不能据此宣称达到 4 MB / 1.5 s 指标。
 
@@ -156,7 +156,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 3. **闭合 P4 时钟与计量契约。** 在 host 侧验证 24 MHz clock tree 配置、读回 CCU 的 MMC0 clock config（当前 shim 只读回 CLKCR）并补齐降档/失败行为；在载荷读取开始、完成和 CRC 完成处记录 CNTPCT、字节数、读取次数与 CRC 值。x86 4 MiB CRC benchmark 不代表 Cortex-A53 性能。
 4. **继续 P1 所有权审查。** 精确匹配 RG34XX kernel source/build、BL31、stock SPL 及 handoff；把 CPU1–CPU3、secure-world、DMA channel/descriptor、IOMMU context 与所有其他 bus master 的 owner 逐项闭合。未知项继续标记 UNKNOWN；不做 speculative MMIO，不写 canary，不把 Linux-time driver binding 当成 BL33 证据。
 5. **单独解决测试载体启动闩锁。** 目前已定位到 BaseOS native-attempt attempt-pair / vendor_resume / Linux attempt_ack 机制；裸 shim/payload 没有 Linux ACK，因此会回到 STOCK_RECOVERY。下一步使用受版本锁保护的 capsule generation/rebuild 路径取得只读状态证据，并单独设计可重复测试介质流程。不得直接写 RTC/GP、不得伪造 generation 或篡改 attempt 状态绕过检查。
-6. **只有在 P1 核心门闭合、P4 host 门通过且取得针对精确 SHA 的新授权后，才进行下一次合并硅片测试。** 同一镜像一次采集 4 MiB 读取时间、CRC32 速率、实际 MMC clock readback、CMD18 稳定性、双 CRC、payload 版本/心跳、UART 命令压力与供电域行为；读卡整盘 SHA 不符即停止。当前没有有效的一次性实机授权。
+6. **只有在 P1 的 32 KiB BL33 extent 核心门闭合、P4 第二级窗口 owner/属性/执行一致性门闭合、P4 host 门通过且取得针对精确 SHA 的新授权后，才进行下一次合并硅片测试。** 同一镜像一次采集 4 MiB 读取时间、CRC32 速率、实际 MMC clock readback、CMD18 稳定性、双 CRC、payload 版本/心跳、UART 命令压力与供电域行为；读卡整盘 SHA 不符即停止。当前没有有效的一次性实机授权。
 
 B 侧已有的 GIC、timer、input、newlib 和 renderer host 预集成可以继续作为隔离组件维护，但不计作 B 已开始，也不得接入未经批准的硬件路径。C 侧 Linkslot 1.0.49 overlay、GB/GBC/GBA 可见性和核心 ABI 研究继续保持 host-only；上游升级仍按既定策略等待稳定启动链，不提前把 1.1.15/1.1.18 导入产品基线。
 
@@ -229,7 +229,7 @@ preflight：源镜像 SHA-256 `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a
 - Runtime #181 / [run #46592955416](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46592955416) @ 97c92f7a70f46df0e96f621e65eaad276d2e7e1a **success**：workspace 默认 / no-default 测试、AArch32 / AArch64 no_std 检查、上游 input/model 回归、完整 Linkslot Frontend overlay 编译、H700 平台可见性 / CPU QuickRow 与 C Input ABI jobs 全通过。
 - **尚未完成的边界**：这只是 host 侧 runtime slice，不代表完整 Linkslot App 的 controls 文件加载或设置 UI 已接入，也没有设备端按键行为验证。仓库已有 RG34XX 17 键 GPIO 数据映射、snapshot→edge 转换器和只读 PA_DAT/PE_DAT 单次采样器，并有 mock/host 测试；但单次采样器未接入 `target_init()` / `apps_init()` / LK main，现已提供 caller-configured 的无分配时间去抖状态机和单次扫描入口，但没有选定生产 debounce 阈值，也没有实际 LK 轮询调度或设备端运行证据。当前活动设备树将 ADC keyboard 标为 disabled，PMIC Power key 与 17 键 GPIO 手柄是独立输入路径。详见 [RG34XX input controller audit](rg34xx-input-controller-audit.md)。显式 none 现在会吞掉其默认物理键；若其他配置行仍占用该物理键，则由其他映射优先接管。若该键仍被用作 Button/Select modifier，会在 held 表中静默跟踪，保持组合键可用而不向游戏发逻辑按键。当前 Modifier::Menu 仍保持上游 remapper 的未激活行为。字符串序列化仍需在 LK heap ready 后调用。
 
-## 7. 最新相关 CI（2026-12-01）
+## 7. Linkslot / runtime host 预集成证据（2026-12-01 历史基线；非当前 CI 状态）
 
 ### CI 文档变更门控
 
