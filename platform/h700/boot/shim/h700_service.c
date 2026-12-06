@@ -17,8 +17,12 @@ static uint16_t crc_step(uint16_t crc, uint8_t byte)
     int bit;
 
     crc ^= (uint16_t)byte << 8;
-    for (bit = 0; bit < 8; ++bit)
-        crc = (uint16_t)((crc & 0x8000u) ? ((crc << 1) ^ 0x1021u) : (crc << 1));
+    for (bit = 0; bit < 8; ++bit) {
+        if ((crc & 0x8000u) != 0u)
+            crc = (uint16_t)((crc << 1) ^ 0x1021u);
+        else
+            crc = (uint16_t)(crc << 1);
+    }
     return crc;
 }
 
