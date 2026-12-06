@@ -8,7 +8,9 @@
 #define SD_BLOCK_SIZE            512u
 #define SD_BLOCK_WORDS           (SD_BLOCK_SIZE / 4u)
 #define SD_FIFO_FALLBACK_WORDS   32u
-#define SD_POLL_DELAY_US         10u
+/* Poll back-off. 10 us was ~= the cost of one 32-bit FIFO word at 24 MHz
+ * four-bit, which made every FIFO refill cost a full delay slot. */
+#define SD_POLL_DELAY_US         1u
 #define SD_BYTE_COUNT_LIMIT      0x00ffffffu
 #define SD_R1_ERROR_MASK ( \
     (1u << 31) | (1u << 30) | (1u << 29) | (1u << 28) | \
