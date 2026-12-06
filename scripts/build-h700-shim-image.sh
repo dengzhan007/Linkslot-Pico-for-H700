@@ -45,7 +45,8 @@ $CC $CFLAGS $INC -c "$ROOT/platform/h700/uart0_inherited.c" -o "$OUT/uart.o"
 if [ "$VARIANT" = "payload" ]; then
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_payload_demo_main.c" -o "$OUT/main.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_payload_wdt.c" -o "$OUT/payload_wdt.o"
-    OBJECTS="$OUT/start.o $OUT/main.o $OUT/payload_wdt.o $OUT/uart.o"
+    $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_service.c" -o "$OUT/service.o"
+    OBJECTS="$OUT/start.o $OUT/main.o $OUT/payload_wdt.o $OUT/service.o $OUT/uart.o"
 elif [ "$VARIANT" = "b-demo" ]; then
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_b_demo_main.c" -o "$OUT/main.o"
     $CC $CFLAGS $INC -c "$ROOT/platform/h700/runtime/h700_arch_timer_deadline.c" -o "$OUT/timer.o"
