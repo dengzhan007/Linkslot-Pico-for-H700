@@ -1,0 +1,26 @@
+name: H700 MMC readpath audit
+
+# Host-only: verify the recorded sunxi-mmc TOC read-path register trace.
+# The record is an audit of one source tree; it never touches hardware.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "config/h700-mmc-readpath.json"
+      - "tools/check-h700-mmc-readpath.py"
+      - "scripts/test-h700-mmc-readpath.py"
+      - ".github/workflows/h700-mmc-readpath.yml"
+
+jobs:
+  readpath:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the mutation tests
+        run: python3 scripts/test-h700-mmc-readpath.py
+
+      - name: Check the recorded read path
+        run: python3 tools/check-h700-mmc-readpath.py --record config/h700-mmc-readpath.json
