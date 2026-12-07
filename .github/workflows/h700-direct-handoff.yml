@@ -1,0 +1,60 @@
+name: H700 direct handoff fixture
+
+# Links the SPL-side direct-handoff adapter with the checked AArch64 stub and
+# audits the real ELF in direct mode. Link-only: never executed or packaged.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/shim/h700_spl_direct_handoff.c"
+      - "platform/h700/boot/shim/h700_a32_entry.S"
+      - "platform/h700/boot/shim/tests/h700_direct_handoff_start.S"
+      - "platform/h700/boot/shim/tests/h700_direct_handoff.ld"
+      - "scripts/make-elf-map.py"
+      - "tools/audit-h700-spl-elf.py"
+      - ".github/workflows/h700-direct-handoff.yml"
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang, lld and Capstone
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+          python3 -m pip install --break-system-packages capstone==5.0.6
+
+      - name: Link the direct-handoff fixture
+        run: |
+          set -euo pipefail
+          mkdir -p build/direct-handoff
+          clang --target=aarch64-none-elf -nostdlib \
+            -T platform/h700/boot/shim/tests/h700_direct_handoff.ld \
+            -o build/direct-handoff/fixture.elf \
+            platform/h700/boot/shim/tests/h700_direct_handoff_start.S \
+            platform/h700/boot/shim/h700_spl_direct_handoff.c \
+            platform/h700/boot/shim/h700_a32_entry.S
+
+      - name: Audit the fixture in direct mode
+        run: |
+          set -euo pipefail
+          python3 scripts/make-elf-map.py \
+            build/direct-handoff/fixture.elf build/direct-handoff/fixture.map
+          python3 tools/audit-h700-spl-elf.py \
+            --elf build/direct-handoff/fixture.elf \
+            --map build/direct-handoff/fixture.map \
+            --mode direct \
+            --json-out build/direct-handoff/audit.json
+
+      - name: Check the ERET stub machine code
+        run: |
+          set -euo pipefail
+          clang --target=aarch64-none-elf -c \
+            platform/h700/boot/shim/h700_a32_entry.S \
+            -o build/direct-handoff/entry.o
+          python3 scripts/check-h700-a32-entry-stub.py \
+            --elf build/direct-handoff/entry.o
