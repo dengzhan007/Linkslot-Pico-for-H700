@@ -121,3 +121,22 @@ candidate_eligible          = false
 payload_execution_authorized = false
 DMA                          = disabled
 ```
+
+### 6.4 真实 direct-handoff SPL 构建通过（2026-12-07）
+
+GitHub run `47763121409` @ `cf78863a` 首次产出可审计的真实 SPL：
+
+- step 7 `Build the direct-handoff SPL` 成功（U-Boot v2026.10 + `anbernic_rg35xx_h700_defconfig`，`SPL_BSS_START_ADDR=0x30000`）；
+- step 9 `Audit the direct SPL ELF` 成功，`verdict=checked`、`handoff_call=True`、`baseos_direct_handoff=0x23c38`；
+- 分支普查：`b=384`、`bl=573`、`blr=24`、`br=14`；38 个间接分支点只记录、不判失败（完整 SPL 必然存在间接跳转，不能把它们当作 handoff 缺失）。
+
+为使该构建成立，修正了四个真实缺陷：
+
+1. `build-early-mmc.py:137` 要求带 TOC1 包时 `dram=True`；驱动改为 `True`。
+2. `baseos_direct_handoff` 原被插到 `baseos_vendor_handoff()` 内部，成为无外部符号的嵌套函数；改为在 `int baseos_vendor_handoff(...)` 前以文件作用域定义。
+3. 预置宏 `BASEOS_DIRECT_HANDOFF` 与 patcher 的 `MARK` 同名，导致定义插入被跳过；定义插入改用函数名判断，并让 patcher 自己写入 `#define`。
+4. U-Boot 的 `linux/compiler.h` 把 `noinline` 定义为属性宏，`__attribute__((noinline))` 二次展开报错；改用 `__attribute__((__noinline__))`。
+
+审计器同时修正：反汇编从仅 `.text` 改为遍历 `PT_LOAD|PF_X` 并对非法字按 4 字节重同步；否则 48 KiB SPL 只会被看到 1 条分支，无法判断调用。
+
+边界：这是**构建产物审计**，没有写卡、没有上电、没有执行 payload；`H700_MEMORY_LAYOUT_APPROVED`、`candidate_eligible`、`payload_execution_authorized` 均保持 false，DMA 仍禁用。候选资格不因本次通过而改变。
