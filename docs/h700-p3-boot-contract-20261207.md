@@ -157,3 +157,19 @@ CI：`h700-p3-contract` run `47779063220` @ `9f839318` success。
 当前结果：`boot0-code` 的运行时地址/范围仍 unknown，因此 checker 返回 `INCOMPLETE`；这是预期 fail-closed。
 
 CI：`h700-p3-contract` run `47780391422` @ `0ebc5fbf`，stage map 检查与变异测试均 success。
+
+## 10. Direct 恢复策略（2026-12-07）
+
+`h700_recovery_policy` 是纯 host 决策模块：
+
+- 初始化时给定 attempt 预算（direct 路径使用 2）；
+- `PRE_COMMIT_FAIL` 消耗一次attempt：剩余 >0 → `retry-direct`，耗尽 → `boot-stock`；
+- `POST_COMMIT_RESET`：已提交 → `boot-stock`；未提交 → `refuse`；
+- `GENERATION_MISMATCH` / `BUDGET_EXHAUSTED` → `boot-stock`；
+- 提交后任何 `PRE_COMMIT_FAIL` 都被 `refuse`，不允许回滚重试。
+
+测试覆盖 attempt 预算、提交后复位、generation mismatch、预算耗尽、未知事件与空状态。
+
+CI：`h700-p3-contract` run `47780948319` @ `c9b5ce41` success。
+
+边界：这是策略模型，不执行复位、不写 capsule attempt 状态；vendor_resume 与真实 stock fallback 触发仍未被本模块证明。
