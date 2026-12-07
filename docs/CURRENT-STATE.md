@@ -2,9 +2,42 @@
 
 **更新：** 2026-12-07  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**最近已审计代码/构建基线：** SPL build `924a8134ac687a20f0d81322647c9da69d068b54`；direct patch/audit 代码 `cf78863ad3a66c630c37cd729313c6d1c26b7a54`。后续提交仅同步文档。
+**当前快照 HEAD：** `373d48d3`（与 origin 一致；本文件更新会再产生一个 docs-only 提交）  
+**direct pipeline：** P0/P1/P2 build `da44e7ea`（run `47777852684`）；P3 契约 `71046451`；P5 identity `0f5335d8`  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
+
+## 0. 当前快照（2026-12-07）
+
+**已完成的 host/CI 部分**
+
+- **P0**：单一共享 ERET stub 已链接进真实 SPL；机器码 `VBAR/SCR=0x31/SPSR=0x1d3/ELR/dsb/isb/eret` 逐条校验；direct 顺序为 TOC 校验/装载 → `checkpoint 34` → `writel(0x14af,0x030090b0)` → stub → ERET。
+- **P1**：从 entry 建可达 CFG；`baseos_vendor_handoff` 可达、direct call 唯一、vendor 内无未解析间接边；direct 读路径改为直接 `mmc_bread()`。
+- **P2**：项目 32 KiB BL33 shim 与 TOC `u-boot` item 的 entry/vector/offset/SHA 绑定；stock TOC1 item 替换通过；direct 路径跳过 vendor FDT stamp。
+- **P3（host 部分）**：watchdog reload 成为 commit 前置；direct 只复制 `u-boot` item；reset-before/after-commit 回 IDLE；attempt 预算/generation mismatch/stock fallback/vendor_resume 拒绝策略；静态 stage map（boot0-code 仍 `unknown`）。
+- **P5**：设备 MMC 身份已记录（`4.9.170 #19`、build ID `a1d211f8…`、`sunxi-mmc v3.35 2019-12-11 14:29`、controller `0x04020000`）；精确源码未匹配，checker 保持 `INCOMPLETE`，DMA 禁用。
+
+**仍未闭合**
+
+- Milestone A 的启动权与 BL33 槽 owner；P1 仍 `incomplete`。
+- P3 的真实 stock fallback 触发、watchdog 实际复位窗口（`measured=false`）、Boot0 运行时地址与 memory owner。
+- P5 的 exact MMC source commit；匹配前 DMA 保持禁用。
+- 部署 generation 与重建 generation 不一致（`022f0d88…` vs `4056a2de…`）。
+- Milestone B/C 未开始。
+
+**安全门（不变）**
+
+```
+H700_MEMORY_LAYOUT_APPROVED = false
+candidate_eligible          = false
+hardware_qualified          = false
+bootable                    = false
+installable                 = false
+payload_execution_authorized = false
+DMA                          = disabled
+```
+
+**最近证据**：direct build/audit `47777852684` @ `da44e7ea`；P3 contract `47781442874` @ `71046451`；P5 identity `47782230412` @ `0f5335d8`。当前没有可安装镜像。
 
 ## 1. 项目目标与架构
 
