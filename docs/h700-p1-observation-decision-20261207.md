@@ -59,3 +59,34 @@ candidate_eligible          = false
 payload_execution_authorized = false
 DMA                          = disabled
 ```
+
+## 7. 路线 B 首轮执行（2026-12-07）
+
+工具：`scripts/audit-rg34xx-bl31-extent-cfg.py`。它只从 monitor 入口出发走可达控制流，
+把落在 `[0x4a000000,0x4a008000)` 的内存访问、立即数物化和未解析的间接边分开报告；
+没有未解析边、没有物化地址、没有访问，才返回 `no_reference`。
+
+对象：reports 分支的匹配 monitor，107,216 B，SHA-256 `676bc020…`（与固定值一致）。
+
+结果：
+
+```
+verdict      = incomplete
+reachable    = 1849 instructions
+findings     = 0        （没有任何可达指令对 extent 做内存访问）
+materialized = 1        pc=0x4800342c  mov …, #0x4a000000
+indirect     = 5        blr 0x480075d8, br 0x4800a790, br 0x48016018,
+                        blr 0x48015cc4, blr 0x48007b24
+gaps         = 0
+```
+
+**解读：** 已走的路径里没有 extent 访问，但**不能**据此关闭 P1——
+
+1. 5 条间接边没有解析目标，其中任何一条都可能进入未扫描代码；
+2. `0x4800342c` 把 extent 起始地址物化到寄存器，用途未确定（可能是范围比较，也可能是后续访问）。
+
+按工具的判定规则，这种状态只能报 `incomplete`，不能报“未引用”。
+
+下一步（仍是 host）：解析这 5 条间接边的目标来源（分发表、函数指针加载、literals），
+并确认 `0x4800342c` 的寄存器是否流入访存；每消掉一条边，可达集合与结论才前进一步。
+在判定变为 `no_reference` 之前，P1 保持打开。

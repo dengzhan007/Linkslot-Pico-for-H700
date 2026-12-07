@@ -6,6 +6,8 @@ on:
     branches: [porting/linkslot-1.0.45-feasibility]
     paths:
       - "scripts/audit-rg34xx-bl31-memory.py"
+      - "scripts/audit-rg34xx-bl31-extent-cfg.py"
+      - "scripts/test-audit-rg34xx-bl31-extent-cfg.py"
       - "scripts/audit-rg34xx-bl31-context-slot.py"
       - "scripts/audit-rg34xx-bl31-dram-context.py"
       - "scripts/test-audit-rg34xx-bl31-dram-context.py"
@@ -65,6 +67,10 @@ jobs:
         run: |
           python3 scripts/test-audit-rg34xx-bl31-memory.py
 
+      - name: Test the extent control-flow walk
+        run: |
+          python3 scripts/test-audit-rg34xx-bl31-extent-cfg.py
+
       - name: Verify matched BL31 flag and pinned native SPL preservation
         run: |
           python3 scripts/test-rg34xx-bl31-startup-contract.py \
@@ -77,6 +83,29 @@ jobs:
           python3 scripts/audit-rg34xx-bl31-memory.py \
             --reports-root .ci/reports/reports \
             --out build/rg34xx-bl31-static-audit
+
+      - name: Walk reachable BL31 code for the 32 KiB BL33 extent
+        run: |
+          set +e
+          python3 scripts/audit-rg34xx-bl31-extent-cfg.py \
+            --monitor .ci/reports/reports/rg34xx-inventory-20261126-timer/toc1-extracted/items/monitor.bin \
+            --sha256 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31 \
+            --json-out build/bl31-extent-cfg.json
+          rc=$?
+          set -e
+          cat build/bl31-extent-cfg.json
+          if [ "$rc" -eq 1 ]; then
+            echo "FAIL: a reachable instruction references the 32 KiB extent" >&2
+            exit 1
+          fi
+          if [ "$rc" -eq 3 ]; then
+            echo "FAIL: monitor identity does not match the pinned SHA" >&2
+            exit 1
+          fi
+          if [ "$rc" -eq 2 ]; then
+            echo "INCOMPLETE: unresolved edges exist; P1 stays open"
+          fi
+          exit 0
 
       - name: Scan matched BL31 for context-slot reads and possible writers
         run: |
