@@ -18,7 +18,15 @@
   "source": {
     "status": "unmatched",
     "commit": null,
-    "reason": "no public source matched the observed version string"
+    "reason": "no public source matched the observed version string",
+    "search_attempts": [
+      {
+        "date": "2026-12-07",
+        "query": "\"sunxi-mmc\" \"v3.35\" \"2019-12-11\" allwinner driver source",
+        "results": 8,
+        "outcome": "no exact match; only generic sunxi naming and tooling pages, none carrying the driver version string"
+      }
+    ]
   },
   "policy": {
     "dma_allowed": false,
