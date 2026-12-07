@@ -53,27 +53,27 @@ A 剩两条验收没闭合：**槽位的硅片侧生命周期**与**可重复冷
 1. **BL33 与第二级分离。** BL33 只做最小入口、SD 识别、只读 FAT32 文件读取、容器校验和跳转；保持 32 KiB 链接/运行时/BSS 断言。完整 GammaOS LK/H700 runtime 与 Linkslot overlay 应以第二级 payload 构建，拥有独立 linker script、装载地址、内存范围 manifest 和尺寸预算。综合 CI 若把完整 LK overlay 链入 32 KiB 槽，属于测试目标分层错误，不能通过扩大槽位修复。
 2. **读卡优化逐项资格化。** CMD18 已改为显式 build-time opt-in，默认恢复为已在硅片验证的 CMD17；8 扇区 CMD18/CMD12 host 用例已加入（不等于硅片资格化）。下一步检查 stop-response、R1/FIFO timeout、controller recovery 与失败后状态复位；CMD18 在新的单次硅片资格化前保持实验配置。
 3. **时钟与读回。** 24 MHz HOSC 派生数据时钟的 CCU MMC0 clock config 与 CLKCR 均已在 shim 中读回，且已有硅片值；这两项只证明当前配置路径，不等于所有更高时钟档位已资格化。保留失败降档路径，未经单独验证不得提升到 50 MHz。
-4. **性能计量。** host 构建 4 MiB CRC benchmark 不代表 A53。目标镜像必须分别记录真实文件 read bytes/sector count/read elapsed CNTPCT、CRC elapsed CNTPCT、最终 CRC 与总加载时间。当前 large-payload host test 是 2 MiB payload/FAT16；新任务是 4 MiB GPT/FAT32 fixture，覆盖绝对分区 LBA 和连续/碎片簇链。当前 staging window 仍为 2 MiB，测试必须先定义分块/流式模型，不得假定更大 DRAM 区域已获批。
+4. **性能计量。** host benchmark 不代表 A53。现有 4 MiB GPT/FAT32 fixture 已覆盖绝对分区 LBA、碎片簇链、64 KiB 分块、CRC 与损坏拒绝；下一步是确认其端到端复用生产 shim loader 路径。目标计量继续分别报告 read bytes/sectors、read elapsed CNTPCT、CRC elapsed CNTPCT、最终 CRC 与总加载时间。现有 2 MiB staging window 不得承载整体 4 MiB 文件，除非未来另有经证明的窗口。
 5. **内存属性。** 当前 shim 明确在 MMU 关闭状态下进行物理访问；P2 的 cache/scratch 证据来自另一诊断镜像，不能当成 P4 payload window 已是 Normal-cacheable 的证据。第二级窗口的 owner、地址范围、页表属性、I-cache 同步和跳转约定必须独立闭合。
-6. **DMA 暂缓。** 保持 AHB/PIO 为默认。仓库已有 IDMAC descriptor builder/host test，但 2026-12-07 审计发现其 H616 `idma_des_shift`、next-descriptor pointer、64 KiB 长度编码及末项标志假设与 Linux 主线 H616 参考驱动不一致；现场 Linux 4.9.170 #19 的精确实现仍待匹配。先修来源与独立 golden tests；ownership/IOMMU/cache/descriptor 生命周期均未闭合前不启用 DMA。即使这些门通过，也必须在同一 4 MiB workload 上实测达到 PIO 的 1.3 倍吞吐后才可提出切换。
+6. **DMA 暂缓。** 保持 AHB/PIO 为默认。IDMAC builder 已按固定 Linux 主线 H616-family 来源修正地址 shift、next pointer、64 KiB 长度编码、末项标志与 barrier，并有独立 golden tests；RG34XX Linux 4.9.170 #19 的精确 `sunxi-mmc.c`/`sunxi_mmc_cfg` 仍未匹配。ownership/IOMMU/cache/descriptor 生命周期未分别闭合前不启用 DMA；来源无法匹配则维持 PIO，不猜测配置。即使这些门通过，也必须在同一 4 MiB workload 上实测达到 PIO 的 1.3 倍吞吐后才可提出切换。
 
 P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推进；但它们都不能提前打开 A/B/C 的安全门。下一次硅片测试需在 P1 的 32 KiB extent owner gate 与 P4 第二级窗口 owner/属性/执行一致性 gate 均闭合、且取得精确 SHA 的独立授权后进行，并将 4 MiB 吞吐、CRC 速率、MMC clock readback、CMD18、双 CRC、服务通道和供电域观察合并到同一镜像。
 
 
 ### 2026-12-07 实机前收敛顺序
 
-本轮审计和代码问题详见 [H700 最终目标可行性与实机前任务审计](h700-final-goal-prehardware-audit-20261207.md)。本节为现行任务口径，替代上文中已过期的实现待办：
+截至 2026-12-07，原审计任务 1–7 的第一轮 host 实现已经落地：IDMAC family-reference builder/golden tests、独立 shim/第二级构建、4 MiB GPT/FAT32 fixture、分段计量、初始 memory manifest、generation lock 与 P1 观测决策。对应结论见 [H700 最终目标可行性审计](h700-final-goal-prehardware-audit-20261207.md)、[任务 2/3](h700-prehardware-tasks-2-3-20261207.md)、[任务 4/6](h700-meter-memory-contract-20261207.md) 和 [P1 观测路径决策](h700-p1-observation-decision-20261207.md)。
 
-1. **IDMAC descriptor 先纠偏。** 当前 builder 不是硬件可用实现：H616 参考驱动使用 `idma_des_shift=2`，descriptor 链需有效 next pointer，64 KiB 长度编码和末项标志也有专门规则。先匹配 RG34XX Linux 4.9.170 #19 的精确驱动来源，再修实现与独立 golden tests；来源无法匹配时继续禁用 DMA。
-2. **拆分第二级构建。** 保持 32 KiB BL33 尺寸硬门；完整 LK/H700 runtime + Linkslot 1.0.49 overlay 单独链接，产生独立 linker script、entry、range/size manifest。构建通过不代表 memory window 已获批。
-3. **4 MiB FAT32 host 端到端测试。** 当前 fixture 仍是 2 MiB FAT16，shim staging window 为 2 MiB。新 fixture 使用 GPT 分区绝对 LBA、真实 FAT32、连续与碎片簇；按明确的分块/流式模型验证 4 MiB 文件、64 B header + body、CRC、错误与边界。
-4. **目标侧计量准备。** 以 AArch32 CNTPCT 分别计量读取与 CRC，报告 bytes/sectors/elapsed/CRC；host benchmark 不代替 Cortex-A53 性能数据。
-5. **P1 观测路径决策。** 只研究能覆盖 BL31 执行时段的匹配固件插桩或外部 trace；停止重复同类 FEL/MMIO 读数。若无法取得该时段证据，明确评估替代 handoff，不降低 owner 门。
-6. **第二级 memory contract 与测试载体。** 对代码、栈、BSS、页表、payload/staging 和 descriptor 设单一 manifest；分别证明 owner、映射属性与执行一致性。测试载体 attempt 闩锁只通过版本锁定的正式 capsule/generation 路径解决。
+1. **P1-B2 静态数据流分析（第一优先级）。** 当前匹配 BL31 的可达 CFG 分析为 1,849 条指令、0 个已识别 extent 访存、1 个地址 getter、5 条运行期间接边、0 gaps，结论仍为 `incomplete`。下一步追踪 BSS 函数指针、参数 dispatch table、上下文/返回值和结构体成员的初始化与写入；未解析的运行期输入必须 fail-closed。若 B2 无法静态闭合，停止重复相似扫描并评估替代 handoff。即使得到代码级 `no_reference`，也不能单独证明 DMA、secondary CPU、secure-world 或其他 bus master 不写该内存。
+2. **恢复精确目标 MMC 驱动身份。** 仅从已存档 inventory、reports、内核/模块工件和源码镜像恢复 Linux 4.9.170 #19 的精确 build/source fingerprint 与 `sunxi_mmc_cfg`。无法匹配则 DMA 继续禁用；Linux 主线 H616 和 BaseOS RG SP U-Boot 都只能作为对照。
+3. **测试载体正式 generation/capsule 重建。** 完成 clean rebuild、源 hash 冻结、generation 与完整产物比对，并覆盖 resume、attempt pair、ack 缺失/存在、损坏/部分写入的 host 状态机。禁止真实 RTC/GP/WDT/MMIO 写入或伪造 generation。
+4. **4 MiB FAT32 fixture 接入生产 loader 路径。** 已有 fixture 验证 GPT、合法 FAT32、碎片链、4 MiB 64 KiB 分块读取及 CRC/损坏拒绝；下一步核实其调用实际 shim loader/plan/read 代码，并补齐 64 B header、CRC、绝对 LBA 与 staging window 边界组合。
+5. **扩展第二级 memory manifest。** 将 ELF text/rodata/data/BSS、stack、heap、页表、payload/staging、descriptor/DMA buffer 统一纳入范围/权限/来源契约；UNKNOWN owner、memory type、cacheability 或 execution 属性必须拒绝，不得由 host 测试自动批准。
+6. **AArch32 计量核验。** 对现有 CNTPCT read/CRC/other 计量作 A32 反汇编/交叉编译检查，补回绕、零长度、缺失字段和分段守恒 host tests。真实 A53 速率仍只由未来获批的硅片测量确定。
 
-**推荐并行方式：** 任务 1 为 DMA 路线前置；任务 2、3 可并行；任务 4 随实际 load path 接入；任务 5 与 1–4 并行但始终是 A→B 硬门；任务 6 随第二级 linker 布局收敛。全部先做 host-only，不产生新的实机授权。
+**并行关系：** 第 1 项对应 A 的硬门；第 2、3 项可独立并行；第 4–6 项可在 host/CI 并行，但不能替代 P1。上游 BaseOS 的适用范围与参考清单见 [BaseOS 上游相关性审查](baseos-upstream-relevance-20261207.md)。
 
-**下一次实机准入：** P1 的 32 KiB owner gate、第二级窗口 owner/属性/执行 gate、host 测试、第二级构建、可恢复载体和精确镜像 preflight 必须全部闭合，并取得针对精确 SHA 的新单次授权。DMA 仍默认关闭，除非 descriptor、ownership、cache 与性能条件全部分别通过。
+**下一次实机准入：** P1 extent owner、第二级窗口 owner/属性/执行一致性、host 测试、二级构建、可恢复载体和精确 artifact preflight 必须分别通过，并取得针对精确 SHA 的新单次授权。DMA 默认关闭。
 
 
 **P0 实测结论（2026-12-02 14:17 +08，镜像 `9733a861…`，48 × 4,000,000）：** 心跳 `0x01`–`0x2f` 从 `+16.962 s` 连续打印到 `+176.636 s`，间隔稳定在 3.429–3.522 s，**LK marker 之后没有任何 stock 标记**。armed watchdog 若不被 reload，第 1 次喂狗后 16.7 s（`+33.7 s`）必复位，`+33.7 s` 之后不可能再出现 40 余条心跳；实际跑了近 10 个窗口 → **`CTRL=0x000014af` 确实 reload 看门狗，P0 成立**。观测 47/48 条是因为序列需要 `16.962 + 47×3.471 ≈ 180.1 s` 而采集窗口只有 180 s，属窗口预算错误，由截断档记录，不推断缺失尾条。同一次实测给出速率标定 ≈1.15 M 次迭代/秒，据此 v1/v2 的 1 条心跳得到定量解释，此前的"喂狗是否生效"歧义闭合。**本次不闭合 P1**：喂狗延展窗口与 BL33 槽位所有权无关。
