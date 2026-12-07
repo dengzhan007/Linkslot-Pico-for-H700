@@ -23,10 +23,26 @@ MARK = "BASEOS_DIRECT_HANDOFF"
 
 VENDOR_BLOCK = """\
 #ifdef {mark}
-    /* Direct boot: the payload is already at 0x4a000000 and the monitor is
-     * intentionally not loaded. Start the AArch32 payload and never return. */
-    extern void baseos_direct_handoff(unsigned long entry, unsigned long vbar);
-    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);
+void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
+{{
+    __asm__ volatile(
+        "msr vbar_el1, %1\\n"
+        "mov x2, #0x31\\n"
+        "msr scr_el3, x2\\n"
+        "mov x2, #0x1d3\\n"
+        "msr spsr_el3, x2\\n"
+        "msr elr_el3, %0\\n"
+        "dsb sy\\n"
+        "isb\\n"
+        "eret\\n"
+        :: "r"(entry), "r"(vbar) : "x2", "memory");
+}}
+#endif
+"""
+
+DIRECT_CALL = """\
+#ifdef {mark}
+    baseos_direct_handoff({entry}ul, {vbar}ul);
     for (;;)
         ;
 #endif
@@ -34,9 +50,21 @@ VENDOR_BLOCK = """\
 
 INSERT = """\
 #ifdef {mark}
-    /* Direct boot: payload is already loaded and verified. Skip the vendor
-     * monitor/U-Boot header writes and start the AArch32 payload at EL3. */
-    extern void baseos_direct_handoff(unsigned long entry, unsigned long vbar);
+void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
+{{
+    __asm__ volatile(
+        "msr vbar_el1, %1\\n"
+        "mov x2, #0x31\\n"
+        "msr scr_el3, x2\\n"
+        "mov x2, #0x1d3\\n"
+        "msr spsr_el3, x2\\n"
+        "msr elr_el3, %0\\n"
+        "dsb sy\\n"
+        "isb\\n"
+        "eret\\n"
+        :: "r"(entry), "r"(vbar) : "x2", "memory");
+}}
+
     baseos_direct_handoff({entry}ul, {vbar}ul);
     for (;;)
         ;
@@ -87,13 +115,26 @@ def main(argv):
                 1)
             replacement = (
                 "#ifdef {m}\n"
+                "void baseos_direct_handoff(unsigned long entry, "
+                "unsigned long vbar)\n"
+                "{\n"
+                "    __asm__ volatile(\n"
+                "        \"msr vbar_el1, %1\\n\"\n"
+                "        \"mov x2, #0x31\\n\"\n"
+                "        \"msr scr_el3, x2\\n\"\n"
+                "        \"mov x2, #0x1d3\\n\"\n"
+                "        \"msr spsr_el3, x2\\n\"\n"
+                "        \"msr elr_el3, %0\\n\"\n"
+                "        \"dsb sy\\n\"\n"
+                "        \"isb\\n\"\n"
+                "        \"eret\\n\"\n"
+                "        :: \"r\"(entry), \"r\"(vbar) : \"x2\", \"memory\");\n"
+                "}\n"
                 "    if (found != 13) return -1;\n"
-                "    extern void baseos_direct_handoff(unsigned long entry, "
-                "unsigned long vbar);\n"
                 "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
                 "    for (;;)\n        ;\n"
                 "#else\n" + ANCHOR_VENDOR + "#endif\n"
-            ).format(m=MARK)
+            ).replace("{m}", MARK)
             text = text.replace(ANCHOR_VENDOR, replacement, 1)
             source.write_text(text, encoding="utf-8")
     else:
