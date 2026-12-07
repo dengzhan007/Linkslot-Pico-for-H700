@@ -16,6 +16,7 @@ import hashlib
 import json
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -85,6 +86,18 @@ def emit_build_inputs(package, boot0, out, argv):
     except ImportError:
         pass
 
+    commands = ""
+    cmd_file = out.parent / "build-commands.txt"
+    if cmd_file.exists():
+        commands = cmd_file.read_text(errors="replace")
+    defines = sorted(set(re.findall(r"-DBASEOS_[A-Z0-9_]+=0x[0-9a-fA-F]+", commands)))
+    toc_define = None
+    for item in defines:
+        if item.startswith("-DBASEOS_TOC_FNV="):
+            toc_define = int(item.split("=", 1)[1], 16)
+    obj = out / "u-boot-2026.10/arch/arm/mach-sunxi/baseos_vendor_handoff.o"
+    obj_blob = obj.read_bytes() if obj.exists() else b""
+    obj_hits = obj_blob.count(needle)
     record = {
         "schema": "h700-spl-build-inputs/v1",
         "argv": list(argv),
@@ -99,6 +112,10 @@ def emit_build_inputs(package, boot0, out, argv):
             "bytes": boot0.stat().st_size,
             "sha256": hashlib.sha256(boot0.read_bytes()).hexdigest(),
         },
+        "defines": defines,
+        "toc_fnv_define": toc_define,
+        "object": {"path": str(obj), "bytes": len(obj_blob),
+                   "constant_hits": obj_hits},
         "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
         "elf": {
             "path": str(elf),
@@ -169,6 +186,12 @@ def main(argv):
             payload = command[3:]
             if payload[0] == "aarch64-linux-gnu-nm":
                 return original(["aarch64-linux-gnu-nm", *payload[1:]], **kwargs)
+            try:
+                with open(out.parent / "build-commands.txt", "a",
+                          encoding="utf-8") as handle:
+                    handle.write(payload[2] + "\n---\n")
+            except OSError:
+                pass
             return original(["bash", "-euc", payload[2]], **kwargs)
         return original(command, **kwargs)
 
