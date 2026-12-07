@@ -1,8 +1,8 @@
 # 当前状态（唯一事实源）
 
-**更新：** 2026-12-06  
+**更新：** 2026-12-07  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**本轮代码审查基线（文档修订前 HEAD）：** `88dc5d10a70d99edb457aebee1e0f0128a48fdda`（2026-12-06 09:54 UTC）  
+**本轮审查 HEAD：** `c7a3ae60b9b2595029d7c54e8f21cb7692769d70`（2026-12-07）；最近代码提交 `21cdf811d9fafcaa462706e843eae904b70ba808`；相对代码审查基线 `88dc5d10a70d99edb457aebee1e0f0128a48fdda` 前进 27 个提交  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -139,56 +139,37 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-06 晚）：** 项目仍处于 Milestone A → B 的过渡阶段。P0（有界喂狗）与 P2（入口 MMU/cache 状态及 scratch 相干性）已闭合；P1 的 scratch 补充判据已满足，但 **32 KiB BL33 extent 的排他所有权仍未证明**，因此 A 未闭合、B 不得开始。P3 已取得 RG34XX SD 卡 CID/CSD 并完成身份资料比对；P4 已实测 FAT32 读取、双 CRC、二级 payload 跳转、看门狗服务与 UART 控制通道，并在 2026-12-06 完成一轮性能归因（见下）。**P4 的性能门判定为未达成，本轮工作转回 P1。**
+**当前状态（2026-12-07）：** 项目仍处于 Milestone A → B 过渡阶段。P0 与 P2 已闭合；P1 的 scratch 补充判据满足，但 **32 KiB BL33 extent 排他所有权未证明**，A 未闭合、B 未开始。P3 的 SD CID/CSD、P4 的 FAT32 读取/双 CRC/二级 payload 跳转/服务循环已有实机证据。P4 的 PIO 性能门未达成。完整审计见 [H700 最终目标可行性与实机前任务审计](h700-final-goal-prehardware-audit-20261207.md)。
 
-### P4 性能归因结果（2026-12-06，硅片实测）
+### P1 当前边界
 
-七张镜像的计时与结论已记入 [p4-acceptance-status](p4-acceptance-status-20261206.md) 的「硅片实测」小节。关键结论：
+- 2026-12-06 的 FEL 实验确认 BootROM FEL 可用，芯片 ID 为 `0x00182300`；MEM_READ 只读通路可访问，但单次长度上限为 32 B。
+- FEL 发生在 SPL/BL31 执行前；BL33 命令通道发生在 BL31 handoff 后。两者均无法覆盖 BL31 执行期间的资源 owner 状态。
+- DMA/IOMMU 时钟门控读回为 0，不能解释为 DMA 未启用；CPUCFG 原始字段缺乏经验证的 H700 位定义。不得据此作所有权结论。
+- P1 暂停重复寄存器扫描。下一步是判断能否通过匹配 BL31 插桩或外部 trace 取得 BL31 运行期证据；若均不可行，明确记录当前 32 KiB 槽位路线无法关闭 P1，并评估替代启动交接路径。
 
-1. **时钟链无问题**：`CCU_MMC0_CFG=0x80000000`（OSC24M ÷1）、`CLKCR_AFTER=0x00010000`（÷1、时钟使能）。
-2. **卡与控制器仍在 1 线**：`sunxi_sd_card_init` 的命令序列不含 CMD6/ACMD6；`h700_mmc_board_profile` 的 `bus_width=4` 只是元数据。但 1 线理论值仍是实测的 6 倍，线宽不是主因。
-3. **CPU 不低频**：`PLL1_CFG=0xba002900`（EN/LOCK 置位、N=41、P=0 即 ÷1）、`CPU_AXI_CFG=0x03000301`（MUX=PLL_CPUX），约 984 MHz。此前「CPU 约 24 MHz」的推断**已被该读数否定**。
-4. **caches 全关**：`SCTLR=0x30c00820`；仅开 I-cache 后 CPU 标定 2.22 → 3.05 M 次/秒（1.38×），1 MB 装载 2.998 → 2.264 s（1.32×）。
-5. **残余成本在 MMIO**：开 I-cache 后每字节仍 2.14 µs、每 512 B 扇区 1.10 ms，与缓存无关；PIO 每次读 FIFO 寄存器的 uncached 访问延迟无法用 D-cache 消除。
+### P4 当前边界
 
-由此判定：**PIO 架构下 4 MiB ≤ 1.5 s 不可达**，实测上限约 0.47 MB/s。IDMAC 是唯一可能的达标路径，但其前置（描述符来源、ownership 守卫、第二级载荷构建目标）尚未齐备，因此**不启用 DMA**，仅保留已完成的描述符契约与 host 测试（`h700_mmc_dma_desc.h`，CI run 47652336192 通过）。
+- MMC 24 MHz 时钟路径及 CCU/CLKCR 读回已有实机证据；CMD18 为显式 build-time opt-in，默认保留已在板上验证的 CMD17 路径。
+- 1 MiB 读取最快实测 2.264 s，PIO 约 0.47 MB/s；4 MiB 目标 ≤1.5 s 在当前 PIO 路径下不可达。PIO 保留为安全基准，不再以小幅轮询调优作为达标预期。
+- 当前 IDMAC descriptor builder 已有 host 测试，但本轮发现 H616 地址 shift、链表 next pointer、64 KiB 长度编码及末项标志与 Linux 主线 H616 参考驱动不一致。它只能视为 host 草案，DMA 保持禁用；先匹配现场 4.9.170 #19 驱动来源再修正。详见专题审计。
+- 现有大载荷 host 测试仍为 2 MiB payload/FAT16；shim staging window 为 2 MiB。4 MiB FAT32 验收必须明确分块/流式或经证明的更大窗口，不能把 host 模拟地址当作已批准 DRAM。
 
-### 转回 P1 的下一步
+### 最近提交与 CI
 
-按 roadmap 的 P1 停止条件，不做重复扫描、不写 canary、不 speculative MMIO。**已排除项、仍未知项与各自的证据边界统一整理在 [P1 owner 清单](p1-owner-inventory-20261206.md)。** 下一轮只做两类工作：
+- 分支 HEAD：`c7a3ae60b9b2595029d7c54e8f21cb7692769d70`；最近代码提交：`21cdf811d9fafcaa462706e843eae904b70ba808`；后续 8 个提交为文档整理。
+- H700 MMC FAT read host test #25 / run [47652336192](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47652336192) @ `21cdf811`：success，执行 FAT adapter/cap 与 IDMAC descriptor host tests；不构成硬件 DMA 验证。
+- 之前把完整 LK overlay 链入 32 KiB 槽位的 CI failure 是有效尺寸保护；修复方向是独立第二级构建，不放宽槽位限制。
 
-1. **补可达证据**：对匹配 BL31/SPL 的 DMA 与 IOMMU 提交路径、CPU1–CPU3 交接状态，继续收集能回答具体 owner 问题的证据；取得新来源时先确认其与目标 build ID 的匹配度，不把 family 资料当作 exact target。
-2. **为 P4 的遗留项保持待办**：第二级窗口 `0x50000000` 的 owner/属性/执行一致性、第二级载荷构建目标（CI 分层）、IDMA 描述符在真实镜像中的落位，均等待 P1 或架构决策，不在本轮推进。
+### 实机前执行顺序（host-only）
 
-### P1 暂停点（2026-12-06）
-
-现有观测手段已到边界，P1 暂停在“已排除 11 项 + 修正 1 项误判”的状态，不再用同一类手段做低价值扫描。依据：
-
-- **FEL 可用**：无卡上电枚举出 `VID_1F3A&PID_EFE8`，xfel 读到芯片 ID `0x00182300`（H616 家族）；可只读 MMIO，但不执行载荷。
-- **MEM_READ 可用**：`[0x03000000,0x50200000)`、4 字节对齐、单次上限 32 字节；已用 `0x4a000000 = 0xEA0003FE` 验证读通路返回真实内存。
-- **但两个可观测时刻都答不了核心问题**：FEL 早于 SPL/BL31，BL33 入口晚于 handoff；BL31 运行那一段两者都够不到。
-- **寄存器读数已遇天花板**：`dma_gate_reset(0x0300170C)=0`、`iommu_gate_reset(0x030017BC)=0`，而对照 `sd_gate_reset(0x0300184C)=0x00010001`——被门控的块读回 0，不能当作“未启用”；CPUCFG 核块字段又缺位定义。
-
-**结论：** 继续读寄存器只会产出不可解释的 0 或无语义的原值。要推进 P1，必须先取得一种能覆盖 BL31 运行期的观测能力（插桩 BL31 或外部 trace），在此之前不再安排上机探测。已排除/仍未知的完整清单见 [P1 owner 清单](p1-owner-inventory-20261206.md)。
-
-**最近提交审查：** 当前 HEAD 为 `85d082a9`（代码提交停在 `21cdf811`，其后仅文档变更：P4 归因、P1 清单、FEL/门控读数、暂停点）。相对 P4 服务循环基线 `73dfc7977342820452a6b1eea7f3c6b3186efc7d` 的净结果：24 MHz 数据时钟与 CCU 读回在硅片上确认；CMD18 改为显式 opt-in，默认回到已在板上验证的 CMD17；I-cache 带来 1.33× 但不足以改变结论；DMA 保持关闭。方向与“32 KiB BL33 只保留 shim、完整运行时放入独立第二级载荷”的架构一致。
-
-**当前 HEAD 的 CI 判读：**
-- H700 AArch32/AArch64 compile check #1011 / run [47635586907](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586907) @ `88dc5d10`：success；storage host regression、PIO CMD17/CMD18 测试、FAT32-only P4 shim 32 KiB size gate、shim 构建及 Unicorn 合成入口检查通过。
-- H700 MMC FAT read host test #22 / run [47635586928](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586928) @ `88dc5d10`：success；仅覆盖 host adapter/read-cap，不是 SD 卡实测。
-- H700 P0 watchdog native SPL capsule reproduction #198 / run [47635587856](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635587856) @ `88dc5d10`：success；产出候选与诊断 artifacts，不等于已刷卡或硬件通过。
-- H700 minimal LK link regression #187 / run [47635586931](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586931) @ `88dc5d10`：failure；P0 8-feed variant 在 32 KiB 内通过，但 P3 SD hardware-opt-in variant 因 runtime/BSS 超过活动 32 KiB slot 被链接器拒绝。这是有效的尺寸保护，不得扩大槽位掩盖。
-- Linkslot LK Rust feasibility #1497 / run [47635586940](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47635586940) @ `88dc5d10`：failure；step 36 把完整 GammaOS LK H700 BL33 overlay 链接进 32 KiB 活动槽时超限，之后的 BaseOS override、no_std frontend 和静态核心步骤被跳过。此处测试形态与 P4 二级载荷架构不匹配：完整 LK/runtime 应在独立第二级窗口构建，不能要求塞进 32 KiB shim 槽。
-
-**接下来按以下顺序推进（先全部 host-only）：**
-1. **修正 CI 构建分层。** 保留 32 KiB BL33 尺寸硬门；让该目标只构建最小 shim。把完整 LK/H700 runtime + Linkslot overlay 改为第二级载荷目标，使用独立 linker script、load window 和 artifact manifest。不要通过放宽 32 KiB、关闭尺寸断言或缩减安全检查来“修绿”。
-2. **闭合 P4 的 host 性能前置。** 对当前 shim 选择的 8 扇区上限补齐 CMD18/CMD12、R1、FIFO timeout、controller recovery 与边界测试；当前 PIO 单元测试覆盖 CMD18 四扇区，而设备配置为八扇区。对真实分区绝对 LBA 的 FAT32 文件构建 4 MiB host 端到端用例，覆盖连续与碎片簇链、64 B 头 + body 读法、CRC 与窗口边界。保留 CMD17 作为已在设备上验证的基准路径；CMD18 在硅片资格化前应作为明确标记的试验配置。
-3. **闭合 P4 时钟与计量契约。** 在 host 侧验证 24 MHz clock tree 配置、读回 CCU 的 MMC0 clock config（当前 shim 只读回 CLKCR）并补齐降档/失败行为；在载荷读取开始、完成和 CRC 完成处记录 CNTPCT、字节数、读取次数与 CRC 值。x86 4 MiB CRC benchmark 不代表 Cortex-A53 性能。
-4. **继续 P1 所有权审查。** 精确匹配 RG34XX kernel source/build、BL31、stock SPL 及 handoff；把 CPU1–CPU3、secure-world、DMA channel/descriptor、IOMMU context 与所有其他 bus master 的 owner 逐项闭合。未知项继续标记 UNKNOWN；不做 speculative MMIO，不写 canary，不把 Linux-time driver binding 当成 BL33 证据。
-5. **单独解决测试载体启动闩锁。** 目前已定位到 BaseOS native-attempt attempt-pair / vendor_resume / Linux attempt_ack 机制；裸 shim/payload 没有 Linux ACK，因此会回到 STOCK_RECOVERY。下一步使用受版本锁保护的 capsule generation/rebuild 路径取得只读状态证据，并单独设计可重复测试介质流程。不得直接写 RTC/GP、不得伪造 generation 或篡改 attempt 状态绕过检查。
-6. **只有在 P1 的 32 KiB BL33 extent 核心门闭合、P4 第二级窗口 owner/属性/执行一致性门闭合、P4 host 门通过且取得针对精确 SHA 的新授权后，才进行下一次合并硅片测试。** 同一镜像一次采集 4 MiB 读取时间、CRC32 速率、实际 MMC clock readback、CMD18 稳定性、双 CRC、payload 版本/心跳、UART 命令压力与供电域行为；读卡整盘 SHA 不符即停止。当前没有有效的一次性实机授权。
-
-B 侧已有的 GIC、timer、input、newlib 和 renderer host 预集成可以继续作为隔离组件维护，但不计作 B 已开始，也不得接入未经批准的硬件路径。C 侧 Linkslot 1.0.49 overlay、GB/GBC/GBA 可见性和核心 ABI 研究继续保持 host-only；上游升级仍按既定策略等待稳定启动链，不提前把 1.1.15/1.1.18 导入产品基线。
+1. 修正 IDMAC descriptor 来源与实现；无法匹配目标驱动时保持 DMA disabled。
+2. 拆分 32 KiB shim 与完整第二级 LK/H700/Linkslot 构建，建立独立 linker/manifest/范围检查。
+3. 构建 4 MiB、真实 GPT/FAT32 结构的 host fixture，覆盖绝对 LBA、连续/碎片簇、64 B 头 + body、双 CRC 和 fail-closed；明确 2 MiB staging window 的分块方案。
+4. 增加 AArch32 CNTPCT 读取与 CRC 分段计量，host 可测报告逻辑，真实速率留待硅片验证。
+5. 并行推进 P1 BL31 运行期观测可行性；不再重复 FEL/MMIO 同类探测、不写 canary、不调用 SMC/PSCI 探针。
+6. 建立第二级 memory manifest 与 owner/映射/执行一致性契约；修复测试载体 attempt 闩锁。
+7. 只有 P1 与第二级窗口两道 owner gate 均闭合、host 回归通过、载体可恢复、镜像 preflight 完成并取得精确 SHA 的新授权后，才进行一次合并实机验证。
 
 ### 历史 P0 / P1 证据
 
