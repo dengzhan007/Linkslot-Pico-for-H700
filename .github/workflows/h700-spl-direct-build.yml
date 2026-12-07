@@ -242,7 +242,7 @@ jobs:
               "vector": item.get("vbar"),
           }
 
-bi = pathlib.Path("/work/spl-direct/build-inputs.json")
+          bi = pathlib.Path("/work/spl-direct/build-inputs.json")
           payload["build_inputs"] = json.loads(bi.read_text()) if bi.exists() else None
 
           out = pathlib.Path("/work/spl-direct/binding-manifest.json")
