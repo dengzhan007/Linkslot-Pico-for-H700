@@ -71,7 +71,7 @@ def main(argv):
         return original(command, **kwargs)
 
     builder.subprocess.run = run
-    builder.main(out, Path(args.boot0), False, Path(args.package), False, None)
+    builder.main(out, Path(args.boot0), True, Path(args.package), False, None)
 
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
