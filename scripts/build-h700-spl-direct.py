@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Build the direct-handoff SPL on a plain Linux runner (no Docker).
+
+BaseOS' build-early-mmc.py prepares the U-Boot tree and then runs one shell
+command through `docker exec`. This driver keeps the preparation code and
+replaces only that execution step with a local shell, so the same source
+transformations are used.
+
+The vendor-handoff source is patched first: the monitor copy is removed and
+baseos_direct_handoff() is called after the payload has been copied.
+"""
+
+import argparse
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseos", required=True)
+    parser.add_argument("--archive", required=True)
+    parser.add_argument("--boot0", required=True)
+    parser.add_argument("--package", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+
+    baseos = Path(args.baseos).resolve()
+    spl_dir = baseos / "experiments/h700-boot-speed/spl"
+    archive = Path(args.archive).resolve()
+    out = Path(args.out).resolve()
+    if out.exists():
+        raise SystemExit("output directory must be fresh")
+
+    # Patch vendor-handoff.c in place so build-early-mmc copies the direct path.
+    work = out.parent / (out.name + "-patch")
+    arch = work / "arch/arm/mach-sunxi"
+    arch.mkdir(parents=True)
+    (arch / "Makefile").write_text("# synthetic\n", encoding="utf-8")
+    source = arch / "baseos_vendor_handoff.c"
+    source.write_bytes((spl_dir / "vendor-handoff.c").read_bytes())
+    subprocess.run([sys.executable, str(REPO / "scripts/patch-h700-spl-direct.py"),
+                    "--uboot", str(work), "--repo", str(REPO)], check=True)
+    patched = source.read_text(encoding="utf-8")
+    if "BASEOS_DIRECT_HANDOFF" not in patched:
+        raise SystemExit("patch did not apply")
+    (spl_dir / "vendor-handoff.c").write_text(
+        "#define BASEOS_DIRECT_HANDOFF 1\n" + patched, encoding="utf-8")
+
+    builder = load("spl_build", spl_dir / "build-early-mmc.py")
+    builder.PARENT = out.parent
+    original = subprocess.run
+
+    def run(command, **kwargs):
+        if isinstance(command, list) and command[:3] == [
+                "docker", "exec", "baseos-h700-mainline"]:
+            payload = command[3:]
+            if payload[0] == "aarch64-linux-gnu-nm":
+                return original(["aarch64-linux-gnu-nm", *payload[1:]], **kwargs)
+            return original(["bash", "-euc", payload[2]], **kwargs)
+        return original(command, **kwargs)
+
+    builder.subprocess.run = run
+    builder.main(out, Path(args.boot0), False, Path(args.package), False, None)
+
+    elf = out / "u-boot-2026.10/spl/u-boot-spl"
+    mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
+    print("elf=%s map=%s" % (elf, mapping))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

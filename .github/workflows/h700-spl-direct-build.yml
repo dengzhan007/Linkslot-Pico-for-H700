@@ -1,0 +1,95 @@
+name: H700 direct SPL build audit
+
+# Builds the patched SPL on a plain Linux runner (no Docker) and audits the
+# real ELF in direct mode. Audit only: no capsule, no boot0 write, no flash.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/build-h700-spl-direct.py"
+      - "scripts/patch-h700-spl-direct.py"
+      - "tools/audit-h700-spl-elf.py"
+      - ".github/workflows/h700-spl-direct-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the cross toolchain and U-Boot dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu bison flex libssl-dev swig \
+            python3-dev device-tree-compiler libgnutls28-dev uuid-dev
+          python3 -m pip install --break-system-packages capstone==5.0.6
+
+      - name: Clone the pinned BaseOS fork
+        run: |
+          set -euo pipefail
+          git init .ci/baseos
+          git -C .ci/baseos remote add origin \
+            https://github.com/dengzhan007/BaseOS-MultiFrontend.git
+          git -C .ci/baseos fetch --depth 1 origin \
+            cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          git -C .ci/baseos checkout FETCH_HEAD
+
+      - name: Provide the pinned U-Boot archive
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /work
+          sudo chown "$USER" /work
+          curl --fail --location --silent --show-error \
+            -o /work/u-boot-v2026.10.tar.gz \
+            "https://github.com/u-boot/u-boot/archive/refs/tags/v2026.10.tar.gz"
+          echo "f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739  /work/u-boot-v2026.10.tar.gz" \
+            | sha256sum -c -
+
+      - name: Extract the archived boot0 and TOC1 package
+        run: |
+          set -euo pipefail
+          git fetch --depth 1 origin reports:refs/remotes/origin/reports
+          git show origin/reports:reports/rg34xx-inventory-20261127-uart/boot0-primary.bin \
+            > /work/boot0-primary.bin
+          python3 - <<'PY'
+          from pathlib import Path
+          data = Path("/work/boot0-primary.bin").read_bytes()
+          Path("/work/after-dram-boot0.bin").write_bytes(data[0x1000:0x11000])
+          PY
+          git show origin/reports:reports/rg34xx-inventory-20261127-uart/toc1-package.bin \
+            > /work/toc1-package.bin
+
+      - name: Build the direct-handoff SPL
+        run: |
+          python3 scripts/build-h700-spl-direct.py \
+            --baseos .ci/baseos \
+            --archive /work/u-boot-v2026.10.tar.gz \
+            --boot0 /work/after-dram-boot0.bin \
+            --package /work/toc1-package.bin \
+            --out /work/spl-direct
+
+      - name: Audit the direct SPL ELF
+        run: |
+          set -euo pipefail
+          elf=/work/spl-direct/u-boot-2026.10/spl/u-boot-spl
+          map=/work/spl-direct/u-boot-2026.10/spl/u-boot-spl.map
+          if [ ! -f "$map" ]; then
+            python3 scripts/make-elf-map.py "$elf" /work/spl-direct/symbols.map
+            map=/work/spl-direct/symbols.map
+          fi
+          python3 tools/audit-h700-spl-elf.py \
+            --elf "$elf" --map "$map" --mode direct \
+            --json-out /work/spl-direct/audit.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h700-spl-direct-audit
+          path: /work/spl-direct/audit.json
+          retention-days: 14
