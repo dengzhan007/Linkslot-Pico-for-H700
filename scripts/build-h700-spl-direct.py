@@ -95,8 +95,10 @@ if __name__ == "__main__":
                   (last.filename, last.lineno, last.name))
         for log in (out.parent / "build.log", out.parent / "configure.log"):
             if log.exists():
-                tail = log.read_text(errors="replace").splitlines()[-25:]
-                for line in tail:
+                lines = log.read_text(errors="replace").splitlines()
+                hits = [l for l in lines if "error" in l.lower()
+                        or "undefined" in l.lower()]
+                for line in (hits or lines)[-8:]:
                     print("::error::" + line)
         for line in lines[-12:]:
             print("::error::" + line)
