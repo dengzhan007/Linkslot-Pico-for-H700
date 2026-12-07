@@ -127,6 +127,22 @@ jobs:
           sys.exit(1)
           PY
 
+      - name: Capture the build inputs and toolchain
+        if: always()
+        run: |
+          set -euo pipefail
+          dst=/work/spl-direct
+          if [ -f "$dst/u-boot-2026.10/.config" ]; then
+            cp "$dst/u-boot-2026.10/.config" "$dst/spl.config"
+          else
+            echo "spl.config missing" > "$dst/spl.config.missing"
+          fi
+          {
+            cc --version 2>&1 | head -1
+            ld --version 2>&1 | head -1
+            uname -a
+          } > "$dst/toolchain.txt"
+          cat "$dst/toolchain.txt"
       - name: Record the artifact hashes
         if: always()
         run: |
@@ -146,8 +162,12 @@ jobs:
           name: h700-spl-direct-audit
           path: |
             /work/spl-direct/audit.json
+            /work/spl-direct/spl.config
+            /work/spl-direct/spl.config.missing
+            /work/spl-direct/toolchain.txt
             /work/spl-direct/evidence.txt
             /work/spl-direct/spl.bin
             /work/spl-direct/u-boot-2026.10/spl/u-boot-spl
             /work/spl-direct/u-boot-2026.10/spl/u-boot-spl.map
+          if-no-files-found: warn
           retention-days: 14
