@@ -1,6 +1,6 @@
 # H700 SPL ELF 审计（P2，2026-12-07）
 
-**状态：** 基线构建与审计器已落地；BaseOS overlay（直启 handoff）尚未接入，原因是缺少不随仓库分发的 generation 输入。
+**状态：** 基线构建与审计已接入 CI 并通过；BaseOS overlay（直启 handoff）尚未接入，原因是缺少不随仓库分发的 generation 输入。
 
 ## 1. 已确认的前提
 
@@ -17,7 +17,9 @@
 - `make CROSS_COMPILE=aarch64-linux-gnu- spl/u-boot-spl`，保留 ELF 与 map；
 - 不生成 capsule、boot0 容器或任何可刷写镜像；`produces_image=false`、`installable=false`。
 
-CI：`.github/workflows/h700-spl-elf-audit.yml`，产物仅 `audit.json`、map 与 SHA 清单。
+CI：`.github/workflows/h700-spl-elf-audit.yml`，产物仅 `audit.json`、map 与 SHA 清单。基线构建按 BaseOS 的 SPL 布局设置 `SPL_BSS_START_ADDR=0x30000`、`SPL_BSS_MAX_SIZE=0x4000` 并启用 `SPL_MMC_WRITE`，使尺寸门描述的是同一布局。
+
+**CI 结果（2026-12-07）：** `h700-spl-elf-audit` run 47746620929 @ `4834f214`：构建与审计均 succeeded（audit exit 0，verdict=checked）。
 
 ## 3. 审计器
 
@@ -25,7 +27,7 @@ CI：`.github/workflows/h700-spl-elf-audit.yml`，产物仅 `audit.json`、map �
 
 - ELF 身份：ELF64、little-endian、AArch64；
 - 入口：`e_entry` 必须等于 `_start`；
-- 尺寸门：allocated image ≤ `0x2c000`；BSS 结束 ≤ `0x34000`；
+- 尺寸门：allocated image ≤ `0x2c000`；只有当 `CONFIG_SPL_BSS_START_ADDR=0x30000`（BaseOS 布局）时才对 BSS 结束地址执行 `≤0x34000` 门，其它布局记为 `incomplete` 而不是误判；
 - 反汇编统计 `bl/blr/br/b`，列出所有间接分支点；
 - `--mode direct`：要求存在 `baseos_direct_handoff` 符号且有直接调用；任何间接边或符号缺失 → `incomplete`（exit 5），fail-closed。
 

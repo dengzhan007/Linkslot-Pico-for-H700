@@ -178,6 +178,8 @@ Arm Cortex-A53 MPCore Technical Reference Manual DDI 0500E 的 SCR_EL3 Table 4-8
 5. 保持 SPL code < `0x2c000`、BSS < `0x34000`；stock resume/fallback 未被覆盖或破坏。
 6. **通过条件：** pinned 源码可重复构建；真实链接产物与源 pin 绑定；控制流和 size gate 全部通过；manifest 仍为 `produces_image=false`、`installable=false`。不得把 host ELF 宣称为硬件可启动。
 
+**执行状态（2026-12-07，基线层）：** U-Boot v2026.10 归档 SHA 与 pin 一致；CI `h700-spl-elf-audit.yml` 可复现构建 `anbernic_rg35xx_h700_defconfig` SPL（按 BaseOS 布局设 `SPL_BSS_START_ADDR=0x30000`），并用 `tools/audit-h700-spl-elf.py` 校验 ELF 身份、入口、`0x2c000`/`0x34000` 尺寸门与分支统计；run 47746620929 @ `4834f214` succeeded。直接 handoff overlay 仍需 generation 输入（`after-dram-boot0.bin`、package、native loader 产物），尚未接入；`--mode direct` 已实现但当前会正确报 incomplete。
+
 ### P3 — 完成 payload / memory / watchdog / recovery 契约
 
 1. 对 `0x4a000000` payload 区、第二级窗口、stack、BSS、vectors、loader staging 与 descriptor buffer 建立单一 memory manifest；明确 owner、生命周期、物理地址、cacheability、权限与来源。
