@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**本轮审查 HEAD：** `c7a3ae60b9b2595029d7c54e8f21cb7692769d70`；最近代码提交 `21cdf811d9fafcaa462706e843eae904b70ba808`；产品移植基线仍为 Linkslot main 1.0.49
+**本轮审查 HEAD：** `5f6d742fc9b7704dc0826219917ec94234eb072e`；产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -13,7 +13,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** A → B 过渡；P4 二级载荷链已有实机运行证据，B/C 仍未开始。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程阻断：** 32 KiB shim 与完整第二级 runtime 尚未形成独立构建链；IDMAC 契约已按主线 H616 修正，但现场 4.9.170 驱动来源未匹配，DMA 必须保持禁用。
+- **当前工程状态：** 32 KiB shim 与第二级 runtime 已有独立 host 构建/manifest；4 MiB GPT/FAT32 fixture、分段计量和初始 memory contract 已有 host 验证。IDMAC 仅有 H616-family 参考实现，现场 4.9.170 驱动来源未匹配，DMA 必须保持禁用；P1 五条 BL31 运行期间接边仍未解析。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -115,6 +115,7 @@ payload_execution_authorized = false   (全局门)
 - [实机前任务 2/3：二级构建分离与 4 MiB FAT32 fixture](h700-prehardware-tasks-2-3-20261207.md)
 - [任务 4/6：分段计量与单一内存契约](h700-meter-memory-contract-20261207.md)
 - [P1 观测路径决策](h700-p1-observation-decision-20261207.md)
+- [BaseOS 上游相关性与下一步 host-only 计划](baseos-upstream-relevance-20261207.md)
 
 **B 侧 host 模块（2026-12-03）**
 - [GICv2 与中断分发](h700-gicv2-20261203.md)
