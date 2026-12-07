@@ -103,6 +103,16 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 
 候选集状态为 `candidate`，`memory_layout_approved` 恒为 false；它只防范围漂移，不批准任何地址。
 
+### 6.3 P2 前置条件核查（2026-12-07）
+
+尝试开始 P2（pinned SPL 真实 ELF/map/CFG 审计）时发现前置条件不成立：
+
+- `build/audit-work/baseos-src` 是指定 BaseOS 仓库，**不含 U-Boot 树**（无 `u-boot/`、无 `spl/` 构建目录）；
+- 本机无 `aarch64-linux-gnu-gcc`（也无 `arm-none-eabi-gcc`）；
+- WSL 已安装但**没有任何发行版**（`wsl -l -q` 为空），无法提供 Linux 构建环境。
+
+因此 P2 的“可复现 SPL 构建 → 真实 ELF/map/objdump”尚不能执行；源码正则初筛结论保持 `via_monitor`，不得当作构建产物证明。需要的最小前置：U-Boot v2026.10 源码 + aarch64 交叉工具链 + Linux/POSIX 构建环境（WSL 发行版或容器）。在这些就绪前，不生成或声明任何 SPL ELF。
+
 ## 5. 安全状态（不变）
 
 ```

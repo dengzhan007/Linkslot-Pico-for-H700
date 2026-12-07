@@ -145,6 +145,8 @@ Arm Cortex-A53 MPCore Technical Reference Manual DDI 0500E 的 SCR_EL3 Table 4-8
 
 **处理原则：** 保持 32 KiB 硬限。优先把 P3 hardware-opt-in over-budget 情形改成明确、可断言的负向测试；若其功能本来就属于第二级，则移动到第二级 build，不得扩大 BL33 slot，也不得通过隐藏 linker assert 让 workflow 变绿。
 
+**执行状态（2026-12-07，host 层）：** `scripts/test-h700-lk-overlay.py` 已改为对 P3 hardware-opt-in 链接做**预期拒绝**断言：要求链接非零退出且日志包含 `minimal LK runtime/BSS exceeds the active 32 KiB BL33 slot`；若意外链接成功则失败并提示该预期已过期。不再生成该变体的 ELF/raw，改写 `h700-p3-sd-hardware-optin-over-budget-rejection-v1` manifest（记录退出码与日志尾部，所有硬件门为 false）。32 KiB 上限与默认 minimal/UART0 链接不受影响。
+
 最新 HEAD `824152b` 只关联到 4 MiB fixture #3；不能把上表里不同 commit 的旧 workflow 拼成“当前 HEAD 全绿”。
 
 ## 8. 后续实施方案（严格按顺序）
