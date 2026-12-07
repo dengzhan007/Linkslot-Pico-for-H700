@@ -1,0 +1,69 @@
+name: H700 payload binding
+
+# Host-only: bind the project 32 KiB BL33 raw to a TOC u-boot item and check
+# entry/vector symbols, item offset/size/SHA and the second-stage window.
+# Nothing here writes a card, boots a board or approves memory.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "config/h700-payload-binding.json"
+      - "tools/h700-payload-binding.py"
+      - "tools/h700-payload-package.py"
+      - "scripts/test-h700-payload-binding.py"
+      - "scripts/build-h700-second-stage.sh"
+      - "scripts/build-h700-shim-image.sh"
+      - "platform/h700/boot/**"
+      - ".github/workflows/h700-payload-binding.yml"
+
+jobs:
+  mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Binding mutation tests
+        run: python3 scripts/test-h700-payload-binding.py
+
+  bind-real-payload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang, lld and llvm tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm
+      - name: Build the project BL33 shim
+        run: |
+          set -euo pipefail
+          H700_CC=clang \
+          H700_NM=llvm-nm \
+          H700_READELF=llvm-readelf \
+          H700_OBJCOPY=llvm-objcopy \
+          H700_PYTHON=python3 \
+            scripts/build-h700-second-stage.sh --out build/p2
+      - name: Pack the payload as a TOC u-boot item
+        run: |
+          python3 tools/h700-payload-package.py \
+            --raw build/p2/bl33/shim.bin \
+            --out build/p2/toc-fixture.bin \
+            --offset 0x1000
+      - name: Check the binding
+        run: |
+          python3 tools/h700-payload-binding.py \
+            --raw build/p2/bl33/shim.bin \
+            --elf build/p2/bl33/shim.elf \
+            --package build/p2/toc-fixture.bin \
+            --json-out build/p2/binding.json
+          cat build/p2/binding.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h700-payload-binding
+          path: |
+            build/p2/binding.json
+            build/p2/bl33/shim.bin
+            build/p2/bl33/shim.elf
+            build/p2/toc-fixture.bin
+          retention-days: 14

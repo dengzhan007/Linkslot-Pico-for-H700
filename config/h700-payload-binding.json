@@ -1,0 +1,24 @@
+{
+  "schema": "h700-payload-binding/v1",
+  "payload": {
+    "kind": "h700-bl33-shim",
+    "slot_base": "0x4a000000",
+    "slot_bytes": 32768,
+    "entry": "0x4a000000",
+    "vbar": "0x4a001000",
+    "vector_bytes": 32,
+    "entry_symbol": "h700_shim_bl33_entry",
+    "vbar_symbol": "h700_shim_vectors"
+  },
+  "toc": {
+    "item": "u-boot",
+    "package_bytes": 1310720,
+    "item_offset_alignment": 4
+  },
+  "second_stage": {
+    "base": "0x50000000",
+    "bytes": 2097152
+  },
+  "pin_file": "integration/linkslot/upstream-snapshot.sha",
+  "memory_layout_approved": false
+}
