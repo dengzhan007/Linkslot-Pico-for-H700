@@ -142,12 +142,12 @@ P1 收口状态：direct 路径已无 handoff 相关间接边，verdict=checked�
 5. **[done]** stock TOC1 的 `u-boot` item 已由项目 payload 替换并通过 binding 检查（run `47774957716` @ `d38ae483`）；direct 路径决定跳过 vendor `baseos_stamp_fdt()`，身份由 binding manifest 承担。
 6. **[done]** 只产 host artifact/manifest，不产 capsule；`memory_layout_approved=false`。
 
-### P3 — memory / watchdog / recovery
-1. 汇总 Boot0/SPL/SPL2/U-Boot/payload map，逐项定义 stack/BSS、TOC staging、u-boot、DTB/DTBO、BL33 slot、second-stage image/BSS/stack/vectors/staging/descriptors。
-2. 为 owner/lifetime/cacheability/permissions/master 提供来源；unknown 继续 fail-closed。
-3. 修正 SPL handoff watchdog budget；direct path 不得跳过必要 reload；measured 保持 false。
-4. 测试 reset-before-commit、reset-after-commit、attempt pair、generation mismatch、ack/vendor_resume 与 stock fallback。
-5. 不写 RTC/GP/WDT，不执行 payload。
+### P3 — memory / watchdog / recovery（2026-12-07 部分完成）
+1. **[pending]** 汇总 Boot0/SPL/SPL2/U-Boot/payload map，逐项定义 stack/BSS、TOC staging、u-boot、DTB/DTBO、BL33 slot、second-stage image/BSS/stack/vectors/staging/descriptors。
+2. **[pending]** 为 owner/lifetime/cacheability/permissions/master 提供来源；unknown 继续 fail-closed。
+3. **[done]** `h700_boot_sequence` 要求 commit 前至少一次 watchdog reload，并拒绝 handoff 后的 reload；direct SPL 顺序为 checkpoint → `writel(0x14af,0x030090b0)` → stub → ERET。run `47776061153` @ `04896944` 通过；`measured` 仍 false。
+4. **[pending]** 测试 reset-before-commit、reset-after-commit、attempt pair、generation mismatch、ack/vendor_resume 与 stock fallback。
+5. **[done]** 不写 RTC/GP/WDT，不执行 payload；模型只描述策略。
 
 ### P4 — 变更后定向 CI
 direct SPL / A32 / minimal link / Rust / P3 contract / second-stage / FAT32 workflows 按 paths 定向运行。#208/#1518 的尺寸负向用例已有通过证据，除非相关脚本变化，不重复。每个 run 记录 workflow、run、SHA；docs-only HEAD 不冒称全量 CI 通过。

@@ -91,3 +91,18 @@ python3 tools/check-h700-boot-memory.py --manifest config/h700-boot-memory.json 
 python3 tools/check-h700-watchdog-ownership.py --contract config/h700-watchdog-ownership.json
 python3 scripts/test-h700-p3-contract.py
 ```
+
+## 6. Watchdog reload 成为提交前置条件（2026-12-07）
+
+`h700_boot_sequence` 新增：
+
+- 状态结构记录 `watchdog_reloads`；
+- `h700_boot_seq_watchdog_reload()` 只允许在 IDLE/FALLBACK/HANDED_OFF 之外调用；
+- `h700_boot_seq_commit()` 要求至少一次 reload，否则以 `H700_REASON_ORDER` 拒绝且状态不变；
+- handoff 之后不再允许 reload（payload 已接管）。
+
+这与 direct SPL 的实际顺序一致：`checkpoint 34` → `writel(0x14af, 0x030090b0)` → stub → ERET。测试覆盖“无 reload 拒绝提交”和“handoff 后拒绝 reload”。
+
+CI：`h700-p3-contract` run `47776061153` @ `04896944`，编译/状态机测试、memory manifest、watchdog 契约与变异测试全部 success。
+
+边界：`measured` 仍为 false，预算仍是策略值；真实复位窗口需要授权采集。

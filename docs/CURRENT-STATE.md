@@ -145,7 +145,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。P0（单一 ERET stub、执行顺序）与 P1（`_start` 到 direct call 的可达 CFG、唯一性、无 handoff 相关间接边）已闭合；项目 payload identity/binding、watchdog recovery 和 memory owner 未闭合。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。P0（单一 ERET stub、执行顺序）、P1（`_start` 到 direct call 的可达 CFG、唯一性、无 handoff 相关间接边）与 P2（host payload binding、stock TOC1 item 替换）已闭合；P3 的 watchdog reload 前置条件已加入状态机并通过 CI（`measured` 仍 false），memory owner 与 reset/recovery 仍未闭合。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
 ### P1 当前边界
 
