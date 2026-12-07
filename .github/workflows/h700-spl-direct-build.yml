@@ -74,6 +74,16 @@ jobs:
             --package /work/toc1-package.bin \
             --out /work/spl-direct
 
+      - name: Report the build logs on failure
+        if: failure()
+        run: |
+          for log in /work/configure.log /work/build.log /work/spl-direct/build.log /work/spl-direct/configure.log; do
+            if [ -f "$log" ]; then
+              echo "== $log"
+              tail -n 25 "$log" | sed 's/^/::error::/'
+            fi
+          done
+
       - name: Audit the direct SPL ELF
         run: |
           set -euo pipefail
