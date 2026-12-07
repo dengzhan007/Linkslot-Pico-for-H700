@@ -33,6 +33,8 @@ int main(void)
     check(!h700_boot_seq_can_jump(&seq), "verified cannot jump yet");
     check(h700_boot_seq_cache_ready(&seq) == 0, "cache maintenance succeeds");
     check(!h700_boot_seq_can_jump(&seq), "cache-ready cannot jump yet");
+    check(h700_boot_seq_watchdog_reload(&seq) == 0, "watchdog reload succeeds");
+    check(seq.watchdog_reloads == 1u, "watchdog reload is counted");
     check(h700_boot_seq_handoff_ready(&seq, 0x4a001000u, 0x4a002000u) == 0,
           "aligned handoff is accepted");
     check(!h700_boot_seq_can_jump(&seq), "handoff-ready cannot jump before commit");
@@ -45,6 +47,20 @@ int main(void)
     check(seq.reason == H700_REASON_POST_HANDOFF,
           "post-handoff refusal records its reason");
     check(seq.state == H700_BOOT_HANDED_OFF, "refused fallback keeps handed-off");
+    check(h700_boot_seq_watchdog_reload(&seq) != 0,
+          "watchdog reload after handoff is refused");
+
+    /* Commit requires a watchdog reload before ERET. */
+    h700_boot_seq_init(&seq);
+    check(h700_boot_seq_preload(&seq, 0x4000u) == 0, "preload for no-reload");
+    check(h700_boot_seq_verify(&seq, 1, 1) == 0, "verify for no-reload");
+    check(h700_boot_seq_cache_ready(&seq) == 0, "cache for no-reload");
+    check(h700_boot_seq_handoff_ready(&seq, 0x4a001000u, 0x4a002000u) == 0,
+          "handoff for no-reload");
+    check(h700_boot_seq_commit(&seq) != 0,
+          "commit without watchdog reload is rejected");
+    check(seq.state == H700_BOOT_HANDOFF_READY,
+          "rejected commit keeps handoff-ready");
 
     /* Out-of-order calls are rejected without changing state. */
     h700_boot_seq_init(&seq);

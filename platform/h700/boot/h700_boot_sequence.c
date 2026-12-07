@@ -10,6 +10,7 @@ void h700_boot_seq_init(struct h700_boot_sequence *seq)
     seq->state = H700_BOOT_IDLE;
     seq->reason = H700_REASON_NONE;
     seq->preload_bytes = 0u;
+    seq->watchdog_reloads = 0u;
     seq->entry = 0u;
     seq->vbar = 0u;
 }
@@ -82,11 +83,25 @@ int h700_boot_seq_handoff_ready(struct h700_boot_sequence *seq,
     return 0;
 }
 
+int h700_boot_seq_watchdog_reload(struct h700_boot_sequence *seq)
+{
+    if (seq == 0)
+        return -1;
+    if (seq->state == H700_BOOT_IDLE || seq->state == H700_BOOT_FALLBACK ||
+        seq->state == H700_BOOT_HANDED_OFF)
+        return reject(seq, H700_REASON_ORDER);
+    seq->watchdog_reloads++;
+    seq->reason = H700_REASON_NONE;
+    return 0;
+}
+
 int h700_boot_seq_commit(struct h700_boot_sequence *seq)
 {
     if (seq == 0)
         return -1;
     if (seq->state != H700_BOOT_HANDOFF_READY)
+        return reject(seq, H700_REASON_ORDER);
+    if (seq->watchdog_reloads == 0u)
         return reject(seq, H700_REASON_ORDER);
     seq->state = H700_BOOT_HANDED_OFF;
     seq->reason = H700_REASON_NONE;

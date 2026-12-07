@@ -41,6 +41,7 @@ struct h700_boot_sequence {
     enum h700_boot_state state;
     enum h700_boot_reason reason;
     uint32_t preload_bytes;
+    uint32_t watchdog_reloads;
     uint32_t entry;
     uint32_t vbar;
 };
@@ -54,6 +55,9 @@ int h700_boot_seq_preload(struct h700_boot_sequence *seq, uint32_t bytes);
 int h700_boot_seq_verify(struct h700_boot_sequence *seq, int hash_ok, int crc_ok);
 
 int h700_boot_seq_cache_ready(struct h700_boot_sequence *seq);
+
+/* Must happen at least once before commit; forbidden after handoff. */
+int h700_boot_seq_watchdog_reload(struct h700_boot_sequence *seq);
 
 /* Validates the AArch32 contract: entry 4-byte, vector base 32-byte aligned. */
 int h700_boot_seq_handoff_ready(struct h700_boot_sequence *seq,
