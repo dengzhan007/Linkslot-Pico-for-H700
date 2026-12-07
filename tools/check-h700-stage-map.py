@@ -13,13 +13,15 @@ import sys
 
 REQUIRED = ("name", "kind", "confidence", "source", "approved",
             "owner", "lifetime", "cacheability", "permissions")
-KINDS = {"file", "load", "staging", "window"}
+KINDS = {"file", "load", "staging", "window", "anchor"}
 CONFIDENCE = {"observed-static", "observed-source",
               "observed-host-fixture", "unknown"}
 OWNERS = {"bl33-loader", "payload", "spl", "unknown"}
 LIFETIMES = {"boot", "payload", "persistent"}
+ACTORS = {"brom", "bl31", "spl", "bl33-loader", "payload", "none", "unknown"}
 CACHEABILITY = {"mmu-off", "cached", "device", "unknown"}
 PERMISSIONS = {"rwx", "rw", "rx", "r", "unknown"}
+REQUIRED += ("writer", "reader", "executor")
 
 
 def to_int(value, field):
@@ -64,7 +66,22 @@ def check(manifest):
             errors.append("%s: bad permissions %r" % (name, stage.get("permissions")))
         if stage.get("permissions") == "unknown":
             unknown = True
+        for field in ("writer", "reader", "executor"):
+            value = stage.get(field)
+            if value not in ACTORS:
+                errors.append("%s: bad %s %r" % (name, field, value))
+            elif value == "unknown":
+                unknown = True
 
+        if stage.get("kind") == "anchor":
+            if "base" not in stage:
+                errors.append("%s: anchor needs base" % name)
+            else:
+                to_int(stage["base"], name + ".base")
+            if "bytes" in stage:
+                errors.append("%s: an anchor must not claim an extent yet" % name)
+            unknown = True
+            continue
         if stage.get("kind") == "file":
             if "file_offset" not in stage:
                 errors.append("%s: file stage needs file_offset" % name)

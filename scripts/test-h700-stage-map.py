@@ -47,6 +47,9 @@ def main():
             stage["owner"] = "payload" if stage["name"] == "second-stage" else "spl"
         stage["cacheability"] = "cached" if stage["kind"] == "window" else "device"
         stage["permissions"] = "rx"
+        for field in ("writer", "reader", "executor"):
+            if stage.get(field) in (None, "unknown"):
+                stage[field] = "spl" if field != "executor" else "none"
     result = run(known)
     expect("fully observed map passes", result.returncode == 0, result.stderr)
 
@@ -99,6 +102,18 @@ def main():
     window_drift["payload_window"]["bytes"] = "0x400000"
     expect("the window must match its stage",
            run(window_drift).returncode == 3)
+    bad_writer = json.loads(json.dumps(base))
+    for stage in bad_writer["stages"]:
+        if stage["name"] == "bl33-slot":
+            stage["writer"] = "somebody"
+    expect("an invented writer is rejected", run(bad_writer).returncode == 3)
+
+    anchor_extent = json.loads(json.dumps(base))
+    for stage in anchor_extent["stages"]:
+        if stage["name"] == "dtb-slot":
+            stage["bytes"] = "0x1000"
+    expect("an anchor must not claim an extent",
+           run(anchor_extent).returncode == 3)
     if failures:
         print("FAILED: %s" % ", ".join(failures))
         return 1
