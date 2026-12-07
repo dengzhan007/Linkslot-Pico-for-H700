@@ -1,0 +1,87 @@
+name: H700 native artefacts rebuild
+
+# Rebuilds the BaseOS native loader artefacts on a Linux runner from the
+# official prepared bundle. Audit output only: nothing is flashed or executed.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/rebuild-h700-native-artifacts.py"
+      - ".github/workflows/h700-native-artifacts-rebuild.yml"
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install clang, lld and Python zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+          python3 -m pip install --break-system-packages zstandard
+          mkdir -p "$HOME/.rustup/toolchains/ci/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+          ln -sf /usr/bin/ld.lld \
+            "$HOME/.rustup/toolchains/ci/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld/ld.lld"
+
+      - name: Clone the pinned BaseOS fork
+        run: |
+          set -euo pipefail
+          git init .ci/baseos
+          git -C .ci/baseos remote add origin \
+            https://github.com/dengzhan007/BaseOS-MultiFrontend.git
+          git -C .ci/baseos fetch --depth 1 origin \
+            cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          git -C .ci/baseos checkout FETCH_HEAD
+
+      - name: Fetch and verify the prepared bundle
+        run: |
+          set -euo pipefail
+          mkdir -p .ci/prepared
+          curl --fail --location --silent --show-error \
+            -o .ci/prepared/baseos-prepared.tar.zst \
+            "https://github.com/pvaibhav/BaseOS/releases/download/prepared-20260914/baseos-prepared-20260914.tar.zst"
+          echo "86a0186b5ac8ab907dc1d5c24220c9fcd94f38dd9dc3fddb7fb5cf59d4c7719f  .ci/prepared/baseos-prepared.tar.zst" \
+            | sha256sum -c -
+          python3 - <<'PY'
+          import tarfile, zstandard
+          dctx = zstandard.ZstdDecompressor(max_window_size=1 << 31)
+          with open(".ci/prepared/baseos-prepared.tar.zst", "rb") as f, \
+               dctx.stream_reader(f, read_across_frames=True) as r, \
+               tarfile.open(fileobj=r, mode="r|") as t:
+              for member in t:
+                  if member.name == "rg34xx/boot-prefix.img":
+                      src = t.extractfile(member)
+                      with open(".ci/prepared/boot-prefix.img", "wb") as out:
+                          while True:
+                              block = src.read(1 << 20)
+                              if not block:
+                                  break
+                              out.write(block)
+                      print("extracted", member.size, "bytes")
+                      break
+              else:
+                  raise SystemExit("rg34xx/boot-prefix.img not found")
+          PY
+
+      - name: Rebuild the native artefacts
+        run: |
+          python3 scripts/rebuild-h700-native-artifacts.py \
+            --baseos .ci/baseos \
+            --target rg34xx \
+            --boot-prefix .ci/prepared/boot-prefix.img \
+            --out build/native-artifacts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h700-native-artifacts
+          path: |
+            build/native-artifacts/native/
+            build/native-artifacts/inventory/inventory.json
+          retention-days: 14
