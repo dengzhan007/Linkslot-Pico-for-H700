@@ -52,7 +52,8 @@ def main():
             if stage.get(field) in (None, "unknown"):
                 stage[field] = "spl" if field != "executor" else "none"
     result = run(known)
-    expect("fully observed map without unknown-extent anchors passes",\r\n           result.returncode == 0, result.stderr)
+    expect("fully observed map without unknown-extent anchors passes",
+           result.returncode == 0, result.stderr)
 
     approved = json.loads(json.dumps(base))
     approved["stages"][0]["approved"] = True
