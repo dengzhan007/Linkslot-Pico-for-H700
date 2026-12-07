@@ -1,34 +1,61 @@
 /*
- * Sunxi SD/MMC IDMAC descriptor layout.
+ * Sunxi SD/MMC IDMAC descriptor construction.
  *
- * Every constant below is taken from a published source rather than inferred:
+ * PROVENANCE (recorded 2026-12-07; see
+ * docs/h700-idmac-descriptor-contract-20261207.md):
  *
- *   Linux drivers/mmc/host/sunxi-mmc.c (master)
- *     SDXC_REG_DMAC 0x80, SDXC_REG_DLBA 0x84, SDXC_REG_IDST 0x88
- *     SDXC_IDMAC_SOFT_RESET BIT(0), FIX_BURST BIT(1), IDMA_ON BIT(7),
- *     REFETCH_DES BIT(31)
- *     SDXC_IDMAC_DES0_DIC BIT(1), LD BIT(2), FD BIT(3), CH BIT(4),
- *     ER BIT(5), CES BIT(30), OWN BIT(31)
- *     struct sunxi_mmc_des { config; buf_size; buf_addr_ptr1; buf_addr_ptr2; }
- *     sun50i_a64_cfg: .idma_des_size_bits = 16, idma_des_shift unset (= 0)
+ *   Linux drivers/mmc/host/sunxi-mmc.c at commit
+ *   007722b8211f7b34fdf21b1e6a9c32497633ea29
+ *   (sha256 8ee3aa865e3e5d67d885015ff09cca5db21f26bf6f81065d80d07f21dab930f1)
  *
- *   arch/arm/include/asm/arch-sunxi/mmc.h + this tree's sunxi_mmc_regs.h
- *     GCTRL: DMA_ENABLE BIT(5), ACCESS_AHB BIT(31), DMA_RESET BIT(2)
+ *     sunxi_mmc_init_idma_des() lines 358-395:
+ *       config    = CH | OWN | DIC           (every descriptor)
+ *       buf_size  = length; 0 encodes max_len (1 << idma_des_size_bits)
+ *       buf_addr_ptr1 = buffer_dma >> idma_des_shift
+ *       buf_addr_ptr2 = next_descriptor_dma >> idma_des_shift
+ *       first     |= FD
+ *       last      |= LD | ER;  last &= ~DIC;  last.buf_addr_ptr2 = 0
+ *       wmb()     after the chain is written
  *
- * The H616 (sun50iw9) MMC IP reuses the sun50i_a64 configuration, so DLBA
- * takes a byte address (shift 0) and one descriptor covers at most 64 KiB.
+ *     sun50i_h616_cfg (lines 1195-1201): idma_des_size_bits = 16,
+ *       idma_des_shift = 2
+ *     sun50i_a64_cfg  (lines 1180-1186): idma_des_size_bits = 16,
+ *       idma_des_shift unset (= 0)
  *
- * Scope: descriptor construction only. Nothing here enables DMA; the caller
- * must still satisfy the ownership gates before any silicon use.
+ *   DLBA (0x84) is likewise written as descriptor_base >> idma_des_shift
+ *   (line 347).
+ *
+ * This corrects the earlier draft, which assumed the A64 shift of 0 for
+ * H616 and left buf_addr_ptr2 cleared on every entry.
+ *
+ * SCOPE AND STANDING GATES
+ *
+ * The H700 (sun50iw9) is treated as H616-family here, not as a matched
+ * device: the stock Linux 4.9.170 #19 sunxi-mmc source and its
+ * sunxi_mmc_cfg have not been recovered. The shift is therefore an explicit
+ * argument -- there is deliberately no default -- and every caller must
+ * state which configuration it encodes.
+ *
+ * Nothing in this header enables DMA. h700_mmc_dma_guard and the memory
+ * ownership gates still decide whether silicon may use a descriptor chain
+ * at all, and H700_MEMORY_LAYOUT_APPROVED and
+ * payload_execution_authorized remain false.
  */
 #ifndef H700_MMC_DMA_DESC_H
 #define H700_MMC_DMA_DESC_H
 
 #include <stdint.h>
 
-#define H700_MMC_IDMAC_MAX_DESC_BYTES (1u << 16) /* idma_des_size_bits = 16 */
 #define H700_MMC_IDMAC_DESC_BYTES     16u        /* four 32-bit words */
 #define H700_MMC_IDMAC_ALIGNMENT      4u
+#define H700_MMC_IDMAC_MAX_SHIFT      12u
+
+/* idma_des_size_bits = 16 -> one descriptor covers at most 64 KiB. */
+#define H700_MMC_IDMAC_MAX_DESC_BYTES (1u << 16)
+
+/* idma_des_shift values from the two published configurations. */
+#define H700_MMC_IDMAC_SHIFT_A64   0u
+#define H700_MMC_IDMAC_SHIFT_H616  2u
 
 /* DMAC (0x80) */
 #define H700_MMC_IDMAC_SOFT_RESET  (1u << 0)
@@ -48,61 +75,120 @@
 struct h700_mmc_dma_desc {
     uint32_t config;
     uint32_t buf_size;
-    uint32_t buf_addr;
-    uint32_t buf_addr2;
+    uint32_t buf_addr_ptr1;   /* buffer address, already shifted */
+    uint32_t buf_addr_ptr2;   /* next descriptor address, already shifted */
 };
+
+/*
+ * Number of descriptors a transfer needs, or 0 when the request cannot be
+ * represented (zero length or not a whole number of 512-byte blocks).
+ */
+static inline uint32_t h700_mmc_dma_desc_count(uint32_t length)
+{
+    uint32_t count;
+
+    if (length == 0u || (length % 512u) != 0u)
+        return 0u;
+
+    count = length / H700_MMC_IDMAC_MAX_DESC_BYTES;
+    if ((length % H700_MMC_IDMAC_MAX_DESC_BYTES) != 0u)
+        ++count;
+    return count;
+}
 
 /*
  * Fill `count` chained descriptors covering `length` bytes at `address`.
  *
- * Returns the number of descriptors written, or 0 when the request cannot be
- * represented: zero length, an unaligned address, a length that is not a whole
- * number of 512-byte blocks, or more descriptors than `count` allows.
+ * `descriptor_base` is the physical address of desc[0]: it is what the
+ * controller needs for buf_addr_ptr2, so the chain is self-describing.
+ * `shift` must match the controller configuration (A64 0, H616 2) and both
+ * addresses must be aligned to it.
  *
- * chained == 1 marks CH on every entry plus FD on the first and LD on the last,
- * which is what the controller expects for a multi-descriptor transfer.
+ * Returns the number of descriptors written, or 0 when the request cannot
+ * be represented: bad pointers, zero or non-block length, a shift the
+ * hardware cannot encode, misaligned addresses, or a chain that does not
+ * fit. Nothing is written when 0 is returned, so a rejected build never
+ * leaves a half-valid chain behind.
  */
 static inline uint32_t h700_mmc_dma_desc_build(
     struct h700_mmc_dma_desc *desc,
     uint32_t count,
+    uint32_t descriptor_base,
     uint32_t address,
     uint32_t length,
-    int chained)
+    uint32_t shift)
 {
-    uint32_t written = 0u;
+    uint32_t needed;
+    uint32_t written;
     uint32_t offset = 0u;
+    uint32_t mask;
 
-    if (desc == 0 || count == 0u || length == 0u || address == 0u)
+    if (desc == 0 || count == 0u)
         return 0u;
-    if ((address & (H700_MMC_IDMAC_ALIGNMENT - 1u)) != 0u)
+    if (shift > H700_MMC_IDMAC_MAX_SHIFT)
         return 0u;
-    if ((length % 512u) != 0u)
+    if (length == 0u || (length % 512u) != 0u)
         return 0u;
 
-    while (offset < length && written < count) {
+    mask = (1u << shift) - 1u;
+    if (((address & mask) != 0u) || ((descriptor_base & mask) != 0u))
+        return 0u;
+
+    needed = h700_mmc_dma_desc_count(length);
+    if (needed == 0u || needed > count)
+        return 0u;
+
+    for (written = 0u; written < needed; ++written) {
         uint32_t chunk = length - offset;
 
         if (chunk > H700_MMC_IDMAC_MAX_DESC_BYTES)
             chunk = H700_MMC_IDMAC_MAX_DESC_BYTES;
 
-        desc[written].config = H700_MMC_DES0_OWN;
-        if (chained)
-            desc[written].config |= H700_MMC_DES0_CH | H700_MMC_DES0_DIC;
-        if (written == 0u)
-            desc[written].config |= H700_MMC_DES0_FD;
-        desc[written].buf_size = chunk;
-        desc[written].buf_addr = address + offset;
-        desc[written].buf_addr2 = 0u;
+        desc[written].config =
+            H700_MMC_DES0_CH | H700_MMC_DES0_OWN | H700_MMC_DES0_DIC;
+        /* 0 encodes max_len, exactly as the driver does. */
+        desc[written].buf_size =
+            (chunk == H700_MMC_IDMAC_MAX_DESC_BYTES) ? 0u : chunk;
+        desc[written].buf_addr_ptr1 = (address + offset) >> shift;
+        desc[written].buf_addr_ptr2 =
+            (descriptor_base + (written + 1u) * H700_MMC_IDMAC_DESC_BYTES) >> shift;
 
         offset += chunk;
-        ++written;
     }
 
-    if (offset != length)
-        return 0u; /* did not fit in the supplied chain */
+    desc[0].config |= H700_MMC_DES0_FD;
 
-    desc[written - 1u].config |= H700_MMC_DES0_LD;
-    return written;
+    desc[needed - 1u].config |= H700_MMC_DES0_LD | H700_MMC_DES0_ER;
+    desc[needed - 1u].config &= ~H700_MMC_DES0_DIC;
+    desc[needed - 1u].buf_addr_ptr2 = 0u;
+
+    return needed;
+}
+
+/* DLBA (0x84) value for a descriptor base address. */
+static inline uint32_t h700_mmc_dma_desc_base_register(
+    uint32_t descriptor_base,
+    uint32_t shift)
+{
+    if (shift > H700_MMC_IDMAC_MAX_SHIFT)
+        return 0u;
+    if ((descriptor_base & ((1u << shift) - 1u)) != 0u)
+        return 0u;
+    return descriptor_base >> shift;
+}
+
+/*
+ * Write barrier between publishing the chain and setting IDMA_ON. The
+ * driver does this with wmb(); a store to the controller register may not
+ * pass the descriptor stores.
+ */
+static inline void h700_mmc_dma_desc_fence(void)
+{
+#if defined(__arm__) || defined(__aarch64__)
+    __asm__ volatile("dsb sy" ::: "memory");
+#else
+    __sync_synchronize();
+#endif
 }
 
 #endif /* H700_MMC_DMA_DESC_H */

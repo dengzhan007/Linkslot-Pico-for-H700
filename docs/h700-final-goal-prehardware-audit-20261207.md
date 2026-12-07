@@ -65,6 +65,8 @@
 
 **处理决定：** 当前 descriptor builder 仅作为 host 草案，不可用于硅片；IDMAC 不得启用。先固定现场 Linux 4.9.170 #19 的精确驱动来源/配置，再以目标匹配来源为准修正实现。若精确来源无法恢复，标记未知并维持 DMA disabled，不以 Linux 主线参考单独批准硬件操作。
 
+> **2026-12-07 后续（任务 1 第一轮）：** 已按固定提交的 Linux 主线 `sunxi-mmc.c`（`007722b8211f7b34fdf21b1e6a9c32497633ea29`）重写 builder：H616 `idma_des_shift=2`、链式 `buf_addr_ptr2`、64 KiB 长度编码为 0、末项 `LD|ER` 并清 `DIC`、DLBA 同 shift，另加显式写屏障。测试改为手算 golden vectors。现场 4.9.170 #19 的 `sunxi-mmc.c`/`sunxi_mmc_cfg` 仍未取到，因此该实现标记为 **H616-family 参考、非设备匹配**，DMA 继续禁用。记录见 [IDMAC descriptor 契约与来源](h700-idmac-descriptor-contract-20261207.md)。
+
 ### 3.2 PIO 性能已被实测否定
 
 P4 硅片测量（详见 [P4 验收现状](p4-acceptance-status-20261206.md)）显示：

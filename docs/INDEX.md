@@ -120,6 +120,7 @@ payload_execution_authorized = false   (全局门)
 - [P2 MMU / cache 判定](h700-p2-mmu-cache-20261203.md)
 - [P4 shim 载荷与 b-demo 联调](h700-shim-payload-20261203.md)
 - [MMC 板级 profile 与 CSD 期望契约](h700-mmc-board-profile.md)
+- [IDMAC descriptor 契约与来源（H616 参考）](h700-idmac-descriptor-contract-20261207.md)
 
 **上游与产品**
 - [Linkslot 上游基线](upstream-baselines.md)
