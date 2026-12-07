@@ -34,6 +34,8 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 **当前候选目标：** 在保留 stock Boot0/SPL 恢复路径的前提下，评估由 pinned H700 SPL 在 preload/校验 payload 后直接完成 EL3→AArch32 交接、跳过 vendor BL31，再进入 32 KiB LK loader。该路径仍只是 host-only candidate：尚无修改后 SPL 的真实 ELF/map/CFG 证明，AArch32 SCR/EL1 初始状态契约仍需纠正和补全，也未生成可刷写镜像。A 阶段仍以可诊断 LK 入口、明确恢复和重复启动为验收，不扩展为完整 runtime。
 
+**历史证据范围：** 以下 host 与实机记录均来自旧的 stock SPL → vendor BL31 → BL33 handoff 链。它们证明旧链曾执行到 BL33，但不证明当前评估的 SPL bypass-BL31 候选；旧链的 P1 owner 结论仍为 `incomplete`。
+
 已闭合的 host 证据：
 - 最小 LK 链接回归：ELF32/ARM，entry `0x4a000000`；当前 UART-enabled raw 为 6,420 B；`_end=0x4a00393c`；8 KiB 初始栈为 `[0x4a001918,0x4a003918)`。
 - H700 minimal LK link regression run [#46561793567](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46561793567) @ `321d290219f8020610ade2e098eafb19342b20ea` 通过。Unicorn 合成 UART0 模型执行 `_start → lk_bl33_entry → kmain → h700_minimal_boot → _dputs → platform_halt`，捕获 `H700_MINIMAL_LK_ENTRY\n`；这只证明软件路径。
