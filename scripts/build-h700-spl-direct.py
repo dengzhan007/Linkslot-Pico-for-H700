@@ -52,7 +52,37 @@ def emit_build_inputs(package, boot0, out, argv):
             break
         offsets.append(index)
         cursor = index + 4
-    record = {
+    # AArch64 materialises 32-bit constants as movz/movk pairs, so a byte scan
+    # alone can miss the value; rebuild immediates when capstone is present.
+    try:
+        import capstone
+        md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
+        pending = {}
+        for insn in md.disasm(blob, 0):
+            if insn.mnemonic not in ("movz", "movk"):
+                continue
+            parts = insn.op_str.split(",")
+            if len(parts) < 2:
+                continue
+            reg = parts[0].strip()
+            try:
+                imm = int(parts[1].strip().lstrip("#"), 0)
+            except ValueError:
+                continue
+            shift = 0
+            if len(parts) > 2 and "lsl" in parts[2]:
+                try:
+                    shift = int(parts[2].split("#")[1], 0)
+                except (IndexError, ValueError):
+                    shift = 0
+            if insn.mnemonic == "movz":
+                pending[reg] = (imm & 0xFFFF) << shift
+            else:
+                pending[reg] = pending.get(reg, 0) | ((imm & 0xFFFF) << shift)
+            if pending.get(reg) == fnv:
+                offsets.append(-insn.address)
+    except ImportError:
+        pass    record = {
         "schema": "h700-spl-build-inputs/v1",
         "argv": list(argv),
         "package": {
