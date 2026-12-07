@@ -66,7 +66,35 @@ jobs:
           print("patch placement and Makefile checks passed")
           PY
 
+      - name: Apply the patch to the vendor-handoff path
+        run: |
+          set -euo pipefail
+          arch=.ci/vendor-tree/arch/arm/mach-sunxi
+          mkdir -p "$arch"
+          cp .ci/baseos/experiments/h700-boot-speed/spl/vendor-handoff.c \
+            "$arch/baseos_vendor_handoff.c"
+          printf '# synthetic makefile\n' > "$arch/Makefile"
+          python3 scripts/patch-h700-spl-direct.py \
+            --uboot .ci/vendor-tree --repo .
+          python3 - <<'PY'
+          import pathlib, sys
+          text = pathlib.Path(
+              ".ci/vendor-tree/arch/arm/mach-sunxi/baseos_vendor_handoff.c"
+          ).read_text()
+          if text.count("#ifndef BASEOS_DIRECT_HANDOFF") != 1:
+              sys.exit("monitor copy is not excluded from the direct path")
+          if text.count("if (found != 13)") != 1:
+              sys.exit("direct item mask is not 13")
+          direct = text.index("baseos_direct_handoff(0x4a000000ul")
+          uboot = text.index("u8 *uboot = (void *)0x4a000000")
+          if direct > uboot:
+              sys.exit("direct call is not before the header writes")
+          print("vendor patch checks passed")
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: h700-spl-direct-patch
-          path: .ci/spl-tree/arch/arm/mach-sunxi/
+          path: |
+            .ci/spl-tree/arch/arm/mach-sunxi/
+            .ci/vendor-tree/arch/arm/mach-sunxi/

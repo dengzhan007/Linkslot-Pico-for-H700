@@ -14,8 +14,23 @@ import shutil
 import sys
 from pathlib import Path
 
-ANCHOR = "    baseos_checkpoint(card, 32);\n"
+ANCHOR_NATIVE = "    baseos_checkpoint(card, 32);\n"
+ANCHOR_VENDOR = "    if (found != 15) return -1;\n"
+MONITOR_BRANCH = (
+    '        else if (!strcmp((char *)item, "monitor")) '
+    '{ destination = (void *)0x48000000; found |= 2; }\n')
 MARK = "BASEOS_DIRECT_HANDOFF"
+
+VENDOR_BLOCK = """\
+#ifdef {mark}
+    /* Direct boot: the payload is already at 0x4a000000 and the monitor is
+     * intentionally not loaded. Start the AArch32 payload and never return. */
+    extern void baseos_direct_handoff(unsigned long entry, unsigned long vbar);
+    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);
+    for (;;)
+        ;
+#endif
+"""
 
 INSERT = """\
 #ifdef {mark}
@@ -61,14 +76,36 @@ def main(argv):
         return 0 if ok else 5
 
     text = source.read_text(encoding="utf-8")
-    if text.count(ANCHOR) != 1:
-        print("error: anchor count is %d" % text.count(ANCHOR), file=sys.stderr)
-        return 3
-    if MARK not in text:
-        block = INSERT.replace("{entry}", args.entry).replace(
-            "{vbar}", args.vbar)
-        text = text.replace(ANCHOR, ANCHOR + block, 1)
-        source.write_text(text, encoding="utf-8")
+    if ANCHOR_VENDOR in text:
+        if text.count(ANCHOR_VENDOR) != 1 or text.count(MONITOR_BRANCH) != 1:
+            print("error: vendor anchors are not unique", file=sys.stderr)
+            return 3
+        if MARK not in text:
+            text = text.replace(
+                MONITOR_BRANCH,
+                "#ifndef {m}\n{mon}#endif\n".format(m=MARK, mon=MONITOR_BRANCH),
+                1)
+            replacement = (
+                "#ifdef {m}\n"
+                "    if (found != 13) return -1;\n"
+                "    extern void baseos_direct_handoff(unsigned long entry, "
+                "unsigned long vbar);\n"
+                "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
+                "    for (;;)\n        ;\n"
+                "#else\n" + ANCHOR_VENDOR + "#endif\n"
+            ).format(m=MARK)
+            text = text.replace(ANCHOR_VENDOR, replacement, 1)
+            source.write_text(text, encoding="utf-8")
+    else:
+        if text.count(ANCHOR_NATIVE) != 1:
+            print("error: native anchor count is %d" % text.count(ANCHOR_NATIVE),
+                  file=sys.stderr)
+            return 3
+        if MARK not in text:
+            block = INSERT.replace("{entry}", args.entry).replace(
+                "{vbar}", args.vbar)
+            text = text.replace(ANCHOR_NATIVE, ANCHOR_NATIVE + block, 1)
+            source.write_text(text, encoding="utf-8")
 
     shutil.copyfile(repo / "platform/h700/boot/shim/h700_a32_entry.S",
                     arch / "h700_direct_entry.S")
