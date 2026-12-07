@@ -106,8 +106,9 @@ jobs:
               print("::error::" + message)
           for message in report.get("incomplete", []):
               print("::error::" + message)
-          print("verdict=%s handoff_call=%s indirect=%d" % (
+          print("verdict=%s handoff_call=%s addr=%s branches=%s indirect=%d" % (
               report.get("verdict"), report.get("handoff_call"),
+              report.get("handoff_addr"), report.get("branches"),
               len(report.get("indirect_sites", []))))
           PY
           test "$code" -eq 0

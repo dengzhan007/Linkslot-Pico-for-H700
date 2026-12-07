@@ -187,6 +187,7 @@ def main(argv):
         "branches": calls,
         "indirect_sites": indirect_sites[:200],
         "handoff_call": handoff_call,
+        "handoff_addr": hex(direct_handoff) if direct_handoff is not None else None,
         "errors": errors,
         "incomplete": incomplete,
         "produces_image": False,
