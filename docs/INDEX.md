@@ -2,7 +2,8 @@
 
 **更新：** 2026-12-07  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最近已审计构建基线：** direct SPL build @ `924a8134ac687a20f0d81322647c9da69d068b54`；patch/audit @ `cf78863ad3a66c630c37cd729313c6d1c26b7a54`；产品移植基线仍为 Linkslot main 1.0.49
+**当前 HEAD：** `fa8fa20e18e31c0a32eccffb786b55e66521ec8a`（docs-only）  
+**最近 direct SPL build/audit：** `da44e7ea0c112cd9dae301d8dd7428829d8efa46` / run `47777852684`；产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -11,9 +12,9 @@
 - **目标设备：** Anbernic RG34XX 非 SP，Allwinner H700，1 GiB DRAM。
 - **产品目标：** 裸机启动后进入 Linkslot；仅显示和运行 GB / GBC / GBA，其他平台不进入 UI。
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
-- **当前里程碑：** A → B 过渡；P4 二级载荷链已有实机运行证据，B/C 仍未开始。
+- **当前里程碑：** Milestone A 进行中；B/C 未开始。4 MiB FAT32 loader 集成目前有 host fixture 证据，不代表当前 direct-BL31-bypass 候选已通过实机验证。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程状态：** 原 BL31 P1-B2 为 incomplete；P0 共享 ERET stub 与 P1 可达 CFG 已闭合（`verdict=checked`，vendor 内无未解析间接边）；P2 host binding 契约已通过真实 shim + TOC fixture 验证。项目 payload 与 stock TOC1 的替换、memory owner 与 recovery 尚未闭合；SCR=0x31、entry ledger/prologue 已完成 host 部分；4 MiB loader 和 32 KiB expected-rejection 回归均有 host CI 通过。4.9.170 驱动未匹配，DMA disabled。
+- **当前工程状态：** 原 BL31 P1-B2 为 incomplete；SPL direct 的 P0 ERET stub 与 P1 vendor-handoff caller CFG 子项已有真实 SPL ELF/host 证据，但 `mmc_bread` 内部 MMC callback 未审完。P2 项目 shim/TOC replacement 的 host binding 已通过，尚未接入同一 direct SPL build（当前 build 仍使用原始 stock TOC package）。P1 memory owner、P3 durable recovery、generation provenance 与 MMC source match 未闭合；4.9.170 驱动未匹配，DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -31,7 +32,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；BL31 B2 incomplete；SPL direct build 的 P0 stub 与 P1 CFG 已通过；P2 host payload binding 已通过，stock TOC1 替换、memory owner 与 recovery 未闭合 |
+| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；BL31 B2 incomplete；SPL direct P0 stub 与 vendor caller CFG 子项有证据；P2 binding 尚未与 direct SPL build 合流；memory owner、MMC callback、durable recovery 未闭合 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -93,6 +94,7 @@ payload_execution_authorized = false   (全局门)
 - [最小 LK 首测计划](h700-minimal-lk-first-boot-plan.md)
 - [BL33 内存所有权](h700-bl33-memory-ownership.md)
 - [BL33 镜像格式](h700-bl33-image-format.md)
+- [H700 最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)
 - [RG34XX 启动交接审计](rg34xx-boot-handoff-audit.md)
 - [测试 TF 镜像预检](test-tf-card-preflight.md)
 - [候选镜像组装方案](h700-control-image-plan.md)
