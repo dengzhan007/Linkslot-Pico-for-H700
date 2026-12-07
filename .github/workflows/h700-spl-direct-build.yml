@@ -80,7 +80,7 @@ jobs:
           for log in /work/configure.log /work/build.log /work/spl-direct/build.log /work/spl-direct/configure.log; do
             if [ -f "$log" ]; then
               echo "== $log"
-              tail -n 6 "$log" | sed 's/^/::error::/'
+              grep -iE 'undefined|ld:|error|overflow|will not fit|region' "$log" | tail -n 5 | sed 's/^/::error::/'
             fi
           done
 
