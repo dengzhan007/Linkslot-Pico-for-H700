@@ -14,7 +14,7 @@
 2. pinned BaseOS SPL + U-Boot v2026.10 已在 GitHub Actions 真实构建，ELF、map、SPL raw 和 audit JSON 已归档；当前 48 KiB SPL raw、ELF allocated span 与 BSS 数值门通过。
 3. 当前 ELF audit 的 verdict=checked 不是 CFG 证明。脚本只在所有 executable segments 中搜索 handoff symbol 的直接 branch，未从 _start 追踪可达路径；38 条 indirect sites 被记录但不解析，也不触发 incomplete。
 4. 当前 patch 只覆盖 TOC vendor-handoff.c 路径。它在 found==13（u-boot + dtbo + dtb）后立即 ERET，早于原 vendor header、FDT stamp 与末端 watchdog 操作；native-boot.c 路径没有被当前 build 覆盖。
-5. SCR_EL3 已依据目标 MIDR 0x410fd034（Cortex-A53 r0p4）修正为 0x31，SPSR_EL3 为 0x1d3。入口 ledger 与 stackless prologue 已有 host 检查，但没有证明最终 SPL ELF 使用同一 stub，也没有把 prologue 集成到项目 LK payload。
+5. SCR_EL3 已依据目标 MIDR 0x410fd034（Cortex-A53 r0p4）修正为 0x31，SPSR_EL3 为 0x1d3。入口 ledger 与 stackless prologue 已有 host 检查。**2026-12-07 更新：** 最终 SPL 已链接共享 `h700_a32_entry.S`，run 47769771465 @ `daf4b5ee` 的 `stub_verified=True`、`adapter=True`；prologue 仍未集成到项目 LK payload。
 6. 当前固定跳转地址 0x4a000000 / VBAR 0x4a001000 尚未与项目 Linkslot/LK 32 KiB loader、second-stage payload、entry/vector symbols 和 SHA/generation manifest 绑定。
 7. memory owner、watchdog transfer、attempt/recovery 仍有 UNKNOWN。stock #else monitor 路径留在源码中，不等于 direct 启动失败后 runtime rollback 已被证明。
 8. P3 32 KiB over-budget 负向测试已修复：minimal link #208 / run 47742481547 与 Linkslot Rust feasibility #1518 / run 47742481552，均在 b9f2b504f87e1299b6dff8ddae62022dd3464415 通过。32 KiB 不得放宽。
@@ -118,12 +118,12 @@ tools/audit-h700-spl-elf.py 已检查 ELF64/AArch64 身份、map symbols、alloc
 
 ## 7. 接下来实施方案
 
-### P0 — direct patch 集成与单一 ERET stub
-1. 修复 patcher，使 source / assembly / Makefile object changes 真正应用到被构建的 U-Boot worktree。
-2. 统一 inline ERET 与 h700_a32_entry.S，删除未使用/重复实现；最终 ELF checker 验证实际执行的 SCR/SPSR/ELR/VBAR/barrier/ERET。
-3. 定义 TOC validation、payload load、cache/barrier、watchdog handoff 和 entry 参数顺序。
-4. 明确支持 TOC path 还是 native default path；未支持路径应在构建配置中显式拒绝。
-5. 验收：最终 ELF 可见唯一 stub；direct call 位于完整校验/初始化后；stock 路径仍可构建。
+### P0 — direct patch 集成与单一 ERET stub（2026-12-07 已完成主体）
+1. **[done]** patcher 只插入 `extern void baseos_direct_handoff(...)` 与调用；构建驱动把 `h700_spl_direct_handoff.c`、`h700_a32_entry.S` 复制进真实 U-Boot worktree，并追加 Makefile object。
+2. **[done]** 删除内联 ERET 重复实现；最终 ELF checker 校验 adapter→stub 分支和 9 条机器码（SCR/SPSR/ELR/VBAR/barrier/ERET）。run `47769771465` @ `daf4b5ee`：`stub_verified=True`。
+3. **[done]** direct 顺序确定为：TOC 校验/装载 → `checkpoint 34` → `writel(0x14af, 0x030090b0)` → stub → ERET；不写 vendor uboot 头部块，不做 monitor/RVBAR。FDT stamp 暂跳过，归 P2 决定。
+4. **[done]** 构建驱动要求 patched 源码包含 `found != 13` 与 direct call，否则 fail-closed；native default 路径不会被静默采用。
+5. 验收状态：最终 ELF 中 adapter 与 stub 各唯一、机器码匹配；尚未从 `_start` 证明可达/唯一，留 P1。
 
 ### P1 — handoff path CFG / dataflow
 1. 从 _start / board_init_f 追到 vendor handoff、blk_dread、TOC verify、memcpy 与 direct call。

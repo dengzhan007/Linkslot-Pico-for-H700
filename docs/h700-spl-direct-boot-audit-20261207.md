@@ -161,3 +161,23 @@ Source review 确认：
 6. stock #else 分支源码保留不是 direct 失败后的运行期 recovery 证明；watchdog reset、attempt state、vendor_resume 和 ack 仍需 host state machine 验证。
 
 边界：本次只构建和审计 host artifact，无 boot0/capsule、无安装镜像、无设备操作；不改变任何内存 owner 或安全门。
+
+### 6.6 P0：单一 stub 已链接并经机器码校验（2026-12-07）
+
+run `47769771465` @ `daf4b5ee`：build、audit、artifact 上传全部成功。
+
+- `verdict=checked`、`handoff_call=True`、`baseos_direct_handoff=0x23c38`、`h700_el3_enter_a32=0x23c3c`；
+- `adapter=True`（`baseos_direct_handoff` 直接分支到共享 stub），`stub_verified=True`；
+- 分支普查 `b=385 / bl=574 / blr=24 / br=14`，间接点仍为 38 且只报告。
+
+实现方式：
+
+1. patcher 不再内联 ERET 函数，只在 `baseos_vendor_handoff()` 前插入 `extern void baseos_direct_handoff(...)`，并在 `found==13` 后调用；
+2. 构建驱动把 `h700_spl_direct_handoff.c` 与 `h700_a32_entry.S` 真正复制进 U-Boot worktree，并把 `h700_direct_handoff.o h700_direct_entry.o` 追加到 `CONFIG_XPL_BUILD`；此前它们只存在于 synthetic patch tree，真实构建未链接；
+3. `audit-h700-spl-elf.py` 现在要求 adapter 分支到 stub，并逐条比对 stub 的 9 条机器码：`msr vbar_el1,x1` → `mov x2,#0x31` → `msr scr_el3,x2` → `mov x2,#0x1d3` → `msr spsr_el3,x2` → `msr elr_el3,x0` → `dsb sy` → `isb` → `eret`；任何差异或缺失都判 incomplete。
+
+执行顺序：direct 分支在 `found==13` 后先执行 `baseos_checkpoint(card, 34)` 和 `writel(0x14af, 0x030090b0)`，再进入 stub；不再写 vendor 的 `uboot+0x30..` 头部块，也不执行 monitor 写入与 RVBAR/RMR。FDT stamp 仍被跳过，留待 P2 的 payload/generation 绑定决定。A32 cache/MMU 下降仍由 payload prologue 负责，不在本 stub 内清 cache。
+
+驱动新增 fail-closed：若 patched 源码没有 `if (found != 13)` 或 direct call，直接拒绝构建，避免静默退回 native default 路径。
+
+边界：以上只证明最终 ELF 中存在唯一共享 stub 且机器码匹配、direct 调用可达（单条分支）；尚未从 `_start` 建 CFG，也未证明 payload 入口/向量与项目 LK 绑定。
