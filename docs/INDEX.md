@@ -1,8 +1,8 @@
 # 仓库索引与 Agent 接手指南
 
-**更新：** 2026-12-06  
+**更新：** 2026-12-07  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**本轮代码审查基线（文档修订前 HEAD）：** `88dc5d10a70d99edb457aebee1e0f0128a48fdda`；产品移植基线仍为 Linkslot main 1.0.49
+**本轮审查 HEAD：** `c7a3ae60b9b2595029d7c54e8f21cb7692769d70`；最近代码提交 `21cdf811d9fafcaa462706e843eae904b70ba808`；产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -13,7 +13,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** A → B 过渡；P4 二级载荷链已有实机运行证据，B/C 仍未开始。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程阻断：** 最新综合 CI 将完整 LK overlay 错放进 32 KiB 槽，需按 shim / second-stage 分层修正，而不是扩大槽位。
+- **当前工程阻断：** 32 KiB shim 与完整第二级 runtime 尚未形成独立构建链；IDMAC descriptor 草案还存在 H616 来源/字段契约问题，DMA 必须保持禁用。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -111,6 +111,7 @@ payload_execution_authorized = false   (全局门)
 - [P4 验收现状](p4-acceptance-status-20261206.md)
 - [P5 开发循环与镜像形态](p5-dev-loop-20261206.md)
 - [P1 owner 清单（已排除/仍未知）](p1-owner-inventory-20261206.md)
+- [H700 最终目标可行性与实机前任务审计（2026-12-07）](h700-final-goal-prehardware-audit-20261207.md)
 
 **B 侧 host 模块（2026-12-03）**
 - [GICv2 与中断分发](h700-gicv2-20261203.md)
