@@ -1,0 +1,22 @@
+{
+  "schema": "h700-generation-provenance/v1",
+  "comment": "Recorded identities only. A mismatch is a stop: regenerating a generation is a product-identity change, not a way to make a build pass.",
+  "records": {
+    "deployed_marker": {
+      "value": "022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee",
+      "source": "device archive marker (RG34XX stock, 2026-12-07 audit)",
+      "kind": "device"
+    },
+    "rebuild_generation": {
+      "value": "4056a2de0685b8c1098897868b551842a29be621447c58dcb4d9a2f360cd1310",
+      "source": "pinned BaseOS rebuild artifact, run 47751287753",
+      "kind": "rebuild"
+    }
+  },
+  "drift_status": "unexplained",
+  "explanation": "The rebuild generation is not the device-deployed generation. Until the source of the difference is identified, no new deployment generation may be issued.",
+  "approvals": {
+    "deployment_approved": false,
+    "regeneration_approved": false
+  }
+}

@@ -10,6 +10,9 @@ on:
       - "tools/check-h700-generation-lock.py"
       - "scripts/test-h700-generation-lock.py"
       - "docs/baseos-generation-rebuild-plan-20261206.md"
+      - "config/h700-generation-provenance.json"
+      - "tools/check-h700-generation-provenance.py"
+      - "scripts/test-h700-generation-provenance.py"
       - ".github/workflows/h700-generation-lock.yml"
 
 jobs:
@@ -18,5 +21,22 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Generation provenance mutation tests
+        run: python3 scripts/test-h700-generation-provenance.py
+
+      - name: Assert the recorded generation drift is still unexplained
+        run: |
+          set -euo pipefail
+          set +e
+          python3 tools/check-h700-generation-provenance.py \
+            --record config/h700-generation-provenance.json \
+            --json-out /tmp/h700-generation-drift.json
+          code=$?
+          set -e
+          cat /tmp/h700-generation-drift.json
+          if [ "$code" -ne 3 ]; then
+            echo "::error::expected an unexplained drift (exit 3), got $code"
+            exit 1
+          fi
       - name: Generation lock checks
         run: python3 scripts/test-h700-generation-lock.py
