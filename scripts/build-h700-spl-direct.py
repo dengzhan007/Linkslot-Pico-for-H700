@@ -12,6 +12,7 @@ baseos_direct_handoff() is called after the payload has been copied.
 
 import argparse
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -100,6 +101,15 @@ if __name__ == "__main__":
                         or "undefined" in l.lower()]
                 for line in (hits or lines)[-8:]:
                     print("::error::" + line)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            log = out.parent / "build.log"
+            tail = (log.read_text(errors="replace").splitlines()[-40:]
+                    if log.exists() else ["build.log missing"])
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write("### build log tail\n```\n")
+                handle.write("\n".join(tail))
+                handle.write("\n```\n")
         for line in lines[-12:]:
             print("::error::" + line)
         print("::error::direct SPL build failed: %s" % exc)
