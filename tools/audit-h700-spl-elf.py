@@ -188,16 +188,17 @@ def cfg_checks(insns, by_addr, entry, symbols):
                     vendor_calls.append(address)
             if insn.mnemonic in ("br", "blr"):
                 if nearest(symbols, address) == "baseos_vendor_handoff":
-                    vendor_indirect.append(address)
+                    vendor_indirect.append("%s %s %s" % (
+                        hex(address), insn.mnemonic, insn.op_str))
         if vendor_calls:
-            vendor_indirect = [a for a in vendor_indirect
-                               if a < vendor_calls[0]]
+            vendor_indirect = [entry for entry in vendor_indirect
+                               if int(entry.split()[0], 0) < vendor_calls[0]]
 
     return {
         "reachable": len(reachable),
         "vendor_reachable": vendor in reachable if vendor is not None else False,
         "adapter_call_sites": [hex(a) for a in vendor_calls],
-        "vendor_indirect_before_call": [hex(a) for a in vendor_indirect],
+        "vendor_indirect_before_call": vendor_indirect,
     }
 
 
