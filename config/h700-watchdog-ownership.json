@@ -1,0 +1,39 @@
+{
+  "schema": "h700-watchdog-ownership/v1",
+  "comment": "Host policy model only. No register is written by this file. Values are budgets, not measurements; 'measured' must stay false until an authorized capture exists.",
+  "register": {
+    "name": "H700_WATCHDOG_P0_CTRL",
+    "address": "0x030090b0",
+    "restart_value": "0x000014af"
+  },
+  "timeout_ms": 16000,
+  "measured": false,
+  "phases": [
+    {
+      "name": "spl-preload",
+      "owner": "spl",
+      "start_ms": 0,
+      "budget_ms": 6000,
+      "reload_period_ms": 1000
+    },
+    {
+      "name": "spl-handoff",
+      "owner": "spl",
+      "start_ms": 6000,
+      "budget_ms": 1000,
+      "reload_period_ms": 500
+    },
+    {
+      "name": "payload",
+      "owner": "payload",
+      "start_ms": 7000,
+      "budget_ms": 8000,
+      "reload_period_ms": 1000
+    }
+  ],
+  "fallback": {
+    "owner": "stock",
+    "trigger": "watchdog-reset",
+    "budget_ms": 1000
+  }
+}

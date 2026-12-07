@@ -186,6 +186,8 @@ Arm Cortex-A53 MPCore Technical Reference Manual DDI 0500E 的 SCR_EL3 Table 4-8
 4. 核对 capsule generation、native attempt pair、vendor_resume、ack 与 stock fallback 的正式流程；测试 clean build、拒绝路径、损坏/部分数据、重复启动和恢复状态。不得伪造 generation，也不写 RTC/GP/WDT。
 5. **通过条件：** 所有内存范围无重叠、未知 owner fail-closed；恢复和拒绝路径有 host tests；对外仍保持所有硬件资格门 false。
 
+**执行状态（2026-12-07，host 层）：** 新增 `config/h700-boot-memory.json` + `tools/check-h700-boot-memory.py`（未知 owner 输出 INCOMPLETE，exit 5）；新增 `h700_boot_sequence.{h,c}` 与 host 测试（preload→verify→cache→handoff→commit，失败进 FALLBACK，commit 后拒绝回退）；新增 `config/h700-watchdog-ownership.json` + 校验器（阶段连续、单一 spl→payload 移交、reload ≤ 半预算、total ≤ timeout、measured=false）。CI `h700-p3-contract.yml` 已覆盖。详细见 `h700-p3-boot-contract-20261207.md`。
+
 ### P4 — 修复 32 KiB CI 负向测试与构建分层
 
 1. 定位 `scripts/test-h700-lk-overlay.py` 中 P3 hardware-opt-in 变体的目标与链接内容。

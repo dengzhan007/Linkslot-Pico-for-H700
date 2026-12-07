@@ -1,0 +1,100 @@
+{
+  "schema": "h700-boot-memory/v2",
+  "comment": "Single manifest for the direct-boot handoff. 'unresolved' or unknown owners are reported, never approved. This file cannot approve any DRAM address.",
+  "window": {
+    "name": "second-stage-window",
+    "base": "0x50000000",
+    "bytes": "0x400000",
+    "owner": "unknown",
+    "lifetime": "payload",
+    "cacheability": "unknown",
+    "permissions": "unknown",
+    "source": "p4-loader-tests",
+    "approved": false
+  },
+  "ranges": [
+    {
+      "name": "bl33-slot",
+      "base": "0x4a000000",
+      "bytes": "0x8000",
+      "owner": "bl33-loader",
+      "lifetime": "boot",
+      "cacheability": "mmu-off",
+      "permissions": "rwx",
+      "source": "p1-32k-extent",
+      "approved": false
+    },
+    {
+      "name": "payload-image",
+      "kind": "image-relative",
+      "symbol": "h700_shim_image_start",
+      "container": "bl33-slot",
+      "owner": "payload",
+      "lifetime": "payload",
+      "cacheability": "mmu-off",
+      "permissions": "rwx",
+      "source": "second-stage-linker",
+      "approved": false
+    },
+    {
+      "name": "payload-stack",
+      "kind": "image-relative",
+      "symbol": "h700_shim_stack_top",
+      "container": "bl33-slot",
+      "owner": "payload",
+      "lifetime": "payload",
+      "cacheability": "mmu-off",
+      "permissions": "rw",
+      "source": "second-stage-linker",
+      "approved": false
+    },
+    {
+      "name": "payload-vectors",
+      "kind": "image-relative",
+      "symbol": "h700_shim_vectors",
+      "container": "bl33-slot",
+      "owner": "payload",
+      "lifetime": "payload",
+      "cacheability": "mmu-off",
+      "permissions": "rx",
+      "source": "second-stage-linker",
+      "approved": false
+    },
+    {
+      "name": "payload-bss",
+      "kind": "image-relative",
+      "symbol": "__bss_start",
+      "container": "bl33-slot",
+      "owner": "payload",
+      "lifetime": "payload",
+      "cacheability": "mmu-off",
+      "permissions": "rw",
+      "source": "second-stage-linker",
+      "approved": false
+    },
+    {
+      "name": "staging",
+      "base": "0x50200000",
+      "bytes": "0x10000",
+      "container": "second-stage-window",
+      "owner": "unknown",
+      "lifetime": "payload",
+      "cacheability": "unknown",
+      "permissions": "rw",
+      "source": "p4-loader-tests",
+      "approved": false
+    },
+    {
+      "name": "descriptor",
+      "base": "0x50300000",
+      "bytes": "0x1000",
+      "container": "second-stage-window",
+      "owner": "unknown",
+      "lifetime": "payload",
+      "cacheability": "unknown",
+      "permissions": "rw",
+      "source": "p4-loader-tests",
+      "approved": false
+    }
+  ]
+}

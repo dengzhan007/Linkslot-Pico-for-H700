@@ -1,0 +1,56 @@
+name: H700 P3 boot contract
+
+# Host-only checks for the direct-boot handoff: memory manifest, handoff state
+# machine and watchdog ownership. No image is produced and no hardware gate is
+# changed.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "config/h700-boot-memory.json"
+      - "config/h700-watchdog-ownership.json"
+      - "platform/h700/boot/h700_boot_sequence.c"
+      - "platform/h700/boot/h700_boot_sequence.h"
+      - "platform/h700/boot/tests/h700_boot_sequence_test.c"
+      - "tools/check-h700-boot-memory.py"
+      - "tools/check-h700-watchdog-ownership.py"
+      - "scripts/test-h700-p3-contract.py"
+      - ".github/workflows/h700-p3-contract.yml"
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the handoff state machine tests
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/boot \
+            platform/h700/boot/tests/h700_boot_sequence_test.c \
+            platform/h700/boot/h700_boot_sequence.c \
+            -o /tmp/h700-boot-sequence-test
+          /tmp/h700-boot-sequence-test
+
+      - name: Check the memory manifest
+        run: |
+          set -euo pipefail
+          set +e
+          python3 tools/check-h700-boot-memory.py \
+            --manifest config/h700-boot-memory.json \
+            --json-out /tmp/h700-boot-memory-report.json
+          code=$?
+          set -e
+          cat /tmp/h700-boot-memory-report.json
+          test "$code" -eq 5
+
+      - name: Check the watchdog ownership contract
+        run: |
+          python3 tools/check-h700-watchdog-ownership.py \
+            --contract config/h700-watchdog-ownership.json
+
+      - name: Run the mutation tests
+        run: python3 scripts/test-h700-p3-contract.py
