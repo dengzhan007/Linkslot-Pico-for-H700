@@ -80,3 +80,49 @@ run 47837878088 @ 99910623  H700 direct SPL build audit  success
 - 只记录与校验，未改构建产物语义；
 - 未上机、未写卡、未启用 DMA；
 - 安全门未变。
+
+## 8. 续查：常量找到了，但它不是记录的那个值（2026-12-07 追加）
+
+把 `baseos_vendor_handoff.o`（26,600 B，10 个符号）反汇编后，校验**确实存在**：
+
+```
+84:  mov  x3, #0x42e00000        ; package buffer
+88:  mov  x2, #0xa00             ; 2560 sectors
+8c:  mov  x1, #0x8020            ; LBA 32800
+90:  bl   mmc_bread
+94:  cmp  x0, #0xa00
+98:  b.ne fail
+9c:  mov  w3, #0x9dc5            ; FNV basis 0x811c9dc5
+a8:  movk w3, #0x811c, lsl #16
+a0:  mov  w5, #0x193             ; prime 0x01000193
+ac:  movk w5, #0x100, lsl #16
+b0:  mov  x4, #0x42f40000        ; end = base + 0x140000
+b4:  ... FNV loop over 0x140000 bytes ...
+e4:  mov  w2, #0x89ec
+e8:  movk w2, #0x7876, lsl #16   ; ← 常量 = 0x787689ec
+ec:  cmp  w0, w2
+f0:  b.ne fail
+```
+
+而本次构建记录的值是：
+
+| 项 | 值 |
+|---|---|
+| 捕获的 `-DBASEOS_TOC_FNV` | `0x8e9b1e84` |
+| `toc-project.bin` 的 FNV-1a | `0x8e9b1e84` |
+| **对象中实际比较的常量** | **`0x787689ec`** |
+
+三者不一致。结论只能是其中之一：
+
+1. 该 `.o` 不是用本次捕获的那条命令编译的（`build-commands.txt` 可能包含多条编译命令，我的解析只取了一个值）；
+2. 构建复用了更早的 `.o`（例如先用 stock 包编译过），最终 `--package` 更换后没有重编。
+
+无论哪种，**这版 SPL 在硅片上都会在 TOC 校验处返回 -1**——即"用这个包启动必然失败"。这正是本可以在 host/CI 发现、不该交给硅片的问题。
+
+## 9. 下一步（未做）
+
+1. `build-inputs.json` 改为记录**全部**不同 `-DBASEOS_TOC_FNV` 值及其出现的命令序号，而不是单一值；
+2. 从对象中提取实际比较常量（`cmp w0, w<reg>` 前的 `movz/movk` 组合），与包 FNV 断言相等；
+3. 若不等，构建直接失败（fail-closed），而不是像现在这样以 warning 放行。
+
+本轮先把证据固定下来，不擅自改构建语义。
