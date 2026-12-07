@@ -1,6 +1,13 @@
 /*
  * Sunxi SD/MMC IDMAC descriptor construction.
  *
+ * WARNING (T6, 2026-12-07): the device runs the Allwinner vendor driver
+ * (DRIVER_RIVISION "v3.35 2019-12-11 14:29"), whose IDMAC uses
+ * SDXC_IDMAC_* / SUNXI_DES_SIZE_SDMMC* rather than the mainline
+ * sun50i_a64_cfg contract recorded below. This header therefore describes
+ * the mainline variant only; it is NOT a verified description of the
+ * controller programming the device firmware uses. DMA stays disabled.
+ *
  * PROVENANCE (recorded 2026-12-07; see
  * docs/h700-idmac-descriptor-contract-20261207.md):
  *
