@@ -87,6 +87,13 @@ jobs:
             --boot-prefix .ci/prepared/boot-prefix.img \
             --out build/native-artifacts
 
+      - name: Simulate the native capsule path
+        run: |
+          python3 scripts/sim-h700-native.py \
+            --native build/native-artifacts/native \
+            --package .ci/baseos/work/rg34xx/boot-gzip/boot-package.bin \
+            --json-out build/native-artifacts/sim-c.json
+
       - name: Publish the artefact summary
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
