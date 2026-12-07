@@ -102,6 +102,12 @@ if __name__ == "__main__":
                 for line in (hits or lines)[-8:]:
                     print("::error::" + line)
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        built = (out / "u-boot-2026.10/arch/arm/mach-sunxi"
+                 / "baseos_vendor_handoff.c")
+        if built.exists():
+            for number, line in enumerate(
+                    built.read_text(errors="replace").splitlines()[24:40], 25):
+                print("::error::SRC%d: %s" % (number, line))
         if summary:
             log = out.parent / "build.log"
             tail = (log.read_text(errors="replace").splitlines()[-40:]
