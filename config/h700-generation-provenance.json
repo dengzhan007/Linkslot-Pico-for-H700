@@ -13,8 +13,20 @@
       "kind": "rebuild"
     }
   },
-  "drift_status": "unexplained",
-  "explanation": "The rebuild generation is not the device-deployed generation. Until the source of the difference is identified, no new deployment generation may be issued.",
+  "drift_status": "narrowed",
+  "explanation": "The rebuild generation is not the device-deployed generation. image, boot0 and the source pin are identical between both builds, so the remaining difference is confined to the serialized policy or the input file bytes; no new deployment generation may be issued until that is resolved.",
+  "analysis": {
+    "rule": "sha256(policy_json + sha256(image) + pin + boot0 + concat(input bytes))",
+    "rule_source": "experiments/h700-boot-speed/native/build.py",
+    "eliminated": {
+      "pin": "identical (cbe253a4)",
+      "image_sha256": "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3 (both)",
+      "boot0_sha256": "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b (both)"
+    },
+    "remaining": ["serialized policy", "input file bytes"],
+    "environment_evidence": "loader 48b2a837 vs 1067b58b, firmware dc9dc3ae vs dfbfd9fa: same sources, different compiled bytes",
+    "evidence_run": "47751287753 artifact 16030495236"
+  },,
   "approvals": {
     "deployment_approved": false,
     "regeneration_approved": false
