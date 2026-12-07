@@ -1,7 +1,7 @@
 # P1a：MMC 读取回调追踪（2026-12-07）
 
 **范围：** 只读源码审计。目标是把 `mmc_bread()` 到 host 驱动的间接边收敛到一个可证目标。
-**结论先行：** 该边仍有**两个候选目标**，由 SPL 构建的 DM 配置决定；而当前 direct SPL build 不归档 `.config`，因此 P1a 这一子项**保持 incomplete**。
+**结论先行：** 该间接边已收敛为**唯一目标** `sunxi_mmc_send_cmd_legacy`，依据是本次构建实际归档的 `spl.config` 与链接 map，不再靠配置推断。
 
 ## 1. 调用链（pinned U-Boot v2026.10）
 
@@ -25,21 +25,45 @@ mmc_bread()                    drivers/mmc/mmc.c
 
 **注意：** 两张表同名（`sunxi_mmc_ops`），静态搜索会产生歧义，必须靠配置而非符号名区分。
 
-## 3. 为什么现在不能收敛
+## 3. 收敛结果（依据本次构建产物）
 
-- 手头的 pinned 树（`artifact-46447020942` 内）**没有 `.config`**；
-- `scripts/build-h700-spl-direct.py` 生成的 audit artifact 只含 ELF/map/raw，不含 `.config`、工具链版本与输入 SHA；
-- 因此无法证明本次 SPL 链接的是 legacy 还是 DM 表，`mmc_send_cmd` 的间接边就是 2 目标，不满足"唯一可证目标"。
+产物 `h700-spl-direct-audit`（run `6c191923`，0.3 MB）已包含 `spl.config` 与 `toolchain.txt`，据此判定：
 
-## 4. 下一步（P1a 收尾条件）
+```
+# CONFIG_SPL_DM is not set      ← SPL 不走 DM
+CONFIG_SPL_MMC=y
+# CONFIG_SPL_DMA is not set     ← SPL 无任何 DMA
+CONFIG_DM_MMC=y                 ← 仅影响 U-Boot proper，不影响 SPL
+```
 
-1. 在 `h700-spl-direct-build.yml` / `build-h700-spl-direct.py` 中把以下内容并入同一 audit manifest：
-   - 本次构建的 `.config`（或等效 defconfig + 覆盖项）；
-   - 工具链版本（`cc --version`、`ld --version`）；
-   - 输入 Boot0/TOC SHA-256 与 package FNV。
-2. 从该 `.config` 读取 `CONFIG_DM_MMC` / `CONFIG_SPL_DM*`，据此把 `send_cmd` 收敛到唯一目标；
-3. 把该结论写成 manifest 字段（例如 `mmc_send_cmd_target`），供 checker 断言；
-4. 任一项缺失或配置互相矛盾时，P1a 保持 **incomplete**，不做推断。
+链接 map 中实际出现的符号：
+
+```
+.text.mmc_send_cmd
+  mmc_send_cmd
+.text.mmc_bread
+  mmc_bread
+.text.sunxi_mmc_send_cmd_legacy
+```
+
+DM 版的 `sunxi_mmc_send_cmd` **未出现在 map 中**。因此：
+
+```
+mmc_bread → mmc_read_blocks → mmc_send_cmd → ops->send_cmd
+           ⇒ 唯一目标 sunxi_mmc_send_cmd_legacy → sunxi_mmc_send_cmd_common
+```
+
+工具链记录（同产物）：`cc 13.3.0`、`GNU ld 2.42`、Ubuntu 24.04 runner。
+
+**注意：** 两张 ops 表同名（`sunxi_mmc_ops`），静态搜索会产生歧义；本结论来自**配置 + 链接符号**，而非符号名推断。任何 `CONFIG_SPL_*` 变更都必须重新做这一步。
+
+## 4. 剩余边界
+
+已关闭：`send_cmd` 间接边的唯一目标。仍未覆盖：
+
+- `sunxi_mmc_send_cmd_common()` 内部的寄存器序列仍需逐项对照 P1 CFG；
+- `mmc_get_b_max()`、hardware-partition selection 等旁路是否进入该配置的可达路径，尚未逐条核对；
+- 输入 Boot0/TOC SHA-256 与 package FNV 仍未写入同一 manifest（本步只补了 `.config` 与工具链）。
 
 ## 5. 边界
 
