@@ -1,36 +1,33 @@
 # 当前状态（唯一事实源）
 
-**更新：** 2026-12-07 20:22 (+08)  
+**更新：** 2026-12-07 21:25 (+08)  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**本轮审计 HEAD：** `00436b7f`（T1–T6 收口；较上一轮 `444847ed` 前进 6 个代码/契约提交）  
-**当前代码证据：** direct SPL + shim/TOC binding run `47812951422` @ `9e4a275d`；direct-handoff fixture run `47818450251` @ `d6f69c44`；P3 contract run `47815454967` @ `d501bd8f`；generation lock run `47816074327` @ `2d142ca8`；MMC identity run `47816947406` @ `9518f8ee`  
+**当前 HEAD：** `1c2a2b8d2eb27dcd2e54a833f84d54470aed3d70`（T7 文档收口；docs-only）  
+**最新代码/契约证据：** T1 `47821641452` @ `1c3e0de9`；T2 `47822337377` @ `70f0f9f1`；T3 `47823346990` @ `cb1a7244`；T4 `47824669578` @ `637997b3`；T5 `47826297546` @ `0ed5720`；T6 `47827054740` @ `98a78e6f`  
+**HEAD-close CI：** T7 提交 `00436b7f` 的 5 个受影响 workflow 均 success；当前 docs-only HEAD 没有新 workflow 运行  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
 ## 0. 当前快照（2026-12-07）
 
-**已闭合的 host / ELF 子项**
+**已闭合的 host / ELF / CI 子项**
 
-- **P0 ERET stub：** 共享 `h700_a32_entry.S` 已链接进真实 SPL；机器码核对 `VBAR_EL1`、`SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3`、DSB/ISB/ERET。
-- **P0a patch/CI：** `found==13` 旧断言已修正；patcher 未使用的旧 inline ERET 实现已删除；direct SPL build 的 push paths 覆盖 adapter/stub；产物已归档 `.config`、toolchain、ELF/map/raw 与 manifest。
-- **P1 caller CFG：** SPL entry 可达 vendor handoff，唯一 direct call；handoff caller 在 direct call 前无未解析间接边。全 ELF 仍有其它 indirect sites，不作全局无间接调用结论。
-- **P1a MMC callback：** 使用实际 `spl.config` 与链接 map 将 `mmc_bread → mmc_send_cmd → ops->send_cmd` 唯一定位到 `sunxi_mmc_send_cmd_legacy`；`sunxi_mmc_send_cmd_common()` 内部寄存器与错误路径仍待审。
-- **P2 integrated build：** 同一 `h700-spl-direct-build` workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 binding，并把同一 `toc-project.bin` 交给 direct SPL builder；manifest `same_package_for_both=true`。这是 host artifact，不是可安装镜像。
-- **P3a recovery mapping：** capsule/attempt/reset/generation/vendor-resume 的 10 条 host 场景断言已接入 P3 contract；不证明真实持久化或掉电一致性。
-- **P3b stage map：** 六个 stage 的 owner/lifetime/cacheability/permissions 已进入 schema v2；UNKNOWN 强制 `INCOMPLETE`。
-- **P4 provenance：** drift 已由 checker 锁定；T5 用 artifact 逐项排除 image/boot0/PIN，把差异收缩到 policy 或 input 字节，仍未定位到字段。
-- **P5/P6 MMC source：** 设备身份已记录；T6 用代码检索命中逐字匹配 `DRIVER_RIVISION "v3.35 2019-12-11 14:29"` 的公开树，登记为 candidate（非 matched），并证伪既有 mainline 描述符契约对设备驱动的适用性。DMA disabled。
-- **P6 CI：** 16 个 workflow 的最近状态已核对；direct-handoff fixture 的陈旧红已修复。**T1** 完成 `send_cmd_common` 读取路径审计（22 个 MMIO 点、6 个出口、无 IDMAC 访问）；**T2** manifest v2 可从归档文件独立重算；**T3** 4 MiB 目标被 checker 强制为 blocked；**T4** 对真实 recovery 策略做 1560 条序列的故障注入。
+- **P0/P0a：** ERET stub 与 direct caller CFG 的 host/ELF 子项已核验；patcher / workflow consistency 已修复。不是 silicon handoff 资格化。
+- **P1 MMC read path：** T1 静态审计覆盖 `sunxi_mmc_send_cmd_common()` 的 22 个 MMIO 点与 6 个出口，没有 IDMAC 访问；FIFO 水位、timeout tick 和故障注入硬件语义仍未实测。
+- **P2 manifest：** T2 manifest v2 对归档文件可独立复算，`toc-project.bin` 已归档；构建时 `BASEOS_TOC_FNV` ELF 取证和 builder 参数结构化记录仍缺。
+- **P3 window：** T3 checker 已将 2 MiB window / 4 MiB payload mismatch 判为 blocked；未批准扩大窗口。
+- **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
+- **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
+- **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
+- **P6 CI：** T7 `00436b7f` 触发的 5 个 workflow 均 success；当前 HEAD `1c2a2b8d` 为 docs-only，未触发 CI。
 
-**仍未闭合的阻断**
+**仍未闭合的 A-blockers / A-risk**
 
-- Milestone A 的内存 owner / lifecycle 硬门：32 KiB BL33 slot、Boot0/SPL2 runtime range、second-stage、TOC staging 与 descriptor owner/cacheability/permissions 未获批；`boot0-code` 运行时范围 unknown。
-- ~~`sunxi_mmc_send_cmd_common()` 读取路径未审计~~ → T1 已登记 22 个 MMIO 点与 6 个出口；未覆盖的是寄存器级硬件行为（FIFO 水位、超时计数单位）与错误注入实测。
-- manifest v2 已补 Boot0/TOC FNV/item 位置并归档 `toc-project.bin`；仍缺构建时实际 `BASEOS_TOC_FNV` 的 ELF 取证与 builder 参数的结构化记录。
-- 2 MiB 窗口与 4 MiB 目标的矛盾已由 checker 强制记为 `blocked`（T3）；4 MiB 所需的窗口策略仍未设计。
-- P3a 仅是 host recovery policy mapping；真实 attempt pair/ack 持久性、掉电原子性与 stock cold-boot fallback 未验证，watchdog `measured=false`。
-- generation 漂移已收缩到 `policy` 序列化或 `inputs` 字节（image/boot0/PIN 已用哈希排除，T5）；具体字段未定位，需要两次构建的 policy/inputs 导出后 diff。
-- `sunxi-mmc` 只到 candidate（逐字版本串命中，未归属设备构建，T6）；厂商 IDMAC 语义与 mainline 描述符契约不同源，DMA 保持 disabled。
+- **A-blocker：** BL33 32 KiB slot、Boot0 runtime、SPL2/SPL、TOC staging、second-stage 与 descriptor 的地址范围、owner、lifetime、cacheability、permissions 未闭合；`boot0-code` runtime range unknown。
+- **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
+- **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
+- **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
+- **A-risk：** generation drift 具体字段未定位；MMC source 仅 candidate，设备 Build ID 归属未证明。
 
 **安全门（不变）**
 
@@ -44,7 +41,7 @@ payload_execution_authorized = false
 DMA                          = disabled
 ```
 
-**最近可核对证据（逐 workflow，非全量 CI 结论）：** T1 readpath `47821641452` @ `1c3e0de9`；T2 direct SPL manifest `47822337377` @ `70f0f9f1`；T3 P3 contract `47823346990` @ `cb1a7244`；T4 P3 contract `47824669578` @ `637997b3`；T5 generation lock `47826297546` @ `0ed5720`；T6 MMC identity `47827054740` @ `98a78e6f`；T7 收口提交 `00436b7f` 只触发 5 个相关 workflow（4 success，Rust feasibility 仍在跑）。CI 的 success 只表示对应 host/static contract 符合 workflow 判据；多个 checker 以 `INCOMPLETE`(exit 5) 为**预期**结果，绿灯不代表门已闭合。当前没有可安装镜像。
+**最近可核对证据：** T1 `47821641452` @ `1c3e0de9`；T2 `47822337377` @ `70f0f9f1`；T3 `47823346990` @ `cb1a7244`；T4 `47824669578` @ `637997b3`；T5 `47826297546` @ `0ed5720`；T6 `47827054740` @ `98a78e6f`；T7 五个 workflow 均在 `00436b7f` success。CI success 只表示各自检查通过，预期 incomplete/blocked 仍保持门关闭；当前没有可安装镜像。
 
 
 ## 1. 项目目标与架构
@@ -65,7 +62,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：P0/P0a host/ELF 子项有证据；P1 caller CFG 与 MMC `send_cmd` 回调目标已收敛；P2 同 workflow shim/TOC/SPL host pipeline 已闭合；memory owner、MMC helper 内部寄存器路径、durable recovery 与重复启动仍未闭合 |
+| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：P0/P0a host/ELF 子项有证据；T1 MMC read-path 静态 trace、T2 manifest v2、T4 recovery host fault-injection 已闭合各自范围；T3 4 MiB window 明确 blocked；memory owner、durable recovery 与重复启动仍未闭合 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
@@ -73,15 +70,15 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 ## 3. Milestone A：当前候选与证据
 
-**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 与同包项目 shim 已在 `h700-spl-direct-build` workflow 中构建并绑定；direct SPL run `47812951422` @ `9e4a275d` 的 artifact `16056703414` 中，ELF audit 为 `checked`、无 `errors/incomplete`，入口 `0x20060`、代码 `45,624 B`、raw `49,152 B`。该结果仍是 host/static 构建证据，不产可安装镜像。
+**当前候选目标：** pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。P0/P0a 的共享 stub 与 caller CFG 有真实 SPL ELF/host 证据；T1 将 MMC TOC read path 静态追踪到 22 个 MMIO 点、6 个出口，无 IDMAC 访问。T1 不证明 FIFO/timeout 硅片行为。
 
-**控制流与 MMC 读取：** P0 stub 在真实 SPL ELF 中通过逐指令机器码检查。P1 caller CFG 从 SPL entry 可达 vendor handoff，唯一 direct call；调用者在 handoff 前无未解析间接边。P1a 使用同一构建的 `.config` 与 map 将 `mmc_bread → mmc_read_blocks → mmc_send_cmd → ops->send_cmd` 唯一映射到 `sunxi_mmc_send_cmd_legacy`（SPL 不启用 DM，SPL DMA disabled）。这关闭的是 callback 目标歧义，不代表 `sunxi_mmc_send_cmd_common()` 内部寄存器序列/错误路径已审完。
+**统一构建链：** P2 shim→TOC replacement→direct SPL 已在同一 workflow 合流。T2 manifest v2 可从归档文件独立复算，`toc-project.bin` 已归档；仍缺构建时 `BASEOS_TOC_FNV` 的 ELF 取证与 builder 参数结构化记录。
 
-**项目 payload 绑定：** 当前 direct SPL workflow 已在同一 job 中生成 32 KiB shim、替换 stock TOC1 `u-boot` item、核验 entry/vector/item SHA，并将同一个 `toc-project.bin` 作为 SPL builder 的 package 参数。manifest `same_package_for_both=true`；shim raw SHA 与 TOC project SHA 已归档。尚缺 Boot0 输入 SHA、TOC package FNV 与完整输入/参数复算字段，原始 `toc-project.bin` 未随 artifact 归档。
+**Recovery / payload window：** T4 对 recovery policy 做 1,560 条 host 序列故障注入；真实持久化与掉电行为未验证。T3 已将 2 MiB staging window 对 4 MiB payload 目标的矛盾强制标为 blocked；窗口策略尚未设计。
 
-**Recovery / memory / generation：** P3a recovery policy 的 10 个 host 场景已进入 P3 contract；P3b stage map 已登记六个 stage 的 owner/lifetime/cacheability/permissions，未知值仍使 checker incomplete。`boot0-code` runtime range、BL33 slot owner、second-stage/staging/descriptor owner 仍未闭合。当前 second-stage window 为 2 MiB，需与 4 MiB payload 性能目标完成容量设计。设备 generation marker 与 rebuild generation 仍有 unexplained drift。
+**Generation / MMC source：** T5 已把 generation drift 缩小到 policy serialization 或 input bytes；T6 找到公开版本串精确匹配的 MMC source candidate，但尚未与设备 Build ID 建立归属关系。DMA disabled。
 
-**当前阶段边界：** Milestone A 继续进行中；B/C 未开始。原 BL31 B2 保持 incomplete，不重复同类扫描。P5 的 Linux 4.9.170 #19 MMC source 仍 unmatched，DMA disabled。真实重复启动、watchdog 计量与 stock cold-boot fallback 未通过本轮任何 CI 获得证明。
+**当前阶段边界：** Milestone A 进行中，B/C 未开始。A 的首要阻断是内存 owner/lifetime/cacheability/permissions；不得把 host CI 结果写成硅片验证，也不得因静态检查完整而打开硬件门。
 
 ## 4. 未闭合阻断项
 
@@ -176,57 +173,32 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。P0a、P1 caller CFG、P1a `send_cmd` callback 唯一目标和 P2 unified host build 已达到各自声明的 host/static 验收范围；整体仍被 memory owner、MMC helper 内部路径、manifest provenance、2 MiB/4 MiB 容量契约、durable recovery、generation drift 与精确 Linux MMC source 阻断。详情见 [最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+当前 A 阶段已完成 T1–T6 各自声明范围内的 host/static 工作。按 [执行准则](DEVELOPMENT-EXECUTION-PRINCIPLES.md)，下一步停止扩展外围审计，优先解除内存 owner 这一 A-blocker。
 
-### P1 当前边界：caller 与 callback 目标有证据，memory owner 未闭合
+### T8 — P1 memory ownership closure（首要）
+- 用 pinned Boot0/SPL2/SPL source、TOC package、ELF/map 和 stage map v2 建立 Boot0→SPL2→SPL→TOC staging→32 KiB BL33→second-stage 的地址/owner/lifetime/cacheability/permissions ledger。
+- 优先闭合 `boot0-code` runtime range、BL33 slot owner、TOC staging / second-stage / descriptor 区间；file offset 不可推导 runtime address。
+- 在同一内存契约中处理 2 MiB / 4 MiB：提出连续 4 MiB 或安全分块方案，并证明不覆盖活动代码、缓存同步和失败回滚。
+- 验收：所有区间有可复核来源、无非法 overlap、owner/lifetime/cacheability/permissions 完整；checker 对真实配置 complete 才提交重新评审。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
+- 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
 
-- direct SPL ELF audit run `47812951422` @ `9e4a275d`：entry→vendor handoff 可达，唯一 adapter call；vendor handoff caller 在 direct call 前无 unresolved indirect edge。
-- 同一 artifact 的 `spl.config` / map 将 SPL MMC `send_cmd` callback 解析为 `sunxi_mmc_send_cmd_legacy`；`CONFIG_SPL_DM` 未启用，`CONFIG_SPL_DMA` 未启用。
-- `sunxi_mmc_send_cmd_common()` 的寄存器操作、AHB/FIFO、timeout/stop/reset/error cleanup 仍需逐项 source/CFG trace。
-- BL33 32 KiB slot、Boot0/SPL2 runtime、second-stage、TOC staging 与 descriptor owner/lifetime/cacheability/permissions 未闭合；不做 canary、不扩大槽位。
+### T9 — P2 manifest 最后两项
+- 从最终 SPL ELF/map/link command 取证构建时 `BASEOS_TOC_FNV`；结构化归档 builder 参数。
+- checker 从归档与 ELF 独立重算；验证 builder 实际 package 输入与 binding manifest 一致。
 
-### P2 当前边界：同一 workflow 的 shim→TOC→SPL host pipeline 已闭合
+### T10 — P4 generation drift diff
+- 对两端 policy serialization 与 inputs 导出做逐字节 diff；已排除 image/Boot0/PIN hash 不重复扫描。
+- 定位具体字段；若任一侧缺原始输入，明确记录缺失来源，不修改 marker、不重生成、不部署。
 
-- direct build workflow 使用项目 shim 替换 stock TOC1 `u-boot` item，并把同一个 `toc-project.bin` 交给 SPL builder；manifest 标记 `same_package_for_both=true`。
-- artifact 包含 `binding-manifest.json`、`.config`、toolchain、SPL ELF/map/raw；仍需补 Boot0 SHA、TOC FNV、构建参数和原始 `toc-project.bin` 归档。
-- `produces_image=false` / `installable=false`；不得把 host combined build 写成可刷写镜像。
+### T11 — P5 MMC source attribution（有界）
+- 从 T6 candidate 追踪设备 kernel Build ID 对应 SDK、构建产物或厂商归档；版本串命中仍只能记 candidate。
+- 只有 Build ID 与源码/config 建立可复核映射才可标记 matched；此前 DMA disabled。
 
-### P3 当前边界：recovery mapping 有 host 证据，memory/durable closure 未通过
+### T12 — A 首测 preflight（暂缓执行）
+- 仅在 T8 内存门完成并经独立审查后，整理精确 artifact SHA、测试卡身份、观测方案和恢复步骤。
+- 本任务只产 preflight，不写卡、不上电、不执行 payload；真实设备操作需新的明确授权。
 
-- P3a 的 capsule/attempt/reset/generation/vendor-resume 映射已覆盖 10 条 host 场景；CI run `47815454967` @ `d501bd8f` success。
-- 真实 attempt pair/ack 持久性、掉电原子性、watchdog 时间与 stock cold-boot fallback 未验证；`measured=false` 保持。
-- P3b stage map 六个阶段已具备属性字段，但 Boot0 runtime、BL33 owner、second-stage/staging/descriptor ownership 与 cacheability/permissions 仍 unknown。
-- 当前 stage map / binding 记录 second-stage 为 2 MiB；需要与 4 MiB payload 目标设计统一，4 MiB FAT32 host fixture 不等于 4 MiB payload 已可加载。
-
-### P4 当前边界：generation drift 已锁定但未解释
-
-- deployed marker `022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee` 与 rebuild generation `4056a2de0685b8c1098897868b551842a29be621447c58dcb4d9a2f360cd1310` 不同。
-- generation lock run `47816074327` @ `2d142ca8` success 表示漂移被如实保留，不表示两个 generation 已匹配；不重生成来掩盖差异。
-
-### P5 当前边界：MMC source unmatched，DMA disabled
-
-- 设备 kernel `4.9.170 #19`、build ID `a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68`、driver `sunxi-mmc v3.35 2019-12-11 14:29`、controller `0x04020000`。
-- source checker 保持 `unmatched`；run `47816947406` @ `9518f8ee` success 是预期 incomplete。PIO 约 0.47 MB/s，当前 PIO 无法达到 4 MiB ≤1.5 s；DMA 必须继续关闭。
-
-### 最近可核对 CI
-
-- Direct SPL build + P2 integrated binding：run `47812951422` @ `9e4a275d`，artifact `16056703414`。
-- Direct handoff fixture：run `47818450251` @ `d6f69c44`。
-- P3 boot contract（recovery + stage map）：run `47815454967` @ `d501bd8f`。
-- Generation lock：run `47816074327` @ `2d142ca8`；MMC identity：run `47816947406` @ `9518f8ee`。
-- P6 专题已逐项核对 15 个 workflow；direct-handoff fixture 陈旧红已修复。当前 HEAD 是 docs-only，不能称为 HEAD 全量 CI 通过。
-
-### 接下来实施顺序（host-only）
-
-1. **P1a-2 MMC helper CFG：** 审计 `sunxi_mmc_send_cmd_common()` 内部寄存器、AHB/FIFO、超时、stop、reset 和错误清理路径；每个可达访问需有精确 source/symbol/offset，未知边保持 incomplete。
-2. **P2a manifest provenance：** 加入 Boot0 输入 SHA、TOC FNV、item offset/size、`BASEOS_TOC_FNV`、BaseOS/U-Boot pin 与构建参数；归档 `toc-project.bin`，用 checker 重算并核对 SPL builder 实际输入。
-3. **P3b memory owner：** 收敛 Boot0→SPL2→SPL→TOC→BL33→second-stage 的 runtime ranges / owner / lifetime / cacheability / permissions，并解决 2 MiB 窗口与 4 MiB 目标的容量矛盾。未知值不得批准。
-4. **P3a recovery host fault injection：** 在正式实现可支持的范围内补 capsule decode、attempt pair/ack、generation 与提交中断用例；不写 RTC/GP/WDT，不伪造持久化证明。
-5. **P4 generation：** 解释 deployed marker 与 rebuild generation 的所有输入差异；不重新生成或部署 generation。
-6. **P5 MMC source：** 找回与 kernel Build ID 对应的 SDK/source/config，精确匹配后才重新评估 DMA；匹配之前维持 PIO。
-7. **P6 CI：** 按变更 paths 运行受影响 workflow；docs-only 更新只做文档死链/敏感信息检查，不重跑完整固件矩阵。
-
-所有任务仅限 source/host/CI；任何设备写入、上电、FEL/MMIO/SMC/PSCI、RTC/GP/WDT 写入、DMA 或 payload execution 均需新的、针对精确 artifact 的明确授权。
+**执行顺序：** T8 优先；T9 紧随其后；T10/T11 仅在归档材料足够时有界并行；T12 等待 T8。T1–T6 不重复执行，除非其输入源码或配置变化。
 
 
 ### 历史 P0 / P1 证据
