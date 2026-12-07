@@ -411,10 +411,12 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                 clock_result = 0;
         }
         sd_emit(0, "SHIM_SD_DATA_CLOCK", (uint32_t)clock_result);
+#if !SHIM_MINIMAL_BL33
         /* Read the CCU divider back as well: CLKCR only proves the controller
          * side of the tree, not what the module clock actually selects. */
         sd_emit(0, "SHIM_CCU_MMC0_CFG",
                 ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
+#endif
 #if !SHIM_MINIMAL_BL33
         /* CPUX source and divider, from the sun50iw9 CCU layout:
          *   0x000 pll1_cfg   EN b31, P b[17:16], N b[15:8]
@@ -536,6 +538,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         extern unsigned fat_ro_dir_cluster, fat_ro_dir_root_left;
         extern unsigned fat_ro_dir_total_clus;
 
+#if !SHIM_MINIMAL_BL33
         sd_emit(0, "SHIM_RAW_CALLS", fat_ro_raw_calls);
         sd_emit(0, "SHIM_IS_FAT32", (uint32_t)g_volume.volume.is_fat32);
         sd_emit(0, "SHIM_TOTAL_CLUS", (uint32_t)g_volume.volume.total_clusters);
@@ -543,6 +546,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_emit(0, "SHIM_FAT_RD_CALLS", fat_ro_read_calls);
         sd_emit(0, "SHIM_FAT_RD_FAILS", fat_ro_read_fails);
         sd_emit(0, "SHIM_FAT_RD_LBA", fat_ro_read_last_lba);
+#endif
         {
             fat_dir listing;
             fat_dirent entry;
