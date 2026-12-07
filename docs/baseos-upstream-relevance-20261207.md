@@ -1,7 +1,7 @@
 # BaseOS 上游相关性与实机前 host-only 工作计划（2026-12-07）
 
 **目标仓库：** `dengzhan007/Linkslot-Pico-for-H700`  
-**目标分支审计代码 HEAD：** `824152b69c38723a4bc3d057bfd672689b586f54`  
+**目标仓库当前分支 HEAD：** `18f9df8e90d49124f6174ea96ab90444cf703796`（审计文档提交）；direct SPL build commit：`924a8134ac687a20f0d81322647c9da69d068b54`  
 **上游：** `pvaibhav/BaseOS`  
 **结论：** 有可利用的 H700 研究资料与验证方法，但没有应直接合并到本项目的 BaseOS 运行时或启动链代码。上游工作主要服务于 Linux / mainline Linux 交接；本项目仍以裸机 LK + Rust `no_std` Linkslot 为目标。
 
@@ -31,33 +31,36 @@
 
 ## 3. 本仓库最新状态
 
-- 当前审计代码 HEAD：`824152b69c38723a4bc3d057bfd672689b586f54`；该代码提交之后新增了 SPL direct-boot candidate 与真实 loader fixture 集成。
-- **RG34XX BL31 static memory audit #651 / run [47732759767](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47732759767) @ `a461e6b5a1ca9f2c660700a837cc4cfaa05ea3a8`：** workflow success；匹配 monitor 107,216 B、SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`，1,849 reachable、0 extent findings、1 getter、5 indirect unknown、0 decode gaps，B2 结果 `incomplete`，P1 未闭合。
-- 替代 handoff 分析不再推荐继续堆叠 BL31 静态分析；当前优先评估 pinned SPL 直启并跳过 BL31。BaseOS SPL pin 为 `cbe253a43f46cf551cc9a6c79a84015bde3686cf`；现有文本 scanner 仅是源码初筛，下一步必须使用真实链接 SPL ELF/map/objdump/CFG。
-- AArch32 entry stub 的 `SCR_EL3` 已按 H700 的 MIDR `0x410fd034`（A53 r0p4）修正为 `0x31`（含 RES1[5:4]）；入口 stack/MMU/cache/VBAR/timer/GIC/watchdog 状态仍未形成完整 ledger。
-- **H700 4 MiB FAT32 host fixture #3 / run [47738314003](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738314003) @ `824152b69c38723a4bc3d057bfd672689b586f54`：** success；fixture 已通过真实 shim loader，不再列为待接入生产 loader 的任务。
-- H616-family IDMAC golden tests、generation lock、memory manifest 与计量工具仍按各自证据范围使用；这些 host 产物不改变设备资格门。
+- 当前分支 HEAD 18f9df8e90d49124f6174ea96ab90444cf703796；最新 SPL 构建提交 924a8134ac687a20f0d81322647c9da69d068b54；patch/audit 代码 cf78863ad3a66c630c37cd729313c6d1c26b7a54。
+- BL31 B2 仍 incomplete：1,849 reachable、0 extent findings、5 indirect unknown、0 decode gaps；停止同类扫描。
+- BaseOS-MultiFrontend SPL pin cbe253a43f46cf551cc9a6c79a84015bde3686cf + U-Boot v2026.10 已由 Actions 真实构建。H700 direct SPL build audit #27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54 success；artifact 包含 49,152 B SPL raw、ELF、map、audit JSON 和 hashes。ELF allocated span 45,608 B，BSS 0x30000..0x306c0，数值尺寸门通过。
+- 当前 audit verdict=checked 不是 CFG：handoff_call 是全 executable image 搜索结果，未从 _start 证明可达；38 条 indirect branch 未解析且不触发 incomplete。
+- patch 只覆盖 TOC vendor-handoff 路径；direct call 在 found==13 后发生，早于原 vendor header/FDT/watchdog 尾部操作；native-boot.c default path 未纳入本次构建。项目 Linkslot payload、entry/vector 与 TOC item 尚未 hash/symbol 绑定。
+- SCR=0x31、A32 state ledger 和候选 stackless prologue 已有 host 检查；最终 SPL ERET 机器码与项目 LK payload 尚未证明使用同一实现。
+- 32 KiB over-budget expected-rejection 已由 run #208/#1518 通过；4 MiB FAT32 生产 loader fixture 由 run 47738314003 @ 824152b69c38723a4bc3d057bfd672689b586f54 通过。
+- second-stage window、staging、descriptor owner/cacheability 仍 unknown；watchdog measured=false；DMA disabled。
 
 ## 4. 下一步不需要实机的工作
 
-按最新 P1 判断，host/source/CI 实施顺序如下；详细通过/停止判据见 [H700 最新启动链审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
-
 | 顺序 | 工作 | 具体执行 | 验收与停止条件 |
 |---|---|---|---|
-| 1 | **修正 EL3→AArch32 SCR 与入口契约** | MIDR `0x410fd034` 已固定，SCR 修正为 `0x31`；header、assembly、tests、掩码式 checker、manifest 已同步 | host 层完成；ERET 后状态与入口 ledger 仍开放 |
-| 2 | **完成 A32 初始状态 ledger / stackless prologue** | 核对 SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 和寄存器 ABI；SP 初始化前无栈依赖，mapping 未知前无 UART/MMIO | 每项有来源、初态和初始化策略；未知项明确 UNKNOWN，不依赖 BL31 继承状态 |
-| 3 | **真实 SPL ELF/map/CFG 审计** | 对固定 SPL pin 做可复现 host build，在 payload preload/verify 后替换 monitor handoff；验证唯一最终入口、间接边、状态设置、watchdog 和 stock fallback | 使用真实链接产物而不是 regex 文本扫描；未知分支/解码缺口 fail-closed；SPL code < `0x2c000`、BSS < `0x34000` |
-| 4 | **payload / memory / recovery host 状态机** | 统一 loader、payload、stack、BSS、vectors、staging、descriptor memory manifest；覆盖 generation/native attempt pair/ack/vendor_resume、失败恢复和 watchdog 交接 | 不写 RTC/GP/WDT，不伪造 generation；unknown owner 拒绝；候选不标记可安装 |
-| 5 | **修复 32 KiB build CI** | P3 hardware-opt-in 超限变体改为预期拒绝测试，或把服务移到二级构建 | 保持 32 KiB 不放宽；Rust workflow 不得因预期 size rejection 而跳过无关检查 |
-| 6 | **MMC source identity / DMA** | 尝试恢复现场 Linux 4.9.170 #19 精确 driver fingerprint 和配置 | 未精确匹配前 DMA disabled；此项不阻塞使用 SPL native preload 做 host feasibility |
-| 7 | **既有 4 MiB loader fixture 只补具体缺口** | 生产 loader 集成已完成；只在发现新的 absolute LBA/header/CRC/fragment/staging/error edge 时补测试 | 不重复基础 fixture；host 结果不批准实际 DRAM 窗口或硅片性能 |
+| 1 | patcher / ERET 单一实现 | 修正真实 U-Boot worktree source/object 应用；统一 inline ERET 与共享 A32 stub；在最终 ELF 核验 SCR/SPSR/ELR/VBAR/ERET | stub 唯一且机器码通过；handoff 顺序明确 |
+| 2 | SPL handoff CFG | 从 _start 追踪 payload load、TOC verify、错误路径和唯一 direct handoff；路径相关 indirect edges fail-closed | 证明 direct call 可达且唯一；unknown/gap → incomplete |
+| 3 | 项目 payload binding | 将项目真实 32 KiB LK / second-stage ELF/raw、entry/vector symbols、TOC offsets 与 SHA/generation manifest 绑定 | host 端到端 fixture 校验入口、vector、hash/size；不产安装镜像 |
+| 4 | memory/watchdog/recovery | 汇总 Boot0/SPL/SPL2/U-Boot/payload memory map；测试 watchdog reset、attempt pair、ack/vendor_resume 与 stock fallback | 所有 owner 有来源；unknown fail-closed；measured 保持 false |
+| 5 | 定向 CI | direct SPL/A32/minimal link/Rust/P3/second-stage/FAT32 按 paths 运行 | 每个 run 有 run id + commit SHA；32 KiB hard cap 不变 |
+| 6 | 低优先级 | Linux 4.9.170 #19 exact MMC identity 与 4 MiB 新错误边界 | 驱动身份未匹配前 DMA disabled；不重复基础 loader fixture |
+
+已不再列为待办：真实 SPL ELF build、32 KiB expected-rejection、4 MiB FAT32 生产 loader 基础集成，均有上述 host CI 证据。
 
 ### 依赖与并行
 
-- 第 1 项是入口修正的前置条件；第 2 项紧随其后。
-- 第 3 项依赖 A32 entry contract 与最小状态 ledger 已审定；真实 ELF 构建可提前准备，但不得把未定案 stub 链入候选 payload。
-- 第 4、5 项可并行；第 6、7 项为低优先级独立工作。
-- 上游 BaseOS 只作为只读参考，不整套合并 PanVK、mainline Linux helper 或 RG SP 参数。
+- 先修 patcher 与唯一 ERET stub；CFG 必须基于该实际构建产物。
+- payload binding 依赖入口地址和 vector symbols 固定。
+- memory/watchdog/recovery host model 可并行，但不能打开 hardware gates。
+- BaseOS 只作为 pinned SPL 技术来源和只读参考，不引入 Linux userspace、PanVK、mainline helper 或 RG SP 参数。
+
+
 
 ## 5. 安全与范围边界
 
