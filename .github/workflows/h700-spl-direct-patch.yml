@@ -41,31 +41,24 @@ jobs:
             "$arch/baseos_vendor_handoff.c"
           printf '# synthetic makefile\n' > "$arch/Makefile"
 
-      - name: Apply the patch and check the insertion point
+      - name: Reject a source without the TOC read anchor
         run: |
           set -euo pipefail
-          python3 scripts/patch-h700-spl-direct.py \
-            --uboot .ci/spl-tree --repo .
-          python3 scripts/patch-h700-spl-direct.py \
-            --uboot .ci/spl-tree --repo . --check
-          python3 - <<'PY'
-          import pathlib, sys
-          text = pathlib.Path(
-              ".ci/spl-tree/arch/arm/mach-sunxi/baseos_vendor_handoff.c"
-          ).read_text()
-          direct = text.index("baseos_direct_handoff(0x4a000000ul")
-          monitor = text.index("u8 *uboot = (void *)0x4a000000")
-          if direct > monitor:
-              sys.exit("direct call is not before the monitor/uboot writes")
-          if text.count("BASEOS_DIRECT_HANDOFF") != 1:
-              sys.exit("direct block is not unique")
-          makefile = pathlib.Path(
-              ".ci/spl-tree/arch/arm/mach-sunxi/Makefile").read_text()
-          if "h700_direct_handoff.o" not in makefile:
-              sys.exit("Makefile does not build the adapter")
-          print("patch placement and Makefile checks passed")
-          PY
-
+          set +e
+          out=$(python3 scripts/patch-h700-spl-direct.py \
+            --uboot .ci/spl-tree --repo . 2>&1)
+          rc=$?
+          set -e
+          if [ "$rc" -ne 3 ]; then
+            echo "expected fail-closed exit 3, got $rc"
+            echo "$out"
+            exit 1
+          fi
+          case "$out" in
+            *"TOC read anchor is not unique"*) ;;
+            *) echo "unexpected failure message:"; echo "$out"; exit 1 ;;
+          esac
+          echo "unanchored source rejected fail-closed"
       - name: Apply the patch to the vendor-handoff path
         run: |
           set -euo pipefail
