@@ -158,6 +158,7 @@ jobs:
         run: |
           set -euo pipefail
           dst=/work/spl-direct
+          mkdir -p "$dst"
           if [ -f "$dst/u-boot-2026.10/.config" ]; then
             cp "$dst/u-boot-2026.10/.config" "$dst/spl.config"
           else
@@ -174,7 +175,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, pathlib
+          import hashlib, json, pathlib, os
+          os.makedirs("/work/spl-direct", exist_ok=True)
           def sha(p):
               p = pathlib.Path(p)
               return hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None
