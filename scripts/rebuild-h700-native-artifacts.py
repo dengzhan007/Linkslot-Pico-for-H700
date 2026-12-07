@@ -82,4 +82,12 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except SystemExit:
+        raise
+    except Exception as exc:  # expose the reason on the Actions run page
+        import traceback
+        traceback.print_exc()
+        print("::error::native rebuild failed: %s" % exc)
+        sys.exit(1)
