@@ -15,6 +15,14 @@ import sys
 from pathlib import Path
 
 ANCHOR_NATIVE = "    baseos_checkpoint(card, 32);\n"
+READ_ANCHOR = (
+    "    if (blk_dread(card, 32800, 0xa00, package) != 0xa00 || "
+    "fnv(package, 0x140000) != BASEOS_TOC_FNV)\n")
+READ_DIRECT = """\
+#ifdef BASEOS_DIRECT_HANDOFF
+    if (mmc_bread(card, 32800, 0xa00, package) != 0xa00 || fnv(package, 0x140000) != BASEOS_TOC_FNV)
+#else
+""" + READ_ANCHOR + "#endif\n"
 ANCHOR_VENDOR = "    if (found != 15) return -1;\n"
 MONITOR_BRANCH = (
     '        else if (!strcmp((char *)item, "monitor")) '
@@ -53,6 +61,8 @@ FUNC_ANCHOR = "int baseos_vendor_handoff(struct blk_desc *card, u32 *result, con
 DIRECT_DECL = """\
 #ifdef BASEOS_DIRECT_HANDOFF
 extern void baseos_direct_handoff(unsigned long entry, unsigned long vbar);
+extern unsigned long mmc_bread(struct blk_desc *block_dev, unsigned long start,
+                               unsigned long blkcnt, void *dst);
 #endif
 
 """
@@ -108,6 +118,14 @@ def main(argv):
             print("error: function anchor is not unique", file=sys.stderr)
             return 3
         text = text.replace(FUNC_ANCHOR, DIRECT_DECL + FUNC_ANCHOR, 1)
+        source.write_text(text, encoding="utf-8")
+        text = source.read_text(encoding="utf-8")
+
+    if "mmc_bread(card" not in text:
+        if text.count(READ_ANCHOR) != 1:
+            print("error: TOC read anchor is not unique", file=sys.stderr)
+            return 3
+        text = text.replace(READ_ANCHOR, READ_DIRECT, 1)
         source.write_text(text, encoding="utf-8")
         text = source.read_text(encoding="utf-8")
 
