@@ -10,6 +10,8 @@ on:
       - "scripts/build-h700-spl-direct.py"
       - "scripts/patch-h700-spl-direct.py"
       - "tools/audit-h700-spl-elf.py"
+      - "platform/h700/boot/shim/h700_a32_entry.S"
+      - "platform/h700/boot/shim/h700_spl_direct_handoff.c"
       - ".github/workflows/h700-spl-direct-build.yml"
 
 jobs:

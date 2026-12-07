@@ -37,25 +37,6 @@ MONITOR_BRANCH = (
     '{ destination = (void *)0x48000000; found |= 2; }\n')
 MARK = "BASEOS_DIRECT_HANDOFF"
 
-VENDOR_BLOCK = """\
-#ifdef {mark}
-void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
-{{
-    __asm__ volatile(
-        "msr vbar_el1, %1\\n"
-        "mov x2, #0x31\\n"
-        "msr scr_el3, x2\\n"
-        "mov x2, #0x1d3\\n"
-        "msr spsr_el3, x2\\n"
-        "msr elr_el3, %0\\n"
-        "dsb sy\\n"
-        "isb\\n"
-        "eret\\n"
-        :: "r"(entry), "r"(vbar) : "x2", "memory");
-}}
-#endif
-"""
-
 DIRECT_CALL = """\
 #ifdef {mark}
     baseos_direct_handoff({entry}ul, {vbar}ul);
