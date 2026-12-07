@@ -1,9 +1,9 @@
 # 仓库索引与 Agent 接手指南
 
-**更新：** 2026-12-07 20:22 (+08)  
+**更新：** 2026-12-07 21:25 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**本轮审计 HEAD：** `444847ed91007c380a13ff7f076b01ba0d95d96f`（较上一轮增加 22 个提交）  
-**最近 direct SPL build/audit：** run `47812951422` @ `9e4a275d`；已包含同 workflow shim/TOC/SPL 绑定，产品移植基线仍为 Linkslot main 1.0.49
+**当前 HEAD：** `1c2a2b8d2eb27dcd2e54a833f84d54470aed3d70`（T7 文档收口，docs-only）  
+**最近 T1–T6 代码/契约 CI：** `47821641452`、`47822337377`、`47823346990`、`47824669578`、`47826297546`、`47827054740`；T7 的 5 个受影响 workflow 在 `00436b7f` 全部 success
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -14,7 +14,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** Milestone A 进行中；B/C 未开始。4 MiB FAT32 loader 集成目前有 host fixture 证据，不代表当前 direct-BL31-bypass 候选已通过实机验证。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程状态：** P0a patch/CI、P1 caller CFG、P1a `send_cmd` callback 唯一目标和 P2 同 workflow shim→TOC→SPL host pipeline 已有证据；`sunxi_mmc_send_cmd_common()` 内部寄存器路径及 P1 memory owner 仍未闭合。P3a 仅为 host recovery mapping，P3b stage owner unknown；generation drift 未解释；Linux 4.9.170 #19 MMC source 未匹配，DMA disabled。
+- **当前工程状态：** T1 MMC read-path 静态 trace（22 MMIO 点/6 出口/无 IDMAC）、T2 manifest v2、T4 recovery 1,560 条 host 序列已闭合各自范围；T3 4 MiB window 明确 blocked；T5 generation drift 缩小到 policy/input bytes；T6 MMC source 为 candidate、未匹配设备 Build ID。P1 memory owner 仍是 A 硬阻断，DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -32,7 +32,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；P0/P0a、P1 caller/callback 目标和 P2 combined host pipeline 有证据；memory owner、MMC helper 内部路径、durable recovery 与实际重复启动未闭合 |
+| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；T1–T6 已闭合各自 host/static 范围；memory owner 与 2 MiB/4 MiB window 是当前硬阻断，真实 recovery/重复启动未验证 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
