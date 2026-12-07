@@ -55,6 +55,7 @@ def load_elf(path):
         return shstr[start:shstr.find(b"\x00", start)].decode()
 
     text = None
+    execs = []
     extents = []
     for header in headers:
         name = name_of(header)
@@ -62,11 +63,13 @@ def load_elf(path):
         section_type = header[1]
         if flags & 0x2 and section_type != 8:  # SHF_ALLOC, not SHT_NOBITS
             extents.append((header[3], header[5]))
+        if flags & 0x4 and section_type != 8:  # SHF_EXECINSTR
+            execs.append((data[header[4]:header[4] + header[5]], header[3]))
         if name == ".text":
             text = (data[header[4]:header[4] + header[5]], header[3])
     if text is None:
         raise ValueError("no .text section")
-    return data, e_entry, text, extents
+    return data, e_entry, execs, extents
 
 
 def load_map(path):
@@ -110,7 +113,7 @@ def main(argv):
     errors = []
     incomplete = []
 
-    data, entry, (text, text_addr), extents = load_elf(args.elf)
+    data, entry, execs, extents = load_elf(args.elf)
     symbols = load_map(args.map)
     config = load_config(args.config) if args.config else {}
 
@@ -147,23 +150,24 @@ def main(argv):
     indirect_sites = []
     handoff_call = False
     direct_handoff = symbols.get("baseos_direct_handoff")
-    for insn in engine.disasm(text, text_addr):
-        mnemonic = insn.mnemonic
-        if mnemonic not in calls:
-            continue
-        calls[mnemonic] += 1
-        if mnemonic in ("blr", "br"):
-            indirect_sites.append({"at": insn.address,
-                                   "kind": mnemonic,
-                                   "operand": insn.op_str})
-            continue
-        if mnemonic.startswith("b") and insn.op_str.startswith("#"):
-            try:
-                target = int(insn.op_str[1:], 0)
-            except ValueError:
+    for text, text_addr in execs:
+        for insn in engine.disasm(text, text_addr):
+            mnemonic = insn.mnemonic
+            if mnemonic not in calls:
                 continue
-            if direct_handoff is not None and target == direct_handoff:
-                handoff_call = True
+            calls[mnemonic] += 1
+            if mnemonic in ("blr", "br"):
+                indirect_sites.append({"at": insn.address,
+                                       "kind": mnemonic,
+                                       "operand": insn.op_str})
+                continue
+            if mnemonic.startswith("b") and insn.op_str.startswith("#"):
+                try:
+                    target = int(insn.op_str[1:], 0)
+                except ValueError:
+                    continue
+                if direct_handoff is not None and target == direct_handoff:
+                    handoff_call = True
 
     if args.mode == "direct":
         if direct_handoff is None:
