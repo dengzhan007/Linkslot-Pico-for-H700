@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**当前分支 HEAD：** `18f9df8e90d49124f6174ea96ab90444cf703796`（本次审计文档提交）；最新 direct SPL build @ `924a8134ac687a20f0d81322647c9da69d068b54`；产品移植基线仍为 Linkslot main 1.0.49
+**最近已审计构建基线：** direct SPL build @ `924a8134ac687a20f0d81322647c9da69d068b54`；patch/audit @ `cf78863ad3a66c630c37cd729313c6d1c26b7a54`；产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
