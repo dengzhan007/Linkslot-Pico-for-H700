@@ -111,6 +111,9 @@ def main(argv):
         return 0 if ok else 5
 
     text = source.read_text(encoding="utf-8")
+    if "#define BASEOS_DIRECT_HANDOFF" not in text:
+        text = "#define BASEOS_DIRECT_HANDOFF 1\n" + text
+        source.write_text(text, encoding="utf-8")
     if MARK not in text:
         if text.count(FUNC_ANCHOR) != 1:
             print("error: function anchor is not unique", file=sys.stderr)
