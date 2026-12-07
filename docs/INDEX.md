@@ -116,6 +116,7 @@ payload_execution_authorized = false   (全局门)
 - [任务 4/6：分段计量与单一内存契约](h700-meter-memory-contract-20261207.md)
 - [P1 观测路径决策](h700-p1-observation-decision-20261207.md)
 - [替代 handoff 可行性分析](h700-alternative-handoff-feasibility-20261207.md)
+- [SPL 直启审计：payload 入口契约](h700-spl-direct-boot-audit-20261207.md)
 - [BaseOS 上游相关性与下一步 host-only 计划](baseos-upstream-relevance-20261207.md)
 
 **B 侧 host 模块（2026-12-03）**

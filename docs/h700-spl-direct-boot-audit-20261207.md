@@ -1,0 +1,74 @@
+# SPL 直启审计：payload 入口契约（2026-12-07）
+
+**目的：** 为替代 handoff 方案 B（SPL 直接启动 payload、跳过 BL31）锁定现状：SPL 现在如何到达 payload，直启需要替换哪一段。
+
+对象：BaseOS-MultiFrontend 固定提交 `cbe253a43f46cf551cc9a6c79a84015bde3686cf` 的 `experiments/h700-boot-speed/spl`。只读源码，无实机操作。
+
+## 1. 现状：两条路径都通过 monitor
+
+| 项 | 事实 | 位置 |
+|---|---|---|
+| 默认路径 | 从 firmware 包按 extent 拷贝：`u-boot` → `0x4a000000`、`monitor` → `0x48000000` | `native-boot.c:239-246` |
+| TOC 路径 | 解析 TOC，按名字落到相同固定地址 | `vendor-handoff.c:53-64` |
+| 头部字段 | 写 `+0x30` 参数块、`+0xe4`、`+0x4e8..+0x4ea`、`+0x4f4`、`+0x4f8` | `native-boot.c:252-260` / `vendor-handoff.c:65-73` |
+| watchdog | 入口前写 `0x14af` 到 `0x030090b0` | `native-boot.c:280` / `vendor-handoff.c:84` |
+| cache | 入口前 `baseos_native_cache_off()` | `native-boot.c:281` |
+| 进入方式 | 选 RVBAR（`0x08100040` 或 `0x09010040`），写入 `0x48000000`，`msr rmr_el3` 热复位 | `native-boot.c:282-296` / `vendor-handoff.c:85-95` |
+| 寄存器契约 | `x0=0x48000000`（monitor），`x1=rvbar+4`，`x2=3`，`x3=rvbar+4` | 同上 |
+| resume 路径 | `stock-resume64.S` 只做 `mrs/msr rmr_el3` 续跑，不是入口 | `stock-resume64.S:51,54` |
+
+工具判定（`scripts/audit-h700-spl-entry.py`）：
+
+```
+verdict = via_monitor
+rmr writes = native-boot.c:292, vendor-handoff.c:92
+direct branch to 0x4a000000 = none
+```
+
+**结论：SPL 从不直接跳 BL33；它把控制权交给 monitor，由 BL31 完成 EL3 → AArch32 BL33 的切换。**
+
+## 2. 直启必须替换的契约
+
+SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12`）。payload 是 **AArch32**，现在由 BL31 负责下降。直启要自己完成这一步，至少包括：
+
+| 项 | 现状由 BL31 完成 | 直启需要 |
+|---|---|---|
+| 异常级别切换 | EL3 → AArch32 SVC | 设置 `SCR_EL3`（`RW=0`、`NS`、IRQ/FIQ 路由）、`SPSR_EL3`、`ELR_EL3=0x4a000000`，再 `ERET` |
+| 向量基址 | BL31 设置 | 设置 AArch32 `VBAR` |
+| 通用寄存器 | 约定 `x0/x1/x2/x3` | 明确 payload 入口期望（目前未知） |
+| GIC / 定时器 | BL31 初始化 | 重新初始化或显式声明不需要 |
+| 安全世界 | BL31 常驻 | 不存在；SMC 调用将不可用 |
+
+**未决问题（host 可继续，但必须逐项定案）：**
+
+1. payload 应运行在 AArch32 的哪个 EL/模式（SVC？EL3？）；
+2. 是否需要 `SCR_EL3.NS=1`；
+3. 丢失 PSCI 后，Milestone A/B 是否有任何依赖（当前判断：无）；
+4. watchdog 在直启后由谁 reload（P0 已证明 `0x14af` 会 reload）。
+
+## 3. 服务缺口
+
+| 能力 | 现状 | 直启后 |
+|---|---|---|
+| `PSCI CPU_ON` / 多核 | BL31 提供 | 不可用；单核启动 |
+| `SMC` / EL3 服务 | BL31 提供 | 不存在 |
+| 安全定时器虚拟化 | BL31 提供 | 需自行处理或不用 |
+| BL33 头部字段写入 | SPL 写，BL31 读取 | SPL 写后无人读取；可保留但无意义 |
+| stock 回退 | `stock-resume64.S` 经 RMR | 必须保留独立路径 |
+
+## 4. 可行性判断
+
+- **路径存在且唯一：** 两个 RMR 入口点，没有直接跳转，替换点清晰。
+- **主要风险不在 SPL 装载，而在 AArch32 入口契约**：EL3 → AArch32 的状态切换目前没有 host 模型。
+- **下一步 host 工作：** 写一个最小 AArch32 入口 stub（设置 `SCR_EL3/SPSR/ELR/VBAR` 后 `ERET`），用 Unicorn 或静态检查验证寄存器序列，再决定是否需要实机验证。
+
+在入口 stub 的寄存器契约定案前，不申请实机授权，也不把方案 B 标为“可启动”。
+
+## 5. 安全状态（不变）
+
+```
+H700_MEMORY_LAYOUT_APPROVED = false
+candidate_eligible          = false
+payload_execution_authorized = false
+DMA                          = disabled
+```

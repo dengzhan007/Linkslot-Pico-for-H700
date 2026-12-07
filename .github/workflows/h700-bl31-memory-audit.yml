@@ -10,6 +10,8 @@ on:
       - "scripts/test-audit-rg34xx-bl31-extent-cfg.py"
       - "scripts/audit-rg34xx-bl31-edge-provenance.py"
       - "scripts/test-audit-rg34xx-bl31-edge-provenance.py"
+      - "scripts/audit-h700-spl-entry.py"
+      - "scripts/test-audit-h700-spl-entry.py"
       - "scripts/audit-rg34xx-bl31-context-slot.py"
       - "scripts/audit-rg34xx-bl31-dram-context.py"
       - "scripts/test-audit-rg34xx-bl31-dram-context.py"
@@ -77,6 +79,10 @@ jobs:
         run: |
           python3 scripts/test-audit-rg34xx-bl31-edge-provenance.py
 
+      - name: Test the SPL entry audit
+        run: |
+          python3 scripts/test-audit-h700-spl-entry.py
+
       - name: Verify matched BL31 flag and pinned native SPL preservation
         run: |
           python3 scripts/test-rg34xx-bl31-startup-contract.py \
@@ -132,6 +138,13 @@ jobs:
             echo "INCOMPLETE: at least one edge has no bounded origin"
           fi
           exit 0
+
+      - name: Audit how the pinned SPL reaches the payload
+        run: |
+          python3 scripts/audit-h700-spl-entry.py \
+            --spl-dir .ci/baseos-native/experiments/h700-boot-speed/spl \
+            --json-out build/spl-entry-audit.json
+          cat build/spl-entry-audit.json
 
       - name: Scan matched BL31 for context-slot reads and possible writers
         run: |
