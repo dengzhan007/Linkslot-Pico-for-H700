@@ -11,6 +11,7 @@ on:
       - "config/h700-payload-binding.json"
       - "tools/h700-payload-binding.py"
       - "tools/h700-payload-package.py"
+      - "tools/h700-toc-replace-item.py"
       - "scripts/test-h700-payload-binding.py"
       - "scripts/build-h700-second-stage.sh"
       - "scripts/build-h700-shim-image.sh"
@@ -58,12 +59,35 @@ jobs:
             --package build/p2/toc-fixture.bin \
             --json-out build/p2/binding.json
           cat build/p2/binding.json
+      - name: Replace the stock TOC1 u-boot item
+        run: |
+          set -euo pipefail
+          git fetch --depth 1 origin reports:refs/remotes/origin/reports
+          git show origin/reports:reports/rg34xx-inventory-20261127-uart/toc1-package.bin \
+            > build/p2/stock-toc1.bin
+          python3 tools/h700-toc-replace-item.py \
+            --package build/p2/stock-toc1.bin \
+            --raw build/p2/bl33/shim.bin \
+            --out build/p2/toc-project.bin \
+            --json-out build/p2/replace.json
+          cat build/p2/replace.json
+      - name: Check the binding in the stock TOC1 package
+        run: |
+          python3 tools/h700-payload-binding.py \
+            --raw build/p2/bl33/shim.bin \
+            --elf build/p2/bl33/shim.elf \
+            --package build/p2/toc-project.bin \
+            --json-out build/p2/binding-stock.json
+          cat build/p2/binding-stock.json
       - uses: actions/upload-artifact@v4
         with:
           name: h700-payload-binding
           path: |
             build/p2/binding.json
+            build/p2/binding-stock.json
+            build/p2/replace.json
             build/p2/bl33/shim.bin
             build/p2/bl33/shim.elf
             build/p2/toc-fixture.bin
+            build/p2/toc-project.bin
           retention-days: 14

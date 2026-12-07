@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHECK = ROOT / "tools/h700-payload-binding.py"
 PACK = ROOT / "tools/h700-payload-package.py"
+REPLACE = ROOT / "tools/h700-toc-replace-item.py"
 CONFIG = ROOT / "config/h700-payload-binding.json"
 PIN = ROOT / "integration/linkslot/upstream-snapshot.sha"
 
@@ -119,6 +120,31 @@ def main():
         badcfg.write_text(json.dumps(cfg))
         result = run(work, raw, package, config=badcfg)
         expect("second-stage overlap rejection", result.returncode != 0)
+
+        replaced = work / "replaced.bin"
+        result = subprocess.run(
+            [sys.executable, str(REPLACE), "--package", str(package),
+             "--out", str(replaced), "--raw", str(raw)],
+            capture_output=True, text=True)
+        expect("stock item replacement", result.returncode == 0,
+               result.stderr)
+        result = run(work, raw, replaced)
+        expect("replaced package still binds", result.returncode == 0,
+               result.stderr)
+
+        result = subprocess.run(
+            [sys.executable, str(REPLACE), "--package", str(package),
+             "--out", str(work / "missing-out.bin"), "--raw", str(raw),
+             "--item", "not-u-boot"], capture_output=True, text=True)
+        expect("replace missing item rejection", result.returncode != 0)
+
+        huge = work / "huge.bin"
+        huge.write_bytes(b"\x00" * 0x140000)
+        result = subprocess.run(
+            [sys.executable, str(REPLACE), "--package", str(package),
+             "--out", str(work / "huge-out.bin"), "--raw", str(huge)],
+            capture_output=True, text=True)
+        expect("oversized replacement rejection", result.returncode != 0)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
