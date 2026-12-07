@@ -48,10 +48,12 @@ DIRECT_CALL = """\
 #endif
 """
 
-INSERT = """\
-#ifdef {mark}
+FUNC_ANCHOR = "int baseos_vendor_handoff(struct blk_desc *card, u32 *result, const u8 *stock)\n"
+
+DIRECT_DEF = """\
+#ifdef BASEOS_DIRECT_HANDOFF
 void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
-{{
+{
     __asm__ volatile(
         "msr vbar_el1, %1\\n"
         "mov x2, #0x31\\n"
@@ -63,8 +65,13 @@ void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
         "isb\\n"
         "eret\\n"
         :: "r"(entry), "r"(vbar) : "x2", "memory");
-}}
+}
+#endif
 
+"""
+
+INSERT = """\
+#ifdef {mark}
     baseos_direct_handoff({entry}ul, {vbar}ul);
     for (;;)
         ;
@@ -104,32 +111,25 @@ def main(argv):
         return 0 if ok else 5
 
     text = source.read_text(encoding="utf-8")
+    if MARK not in text:
+        if text.count(FUNC_ANCHOR) != 1:
+            print("error: function anchor is not unique", file=sys.stderr)
+            return 3
+        text = text.replace(FUNC_ANCHOR, DIRECT_DEF + FUNC_ANCHOR, 1)
+        source.write_text(text, encoding="utf-8")
+        text = source.read_text(encoding="utf-8")
+
     if ANCHOR_VENDOR in text:
         if text.count(ANCHOR_VENDOR) != 1 or text.count(MONITOR_BRANCH) != 1:
             print("error: vendor anchors are not unique", file=sys.stderr)
             return 3
-        if MARK not in text:
+        if "baseos_direct_handoff(0x4a000000ul" not in text:
             text = text.replace(
                 MONITOR_BRANCH,
                 "#ifndef {m}\n{mon}#endif\n".format(m=MARK, mon=MONITOR_BRANCH),
                 1)
             replacement = (
                 "#ifdef {m}\n"
-                "void baseos_direct_handoff(unsigned long entry, "
-                "unsigned long vbar)\n"
-                "{\n"
-                "    __asm__ volatile(\n"
-                "        \"msr vbar_el1, %1\\n\"\n"
-                "        \"mov x2, #0x31\\n\"\n"
-                "        \"msr scr_el3, x2\\n\"\n"
-                "        \"mov x2, #0x1d3\\n\"\n"
-                "        \"msr spsr_el3, x2\\n\"\n"
-                "        \"msr elr_el3, %0\\n\"\n"
-                "        \"dsb sy\\n\"\n"
-                "        \"isb\\n\"\n"
-                "        \"eret\\n\"\n"
-                "        :: \"r\"(entry), \"r\"(vbar) : \"x2\", \"memory\");\n"
-                "}\n"
                 "    if (found != 13) return -1;\n"
                 "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
                 "    for (;;)\n        ;\n"
@@ -142,7 +142,7 @@ def main(argv):
             print("error: native anchor count is %d" % text.count(ANCHOR_NATIVE),
                   file=sys.stderr)
             return 3
-        if MARK not in text:
+        if "baseos_direct_handoff(0x4a000000ul" not in text:
             block = INSERT.replace("{entry}", args.entry).replace(
                 "{vbar}", args.vbar)
             text = text.replace(ANCHOR_NATIVE, ANCHOR_NATIVE + block, 1)
