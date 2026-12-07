@@ -12,7 +12,7 @@
 
 ## Milestone A — 最小可诊断 LK 启动
 
-**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 `kmain`，通过 UART0 发出唯一成功标记，然后 halt。当前优先评估在 SPL preload/校验后直接进入 payload 并跳过 vendor BL31；这仍是 host-only candidate，入口状态和真实 SPL ELF/CFG 尚未闭合。
+**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。真实 SPL ELF/map/raw 已由 CI 构建；但 handoff CFG、最终 stub 机器码、项目 LK payload 绑定、入口状态与 recovery 尚未闭合。
 
 **A 范围内：**
 - 真实 LK 入口和最小链接，不启动完整 scheduler。
@@ -32,7 +32,7 @@
 
 ## A → B 过渡 — 从「能出字」到「能自举」
 
-A 仍需闭合可重复交接与恢复。原 BL31 handoff 的 P1-B2 已执行但结果为 incomplete；不再重复同类扫描。当前转向 SPL 直接交接的 host-only feasibility：跳过 BL31 可消除该 monitor 对 32 KiB extent 的竞争，但真实 SPL 控制流、EL3→AArch32 初态、payload/stack owner 和其它 master 仍必须证明。
+A 仍需闭合可重复交接与恢复。原 BL31 handoff 的 P1-B2 已执行但结果为 incomplete；不再重复同类扫描。TOC vendor-handoff SPL direct build 已产出真实 ELF/map/raw，但现有 checked 不代表 CFG/path proof。direct call 时机、最终 ERET stub、项目 payload identity、EL1 初态、watchdog/reset recovery、payload/stack owner 和其它 master 仍必须证明。
 
 P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；P1 是路线相关的内存 owner 门，不得把 scratch 补充判据或 BL31 静态扫描结果当成 owner 批准。SPL direct candidate 通过 host tests 也不等于 A 闭合或 B 开始。
 
@@ -41,7 +41,7 @@ P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；
 | 步 | 目标 | 通过判据 | 明确不做 |
 |---|---|---|---|
 | **P0** 有界喂狗（**2026-12-02 通过**） | h700_minimal_boot() 在诊断块之后进入计数有界的循环；每轮**先**经独立喂狗原语重启 watchdog，**再**经已验证 UART 输出本轮序号，最后执行有界 CPU 延迟。单步延迟必须远小于一个 capsule 窗口（~16.7 s），整个序列必须跨越它——否则"序列跑完"与"喂狗根本没用"在捕获上无法区分 | **Host 前置判据：** 默认 Make 配置不链接 WDT writer；合法 opt-in 配置启用有限参数；缺 UART/非最小启动/非法 feed count/delay 均 fail-closed；opt-in A32 ELF/raw 无未解析符号且 raw 与 runtime/BSS 均在 32 KiB 槽内；host seam 精确验证单次 keyed CTRL write；Unicorn 合成模型验证 heartbeat 1..N 与恰好 N 次 WDT_CTRL 写入、无其他 SoC 写；Windows firstboot fixture 验证有效序列接受、跳号序列拒绝、legacy capture 兼容，以及"完整序列但首末跨度不足一个窗口"必须拒绝（`-P0MinimumSequenceSpanSeconds`，默认 16.7）。**硅片判据：** N 条心跳连续递增全部出现（当前 N=48，单步 4,000,000 次迭代），且第 1 条与第 N 条的时间戳跨度 ≥ 16.7 s → 阳性，喂狗确实在延展窗口；若序列在第 N 条之前断裂、且断点距入口约一个窗口（16.7 s）→ 阴性，喂狗未生效，停在 P0，断点位置同时给出真实速率标定（≈16.7 s / 断点序号）；若序列连续但采集窗口比最后一条早 3 个窗口以上、且 LK marker 之后没有 stock 标记 → **截断档阳性**（`PASS_P0_FEED_EXTENDS_WINDOW`，`-P0TruncatedMinimumSpanWindows`，默认 3），必须同时打印观测条数与期望条数，缺失的尾条只能记为缺失、不得推断；提高 feed 上限时序列跨度随之变长；同一配置两次冷启动心跳数一致（±1） | 不做无界喂狗；喂狗原语只向 WDT_CTRL 单次写入，不读改写 CTRL、不写 CFG/MODE、不碰其他 MMIO；不依赖未经 BL33 资格化的 timer；host 测试参数不是硅片时序校准值；不得用"单步延迟长到吃满窗口"的配置去凑心跳数（750,000,000 与 150,000,000 两轮均只出 1 条心跳，现已定量归因：实测 ≈1.15 M 次迭代/秒，两者分别需要 ≈650 s 与 ≈130 s 才够第 2 条）；延迟量级必须由实测速率反推，不得用下界反推的估算 |
-| **P1** loader extent 生命周期与 owner（A→B 硬门） | 原 BL31 路线 B2 已得 `incomplete`（1,849 reachable、0 extent findings、5 间接边 unknown）；当前评估 SPL 直启、跳过 BL31 | pinned SPL 实际 ELF/map/CFG 证明 preload→verify→direct handoff 唯一路径；A32 EL3 entry ledger 完整；payload/stack/BSS/vectors/staging 范围无重叠且 owner 可追溯；未知 bus master fail-closed | 不再重复同类 BL31 扫描；不做 canary；不启用 DMA；不放宽 32 KiB；host 证据不得称硬件 owner 已闭合 |
+| **P1** loader extent 生命周期与 owner（A→B 硬门） | 原 BL31 B2 为 incomplete；TOC vendor-handoff 的真实 SPL build 已成功，但 CFG 和 payload binding 尚未完成 | 从 SPL _start 证明 preload/verify 到唯一 direct ERET 的可达 CFG；核对 handoff 前 cache/watchdog/参数契约；最终 stub 机器码与 A32 contract 一致；项目 LK payload/entry/vector/hash 与 TOC item 绑定；memory owner 可追溯 | 不重复 BL31 同类扫描；不做 canary；不启用 DMA；不放宽 32 KiB；host build 不等于 hardware owner 闭合 |
 | **P2** 入口 MMU/cache（**2026-12-03 完成**） | 先只读打印 SCTLR，确认 M/C 位与 BL31 留下的映射窗口；仅在 P1 已批准的独立 scratch 范围内做 cache 行为测试 | SCTLR 的 M/C 位取值确定且两次冷启动一致；scratch 写后回读及必要的受控 invalidate/clean 对照能解释 cache 命中与直通 | 不在这一步 install 自己的 MMU，不改 vendor BL31；不复用执行区或未经 P1 批准的地址 |
 | **P3** SDC0 只读 + 身份比对 | BL33 内只读初始化 SDC0，读取 CID/CSD 并验证目标数据分区中的已知字节 | CID/CSD 与 RG34XX 板级 profile 一致；实际 FAT32 载荷文件通过长度及双 CRC 校验，可作为比原定 LBA16 单点读取更贴近产品的只读数据路径证据。无需为形式重复单独读取 LBA16 capsule | 不发写命令、不写卡；DMA 读必须先声明并单独评估 |
 | **P4** 二级装载与运行时入口（架构分界） | BL33 保持为不超过 32 KiB 的最小 shim；从固定 FAT32 boot 分区读取 `lk-payload.bin` 到独立第二级窗口，校验后跳转。完整 LK/H700 runtime、Rust 前端和模拟器核心不得塞入 BL33 slot | payload 版本标识、双 CRC、fail-closed 跳转和长时服务已在此前测试镜像上实测；性能门仍要求 **4 MiB 冷启动加载 ≤ 1.5 s、读速保底 ≥ 3 MB/s（目标 ≥ 15 MB/s）、AArch32 CRC32 ≥ 50 MB/s**。目标窗口属性必须明确为 Normal-cacheable，或通过单独设计评审证明 uncached 路径满足性能与指令一致性要求。DMA 仅在 ownership/cache 守卫全绿且实测 ≥ PIO + 30% 后才可切换（见 [载荷加载预算](h700-payload-load-budget-20261204.md)） | 校验未通过不得跳转；shim 内不做文件系统写；不以扩大 32 KiB slot 解决链接超限 |
@@ -62,16 +62,16 @@ P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推�
 
 ### 2026-12-07 实机前收敛顺序
 
-当前详细执行与通过/停止条件见 [H700 最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。按以下顺序推进：
+最新执行细节见 [H700 最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
-1. **A32 入口契约纠正：** 固定 CPU MIDR/Revision 和适用 Cortex-A53 TRM，复核 SCR_EL3 RES1/RES0。当前 `SCR_EL3=0x1` 不合格；`0x31` 只是当前策略下的待验证候选。
-2. **入口状态 ledger / stackless prologue：** 明确 SCTLR_EL1、MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 与寄存器 ABI；SP 建立前无栈依赖，MMIO 状态未知时不访问 UART。
-3. **真实 SPL 构建审计：** 基于 pinned SPL commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，在 payload preload/verify 后做 host-only direct-handoff patch；使用真实 ELF/map/objdump/CFG 验证最终交接和 stock fallback，不能只靠 regex 文本扫描。
-4. **内存与恢复状态机：** manifest 覆盖 payload、loader、stack、BSS、vectors、staging、descriptor；host 测试 watchdog、generation、attempt pair、ack、vendor_resume 和失败回退。所有未知 owner fail-closed。
-5. **32 KiB CI 门：** 将 P3 over-budget link 变体改成预期失败的负向测试，或移到 second-stage；不得扩大 BL33 slot。
-6. **低优先级并行：** 恢复 Linux 4.9.170 #19 精确 MMC driver identity（未匹配前 DMA disabled）；只对已有 4 MiB 生产 loader fixture 的新边界缺口加测；补强 A32 CNTPCT parser 和 memory manifest。
+1. **P0 direct patch 集成修正：** 修复 patcher 对真实 U-Boot worktree 的 source/Makefile 应用；统一唯一 ERET stub；定义 preload/verify/cache/watchdog/entry 顺序。
+2. **P1 handoff CFG/dataflow：** 从 SPL _start 追踪到唯一 direct call，验证可达性、前置检查、错误路径和 ERET terminal；handoff 相关 unknown 必须 fail-closed。
+3. **P2 项目 payload binding：** 将项目真实 32 KiB LK loader / second-stage payload、TOC item、SHA/generation、entry/vector symbols 做 host 端到端绑定。
+4. **P3 memory / watchdog / recovery：** 合并 Boot0/SPL/SPL2/U-Boot/payload memory ledger；host 测试 watchdog reset、attempt pair、ack/vendor_resume 与 stock recovery。
+5. **P4 CI 与固定尺寸门：** 32 KiB over-budget expected-rejection 已由 #208/#1518 通过；尺寸门不变，后续只按 paths 重跑。
+6. **P5 低优先级：** 恢复 Linux 4.9.170 #19 exact MMC identity（未匹配前 DMA disabled）；4 MiB 基础 fixture 不重做，只补具体新边界。
 
-以上仅为 host/source/CI。设备写入、FEL/MMIO/SMC/PSCI、RTC/GP/WDT 写入、DMA 与 payload execution 均不在本方案授权范围内。
+以上仅为 host/source/CI。任何写卡、FEL/MMIO/SMC/PSCI、RTC/GP/WDT 写入、DMA 与 payload execution 均不在本方案授权范围。
 
 
 
