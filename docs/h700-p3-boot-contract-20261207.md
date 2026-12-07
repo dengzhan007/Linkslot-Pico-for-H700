@@ -138,3 +138,22 @@ CI：`h700-p3-contract` run `47776531364` @ `8ec13175`，状态机、memory mani
 CI：`h700-p3-contract` run `47779063220` @ `9f839318` success。
 
 边界：这是状态机语义，不是 RTC/GP/WDT 写操作；真实复位后的 stock fallback/attempt pair 仍需结合 update-flow 与硬件采集。
+
+## 9. 静态 stage map（2026-12-07）
+
+`config/h700-stage-map.json` 汇总：
+
+| stage | 范围/偏移 | confidence | 来源 |
+|---|---|---|---|
+| `boot0-code` | file offset `0x21300` | `unknown` | static trace boundary `90398d86` |
+| `spl2` | `0x50000 + 0xc000`，entry `0x50060` | `observed-static` | `tools/audit-h700-stock-spl2.py` |
+| `spl` | `0x20060 + 0xb228`，BSS `0x30000 + 0x6c0` | `observed-static` | direct SPL audit baseline `924a8134` |
+| `toc-package` | `0x42e00000 + 0x140000` | `observed-source` | `vendor-handoff.c:41` |
+| `bl33-slot` | `0x4a000000 + 0x8000` | `observed-static` | `h700-payload-binding.json` |
+| `second-stage` | `0x50000000 + 0x200000` | `observed-host-fixture` | second-stage manifest |
+
+`tools/check-h700-stage-map.py` 校验：stage 字段齐全、`approved=false`、load 区域不重叠、entry 4 字节对齐且在 stage 内、file stage 必须有 `file_offset`；任一 `unknown` confidence 使 verdict 为 `incomplete`。
+
+当前结果：`boot0-code` 的运行时地址/范围仍 unknown，因此 checker 返回 `INCOMPLETE`；这是预期 fail-closed。
+
+CI：`h700-p3-contract` run `47780391422` @ `0ebc5fbf`，stage map 检查与变异测试均 success。
