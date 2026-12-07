@@ -114,6 +114,7 @@ payload_execution_authorized = false   (全局门)
 - [H700 最终目标可行性与实机前任务审计（2026-12-07）](h700-final-goal-prehardware-audit-20261207.md)
 - [实机前任务 2/3：二级构建分离与 4 MiB FAT32 fixture](h700-prehardware-tasks-2-3-20261207.md)
 - [任务 4/6：分段计量与单一内存契约](h700-meter-memory-contract-20261207.md)
+- [P1 观测路径决策](h700-p1-observation-decision-20261207.md)
 
 **B 侧 host 模块（2026-12-03）**
 - [GICv2 与中断分发](h700-gicv2-20261203.md)

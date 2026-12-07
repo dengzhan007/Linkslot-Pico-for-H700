@@ -1,0 +1,22 @@
+name: H700 generation lock
+
+# Host-only: check that a BaseOS generation manifest still matches its pinned
+# sources and artifact sizes. A mismatch is a stop, not a reason to regenerate.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/check-h700-generation-lock.py"
+      - "scripts/test-h700-generation-lock.py"
+      - "docs/baseos-generation-rebuild-plan-20261206.md"
+      - ".github/workflows/h700-generation-lock.yml"
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generation lock checks
+        run: python3 scripts/test-h700-generation-lock.py

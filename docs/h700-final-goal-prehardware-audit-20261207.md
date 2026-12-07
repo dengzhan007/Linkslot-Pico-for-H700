@@ -111,6 +111,8 @@ P4 硅片测量（详见 [P4 验收现状](p4-acceptance-status-20261206.md)）�
 
 > **2026-12-07 后续（任务 4/6 第一轮）：** 任务 4 已把加载预算拆成读 / CRC / other 三段（`h700_meter.h` + loader 括号 + 后端强覆盖），输出 `SHIM_LOAD_*_CNT` 并以 `parse-h700-meter-report.py` 机械校验三段和与扇区数；任务 6 已完成单一内存范围契约检查（重叠、窗口、BL33 尺寸、unknown owner），`memory_layout_approved` 仍恒 false。记录见 [任务 4/6 记录](h700-meter-memory-contract-20261207.md)。
 
+> **2026-12-07 后续（任务 5/7 第一轮）：** 任务 5 已完成观测通道矩阵与决策：没有任何已证实通道能覆盖 BL31 执行期间，停止重复 FEL/MMIO/PSCI 探测，优先做路线 B（BL31 静态控制流证明），P1 保持打开；任务 7 已落地 generation 锁校验工具（源哈希、generation、capsule 131072 B、stock/native 尺寸），不匹配即停。记录见 [P1 观测路径决策](h700-p1-observation-decision-20261207.md)。
+
 ### 建议的依赖关系
 
 - 任务 1 优先完成；在此之前不把 IDMAC 作为可用实现。
