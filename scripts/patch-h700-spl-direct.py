@@ -123,6 +123,8 @@ def main(argv):
             replacement = (
                 "#ifdef {m}\n"
                 "    if (found != 13) return -1;\n"
+                "    baseos_checkpoint(card, 34);\n"
+                "    writel(0x14af, (void *)0x030090b0);\n"
                 "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
                 "    for (;;)\n        ;\n"
                 "#else\n" + ANCHOR_VENDOR + "#endif\n"
