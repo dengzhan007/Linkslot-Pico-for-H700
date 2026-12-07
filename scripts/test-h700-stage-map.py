@@ -41,7 +41,8 @@ def main():
            result.stderr)
 
     known = json.loads(json.dumps(base))
-    known["stages"] = [s for s in known["stages"] if s["name"] != "boot0-code"]
+    known["stages"] = [s for s in known["stages"]
+                        if s["name"] != "boot0-code" and s["kind"] != "anchor"]
     for stage in known["stages"]:
         if stage.get("owner") == "unknown":
             stage["owner"] = "payload" if stage["name"] == "second-stage" else "spl"
@@ -51,7 +52,7 @@ def main():
             if stage.get(field) in (None, "unknown"):
                 stage[field] = "spl" if field != "executor" else "none"
     result = run(known)
-    expect("fully observed map passes", result.returncode == 0, result.stderr)
+    expect("fully observed map without unknown-extent anchors passes",\r\n           result.returncode == 0, result.stderr)
 
     approved = json.loads(json.dumps(base))
     approved["stages"][0]["approved"] = True
