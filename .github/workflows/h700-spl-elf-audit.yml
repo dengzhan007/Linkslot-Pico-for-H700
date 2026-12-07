@@ -1,0 +1,65 @@
+name: H700 SPL ELF audit
+
+# Builds the pinned upstream U-Boot SPL and audits the real ELF/map. This is
+# audit evidence only: no capsule, no boot0 container, no flashable image.
+# The BaseOS overlay (direct handoff) needs generation inputs that are not in
+# git; the `direct` mode exists but is not wired here yet.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/build-h700-spl-baseline.sh"
+      - "tools/audit-h700-spl-elf.py"
+      - ".github/workflows/h700-spl-elf-audit.yml"
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the cross toolchain and U-Boot build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu bison flex libssl-dev swig \
+            python3-dev device-tree-compiler libgnutls28-dev uuid-dev
+          python3 -m pip install --break-system-packages capstone==5.0.6
+
+      - name: Build the pinned SPL
+        run: |
+          chmod +x scripts/build-h700-spl-baseline.sh
+          scripts/build-h700-spl-baseline.sh build/spl-elf-audit
+
+      - name: Audit the ELF and map
+        run: |
+          set +e
+          python3 tools/audit-h700-spl-elf.py \
+            --elf build/spl-elf-audit/u-boot-2026.10/spl/u-boot-spl \
+            --map build/spl-elf-audit/u-boot-2026.10/spl/u-boot-spl.map \
+            --config build/spl-elf-audit/u-boot-2026.10/.config \
+            --mode baseline \
+            --json-out build/spl-elf-audit/audit.json
+          code=$?
+          set -e
+          echo "audit exit=$code"
+          test "$code" -eq 0
+
+      - name: Record the artefact identity
+        run: |
+          cd build/spl-elf-audit/u-boot-2026.10
+          sha256sum spl/u-boot-spl spl/u-boot-spl.map > ../artefact-sha256.txt
+          cat ../artefact-sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h700-spl-elf-audit
+          path: |
+            build/spl-elf-audit/audit.json
+            build/spl-elf-audit/artefact-sha256.txt
+            build/spl-elf-audit/u-boot-2026.10/spl/u-boot-spl.map
+          retention-days: 14
