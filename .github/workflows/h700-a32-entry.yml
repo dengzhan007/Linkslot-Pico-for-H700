@@ -11,6 +11,9 @@ on:
       - "platform/h700/boot/shim/h700_a32_entry.S"
       - "platform/h700/boot/tests/h700_a32_entry_test.c"
       - "scripts/check-h700-a32-entry-stub.py"
+      - "scripts/check-h700-direct-boot-candidate.py"
+      - "scripts/test-check-h700-direct-boot-candidate.py"
+      - "config/h700-direct-boot-candidate.json"
       - ".github/workflows/h700-a32-entry.yml"
 
 jobs:
@@ -27,6 +30,12 @@ jobs:
             platform/h700/boot/tests/h700_a32_entry_test.c \
             -o /tmp/h700-a32-entry-test
           /tmp/h700-a32-entry-test
+
+      - name: Guard the direct-boot candidate scope
+        run: |
+          python3 scripts/check-h700-direct-boot-candidate.py \
+            --root . --config config/h700-direct-boot-candidate.json
+          python3 scripts/test-check-h700-direct-boot-candidate.py
 
   stub:
     runs-on: ubuntu-latest

@@ -1,0 +1,19 @@
+{
+  "schema": "h700-direct-boot-candidate/v1",
+  "status": "candidate",
+  "comment": "Components for the SPL-direct-boot alternative. None of these may be linked into a production BL33 or payload image until the entry contract is validated on hardware.",
+  "components": [
+    "platform/h700/boot/h700_a32_entry.h",
+    "platform/h700/boot/shim/h700_a32_entry.S",
+    "platform/h700/boot/tests/h700_a32_entry_test.c",
+    "scripts/check-h700-a32-entry-stub.py",
+    "docs/h700-spl-direct-boot-audit-20261207.md"
+  ],
+  "production_build_scripts": [
+    "scripts/build-h700-objects.sh",
+    "scripts/build-h700-shim-image.sh",
+    "scripts/build-h700-second-stage.sh"
+  ],
+  "ci_workflow": ".github/workflows/h700-a32-entry.yml",
+  "memory_layout_approved": false
+}

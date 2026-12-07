@@ -91,6 +91,16 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 
 **为何不用 Unicorn：** 2.1.3 的 ARM64 寄存器集合不提供 `SCR_EL3/SPSR_EL3`，无法可信模拟 ERET 的 EL/状态切换。当前验证停在机器码序列层；ERET 后的实际状态仍需实机或具备 EL 支持的模型。
 
+### 6.2 候选集范围门
+
+`config/h700-direct-boot-candidate.json` 声明直启候选组件；`scripts/check-h700-direct-boot-candidate.py` 机械检查：
+
+- 每个组件存在；
+- 没有任何组件被三个生产构建脚本引用（误链即失败）；
+- CI workflow 确实点名 stub、契约头与机器码校验器。
+
+候选集状态为 `candidate`，`memory_layout_approved` 恒为 false；它只防范围漂移，不批准任何地址。
+
 ## 5. 安全状态（不变）
 
 ```
