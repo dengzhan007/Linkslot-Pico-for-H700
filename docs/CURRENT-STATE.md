@@ -24,7 +24,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：原 BL31 B2 为 incomplete；SCR=0x31、entry ledger/prologue host 部分已有；真实 SPL ELF/map/raw 已构建，共享 ERET stub 机器码已由 checker 锁定；CFG、项目 payload binding、memory owner 与 recovery 仍未闭合 |
+| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：原 BL31 B2 为 incomplete；SCR=0x31、entry ledger/prologue host 部分已有；真实 SPL ELF/map/raw 已构建，共享 ERET stub 机器码已由 checker 锁定，P1 CFG 已证明 vendor 可达/direct 调用唯一；项目 payload binding、memory owner 与 recovery 仍未闭合 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
@@ -32,7 +32,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 ## 3. Milestone A：当前候选与证据
 
-**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；共享 `h700_a32_entry.S` stub 已链接并由 checker 逐条验证（run `47769771465` @ `daf4b5ee`，`stub_verified=True`）。但 audit verdict=checked 不是可达 CFG 证明；direct call 唯一性、项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
+**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；共享 `h700_a32_entry.S` stub 已链接并逐条验证。P0 的单一 stub/执行顺序与 P1 的可达 CFG 已闭合（run `47772387779` @ `757e2e6f`：`verdict=checked`、`vendor_indirect=[]`、direct call 唯一 `0x23dd0`）；direct 分支的 TOC 读取改为直接 `mmc_bread()`，非 direct 分支仍保留 `blk_dread()`。项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
 
 
 
@@ -145,14 +145,14 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。TOC vendor-handoff SPL direct build 已产出真实 ELF/map/raw，但 audit 还不是 CFG/path proof；handoff 时序、stub 机器码、项目 payload identity、watchdog recovery 和 memory owner 未闭合。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。P0（单一 ERET stub、执行顺序）与 P1（`_start` 到 direct call 的可达 CFG、唯一性、无 handoff 相关间接边）已闭合；项目 payload identity/binding、watchdog recovery 和 memory owner 未闭合。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
 ### P1 当前边界
 
 - 原 BL31 B1/B2 已完成到当前静态分析边界：1,849 reachable、0 已识别 extent findings、1 getter、5 间接边 unknown、0 decode gaps；整体 incomplete。停止重复同类扫描。
 - SPL direct 是替代 handoff 路线，只排除该次启动中的 vendor BL31；不会自动排除其他 CPU、DMA/IOMMU 或 bus masters。
 - 真实 TOC vendor-handoff SPL build 成功：#27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54，产出 49,152 B SPL raw、ELF、map、audit evidence。ELF entry 0x20060、allocated span 45,608 B、BSS 0x30000..0x306c0。
-- 当前 audit verdict=checked 不是 CFG 证明：handoff_call 仅在全 ELF 扫描到 branch 至 symbol；未从 _start 证明可达/唯一，38 条 indirect sites 未解析且不令脚本 incomplete。
+- 当前 audit 已从 entry 建可达 CFG：`baseos_vendor_handoff` 可达、direct call 唯一（`0x23dd0`）、vendor 内无未解析间接边；direct 分支 TOC 读取为直接 `mmc_bread()`，非 direct 分支仍用 `blk_dread()`。run `47772387779` @ `757e2e6f` 为 `verdict=checked`；`mmc_bread` 内部实现不在 CFG 范围。
 - 当前 patch 只覆盖 TOC vendor-handoff.c，在 found==13 后立即 ERET，早于原 vendor header/FDT/watchdog 末段操作；native-boot.c default path 未纳入此构建。
 - SCR_EL3=0x31 已按 MIDR 0x410fd034 / Cortex-A53 r0p4 修正；SPSR_EL3=0x1d3。entry state ledger 与 stackless prologue 已有 host 检查；最终 SPL 已链接共享 `h700_a32_entry.S`，checker 逐条验证 9 条 stub 机器码并通过，但 prologue 尚未集成到项目 LK raw，direct call 也尚未从 `_start` 证明唯一可达。
 - TOC u-boot item 尚未和项目 LK/second-stage payload SHA、entry/vector linker symbols 绑定；固定 0x4a000000/0x4a001000 仍是候选地址。

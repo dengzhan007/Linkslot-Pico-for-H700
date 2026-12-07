@@ -125,12 +125,14 @@ tools/audit-h700-spl-elf.py 已检查 ELF64/AArch64 身份、map symbols、alloc
 4. **[done]** 构建驱动要求 patched 源码包含 `found != 13` 与 direct call，否则 fail-closed；native default 路径不会被静默采用。
 5. 验收状态：最终 ELF 中 adapter 与 stub 各唯一、机器码匹配；尚未从 `_start` 证明可达/唯一，留 P1。
 
-### P1 — handoff path CFG / dataflow
-1. 从 _start / board_init_f 追到 vendor handoff、blk_dread、TOC verify、memcpy 与 direct call。
-2. 证明 direct call 可达且唯一；定位所有 predecessor、提前 return、错误分支与 ERET 后不可达代码。
-3. 只要求 handoff 相关 indirect branch 目标有界；相关 unknown/gap 输出 incomplete。
-4. 将 .config、compiler/toolchain、BaseOS/U-Boot pins、Boot0/package inputs、ELF/map/raw hashes 一并归档。
-5. 严守 code <0x2c000、BSS end <0x34000、SPL raw ≤0xc000。
+### P1 — handoff path CFG / dataflow（2026-12-07 部分完成）
+1. **[done]** 从 ELF entry `0x20060` 建可达 CFG：7,063 条可达指令，`baseos_vendor_handoff` 可达。
+2. **[done]** 指向 `baseos_direct_handoff` 的可达直接调用恰好 1 处（`0x23dd4`）；adapter→stub 与 stub 机器码匹配。
+3. **[done]** vendor handoff 内 direct call 之前曾发现 `0x23cf4 blr x4`（`blk_dread()` 内联后的 `blk_desc::block_read`）。direct 分支已改为直接 `mmc_bread()`，run `47772387779` @ `757e2e6f` 的 `vendor_indirect=[]`，verdict=checked；非 direct 分支仍保留 `blk_dread()`。
+4. **[done]** 审计 JSON 已包含 `cfg.reachable / vendor_reachable / adapter_call_sites / vendor_indirect_before_call`；.config/toolchain/pins/ELF/map/raw 仍由 workflow artifact 归档。
+5. 尺寸门保持：code <0x2c000、BSS end <0x34000、SPL raw ≤0xc000。
+
+P1 收口状态：direct 路径已无 handoff 相关间接边，verdict=checked；`mmc_bread` 内部实现仍不在 CFG 范围。CI 已收紧为任何 incomplete/error 都失败。
 
 ### P2 — 项目 Linkslot/LK payload binding
 1. 明确 direct target 是 32 KiB LK loader 还是 second-stage payload；不能默认 stock u-boot item 就是项目 payload。

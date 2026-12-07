@@ -181,3 +181,28 @@ run `47769771465` @ `daf4b5ee`：build、audit、artifact 上传全部成功。
 驱动新增 fail-closed：若 patched 源码没有 `if (found != 13)` 或 direct call，直接拒绝构建，避免静默退回 native default 路径。
 
 边界：以上只证明最终 ELF 中存在唯一共享 stub 且机器码匹配、direct 调用可达（单条分支）；尚未从 `_start` 建 CFG，也未证明 payload 入口/向量与项目 LK 绑定。
+
+### 6.7 P1：可达 CFG 与唯一 direct call（2026-12-07，incomplete 但有界）
+
+run `47771775454` @ `61b3cb4a`：构建成功；审计 `verdict=incomplete`，CI 以“精确已知缺口”门通过。
+
+CFG 结果（从 ELF entry `0x20060` 出发）：
+
+- 可达指令 7,063 条；`baseos_vendor_handoff` 从 entry 可达；
+- 指向 `baseos_direct_handoff` 的可达直接调用恰好 1 处：`0x23dd4`；
+- adapter `0x23c38` → stub `0x23c3c`，`stub_verified=True`；
+- vendor handoff 内在 direct call 之前存在唯一一条未解析间接边：`0x23cf4 blr x4`。
+
+该边的上下文为 `mov x0, x19 ; mov x3, #0x42e00000 ; mov x2, #0xa00 ; mov x1, #0x8020 ; blr x4`，参数与 `blk_dread(card, 32800, 0xa00, package)` 完全一致。U-Boot v2026.10 的 `blk_dread()` 是 `static inline`，所以该 `blr x4` 实际是 `struct blk_desc::block_read` 回调（SPL 中预期为 `mmc_bread`），不是 `blk_dread` 本身的直接调用。
+
+结论：
+
+- direct call 的**可达性与唯一性**已由 CFG 证据锁定；
+- `block_read` 目标仍未知，属于 handoff 相关间接边，按 fail-closed 判 `incomplete`；不得把本次结果说成 CFG 全验证；
+- CI 门现在只允许这一条 gap（前缀 `CFG: unresolved indirect branch before handoff:`）通过，出现任何其他 error/gap 仍失败；这是“预期 incomplete”，不是“通过”。
+
+下一步收口：从 `blk_desc` 赋值点或 U-Boot legacy MMC 初始化路径证明 `block_read == mmc_bread`，或改用可静态限定的读路径；在此之前 P1 保持 incomplete。
+
+**收口（2026-12-07）：** 采用第二条路径。direct 分支的 TOC 读取改为直接调用 `mmc_bread(card, 32800, 0xa00, package)`（非 direct 分支仍用 `blk_dread`），从源头消除 `block_read` 函数指针边。run `47772387779` @ `757e2e6f`：`verdict=checked`、`vendor_indirect=[]`、可达指令 7,252、直接调用唯一 `0x23dd0`、`stub_verified=True`。CI 已收紧为任何 incomplete/error 都失败，不再保留“已知缺口”豁免。
+
+剩余边界：`mmc_bread` 自身内部路径未做 CFG（只验证 vendor handoff 到 direct call 的路径）；`mmc_bread` 仍是 U-Boot 实现选择，不是 payload 身份或硬件 owner 证明。
