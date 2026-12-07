@@ -31,7 +31,7 @@
 
 ## 3. 本仓库最新状态
 
-- 当前分支 HEAD 18f9df8e90d49124f6174ea96ab90444cf703796；最新 SPL 构建提交 924a8134ac687a20f0d81322647c9da69d068b54；patch/audit 代码 cf78863ad3a66c630c37cd729313c6d1c26b7a54。
+- 本轮审计的构建基线：最新 SPL 构建提交 924a8134ac687a20f0d81322647c9da69d068b54；patch/audit 代码 cf78863ad3a66c630c37cd729313c6d1c26b7a54。后续 docs-only commits 不改变上述产物。
 - BL31 B2 仍 incomplete：1,849 reachable、0 extent findings、5 indirect unknown、0 decode gaps；停止同类扫描。
 - BaseOS-MultiFrontend SPL pin cbe253a43f46cf551cc9a6c79a84015bde3686cf + U-Boot v2026.10 已由 Actions 真实构建。H700 direct SPL build audit #27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54 success；artifact 包含 49,152 B SPL raw、ELF、map、audit JSON 和 hashes。ELF allocated span 45,608 B，BSS 0x30000..0x306c0，数值尺寸门通过。
 - 当前 audit verdict=checked 不是 CFG：handoff_call 是全 executable image 搜索结果，未从 _start 证明可达；38 条 indirect branch 未解析且不触发 incomplete。
