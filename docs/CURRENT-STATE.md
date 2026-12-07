@@ -24,7 +24,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：原 BL31 B2 为 incomplete；SCR=0x31、entry ledger/prologue host 部分已有；真实 SPL ELF/map/raw 已构建，共享 ERET stub 机器码已由 checker 锁定，P1 CFG 已证明 vendor 可达/direct 调用唯一；项目 payload binding、memory owner 与 recovery 仍未闭合 |
+| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：原 BL31 B2 为 incomplete；SCR=0x31、entry ledger/prologue host 部分已有；P0 共享 ERET stub、P1 可达 CFG 与 P2 host payload binding 已通过；stock TOC1 替换、memory owner 与 recovery 未闭合 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
@@ -32,7 +32,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 ## 3. Milestone A：当前候选与证据
 
-**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；共享 `h700_a32_entry.S` stub 已链接并逐条验证。P0 的单一 stub/执行顺序与 P1 的可达 CFG 已闭合（run `47772387779` @ `757e2e6f`：`verdict=checked`、`vendor_indirect=[]`、direct call 唯一 `0x23dd0`）；direct 分支的 TOC 读取改为直接 `mmc_bread()`，非 direct 分支仍保留 `blk_dread()`。项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
+**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；共享 `h700_a32_entry.S` stub 已链接并逐条验证。P0 的单一 stub/执行顺序与 P1 的可达 CFG 已闭合（run `47772387779` @ `757e2e6f`：`verdict=checked`、`vendor_indirect=[]`、direct call 唯一 `0x23dd0`）；direct 分支的 TOC 读取改为直接 `mmc_bread()`，非 direct 分支仍保留 `blk_dread()`。P2 host binding 已通过：项目 32 KiB BL33 shim 作为 TOC `u-boot` item，entry/vector/offset/SHA 契约与变异测试见 run `47773650414` @ `f4d19c21`；尚未替换 stock TOC1 item，FDT stamp 决策也未定。项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
 
 
 

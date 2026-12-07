@@ -13,7 +13,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** A → B 过渡；P4 二级载荷链已有实机运行证据，B/C 仍未开始。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程状态：** 原 BL31 P1-B2 为 incomplete；TOC vendor-handoff SPL direct build 已有真实 ELF/map/raw，但 audit checked 不是 CFG 证明。direct call 顺序、最终 stub、项目 LK payload/hash/entry/vector 绑定、memory owner 与 recovery 尚未闭合。SCR=0x31、entry ledger/prologue 已完成 host 部分；4 MiB loader 和 32 KiB expected-rejection 回归均有 host CI 通过。4.9.170 驱动未匹配，DMA disabled。
+- **当前工程状态：** 原 BL31 P1-B2 为 incomplete；P0 共享 ERET stub 与 P1 可达 CFG 已闭合（`verdict=checked`，vendor 内无未解析间接边）；P2 host binding 契约已通过真实 shim + TOC fixture 验证。项目 payload 与 stock TOC1 的替换、memory owner 与 recovery 尚未闭合；SCR=0x31、entry ledger/prologue 已完成 host 部分；4 MiB loader 和 32 KiB expected-rejection 回归均有 host CI 通过。4.9.170 驱动未匹配，DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -31,7 +31,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；BL31 B2 incomplete；SPL direct build 有真实 ELF/map/raw，但 CFG、最终 stub、项目 payload binding、memory owner 与 recovery 未闭合 |
+| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；BL31 B2 incomplete；SPL direct build 的 P0 stub 与 P1 CFG 已通过；P2 host payload binding 已通过，stock TOC1 替换、memory owner 与 recovery 未闭合 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -117,6 +117,7 @@ payload_execution_authorized = false   (全局门)
 - [P1 观测路径决策](h700-p1-observation-decision-20261207.md)
 - [替代 handoff 可行性分析](h700-alternative-handoff-feasibility-20261207.md)
 - [SPL 直启审计：payload 入口契约](h700-spl-direct-boot-audit-20261207.md)
+- [Payload binding：项目 BL33 与 TOC item 绑定](h700-payload-binding-20261207.md)
 - [AArch32 直启入口状态 ledger](h700-a32-entry-state-ledger-20261207.md)
 - [BaseOS 上游相关性与下一步 host-only 计划](baseos-upstream-relevance-20261207.md)
 - [H700 最新启动链审计与实施方案（2026-12-07）](h700-latest-audit-implementation-plan-20261207.md)
@@ -147,6 +148,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-a32-entry.yml`：EL3→AArch32 候选入口契约、stub 机器码与候选范围门。
 - `h700-spl-direct-build.yml`：pinned U-Boot/SPL TOC direct-handoff host build、ELF/map/SPL raw 和结构/尺寸审计；不产可安装镜像。
+- `h700-payload-binding.yml`：项目 32 KiB BL33 raw 与 TOC `u-boot` item 的 entry/vector/offset/size/SHA 绑定检查，含变异测试。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
 - `h700-second-stage-build-split.yml`：32 KiB loader 与第二级构建分离检查。
 - `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型。

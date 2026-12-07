@@ -134,12 +134,13 @@ tools/audit-h700-spl-elf.py 已检查 ELF64/AArch64 身份、map symbols、alloc
 
 P1 收口状态：direct 路径已无 handoff 相关间接边，verdict=checked；`mmc_bread` 内部实现仍不在 CFG 范围。CI 已收紧为任何 incomplete/error 都失败。
 
-### P2 — 项目 Linkslot/LK payload binding
-1. 明确 direct target 是 32 KiB LK loader 还是 second-stage payload；不能默认 stock u-boot item 就是项目 payload。
-2. 用项目实际 build output 组装 host TOC fixture，将 item SHA/generation、entry/vector symbols、offset/size 绑定。
-3. 证明 0x4a000000 是正确 A32 entry，0x4a001000 是有效 VBAR；second-stage 仍在独立窗口，32 KiB 限制不变。
-4. 覆盖 bad hash、wrong architecture、bad entry/vector、truncated TOC、missing item、overlap 等 fail-closed 用例。
-5. 只产不可安装 host artifact/manifest，不产 capsule。
+### P2 — 项目 Linkslot/LK payload binding（2026-12-07 host 部分完成）
+1. **[done]** direct target 定为项目 32 KiB BL33 shim（`h700-bl33-shim`），不以 stock u-boot item 冒充项目 payload。
+2. **[done]** `tools/h700-payload-binding.py` + `tools/h700-payload-package.py` 把真实 `shim.bin` 装入 TOC `u-boot` item；run `47773650414` @ `f4d19c21` 的 `bind-real-payload` job 通过。
+3. **[done]** checker 校验 ELF entry、`h700_shim_bl33_entry`、`h700_shim_vectors=0x4a001000`、8 个向量槽及 second-stage 不重叠；binding manifest 恒为不可安装。
+4. **[done]** 变异测试覆盖坏尺寸、坏向量、缺 item、重复 item、截断、item size/SHA 错误与 second-stage 重叠，CI 全通过。
+5. **[remaining]** 把 stock TOC1 的 `u-boot` item 实际替换为项目 payload 并重新计算包级校验，以及 FDT stamp 是否保留的决策。
+6. **[done]** 只产 host artifact/manifest，不产 capsule；`memory_layout_approved=false`。
 
 ### P3 — memory / watchdog / recovery
 1. 汇总 Boot0/SPL/SPL2/U-Boot/payload map，逐项定义 stack/BSS、TOC staging、u-boot、DTB/DTBO、BL33 slot、second-stage image/BSS/stack/vectors/staging/descriptors。
