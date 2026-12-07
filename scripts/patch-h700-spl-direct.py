@@ -23,6 +23,14 @@ READ_DIRECT = """\
     if (mmc_bread(card, 32800, 0xa00, package) != 0xa00 || fnv(package, 0x140000) != BASEOS_TOC_FNV)
 #else
 """ + READ_ANCHOR + "#endif\n"
+
+COPY_ANCHOR = "        memcpy(destination, package + offset, size);\n"
+COPY_DIRECT = """\
+#ifdef BASEOS_DIRECT_HANDOFF
+        if ((unsigned long)destination != 0x4a000000ul)
+            continue;
+#endif
+""" + COPY_ANCHOR
 ANCHOR_VENDOR = "    if (found != 15) return -1;\n"
 MONITOR_BRANCH = (
     '        else if (!strcmp((char *)item, "monitor")) '
@@ -129,6 +137,14 @@ def main(argv):
         source.write_text(text, encoding="utf-8")
         text = source.read_text(encoding="utf-8")
 
+    if "0x4a000000ul)\n            continue" not in text:
+        if text.count(COPY_ANCHOR) != 1:
+            print("error: TOC copy anchor is not unique", file=sys.stderr)
+            return 3
+        text = text.replace(COPY_ANCHOR, COPY_DIRECT, 1)
+        source.write_text(text, encoding="utf-8")
+        text = source.read_text(encoding="utf-8")
+
     if ANCHOR_VENDOR in text:
         if text.count(ANCHOR_VENDOR) != 1 or text.count(MONITOR_BRANCH) != 1:
             print("error: vendor anchors are not unique", file=sys.stderr)
@@ -140,7 +156,7 @@ def main(argv):
                 1)
             replacement = (
                 "#ifdef {m}\n"
-                "    if (found != 13) return -1;\n"
+                "    if ((found & 1) != 1) return -1;\n"
                 "    baseos_checkpoint(card, 34);\n"
                 "    writel(0x14af, (void *)0x030090b0);\n"
                 "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"

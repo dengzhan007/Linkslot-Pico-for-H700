@@ -112,30 +112,6 @@
       "permissions": "rw",
       "source": "vendor-handoff.c:41",
       "approved": false
-    },
-    {
-      "name": "dtbo-image",
-      "base": "0x4a100000",
-      "bytes": "0x920",
-      "container": "direct-map",
-      "owner": "unknown",
-      "lifetime": "boot",
-      "cacheability": "unknown",
-      "permissions": "rw",
-      "source": "vendor-handoff.c:55",
-      "approved": false
-    },
-    {
-      "name": "dtb-image",
-      "base": "0x4a200000",
-      "bytes": "0x23400",
-      "container": "direct-map",
-      "owner": "unknown",
-      "lifetime": "boot",
-      "cacheability": "unknown",
-      "permissions": "rw",
-      "source": "vendor-handoff.c:56",
-      "approved": false
     }
   ]
 }
