@@ -112,6 +112,25 @@ def main(argv):
                   % (manifest["toc_project_fnv"], actual_fnv))
             errors.append("toc_project_fnv differs")
 
+    inputs = manifest.get("build_inputs")
+    if not isinstance(inputs, dict):
+        errors.append("manifest has no build_inputs record")
+    else:
+        pkg = inputs.get("package") or {}
+        files_sha = (files.get("toc_project") or {}).get("sha256")
+        if pkg.get("sha256") != files_sha:
+            print("MISMATCH build_inputs package sha vs toc_project")
+            errors.append("build_inputs package sha256 differs")
+        if pkg.get("fnv1a32") != manifest["toc_project_fnv"]:
+            print("MISMATCH build_inputs fnv vs manifest fnv")
+            errors.append("build_inputs fnv differs")
+        elf = inputs.get("elf") or {}
+        if elf.get("sha256") != (files.get("spl_elf") or {}).get("sha256"):
+            print("MISMATCH build_inputs elf sha vs spl_elf")
+            errors.append("build_inputs elf sha256 differs")
+        if not elf.get("constant_offsets"):
+            print("MISSING toc fnv constant in the built ELF")
+            errors.append("the built ELF does not carry the toc fnv constant")
     item = manifest["u_boot_item"] or {}
     for key in ("offset", "size", "entry", "vector"):
         if key not in item:

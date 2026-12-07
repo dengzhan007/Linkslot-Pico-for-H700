@@ -11,6 +11,9 @@ baseos_direct_handoff() is called after the payload has been copied.
 """
 
 import argparse
+import struct
+import hashlib
+import json
 import importlib.util
 import os
 import shutil
@@ -27,6 +30,52 @@ def load(name, path):
     spec.loader.exec_module(module)
     return module
 
+
+def emit_build_inputs(package, boot0, out, argv):
+    """Record what this build actually consumed, in verifiable form.
+
+    BASEOS_TOC_FNV is a -D flag computed as fnv1a32(package bytes); the same
+    value must be reachable in the produced ELF, so it is searched there too.
+    """
+    pkg = package.read_bytes()
+    fnv = 2166136261
+    for byte in pkg:
+        fnv = ((fnv ^ byte) * 16777619) & 0xFFFFFFFF
+    elf = out / "u-boot-2026.10/spl/u-boot-spl"
+    blob = elf.read_bytes() if elf.exists() else b""
+    needle = struct.pack("<I", fnv)
+    offsets = []
+    cursor = 0
+    while len(offsets) < 8:
+        index = blob.find(needle, cursor)
+        if index < 0:
+            break
+        offsets.append(index)
+        cursor = index + 4
+    record = {
+        "schema": "h700-spl-build-inputs/v1",
+        "argv": list(argv),
+        "package": {
+            "path": str(package),
+            "bytes": len(pkg),
+            "sha256": hashlib.sha256(pkg).hexdigest(),
+            "fnv1a32": fnv,
+        },
+        "boot0": {
+            "path": str(boot0),
+            "bytes": boot0.stat().st_size,
+            "sha256": hashlib.sha256(boot0.read_bytes()).hexdigest(),
+        },
+        "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
+        "elf": {
+            "path": str(elf),
+            "sha256": hashlib.sha256(blob).hexdigest() if blob else None,
+            "constant_offsets": offsets,
+        },
+    }
+    (out / "build-inputs.json").write_text(
+        json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
+    print("build-inputs: package fnv 0x%08x, elf hits %d" % (fnv, len(offsets)))
 
 def main(argv):
     parser = argparse.ArgumentParser()
@@ -94,6 +143,7 @@ def main(argv):
     builder.shutil.copyfile = copy
     builder.main(out, Path(args.boot0), True, Path(args.package), False, None)
 
+    emit_build_inputs(Path(args.package), Path(args.boot0), out, sys.argv[1:])
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
     print("elf=%s map=%s" % (elf, mapping))

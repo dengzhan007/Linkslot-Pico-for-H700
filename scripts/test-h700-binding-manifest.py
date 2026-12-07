@@ -49,6 +49,11 @@ def make_tree():
         "toc_project_fnv": fnv1a32(open(toc, "rb").read()),
         "u_boot_item": {"offset": 2048, "size": 32768, "entry": "0x4a000000", "vector": "0x4a001000"},
         "toc_replace": {"offset": 2048, "new_size": 32768},
+        "build_inputs": {
+            "package": {"sha256": hashlib.sha256(open(toc, "rb").read()).hexdigest(),
+                        "fnv1a32": fnv1a32(open(toc, "rb").read())},
+            "elf": {"sha256": None, "constant_offsets": [16]},
+        },
     }
     return root, manifest
 
@@ -105,6 +110,10 @@ def main():
     check(run(absent, root).returncode == 3,
           "a missing file is reported, not silently skipped")
 
+    no_constant = json.loads(json.dumps(base))
+    no_constant["build_inputs"]["elf"]["constant_offsets"] = []
+    check(run(no_constant, root).returncode == 3,
+          "an ELF without the toc constant exits 3")
     if failures:
         print("%d failure(s)" % len(failures))
         return 1
