@@ -139,7 +139,7 @@ P1 收口状态：direct 路径已无 handoff 相关间接边，verdict=checked�
 2. **[done]** `tools/h700-payload-binding.py` + `tools/h700-payload-package.py` 把真实 `shim.bin` 装入 TOC `u-boot` item；run `47773650414` @ `f4d19c21` 的 `bind-real-payload` job 通过。
 3. **[done]** checker 校验 ELF entry、`h700_shim_bl33_entry`、`h700_shim_vectors=0x4a001000`、8 个向量槽及 second-stage 不重叠；binding manifest 恒为不可安装。
 4. **[done]** 变异测试覆盖坏尺寸、坏向量、缺 item、重复 item、截断、item size/SHA 错误与 second-stage 重叠，CI 全通过。
-5. **[remaining]** 把 stock TOC1 的 `u-boot` item 实际替换为项目 payload 并重新计算包级校验，以及 FDT stamp 是否保留的决策。
+5. **[done]** stock TOC1 的 `u-boot` item 已由项目 payload 替换并通过 binding 检查（run `47774957716` @ `d38ae483`）；direct 路径决定跳过 vendor `baseos_stamp_fdt()`，身份由 binding manifest 承担。
 6. **[done]** 只产 host artifact/manifest，不产 capsule；`memory_layout_approved=false`。
 
 ### P3 — memory / watchdog / recovery

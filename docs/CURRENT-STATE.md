@@ -32,7 +32,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 ## 3. Milestone A：当前候选与证据
 
-**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；共享 `h700_a32_entry.S` stub 已链接并逐条验证。P0 的单一 stub/执行顺序与 P1 的可达 CFG 已闭合（run `47772387779` @ `757e2e6f`：`verdict=checked`、`vendor_indirect=[]`、direct call 唯一 `0x23dd0`）；direct 分支的 TOC 读取改为直接 `mmc_bread()`，非 direct 分支仍保留 `blk_dread()`。P2 host binding 已通过：项目 32 KiB BL33 shim 作为 TOC `u-boot` item，entry/vector/offset/SHA 契约与变异测试见 run `47773650414` @ `f4d19c21`；尚未替换 stock TOC1 item，FDT stamp 决策也未定。项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
+**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；共享 `h700_a32_entry.S` stub 已链接并逐条验证。P0 的单一 stub/执行顺序与 P1 的可达 CFG 已闭合（run `47772387779` @ `757e2e6f`：`verdict=checked`、`vendor_indirect=[]`、direct call 唯一 `0x23dd0`）；direct 分支的 TOC 读取改为直接 `mmc_bread()`，非 direct 分支仍保留 `blk_dread()`。P2 host binding 已通过：项目 32 KiB BL33 shim 作为 TOC `u-boot` item，entry/vector/offset/SHA 契约与变异测试见 run `47773650414` @ `f4d19c21`；stock TOC1 包中的 `u-boot` item 已被项目 payload 替换并再次通过检查（run `47774957716` @ `d38ae483`）。direct 路径决定跳过 vendor `baseos_stamp_fdt()`，payload 身份由 binding manifest 承担；B 阶段若需设备树再单独引入。项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
 
 
 

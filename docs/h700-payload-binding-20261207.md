@@ -67,9 +67,8 @@ run `47773650414` @ `f4d19c21`，workflow `h700-payload-binding`：
 
 ## 5. 边界与未闭合
 
-- 这是 **host binding fixture**，不是把 stock TOC1 的 `u-boot` item 替换为项目 payload，也不生成可刷写 capsule。
-- TOC fixture 使用与 vendor reader 相同的 item 布局，但没有 vendor header/checksum；不能据此声称 stock TOC1 兼容。
-- 检查证明项目 payload 的 entry/vector/尺寸/SHA 与 item 绑定一致；不证明 DRAM owner、watchdog recovery 或硅片可执行。
+- 已经用 **stock TOC1 包** 做项目 payload 替换并通过 binding 检查（见 §6）；但这仍不生成可刷写 capsule。
+- 替换后的包保留 stock vendor header/monitor item 布局，项目 payload 只占据 `u-boot` item；包级 FNV 由 direct build 在输入包上重新计算，不在本工具内声明兼容性。- 检查证明项目 payload 的 entry/vector/尺寸/SHA 与 item 绑定一致；不证明 DRAM owner、watchdog recovery 或硅片可执行。
 - FDT stamp 是否在 direct 路径保留仍未定案，属于 P2 剩余决策。
 - 硬件门保持：
 
@@ -79,3 +78,19 @@ candidate_eligible          = false
 payload_execution_authorized = false
 DMA                          = disabled
 ```
+
+## 6. Stock TOC1 替换（2026-12-07）
+
+`tools/h700-toc-replace-item.py` 在 stock `toc1-package.bin` 中找到唯一的 `u-boot` item，保持其 offset，写入项目 `shim.bin` 并更新 size；写入前检查新 extent 不超出包且不与其他 item 重叠。输出 `replace.json` 记录旧/新包 SHA、offset、size。
+
+run `47774957716` @ `d38ae483`（workflow `h700-payload-binding`）：
+
+- `mutations` 与 `bind-real-payload` 均 success；artifact `h700-payload-binding` 698 KB；
+- CI 从 reports 分支取 stock `toc1-package.bin`，替换 `u-boot` item 后再次运行 binding 检查通过；
+- 产物包含 `toc-project.bin`、`replace.json`、`binding-stock.json`。
+
+边界：这是 host 包重写，不写卡、不构建 capsule；stock monitor item 仍在包内，但 direct 路径不会复制它。
+
+## 7. FDT stamp 决策
+
+direct 路径**不执行** vendor 的 `baseos_stamp_fdt()`：该 FDT 位于 `0x4a200000`，属于 stock U-Boot/monitor 消费链；项目 32 KiB shim 当前不读取它，提前写入只会增加未验证的内存写。payload 身份/generation 由 binding manifest（raw SHA、item offset/size、pin）承担，而不是 vendor FDT tag。若 B 阶段 runtime 需要设备树，再以独立契约引入，并重新评估写入时机与 owner。
