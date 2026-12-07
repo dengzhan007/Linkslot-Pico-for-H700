@@ -82,7 +82,9 @@ def emit_build_inputs(package, boot0, out, argv):
             if pending.get(reg) == fnv:
                 offsets.append(-insn.address)
     except ImportError:
-        pass    record = {
+        pass
+
+    record = {
         "schema": "h700-spl-build-inputs/v1",
         "argv": list(argv),
         "package": {
