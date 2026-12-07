@@ -12,7 +12,7 @@
 
 ## Milestone A — 最小可诊断 LK 启动
 
-**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。P0 stub 与 vendor handoff caller CFG 已有真实 SPL ELF/host 证据；P2 shim/TOC binding 已独立通过 host 检查，但尚未接入同一 direct SPL build；memory owner、MMC 内部 callback、durable recovery 与实际重复启动仍未闭合。
+**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。P0/P0a host/ELF 子项已有证据；P1 caller CFG 与 MMC `send_cmd` callback 目标已收敛；P2 shim→TOC replacement→direct SPL 已在同一 host workflow 合流。memory owner、MMC helper 内部寄存器路径、manifest 输入 provenance、durable recovery 与实际重复启动仍未闭合。
 
 **A 范围内：**
 - 真实 LK 入口和最小链接，不启动完整 scheduler。
@@ -32,7 +32,7 @@
 
 ## A → B 过渡 — 从「能出字」到「能自举」
 
-A 仍需闭合可重复交接与恢复。原 BL31 handoff 的 P1-B2 仍为 incomplete，不重复同类扫描。当前 SPL direct 的共享 ERET stub 与 vendor handoff caller CFG 子项已有真实 ELF/host 证据；但 CFG 未覆盖 `mmc_bread()` 内部 host ops callback。项目 shim 与 stock TOC1 item 的 host binding 已通过，但 direct SPL build 尚未消费该替换包。内存 owner、watchdog measured/recovery、generation/attempt/ack 和实际重复冷启动仍是 A 的阻断项。
+A 仍需闭合可重复交接与恢复。原 BL31 handoff 的 P1-B2 仍为 incomplete，不重复同类扫描。当前 SPL direct 的共享 ERET stub、vendor handoff caller CFG 与 MMC `send_cmd` callback 唯一目标已有 ELF/构建产物证据；但 `sunxi_mmc_send_cmd_common()` 内部寄存器/错误路径与 memory owner 未闭合。P2 shim→TOC→direct SPL 已在同一 workflow 合流，manifest 输入链仍缺 Boot0 SHA / TOC FNV。P3a 仅为 host recovery mapping，P3b owner 未闭合；generation drift、MMC source match 与实际重复启动仍是 A 的阻断项。
 
 P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；P1 是路线相关的内存 owner 门，不得把 scratch 补充判据或 BL31 静态扫描结果当成 owner 批准。SPL direct candidate 通过 host tests 也不等于 A 闭合或 B 开始。
 
@@ -41,7 +41,7 @@ P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；
 | 步 | 目标 | 通过判据 | 明确不做 |
 |---|---|---|---|
 | **P0** 有界喂狗（**2026-12-02 通过**） | h700_minimal_boot() 在诊断块之后进入计数有界的循环；每轮**先**经独立喂狗原语重启 watchdog，**再**经已验证 UART 输出本轮序号，最后执行有界 CPU 延迟。单步延迟必须远小于一个 capsule 窗口（~16.7 s），整个序列必须跨越它——否则"序列跑完"与"喂狗根本没用"在捕获上无法区分 | **Host 前置判据：** 默认 Make 配置不链接 WDT writer；合法 opt-in 配置启用有限参数；缺 UART/非最小启动/非法 feed count/delay 均 fail-closed；opt-in A32 ELF/raw 无未解析符号且 raw 与 runtime/BSS 均在 32 KiB 槽内；host seam 精确验证单次 keyed CTRL write；Unicorn 合成模型验证 heartbeat 1..N 与恰好 N 次 WDT_CTRL 写入、无其他 SoC 写；Windows firstboot fixture 验证有效序列接受、跳号序列拒绝、legacy capture 兼容，以及"完整序列但首末跨度不足一个窗口"必须拒绝（`-P0MinimumSequenceSpanSeconds`，默认 16.7）。**硅片判据：** N 条心跳连续递增全部出现（当前 N=48，单步 4,000,000 次迭代），且第 1 条与第 N 条的时间戳跨度 ≥ 16.7 s → 阳性，喂狗确实在延展窗口；若序列在第 N 条之前断裂、且断点距入口约一个窗口（16.7 s）→ 阴性，喂狗未生效，停在 P0，断点位置同时给出真实速率标定（≈16.7 s / 断点序号）；若序列连续但采集窗口比最后一条早 3 个窗口以上、且 LK marker 之后没有 stock 标记 → **截断档阳性**（`PASS_P0_FEED_EXTENDS_WINDOW`，`-P0TruncatedMinimumSpanWindows`，默认 3），必须同时打印观测条数与期望条数，缺失的尾条只能记为缺失、不得推断；提高 feed 上限时序列跨度随之变长；同一配置两次冷启动心跳数一致（±1） | 不做无界喂狗；喂狗原语只向 WDT_CTRL 单次写入，不读改写 CTRL、不写 CFG/MODE、不碰其他 MMIO；不依赖未经 BL33 资格化的 timer；host 测试参数不是硅片时序校准值；不得用"单步延迟长到吃满窗口"的配置去凑心跳数（750,000,000 与 150,000,000 两轮均只出 1 条心跳，现已定量归因：实测 ≈1.15 M 次迭代/秒，两者分别需要 ≈650 s 与 ≈130 s 才够第 2 条）；延迟量级必须由实测速率反推，不得用下界反推的估算 |
-| **P1** loader extent 生命周期与 owner（A→B 硬门） | 原 BL31 B2 为 incomplete；direct caller CFG 子项与共享 stub 已有证据；`mmc_bread()` 内部 callback、统一 payload/SPL package build 与 memory owner 尚未闭合 | 从 SPL _start 证明到唯一 direct ERET 的 caller CFG（当前子项已有证据）；解析 `mmc_bread()` 内部与 TOC read 可达的 MMC host callbacks；确认同一项目 shim/TOC package/SPL build 的 hash 与 entry/vector/generation 绑定；核对 handoff 前 cache/watchdog/参数契约；32 KiB extent 与其它 runtime 区域的 owner/lifetime 可追溯 | 不重复 BL31 同类扫描；不做 canary；不启用 DMA；不放宽 32 KiB；host build 不等于 hardware owner 闭合 |
+| **P1** loader extent 生命周期与 owner（A→B 硬门） | direct caller CFG 与 MMC `send_cmd` callback 唯一目标已有构建证据；`sunxi_mmc_send_cmd_common()` 内部寄存器路径、32 KiB BL33 slot、Boot0/SPL2 与 second-stage owner 尚未闭合 | 所有 TOC-read 可达调用/寄存器访问可追踪；每个内存区间有 owner/lifetime/cacheability/permissions 来源；未知项保持 incomplete | 不重复 BL31 同类扫描；不做 canary；不启用 DMA；不放宽 32 KiB；host build 不等于 hardware owner 闭合 |
 | **P2** 入口 MMU/cache（**2026-12-03 完成**） | 先只读打印 SCTLR，确认 M/C 位与 BL31 留下的映射窗口；仅在 P1 已批准的独立 scratch 范围内做 cache 行为测试 | SCTLR 的 M/C 位取值确定且两次冷启动一致；scratch 写后回读及必要的受控 invalidate/clean 对照能解释 cache 命中与直通 | 不在这一步 install 自己的 MMU，不改 vendor BL31；不复用执行区或未经 P1 批准的地址 |
 | **P3** SDC0 只读 + 身份比对 | BL33 内只读初始化 SDC0，读取 CID/CSD 并验证目标数据分区中的已知字节 | CID/CSD 与 RG34XX 板级 profile 一致；实际 FAT32 载荷文件通过长度及双 CRC 校验，可作为比原定 LBA16 单点读取更贴近产品的只读数据路径证据。无需为形式重复单独读取 LBA16 capsule | 不发写命令、不写卡；DMA 读必须先声明并单独评估 |
 | **P4** 二级装载与运行时入口（架构分界） | BL33 保持为不超过 32 KiB 的最小 shim；从固定 FAT32 boot 分区读取 `lk-payload.bin` 到独立第二级窗口，校验后跳转。完整 LK/H700 runtime、Rust 前端和模拟器核心不得塞入 BL33 slot | payload 版本标识、双 CRC、fail-closed 跳转和长时服务已在此前测试镜像上实测；性能门仍要求 **4 MiB 冷启动加载 ≤ 1.5 s、读速保底 ≥ 3 MB/s（目标 ≥ 15 MB/s）、AArch32 CRC32 ≥ 50 MB/s**。目标窗口属性必须明确为 Normal-cacheable，或通过单独设计评审证明 uncached 路径满足性能与指令一致性要求。DMA 仅在 ownership/cache 守卫全绿且实测 ≥ PIO + 30% 后才可切换（见 [载荷加载预算](h700-payload-load-budget-20261204.md)） | 校验未通过不得跳转；shim 内不做文件系统写；不以扩大 32 KiB slot 解决链接超限 |
@@ -62,17 +62,19 @@ P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推�
 
 ### 2026-12-07 direct-SPL host 收敛顺序
 
-当前执行细节和精确 CI 证据统一见 [H700 最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。后续按以下顺序推进，不要求设备操作：
+已完成的 host 项：P0a patch/CI 一致性；P1 caller CFG；P1a `send_cmd` callback 唯一目标；P2 同 workflow shim→TOC→SPL；P3a recovery mapping；P3b stage 属性字段；P4 generation drift lock；P5 source identity 记录；P6 定向 CI 矩阵。各项的范围和证据见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [H700 最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
-1. **P0a — patch/CI 一致性：** 修复 synthetic patch workflow 中过期的 `found==13` 条件；移除旧 inline ERET 死代码；补齐 direct SPL workflow 的 stub/adapter path triggers；把 `.config`、toolchain、TOC/Boot0 输入哈希纳入 artifact。
-2. **P1a — MMC caller dataflow：** 从真实 SPL `.config` 和链接对象追踪 `mmc_bread → mmc_read_blocks → mmc_send_cmd → sunxi host ops`，解析 TOC read 可达的回调目标。vendor caller CFG 通过不等于整条 MMC 路径无间接边。
-3. **P2 — 一体化项目 payload pipeline：** 在同一 CI workflow 内构建 32 KiB shim、替换 stock TOC1 `u-boot` item、验证 entry/vector/SHA，再把同一个 `toc-project.bin` 传给 direct SPL build；输出 package FNV 与所有 artifact hashes 的总 manifest。
-4. **P3a/P3b — recovery 与 memory contract：** 基于正式 capsule/update-flow 语义做 attempt pair/ack/generation/reset fault injection；同步收敛 Boot0/SPL2/SPL/TOC/BL33/second-stage owner 与生命周期。未知值必须保持 UNKNOWN。
-5. **P4 — generation provenance：** 对真实 deployed marker 与 rebuild manifest 建立来源锁，定位两者差异，不通过生成新 generation 绕过 mismatch。
-6. **P5 — MMC source：** 精确匹配 kernel Build ID 对应的 `sunxi-mmc` 源码和配置；匹配前 DMA disabled。
-7. **P6 — 定向 CI：** 只按变更 paths 运行 direct SPL、patch、A32、minimal link、payload binding、P3、generation、MMC workflows。docs-only HEAD 不得表述为全量 CI 已通过。
+后续只推进未闭合项：
 
-**设备边界：** 以上仅为 source/host/CI。任何写卡、FEL/MMIO/SMC/PSCI、RTC/GP/WDT 写入、DMA 与 payload execution 均须精确 artifact、介质、观测方案、恢复路径和新的单次明确授权。P0/P1/P2 host 通过不代表 memory owner 获批或 Milestone A 完成。
+1. **P1a-2 — MMC helper CFG：** 逐项审 `sunxi_mmc_send_cmd_common()` 的寄存器序列、AHB/FIFO、timeout/stop/reset/error paths；unknown indirect edge 保持 incomplete。
+2. **P2a — manifest provenance：** 增加 Boot0 SHA、TOC FNV、item offset/size、build pins/args；归档 `toc-project.bin` 并验证 SPL builder 消费的包与 binding manifest 一致。
+3. **P3b — memory owner 与 payload window：** 收敛 Boot0/SPL2/SPL/TOC/BL33/second-stage 的范围和属性；解决目前 2 MiB stage window 与 4 MiB payload 目标的差异。owner 未闭合前不做 canary。
+4. **P3a — host recovery fault injection：** 扩展 capsule decode、attempt pair/ack、generation 与 commit interruption 测试；仅使用 host model，不接入任何 RTC/GP/WDT 写入。
+5. **P4 — generation drift：** 找出设备 marker 与 rebuild generation 的具体输入差异，不重生成、不部署。
+6. **P5 — MMC source/performance：** 精确匹配 Linux 4.9.170 #19 source/config；此前 DMA disabled，保持 PIO。
+7. **P6 — targeted CI：** 仅运行受变更 paths 影响的 workflow；docs-only 修改不重跑完整矩阵。
+
+**停止条件：** 任一 memory owner、source provenance 或 callback 仍为 unknown，相关 gate 就保持 incomplete；任何硬件写入、DMA 或 payload execution 均需新的精确授权。
 
 ## Milestone B — H700 平台运行时
 
