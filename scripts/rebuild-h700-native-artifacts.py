@@ -36,16 +36,19 @@ def main(argv):
     args = parser.parse_args(argv)
 
     root = Path(args.baseos).resolve()
+    boot_prefix = Path(args.boot_prefix).resolve()
+    package = Path(args.package).resolve() if args.package else None
+    output_root = Path(args.out).resolve()
     os.chdir(root)  # BaseOS tools resolve helpers relative to the checkout
     sys.path.insert(0, str(root / "tools"))
     target = args.target
     work = root / "work" / target
     work.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.boot_prefix, work / "boot-prefix.img")
+    shutil.copyfile(boot_prefix, work / "boot-prefix.img")
     boot_gzip = work / "boot-gzip"
     boot_gzip.mkdir(exist_ok=True)
-    if args.package:
-        shutil.copyfile(args.package, boot_gzip / "boot-package.bin")
+    if package:
+        shutil.copyfile(package, boot_gzip / "boot-package.bin")
     else:
         kernel_gzip = load("rebuild_kernel_gzip", root / "tools/kernel_gzip.py")
         kernel_gzip.prepare(target, work / "boot-prefix.img", boot_gzip)
@@ -57,7 +60,7 @@ def main(argv):
                  root / "experiments/h700-boot-speed/native/verify-fleet.py")
     provenance, data = fleet.prepared_inputs(target, contract)
 
-    inventory = Path(args.out).resolve() / "inventory"
+    inventory = output_root / "inventory"
     inventory.mkdir(parents=True, exist_ok=True)
     for name, blob in data.items():
         (inventory / name).write_bytes(blob)
@@ -67,7 +70,7 @@ def main(argv):
 
     native = load("rebuild_native",
                   root / "experiments/h700-boot-speed/native/build.py")
-    output = Path(args.out).resolve() / "native"
+    output = output_root / "native"
     native.build(target, inventory, output)
 
     print("native artefacts:")
