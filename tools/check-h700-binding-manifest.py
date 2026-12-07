@@ -152,7 +152,7 @@ def main(argv):
     if errors:
         for message in errors:
             print("error: %s" % message, file=sys.stderr)
-        return 3 if any("differs" in e for e in errors) else 2
+        return 3 if any(("differs" in e) or ("carry" in e) for e in errors) else 2
 
     print("recomputed %d hashes, toc fnv 0x%08x"
           % (len(computed), manifest["toc_project_fnv"]))
