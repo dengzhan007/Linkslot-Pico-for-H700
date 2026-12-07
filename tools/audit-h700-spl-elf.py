@@ -148,6 +148,7 @@ def branch_target(insn):
 
 
 def cfg_checks(insns, by_addr, entry, symbols):
+    index = {insn.address: i for i, insn in enumerate(insns)}
     def successors(insn):
         nxt = insn.address + insn.size
         mnemonic = insn.mnemonic
@@ -188,8 +189,12 @@ def cfg_checks(insns, by_addr, entry, symbols):
                     vendor_calls.append(address)
             if insn.mnemonic in ("br", "blr"):
                 if nearest(symbols, address) == "baseos_vendor_handoff":
-                    vendor_indirect.append("%s %s %s" % (
-                        hex(address), insn.mnemonic, insn.op_str))
+                    i = index.get(address, 0)
+                    context = " ; ".join(
+                        "%s %s" % (prev.mnemonic, prev.op_str)
+                        for prev in insns[max(0, i - 4):i])
+                    vendor_indirect.append("%s %s %s | %s" % (
+                        hex(address), insn.mnemonic, insn.op_str, context))
         if vendor_calls:
             vendor_indirect = [entry for entry in vendor_indirect
                                if int(entry.split()[0], 0) < vendor_calls[0]]
