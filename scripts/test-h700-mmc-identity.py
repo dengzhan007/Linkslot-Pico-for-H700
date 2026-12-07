@@ -36,7 +36,7 @@ def main():
             print("FAIL: %s %s" % (name, detail))
             failures.append(name)
 
-    expect("unmatched source is incomplete", run(base).returncode == 5)
+    expect("an unmatched or candidate source is incomplete", run(base).returncode == 5)
 
     matched = json.loads(json.dumps(base))
     matched["source"] = {
@@ -66,6 +66,14 @@ def main():
     nocommit["source"]["commit"] = None
     expect("matched without commit is rejected", run(nocommit).returncode == 3)
 
+    wrong_literal = json.loads(json.dumps(base))
+    wrong_literal["source"]["candidate"]["literal"] = "v3.35"
+    expect("a candidate literal must match the driver version",
+           run(wrong_literal).returncode == 3)
+
+    no_blob = json.loads(json.dumps(base))
+    del no_blob["source"]["candidate"]["blob"]
+    expect("a candidate needs a blob hash", run(no_blob).returncode == 3)
     status = json.loads(json.dumps(base))
     status["source"]["status"] = "probably"
     expect("unknown source status is rejected", run(status).returncode == 3)

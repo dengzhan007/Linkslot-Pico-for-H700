@@ -1,6 +1,6 @@
 {
   "schema": "h700-mmc-identity/v1",
-  "comment": "Device-observed MMC identity. Source status 'unmatched' keeps the contract incomplete and DMA disabled.",
+  "comment": "Device-observed MMC identity. Any status other than 'matched' (including 'candidate') keeps the contract incomplete and DMA disabled.",
   "kernel": {
     "release": "4.9.170",
     "build": "#19",
@@ -16,9 +16,18 @@
     "evidence": "reports/rg34xx-inventory-20261202/dmesg-hardware-lines.txt"
   },
   "source": {
-    "status": "unmatched",
+    "status": "candidate",
     "commit": null,
-    "reason": "no public source matched the observed version string",
+    "reason": "a public tree carries the exact driver revision string; it is not yet proven to be the build that produced the device kernel",
+    "candidate": {
+      "repo": "lineage-on-allwinner/android_kernel_allwinner_4.9",
+      "commit": "c326b8698bdb2a2620de539f57ffecc5488b5925",
+      "blob": "022810ef7f0974c5cf39fe60bbb5f27fa5d8ba5a",
+      "path": "drivers/mmc/host/sunxi-mmc.h",
+      "line": "#define DRIVER_RIVISION \"v3.35 2019-12-11 14:29\"",
+      "literal": "v3.35 2019-12-11 14:29",
+      "note": "vendor driver family: IDMAC uses SDXC_IDMAC_*/SUNXI_DES_SIZE_SDMMC*, not the mainline sun50i_a64_cfg contract"
+    },
     "search_attempts": [
       {
         "date": "2026-12-07",

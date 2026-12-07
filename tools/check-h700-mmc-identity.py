@@ -55,13 +55,24 @@ def main(argv):
 
     status = source.get("status")
     commit = source.get("commit")
-    if status not in ("matched", "unmatched"):
-        errors.append("source status must be matched or unmatched")
+    if status not in ("matched", "candidate", "unmatched"):
+        errors.append("source status must be matched, candidate or unmatched")
     elif status == "matched":
         if not BUILD_ID.match(str(commit or "")):
             errors.append("matched source needs a 40-hex commit")
         if not source.get("evidence"):
             errors.append("matched source needs evidence")
+    elif status == "candidate":
+        cand = source.get("candidate") or {}
+        if not BUILD_ID.match(str(cand.get("commit") or "")):
+            errors.append("candidate needs a 40-hex commit")
+        if not BUILD_ID.match(str(cand.get("blob") or "")):
+            errors.append("candidate needs a 40-hex blob")
+        for field in ("repo", "path", "literal"):
+            if not cand.get(field):
+                errors.append("candidate needs %s" % field)
+        if cand.get("literal") != driver.get("version"):
+            errors.append("candidate literal must equal the observed version")
     if policy.get("dma_allowed") is not False:
         errors.append("dma_allowed must stay false")
     if policy.get("memory_layout_approved") is not False:
