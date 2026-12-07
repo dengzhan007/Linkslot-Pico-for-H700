@@ -1,7 +1,7 @@
 # BaseOS 上游相关性与实机前 host-only 工作计划（2026-12-07）
 
 **目标仓库：** `dengzhan007/Linkslot-Pico-for-H700`  
-**目标分支 HEAD：** `5f6d742fc9b7704dc0826219917ec94234eb072e`  
+**目标分支审计代码 HEAD：** `824152b69c38723a4bc3d057bfd672689b586f54`  
 **上游：** `pvaibhav/BaseOS`  
 **结论：** 有可利用的 H700 研究资料与验证方法，但没有应直接合并到本项目的 BaseOS 运行时或启动链代码。上游工作主要服务于 Linux / mainline Linux 交接；本项目仍以裸机 LK + Rust `no_std` Linkslot 为目标。
 
@@ -31,30 +31,33 @@
 
 ## 3. 本仓库最新状态
 
-- 当前 HEAD：`5f6d742fc9b7704dc0826219917ec94234eb072e`，最新改动集中于 BL31 extent 静态控制流分析与五条间接边的来源分类。
-- [BL31 static memory audit #650](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47730878701) / run `47730878701`：success。成功表示 audit 程序、匹配输入身份与 host 测试按预期运行；分析结果仍是 `incomplete`，并非 P1 通过。
-- 匹配 monitor：107,216 B，SHA-256 `676bc020…`；可达 1,849 条指令，extent memory findings=0、地址 getter materialization=1、未解析运行期间接边=5、decode gaps=0。五条边的目标来自 BSS 函数指针、参数跳转表、上下文/返回寄存器或结构体成员；仅靠立即数和常量表分析无法闭合。
-- 已有 host 产物：H616-family IDMAC descriptor builder/golden tests、独立 32 KiB shim 与第二级构建、4 MiB GPT/FAT32 碎片链 fixture、分段计量、初始 memory-range manifest、generation lock 校验。它们各自的设备匹配与硅片边界仍按对应专题文档处理。
+- 当前审计代码 HEAD：`824152b69c38723a4bc3d057bfd672689b586f54`；该代码提交之后新增了 SPL direct-boot candidate 与真实 loader fixture 集成。
+- **RG34XX BL31 static memory audit #651 / run [47732759767](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47732759767) @ `a461e6b5a1ca9f2c660700a837cc4cfaa05ea3a8`：** workflow success；匹配 monitor 107,216 B、SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`，1,849 reachable、0 extent findings、1 getter、5 indirect unknown、0 decode gaps，B2 结果 `incomplete`，P1 未闭合。
+- 替代 handoff 分析不再推荐继续堆叠 BL31 静态分析；当前优先评估 pinned SPL 直启并跳过 BL31。BaseOS SPL pin 为 `cbe253a43f46cf551cc9a6c79a84015bde3686cf`；现有文本 scanner 仅是源码初筛，下一步必须使用真实链接 SPL ELF/map/objdump/CFG。
+- AArch32 entry stub 当前写 `SCR_EL3=0x1`；Cortex-A53 TRM 的 SCR_EL3 [5:4] 为 RES1，目标 MIDR/Revision 尚需精确核对。入口 stack/MMU/cache/VBAR/timer/GIC/watchdog 状态也未形成完整 ledger。
+- **H700 4 MiB FAT32 host fixture #3 / run [47738314003](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738314003) @ `824152b69c38723a4bc3d057bfd672689b586f54`：** success；fixture 已通过真实 shim loader，不再列为待接入生产 loader 的任务。
+- H616-family IDMAC golden tests、generation lock、memory manifest 与计量工具仍按各自证据范围使用；这些 host 产物不改变设备资格门。
 
 ## 4. 下一步不需要实机的工作
 
-优先完成能为 Milestone A 降低硬阻断的工作；P4 和载体工作可并行，但不能替代 P1。
+按最新 P1 判断，host/source/CI 实施顺序如下；详细通过/停止判据见 [H700 最新启动链审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
 | 顺序 | 工作 | 具体执行 | 验收与停止条件 |
 |---|---|---|---|
-| 1 | **P1-B2：BL31 间接边数据流分析** | 以固定 monitor SHA 为输入，追踪五个调用点的 caller 参数、BSS/结构体初始化写入、函数返回值、dispatch table 和上下文来源；增加 AArch64 指令/内存状态分析，输出每条边的目标集合与证据链 | 每个目标都必须有有界、完整来源；未知内存写入、外部状态或未建模指令均 fail-closed。新增合成测试覆盖 BSS、表项、函数指针、返回结构体和未知写入。若数据流无法静态闭合，明确结论为 INCOMPLETE，转做替代 handoff 可行性分析，不继续重复同类扫描 |
-| 2 | **恢复 Linux 4.9.170 #19 MMC 驱动身份** | 仅从已有报告、固件/内核工件、模块元数据、符号和已存档源码追踪精确 kernel build/source fingerprint；与 `sunxi_mmc_cfg`、descriptor shift、DMA/cache/barrier 路径比对 | 必须把具体 source revision / binary identity / 配置联系起来。无法精确匹配就记录缺失并维持 DMA disabled；Linux 主线 H616 和 RG SP U-Boot 均只能作为 family 对照 |
-| 3 | **测试载体协议可重复构建与拒绝路径** | 在 host 上对正式 generation/capsule builder 做 clean rebuild、源 hash 冻结和产物 compare；覆盖 generation mismatch、vendor resume、native attempt pair、Linux ack 缺失/存在、损坏/部分写入模型 | 只生成/验证文件和状态机，不施加 RTC/GP/WDT/MMIO 写入，不伪造 generation，不改变当前 source lock；产物不能标记 durable-install 或 hardware-qualified |
-| 4 | **4 MiB FAT32 fixture 接入生产 loader 路径** | 现有 fixture 已验证 4 MiB 碎片 FAT32 与 64 KiB 分块；下一步检查测试是否真正调用 shim 的生产 loader/plan/read 接口，补齐 GPT absolute LBA、64 B header、分块 CRC、簇链错误与 staging 边界的端到端组合用例 | 不能只测试独立 FAT adapter 或自造算法；测试必须复用生产解析/加载代码。2 MiB 窗口整体装入 4 MiB 必须拒绝；分块模型仅证明软件算法，不批准真实 DRAM 地址 |
-| 5 | **扩展第二级 memory manifest** | 在已有 `config/h700-memory-ranges.json` 和 `tools/h700-memory-contract.py` 基础上，核对 ELF 的 text/rodata/data/BSS、stack、heap、page tables、payload/staging、descriptor 与 DMA buffer 是否全部入账；为 owner、memory type、cacheability、execution 权限和来源增加显式 UNKNOWN/证据字段 | 重叠、越窗、缺字段、未 pinned 或 UNKNOWN owner 一律拒绝；`memory_layout_approved` 永远由独立证据门控，host manifest 通过不能置 true |
-| 6 | **AArch32 计量工具补强** | 对现有 CNTPCT read/CRC/other 分段计量做 A32 反汇编/交叉编译核验；补计数回绕、零长度、缺失标签、分段总和和扇区一致性的 host 测试 | 只验计量代码和解析器；x86/Unicorn 结果不作为 Cortex-A53 实际吞吐结论，真实速率保留到获批实机测试 |
+| 1 | **修正 EL3→AArch32 SCR 与入口契约** | 先锁定 H700 CPU MIDR/Revision 与 Cortex-A53 TRM；根据 RES1/RES0 重推 SCR_EL3；同步 header、assembly、tests、checker、manifest | 当前 `0x1` 不合格；`0x31` 仅为候选。CPU 身份或寄存器依据不明即停止，不猜常量 |
+| 2 | **完成 A32 初始状态 ledger / stackless prologue** | 核对 SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 和寄存器 ABI；SP 初始化前无栈依赖，mapping 未知前无 UART/MMIO | 每项有来源、初态和初始化策略；未知项明确 UNKNOWN，不依赖 BL31 继承状态 |
+| 3 | **真实 SPL ELF/map/CFG 审计** | 对固定 SPL pin 做可复现 host build，在 payload preload/verify 后替换 monitor handoff；验证唯一最终入口、间接边、状态设置、watchdog 和 stock fallback | 使用真实链接产物而不是 regex 文本扫描；未知分支/解码缺口 fail-closed；SPL code < `0x2c000`、BSS < `0x34000` |
+| 4 | **payload / memory / recovery host 状态机** | 统一 loader、payload、stack、BSS、vectors、staging、descriptor memory manifest；覆盖 generation/native attempt pair/ack/vendor_resume、失败恢复和 watchdog 交接 | 不写 RTC/GP/WDT，不伪造 generation；unknown owner 拒绝；候选不标记可安装 |
+| 5 | **修复 32 KiB build CI** | P3 hardware-opt-in 超限变体改为预期拒绝测试，或把服务移到二级构建 | 保持 32 KiB 不放宽；Rust workflow 不得因预期 size rejection 而跳过无关检查 |
+| 6 | **MMC source identity / DMA** | 尝试恢复现场 Linux 4.9.170 #19 精确 driver fingerprint 和配置 | 未精确匹配前 DMA disabled；此项不阻塞使用 SPL native preload 做 host feasibility |
+| 7 | **既有 4 MiB loader fixture 只补具体缺口** | 生产 loader 集成已完成；只在发现新的 absolute LBA/header/CRC/fragment/staging/error edge 时补测试 | 不重复基础 fixture；host 结果不批准实际 DRAM 窗口或硅片性能 |
 
 ### 依赖与并行
 
-- 第 1 项是 A 阶段最优先事项；其结果决定当前 BL33 extent 的静态软件访问路径是否还能证明。
-- 第 2、3 项相互独立，可并行；第 2 项若无法恢复精确驱动，不要为了“让 DMA 可用”猜测配置。
-- 第 4、5、6 项可在 host/CI 并行推进，但都不改变 P1 或内存 owner 门。
-- 上游 BaseOS 只作为只读参考；没有必要为了 PanVK 或 mainline Linux helper 新建移植分支。
+- 第 1 项是入口修正的前置条件；第 2 项紧随其后。
+- 第 3 项依赖 A32 entry contract 与最小状态 ledger 已审定；真实 ELF 构建可提前准备，但不得把未定案 stub 链入候选 payload。
+- 第 4、5 项可并行；第 6、7 项为低优先级独立工作。
+- 上游 BaseOS 只作为只读参考，不整套合并 PanVK、mainline Linux helper 或 RG SP 参数。
 
 ## 5. 安全与范围边界
 
