@@ -39,6 +39,16 @@ jobs:
             cbe253a43f46cf551cc9a6c79a84015bde3686cf
           git -C .ci/baseos checkout FETCH_HEAD
 
+      - name: Provide the pinned U-Boot archive to the native build
+        run: |
+          set -euo pipefail
+          mkdir -p .ci/baseos/work/h700-loader/mainline
+          curl --fail --location --silent --show-error \
+            -o .ci/baseos/work/h700-loader/mainline/u-boot-v2026.10.tar.gz \
+            "https://github.com/u-boot/u-boot/archive/refs/tags/v2026.10.tar.gz"
+          echo "f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739  .ci/baseos/work/h700-loader/mainline/u-boot-v2026.10.tar.gz" \
+            | sha256sum -c -
+
       - name: Fetch and verify the prepared bundle
         run: |
           set -euo pipefail
