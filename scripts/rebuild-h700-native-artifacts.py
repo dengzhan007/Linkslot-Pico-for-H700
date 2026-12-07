@@ -35,6 +35,7 @@ def main(argv):
     args = parser.parse_args(argv)
 
     root = Path(args.baseos).resolve()
+    sys.path.insert(0, str(root / "tools"))
     target = args.target
     work = root / "work" / target
     work.mkdir(parents=True, exist_ok=True)
