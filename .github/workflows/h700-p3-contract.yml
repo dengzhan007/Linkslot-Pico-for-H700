@@ -14,6 +14,9 @@ on:
       - "platform/h700/boot/h700_boot_sequence.c"
       - "platform/h700/boot/h700_boot_sequence.h"
       - "platform/h700/boot/tests/h700_boot_sequence_test.c"
+      - "platform/h700/boot/h700_recovery_policy.c"
+      - "platform/h700/boot/h700_recovery_policy.h"
+      - "platform/h700/boot/tests/h700_recovery_policy_test.c"
       - "tools/check-h700-boot-memory.py"
       - "tools/check-h700-watchdog-ownership.py"
       - "tools/check-h700-stage-map.py"
@@ -37,6 +40,12 @@ jobs:
             platform/h700/boot/h700_boot_sequence.c \
             -o /tmp/h700-boot-sequence-test
           /tmp/h700-boot-sequence-test
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/boot \
+            platform/h700/boot/tests/h700_recovery_policy_test.c \
+            platform/h700/boot/h700_recovery_policy.c \
+            -o /tmp/h700-recovery-policy-test
+          /tmp/h700-recovery-policy-test
 
       - name: Check the memory manifest
         run: |
