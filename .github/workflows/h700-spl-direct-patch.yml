@@ -1,0 +1,72 @@
+name: H700 SPL direct patch
+
+# Applies the direct-handoff patch to the pinned BaseOS SPL source in a
+# synthetic U-Boot tree and checks the insertion point. This validates patch
+# mechanics only; it does not build or run the SPL.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/patch-h700-spl-direct.py"
+      - "platform/h700/boot/shim/h700_spl_direct_handoff.c"
+      - "platform/h700/boot/shim/h700_a32_entry.S"
+      - ".github/workflows/h700-spl-direct-patch.yml"
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Clone the pinned BaseOS fork
+        run: |
+          set -euo pipefail
+          git init .ci/baseos
+          git -C .ci/baseos remote add origin \
+            https://github.com/dengzhan007/BaseOS-MultiFrontend.git
+          git -C .ci/baseos fetch --depth 1 origin \
+            cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          git -C .ci/baseos checkout FETCH_HEAD
+
+      - name: Build a synthetic SPL source tree
+        run: |
+          set -euo pipefail
+          arch=.ci/spl-tree/arch/arm/mach-sunxi
+          mkdir -p "$arch"
+          cp .ci/baseos/experiments/h700-boot-speed/spl/native-boot.c \
+            "$arch/baseos_vendor_handoff.c"
+          printf '# synthetic makefile\n' > "$arch/Makefile"
+
+      - name: Apply the patch and check the insertion point
+        run: |
+          set -euo pipefail
+          python3 scripts/patch-h700-spl-direct.py \
+            --uboot .ci/spl-tree --repo .
+          python3 scripts/patch-h700-spl-direct.py \
+            --uboot .ci/spl-tree --repo . --check
+          python3 - <<'PY'
+          import pathlib, sys
+          text = pathlib.Path(
+              ".ci/spl-tree/arch/arm/mach-sunxi/baseos_vendor_handoff.c"
+          ).read_text()
+          direct = text.index("baseos_direct_handoff(0x4a000000ul")
+          monitor = text.index("u8 *uboot = (void *)0x4a000000")
+          if direct > monitor:
+              sys.exit("direct call is not before the monitor/uboot writes")
+          if text.count("BASEOS_DIRECT_HANDOFF") != 1:
+              sys.exit("direct block is not unique")
+          makefile = pathlib.Path(
+              ".ci/spl-tree/arch/arm/mach-sunxi/Makefile").read_text()
+          if "h700_direct_handoff.o" not in makefile:
+              sys.exit("Makefile does not build the adapter")
+          print("patch placement and Makefile checks passed")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h700-spl-direct-patch
+          path: .ci/spl-tree/arch/arm/mach-sunxi/

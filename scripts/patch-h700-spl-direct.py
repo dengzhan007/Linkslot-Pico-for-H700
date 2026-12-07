@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Inject the direct-handoff call into the pinned BaseOS SPL tree.
+
+The insertion point is deliberately before the vendor monitor and U-Boot header
+writes: the direct path must not touch the 32 KiB BL33 slot or the monitor
+extent at all. After the payload has been loaded and verified, the SPL calls
+baseos_direct_handoff(entry, vbar) and never returns.
+
+This script edits a checkout; it does not build, flash or execute anything.
+"""
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+ANCHOR = "    baseos_checkpoint(card, 32);\n"
+MARK = "BASEOS_DIRECT_HANDOFF"
+
+INSERT = """\
+#ifdef {mark}
+    /* Direct boot: payload is already loaded and verified. Skip the vendor
+     * monitor/U-Boot header writes and start the AArch32 payload at EL3. */
+    extern void baseos_direct_handoff(unsigned long entry, unsigned long vbar);
+    baseos_direct_handoff({entry}ul, {vbar}ul);
+    for (;;)
+        ;
+#endif
+""".format(mark=MARK, entry="{entry}", vbar="{vbar}")
+
+MAKEFILE_LINE = (
+    "\nifdef CONFIG_XPL_BUILD\n"
+    "obj-y += h700_direct_handoff.o h700_direct_entry.o\n"
+    "endif\n"
+)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--uboot", required=True)
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--entry", default="0x4a000000")
+    parser.add_argument("--vbar", default="0x4a001000")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+
+    root = Path(args.uboot).resolve()
+    repo = Path(args.repo).resolve()
+    arch = root / "arch/arm/mach-sunxi"
+    source = arch / "baseos_vendor_handoff.c"
+
+    for path in (arch, source):
+        if not path.exists():
+            print("error: missing %s" % path, file=sys.stderr)
+            return 2
+
+    if args.check:
+        text = source.read_text(encoding="utf-8")
+        ok = MARK in text and "baseos_direct_handoff(" in text
+        print("direct patch present: %s" % ok)
+        return 0 if ok else 5
+
+    text = source.read_text(encoding="utf-8")
+    if text.count(ANCHOR) != 1:
+        print("error: anchor count is %d" % text.count(ANCHOR), file=sys.stderr)
+        return 3
+    if MARK not in text:
+        block = INSERT.replace("{entry}", args.entry).replace(
+            "{vbar}", args.vbar)
+        text = text.replace(ANCHOR, ANCHOR + block, 1)
+        source.write_text(text, encoding="utf-8")
+
+    shutil.copyfile(repo / "platform/h700/boot/shim/h700_a32_entry.S",
+                    arch / "h700_direct_entry.S")
+    shutil.copyfile(repo / "platform/h700/boot/shim/h700_spl_direct_handoff.c",
+                    arch / "h700_direct_handoff.c")
+
+    makefile = arch / "Makefile"
+    body = makefile.read_text(encoding="utf-8")
+    if "h700_direct_handoff.o" not in body:
+        makefile.write_text(body + MAKEFILE_LINE, encoding="utf-8")
+
+    print("patched %s (entry=%s vbar=%s)" % (source, args.entry, args.vbar))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
