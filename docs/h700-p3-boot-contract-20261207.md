@@ -106,3 +106,21 @@ python3 scripts/test-h700-p3-contract.py
 CI：`h700-p3-contract` run `47776061153` @ `04896944`，编译/状态机测试、memory manifest、watchdog 契约与变异测试全部 success。
 
 边界：`measured` 仍为 false，预算仍是策略值；真实复位窗口需要授权采集。
+
+## 7. Direct memory map 扩展（2026-12-07）
+
+`config/h700-boot-memory.json` 新增 `direct_window`（`0x40000000 + 0x10000000`）和三个区域：
+
+| 区域 | 范围 | owner | 来源 |
+|---|---|---|---|
+| `toc-package` | `0x42e00000 + 0x140000` | `spl` | `vendor-handoff.c:41` |
+| `dtbo-image` | `0x4a100000 + 0x920` | `unknown` | `vendor-handoff.c:55` |
+| `dtb-image` | `0x4a200000 + 0x23400` | `unknown` | `vendor-handoff.c:56` |
+
+`tools/check-h700-boot-memory.py` 现在按 `container: direct-map` 校验 direct 区域边界；非 direct 区域仍按 second-stage window 校验。
+
+结果：checker 仍返回 `INCOMPLETE`，因为 `dtbo-image`/`dtb-image` 的 owner 未证明，且 payload 区域仍是 image-relative；这是预期 fail-closed，不是批准。
+
+CI：`h700-p3-contract` run `47776531364` @ `8ec13175`，状态机、memory manifest、watchdog 契约与变异测试全部 success。
+
+边界：direct 路径仍会把 dtbo/dtb 复制到 `0x4a100000`/`0x4a200000`；项目 shim 当前不消费它们，owner 未证明。后续要么证明 owner，要么在 direct 分支显式跳过这两次复制。
