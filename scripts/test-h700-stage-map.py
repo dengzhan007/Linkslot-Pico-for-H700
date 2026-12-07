@@ -78,6 +78,27 @@ def main():
     filestage["stages"][0].pop("file_offset")
     expect("file stage without offset is rejected", run(filestage).returncode == 3)
 
+    oversized = json.loads(json.dumps(base))
+    oversized["payload_target_status"] = "supported"
+    expect("a 4 MiB target cannot be called supported",
+           run(oversized).returncode == 3)
+
+    no_reason = json.loads(json.dumps(base))
+    no_reason["payload_target_blocker"] = ""
+    expect("a blocked target needs a reason",
+           run(no_reason).returncode == 3)
+
+    fake_runtime = json.loads(json.dumps(base))
+    for stage in fake_runtime["stages"]:
+        if stage["name"] == "boot0-code":
+            stage["base"] = "0x20000"
+    expect("a file stage cannot claim a runtime range",
+           run(fake_runtime).returncode == 3)
+
+    window_drift = json.loads(json.dumps(base))
+    window_drift["payload_window"]["bytes"] = "0x400000"
+    expect("the window must match its stage",
+           run(window_drift).returncode == 3)
     if failures:
         print("FAILED: %s" % ", ".join(failures))
         return 1

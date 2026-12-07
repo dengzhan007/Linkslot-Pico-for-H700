@@ -68,6 +68,10 @@ def check(manifest):
         if stage.get("kind") == "file":
             if "file_offset" not in stage:
                 errors.append("%s: file stage needs file_offset" % name)
+            for banned in ("base", "bytes", "entry"):
+                if banned in stage:
+                    errors.append(
+                        "%s: a file stage cannot declare runtime %s" % (name, banned))
             continue
 
         if "base" not in stage or "bytes" not in stage:
@@ -97,6 +101,35 @@ def check(manifest):
     for earlier, later in zip(loads, loads[1:]):
         if earlier["base"] + earlier["bytes"] > later["base"]:
             errors.append("%s overlaps %s" % (earlier["name"], later["name"]))
+
+    window = manifest.get("payload_window")
+    if not isinstance(window, dict):
+        errors.append("missing payload_window")
+    else:
+        wbase = to_int(window.get("base"), "payload_window.base")
+        wbytes = to_int(window.get("bytes"), "payload_window.bytes")
+        wstage = window.get("stage")
+        match = [s for s in (manifest.get("stages") or [])
+                 if s.get("name") == wstage]
+        if not match:
+            errors.append("payload_window.stage %r is not a stage" % wstage)
+        elif (to_int(match[0].get("base"), wstage + ".base") != wbase
+              or to_int(match[0].get("bytes"), wstage + ".bytes") != wbytes):
+            errors.append("payload_window disagrees with stage %r" % wstage)
+        target = manifest.get("payload_target_bytes")
+        if target is None:
+            errors.append("missing payload_target_bytes")
+        else:
+            want = to_int(target, "payload_target_bytes")
+            status = manifest.get("payload_target_status")
+            if status not in ("supported", "blocked"):
+                errors.append("bad payload_target_status %r" % status)
+            elif want > wbytes and status != "blocked":
+                errors.append(
+                    "a %d-byte target exceeds the %d-byte window and is not blocked"
+                    % (want, wbytes))
+            elif status == "blocked" and not manifest.get("payload_target_blocker"):
+                errors.append("a blocked payload target needs a blocker reason")
 
     if manifest.get("memory_layout_approved") is not False:
         errors.append("memory_layout_approved must stay false")

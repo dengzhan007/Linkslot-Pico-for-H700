@@ -1,6 +1,15 @@
 {
-  "schema": "h700-stage-map/v2",
-  "comment": "Static aggregation only. 'unknown' confidence, owner, cacheability or permissions keep the map incomplete; nothing here approves memory.",
+  "schema": "h700-stage-map/v3",
+  "comment": "Static aggregation only. 'unknown' confidence, owner, cacheability or permissions keep the map incomplete; nothing here approves memory. A file stage never carries a runtime range.",
+  "payload_window": {
+    "base": "0x50000000",
+    "bytes": "0x200000",
+    "stage": "second-stage",
+    "source": "h700-second-stage manifest"
+  },
+  "payload_target_bytes": "0x400000",
+  "payload_target_status": "blocked",
+  "payload_target_blocker": "the current contract provides one 2 MiB window; a 4 MiB payload needs a new window strategy that is neither proven nor approved",
   "stages": [
     {
       "name": "boot0-code",
