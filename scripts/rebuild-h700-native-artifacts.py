@@ -13,6 +13,7 @@ no payload is executed.
 import argparse
 import importlib.util
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -35,6 +36,7 @@ def main(argv):
     args = parser.parse_args(argv)
 
     root = Path(args.baseos).resolve()
+    os.chdir(root)  # BaseOS tools resolve helpers relative to the checkout
     sys.path.insert(0, str(root / "tools"))
     target = args.target
     work = root / "work" / target
