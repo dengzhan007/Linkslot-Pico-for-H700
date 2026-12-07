@@ -52,7 +52,7 @@ FUNC_ANCHOR = "int baseos_vendor_handoff(struct blk_desc *card, u32 *result, con
 
 DIRECT_DEF = """\
 #ifdef BASEOS_DIRECT_HANDOFF
-__attribute__((noinline, used)) void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
+__attribute__((noinline)) void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
 {
     __asm__ volatile(
         "msr vbar_el1, %1\\n"
