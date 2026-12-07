@@ -19,6 +19,19 @@ __attribute__((weak)) void h700_shim_boot_observe(uint32_t kind, uint32_t comput
     (void)expected;
 }
 
+/*
+ * Optional phase brackets for the load meter. The shim backend overrides these
+ * to time CRC separately from the card reads; every other link keeps the no-op
+ * definition, so the loader stays testable on its own.
+ */
+__attribute__((weak)) void h700_shim_meter_crc_begin(void)
+{
+}
+
+__attribute__((weak)) void h700_shim_meter_crc_end(void)
+{
+}
+
 static uint32_t h700_shim_read_le32(const uint8_t *bytes)
 {
     return (uint32_t)bytes[0] |
@@ -150,7 +163,9 @@ enum h700_shim_result h700_shim_load_and_jump(
 
     /* The header CRC covers the header with its own field zeroed. */
     h700_shim_write_le32(raw + 28u, 0u);
+    h700_shim_meter_crc_begin();
     header_crc = h700_shim_crc32(0u, raw, H700_SHIM_HEADER_SIZE);
+    h700_shim_meter_crc_end();
     if (report != 0)
         report->header_crc32 = header_crc;
     h700_shim_boot_observe(H700_SHIM_OBSERVE_HEADER_CRC, header_crc,
@@ -172,7 +187,9 @@ enum h700_shim_result h700_shim_load_and_jump(
         if (source->read_at(source->context, H700_SHIM_HEADER_SIZE + offset,
                             window->destination + offset, chunk) != 0)
             return H700_SHIM_READ_FAILED;
+        h700_shim_meter_crc_begin();
         crc = h700_shim_crc32(crc, window->destination + offset, chunk);
+        h700_shim_meter_crc_end();
         offset += chunk;
     }
     if (report != 0) {

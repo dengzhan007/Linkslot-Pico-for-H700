@@ -1,0 +1,24 @@
+{
+  "schema": "h700-memory-ranges/v1",
+  "comment": "Declared ranges for the second stage. Owners marked unknown are NOT approved DRAM; the checker lists them and never flips memory_layout_approved.",
+  "ranges": [
+    {
+      "name": "bl33",
+      "base": "0x4a000000",
+      "bytes": "0x8000",
+      "owner": "bl33"
+    },
+    {
+      "name": "staging",
+      "base": "0x50200000",
+      "bytes": "0x10000",
+      "owner": "unknown"
+    },
+    {
+      "name": "descriptor",
+      "base": "0x50300000",
+      "bytes": "0x1000",
+      "owner": "unknown"
+    }
+  ]
+}

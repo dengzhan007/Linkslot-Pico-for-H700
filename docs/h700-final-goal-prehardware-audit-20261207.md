@@ -109,6 +109,8 @@ P4 硅片测量（详见 [P4 验收现状](p4-acceptance-status-20261206.md)）�
 
 > **2026-12-07 后续（任务 2/3 第一轮）：** 任务 2 已落地独立构建入口 `scripts/build-h700-second-stage.sh` 与 ELF manifest 校验（入口/加载区间/窗口/BSS/栈/BL33 重叠/pin，`memory_layout_approved` 恒为 false）；任务 3 已落地真实 GPT/FAT32 4 MiB host fixture，覆盖碎片链、64 B 头 + 分块读、CRC、截断与坏簇 fail-closed，并显式区分分块与整体载入。两者均为 host/CI，未改变任何硬件门。记录见 [任务 2/3 记录](h700-prehardware-tasks-2-3-20261207.md)。
 
+> **2026-12-07 后续（任务 4/6 第一轮）：** 任务 4 已把加载预算拆成读 / CRC / other 三段（`h700_meter.h` + loader 括号 + 后端强覆盖），输出 `SHIM_LOAD_*_CNT` 并以 `parse-h700-meter-report.py` 机械校验三段和与扇区数；任务 6 已完成单一内存范围契约检查（重叠、窗口、BL33 尺寸、unknown owner），`memory_layout_approved` 仍恒 false。记录见 [任务 4/6 记录](h700-meter-memory-contract-20261207.md)。
+
 ### 建议的依赖关系
 
 - 任务 1 优先完成；在此之前不把 IDMAC 作为可用实现。

@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "h700_shim_boot.h"
+#include "h700_meter.h"
 #include "h700_shim_layout.h"
 #include "h700_shim_fat_source.h"
 #include "h700_sunxi_mmc_block_device.h"
@@ -211,6 +212,8 @@ static uint32_t g_ex_got, g_ex_len, g_ex_clus, g_ex_inclus, g_ex_cbytes, g_ex_re
 static uint32_t g_load_start;
 static uint32_t g_load_bytes;
 static uint32_t g_load_started;
+static struct h700_meter g_meter;
+static uint32_t g_crc_t0;
 
 void h700_fat_read_exit_probe(uint32_t got, uint32_t len, uint32_t clus,
                               uint32_t inclus, uint32_t cbytes, uint32_t reason)
@@ -239,15 +242,20 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
                                 uint32_t length)
 {
     uint32_t got;
+    uint32_t t0;
 
     ++g_ra_calls;
+    t0 = sd_cntpct_low();
     if (g_load_started == 0u) {
         g_load_started = 1u;
-        g_load_start = sd_cntpct_low();
+        g_load_start = t0;
+        h700_meter_begin(&g_meter, t0);
     }
     got = fat_read((fat_file *)context, offset, destination, length);
+    h700_meter_add_read(&g_meter, sd_cntpct_low() - t0);
     if (got == length) {
         g_load_bytes += got;
+        h700_meter_add_bytes(&g_meter, got);
     }
     if (got != length) {
         sd_emit(0, "SHIM_RA_CALLS", g_ra_calls);
@@ -271,6 +279,16 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
         return -1;
     }
     return 0;
+}
+
+void h700_shim_meter_crc_begin(void)
+{
+    g_crc_t0 = sd_cntpct_low();
+}
+
+void h700_shim_meter_crc_end(void)
+{
+    h700_meter_add_crc(&g_meter, sd_cntpct_low() - g_crc_t0);
 }
 
 int h700_shim_platform_open(struct h700_shim_window *window,
@@ -611,14 +629,25 @@ void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
         /* Load budget: counters since the loader's first read, plus how many
          * bytes it took. FREQ is the fixed 24 MHz CNTFRQ, so it is not emitted. */
         {
-            uint32_t total = g_load_started == 0u
-                                 ? 0u
-                                 : (sd_cntpct_low() - g_load_start);
+            uint32_t now = sd_cntpct_low();
+            uint32_t total = g_load_started == 0u ? 0u : (now - g_load_start);
+            struct h700_meter_totals totals;
 
             sd_emit(0, "SHIM_LOAD_COUNTS", total);
             sd_emit(0, "SHIM_LOAD_BYTES", g_load_bytes);
             sd_emit(0, "SHIM_MARK_PAY_CNT",
                     g_load_started == 0u ? 0u : (total - mark_hdr));
+            /* Split the budget: card reads, CRC, and the loader's own
+             * bookkeeping. The three must add up to the whole interval. */
+            if (h700_meter_finish(&g_meter, now, &totals) == 0) {
+                sd_emit(0, "SHIM_LOAD_TOTAL_CNT", totals.total_counts);
+                sd_emit(0, "SHIM_LOAD_READ_CNT", totals.read_counts);
+                sd_emit(0, "SHIM_LOAD_CRC_CNT", totals.crc_counts);
+                sd_emit(0, "SHIM_LOAD_OTHER_CNT", totals.other_counts);
+                sd_emit(0, "SHIM_LOAD_SECTORS", totals.sectors);
+            } else {
+                sd_emit(0, "SHIM_LOAD_METER_ERR", 1u);
+            }
         }
     }
 }

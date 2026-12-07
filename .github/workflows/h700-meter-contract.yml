@@ -1,0 +1,44 @@
+name: H700 meter and memory contract
+
+# Host-only: check the segmented load accounting, its report parser, and the
+# single memory-range contract. No board, no card, no DMA.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/h700_meter.h"
+      - "platform/h700/boot/h700_shim_payload.c"
+      - "platform/h700/boot/shim/h700_shim_sd_backend.c"
+      - "platform/h700/boot/tests/h700_meter_test.c"
+      - "tools/parse-h700-meter-report.py"
+      - "tools/h700-memory-contract.py"
+      - "scripts/test-h700-meter-report.py"
+      - "scripts/test-h700-memory-contract.py"
+      - "config/h700-memory-ranges.json"
+      - ".github/workflows/h700-meter-contract.yml"
+
+jobs:
+  meter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the meter accounting test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/boot \
+            platform/h700/boot/tests/h700_meter_test.c \
+            -o /tmp/h700-meter-test
+          /tmp/h700-meter-test
+      - name: Parse a synthetic report
+        run: python3 scripts/test-h700-meter-report.py
+
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Memory contract checks
+        run: python3 scripts/test-h700-memory-contract.py
