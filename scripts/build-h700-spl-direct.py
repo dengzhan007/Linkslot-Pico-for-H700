@@ -32,6 +32,30 @@ def load(name, path):
     return module
 
 
+def a64_const_hits(blob, target):
+    """Find where a 32-bit constant is materialised by movz/movk pairs.
+
+    AArch64 cannot encode 0x8e9b1e84 as an immediate, so the compiler emits
+    movz/movk; a raw byte scan therefore cannot see it.
+    """
+    hits = []
+    state = {}
+    for offset in range(0, len(blob) - 3, 4):
+        word = int.from_bytes(blob[offset:offset + 4], "little")
+        rd = word & 31
+        if (word & 0x7F800000) == 0x52800000:      # MOVZ Wd, #imm16, lsl #hw*16
+            imm = (word >> 5) & 0xFFFF
+            hw = (word >> 21) & 3
+            state[rd] = imm << (16 * hw)
+        elif (word & 0x7F800000) == 0x72800000:    # MOVK Wd, #imm16, lsl #hw*16
+            imm = (word >> 5) & 0xFFFF
+            hw = (word >> 21) & 3
+            state[rd] = (state.get(rd, 0) & ~(0xFFFF << (16 * hw))) | (imm << (16 * hw))
+        else:
+            continue
+        if state.get(rd) == target:
+            hits.append(offset)
+    return hits
 def emit_build_inputs(package, boot0, out, argv):
     """Record what this build actually consumed, in verifiable form.
 
@@ -97,7 +121,11 @@ def emit_build_inputs(package, boot0, out, argv):
             toc_define = int(item.split("=", 1)[1], 16)
     obj = out / "u-boot-2026.10/arch/arm/mach-sunxi/baseos_vendor_handoff.o"
     obj_blob = obj.read_bytes() if obj.exists() else b""
-    obj_hits = obj_blob.count(needle)
+    obj_word_hits = a64_const_hits(obj_blob, fnv)
+    elf_word_hits = a64_const_hits(blob, fnv)
+    obj_hits = obj_blob.count(needle) + len(obj_word_hits)
+    if elf_word_hits:
+        offsets.extend(elf_word_hits)
     record = {
         "schema": "h700-spl-build-inputs/v1",
         "argv": list(argv),
