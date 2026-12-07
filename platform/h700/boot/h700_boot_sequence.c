@@ -26,6 +26,8 @@ void h700_boot_seq_reset(struct h700_boot_sequence *seq)
     h700_boot_seq_init(seq);
     seq->resets = resets;
 }
+
+static int reject(struct h700_boot_sequence *seq, enum h700_boot_reason reason)
 {
     if (seq != 0)
         seq->reason = reason;
