@@ -8,6 +8,8 @@ on:
       - "scripts/audit-rg34xx-bl31-memory.py"
       - "scripts/audit-rg34xx-bl31-extent-cfg.py"
       - "scripts/test-audit-rg34xx-bl31-extent-cfg.py"
+      - "scripts/audit-rg34xx-bl31-edge-provenance.py"
+      - "scripts/test-audit-rg34xx-bl31-edge-provenance.py"
       - "scripts/audit-rg34xx-bl31-context-slot.py"
       - "scripts/audit-rg34xx-bl31-dram-context.py"
       - "scripts/test-audit-rg34xx-bl31-dram-context.py"
@@ -71,6 +73,10 @@ jobs:
         run: |
           python3 scripts/test-audit-rg34xx-bl31-extent-cfg.py
 
+      - name: Test the edge provenance tracer
+        run: |
+          python3 scripts/test-audit-rg34xx-bl31-edge-provenance.py
+
       - name: Verify matched BL31 flag and pinned native SPL preservation
         run: |
           python3 scripts/test-rg34xx-bl31-startup-contract.py \
@@ -104,6 +110,26 @@ jobs:
           fi
           if [ "$rc" -eq 2 ]; then
             echo "INCOMPLETE: unresolved edges exist; P1 stays open"
+          fi
+          exit 0
+
+      - name: Trace the provenance of each unresolved edge
+        run: |
+          set +e
+          python3 scripts/audit-rg34xx-bl31-edge-provenance.py \
+            --monitor .ci/reports/reports/rg34xx-inventory-20261126-timer/toc1-extracted/items/monitor.bin \
+            --cfg build/bl31-extent-cfg.json \
+            --sha256 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31 \
+            --json-out build/bl31-edge-provenance.json
+          rc=$?
+          set -e
+          cat build/bl31-edge-provenance.json
+          if [ "$rc" -eq 3 ]; then
+            echo "FAIL: monitor identity does not match the pinned SHA" >&2
+            exit 1
+          fi
+          if [ "$rc" -eq 2 ]; then
+            echo "INCOMPLETE: at least one edge has no bounded origin"
           fi
           exit 0
 
