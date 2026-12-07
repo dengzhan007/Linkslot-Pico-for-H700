@@ -93,6 +93,11 @@ if __name__ == "__main__":
             last = frames[-1]
             print("::error::at %s:%d in %s" %
                   (last.filename, last.lineno, last.name))
+        for log in (out.parent / "build.log", out.parent / "configure.log"):
+            if log.exists():
+                tail = log.read_text(errors="replace").splitlines()[-25:]
+                for line in tail:
+                    print("::error::" + line)
         for line in lines[-12:]:
             print("::error::" + line)
         print("::error::direct SPL build failed: %s" % exc)
