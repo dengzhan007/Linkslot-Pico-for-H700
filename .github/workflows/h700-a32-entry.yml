@@ -8,7 +8,9 @@ on:
   push:
     paths:
       - "platform/h700/boot/h700_a32_entry.h"
+      - "platform/h700/boot/shim/h700_a32_entry.S"
       - "platform/h700/boot/tests/h700_a32_entry_test.c"
+      - "scripts/check-h700-a32-entry-stub.py"
       - ".github/workflows/h700-a32-entry.yml"
 
 jobs:
@@ -25,3 +27,20 @@ jobs:
             platform/h700/boot/tests/h700_a32_entry_test.c \
             -o /tmp/h700-a32-entry-test
           /tmp/h700-a32-entry-test
+
+  stub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang and Capstone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang
+          python3 -m pip install --disable-pip-version-check capstone==5.0.6
+      - name: Assemble the stub and check its instruction sequence
+        run: |
+          set -euo pipefail
+          clang --target=aarch64-none-elf -c \
+            platform/h700/boot/shim/h700_a32_entry.S -o /tmp/h700-a32-entry.o
+          python3 scripts/check-h700-a32-entry-stub.py --elf /tmp/h700-a32-entry.o

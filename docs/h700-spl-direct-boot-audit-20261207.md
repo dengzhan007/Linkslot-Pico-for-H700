@@ -83,6 +83,14 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 
 **仍未定：** GIC/定时器是否需要重初始化、watchdog reload 归属、以及 `ERET` 后第一条 A32 指令的实际约束（需一次实机验证或更完整的 Unicorn 模型）。
 
+### 6.1 Stub 与机器码校验
+
+新增 `platform/h700/boot/shim/h700_a32_entry.S`（`h700_el3_enter_a32(entry, vbar)`）：按契约写 `VBAR_EL1`、`SCR_EL3=1`、`SPSR_EL3=0x1d3`、`ELR_EL3=entry`，`dsb/isb` 后 `ERET`。
+
+`scripts/check-h700-a32-entry-stub.py` 反汇编编译产物，逐条校验顺序与常量，并拒绝 `ERET` 前的任何分支。
+
+**为何不用 Unicorn：** 2.1.3 的 ARM64 寄存器集合不提供 `SCR_EL3/SPSR_EL3`，无法可信模拟 ERET 的 EL/状态切换。当前验证停在机器码序列层；ERET 后的实际状态仍需实机或具备 EL 支持的模型。
+
 ## 5. 安全状态（不变）
 
 ```
