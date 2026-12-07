@@ -21,7 +21,7 @@
 
 ## 2. 测试覆盖
 
-新增 `platform/h700/boot/tests/h700_recovery_capsule_mapping_test.c`，9 条断言：
+新增 `platform/h700/boot/tests/h700_recovery_capsule_mapping_test.c`，10 条场景断言：
 
 1. 单次预算失败 → stock；
 2. 有剩余预算失败 → retry；
