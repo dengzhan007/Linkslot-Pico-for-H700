@@ -145,7 +145,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。P0（单一 ERET stub、执行顺序）、P1（`_start` 到 direct call 的可达 CFG、唯一性、无 handoff 相关间接边）与 P2（host payload binding、stock TOC1 item 替换）已闭合；P3 的 watchdog reload 前置条件已加入状态机并通过 CI（`measured` 仍 false），direct map 已补 `toc-package` 并在 direct 分支显式跳过 dtbo/dtb 复制；memory checker 仍因其他 unknown/image-relative 区域保持 `INCOMPLETE`，memory owner 与 recovery 仍未闭合；`h700_boot_seq_reset()` 已覆盖提交前/后复位均回到 IDLE、不自动恢复，但 attempt pair、vendor_resume 与 stock fallback 仍未在 direct 路径上验证；静态 stage map 已汇总 Boot0/SPL/SPL2/BL33/TOC/second-stage，boot0-code confidence 仍为 unknown，checker 保持 `INCOMPLETE`；`h700_recovery_policy` 已覆盖 attempt 预算、提交后复位、generation mismatch、stock fallback 与 vendor_resume 拒绝，真实 stock fallback 触发仍未验证。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。P0（单一 ERET stub、执行顺序）、P1（`_start` 到 direct call 的可达 CFG、唯一性、无 handoff 相关间接边）与 P2（host payload binding、stock TOC1 item 替换）已闭合；P3 的 watchdog reload 前置条件已加入状态机并通过 CI（`measured` 仍 false），direct map 已补 `toc-package` 并在 direct 分支显式跳过 dtbo/dtb 复制；memory checker 仍因其他 unknown/image-relative 区域保持 `INCOMPLETE`，memory owner 与 recovery 仍未闭合；`h700_boot_seq_reset()` 已覆盖提交前/后复位均回到 IDLE、不自动恢复，但 attempt pair、vendor_resume 与 stock fallback 仍未在 direct 路径上验证；静态 stage map 已汇总 Boot0/SPL/SPL2/BL33/TOC/second-stage，boot0-code confidence 仍为 unknown，checker 保持 `INCOMPLETE`；`h700_recovery_policy` 已覆盖 attempt 预算、提交后复位、generation mismatch、stock fallback 与 vendor_resume 拒绝，真实 stock fallback 触发仍未验证。P5 已记录设备 MMC 身份（kernel `4.9.170 #19`、build ID `a1d211f8…`、`sunxi-mmc v3.35 2019-12-11 14:29`、controller `0x04020000`）；精确源码未匹配，checker 保持 `INCOMPLETE`、DMA 禁用。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
 ### P1 当前边界
 
@@ -191,7 +191,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 3. **P2：项目 payload binding。** 将本项目 32 KiB LK raw、second-stage payload、entry/vector symbols、TOC item offset/size 与 SHA/generation manifest 绑定；不得默认 stock u-boot item 就是项目 payload。
 4. **P3：memory/watchdog/recovery。** 汇总 Boot0/SPL/SPL2/U-Boot/payload maps，闭合 owner/lifetime/cacheability；host 测试 watchdog reset、attempt pair、ack/vendor_resume 与 stock fallback。
 5. **P4：定向 CI。** 32 KiB expected-rejection #208/#1518 已通过，hard cap 不变。后续按变更 paths 运行 direct SPL/A32/minimal link/Rust/P3/second-stage/FAT32。
-6. **P5：低优先级。** 恢复 Linux 4.9.170 #19 exact MMC identity；未匹配前 DMA disabled。4 MiB 基础 loader fixture 不重复，仅补具体新缺口。
+6. **P5：低优先级。** 设备 MMC 身份已记录（kernel 4.9.170 #19 / build ID / sunxi-mmc v3.35 / 0x04020000）；精确源码 commit 仍未匹配，DMA 保持禁用。4 MiB 基础 loader fixture 不重复，仅补具体新缺口。
 
 所有以上工作均为 source/host/CI；任何设备操作仍需精确 artifact SHA、介质、观测与恢复方案及单次授权。
 

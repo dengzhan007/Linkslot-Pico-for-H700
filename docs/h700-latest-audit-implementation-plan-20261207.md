@@ -152,8 +152,8 @@ P1 收口状态：direct 路径已无 handoff 相关间接边，verdict=checked�
 ### P4 — 变更后定向 CI
 direct SPL / A32 / minimal link / Rust / P3 contract / second-stage / FAT32 workflows 按 paths 定向运行。#208/#1518 的尺寸负向用例已有通过证据，除非相关脚本变化，不重复。每个 run 记录 workflow、run、SHA；docs-only HEAD 不冒称全量 CI 通过。
 
-### P5 — 低优先级
-恢复 RG34XX 非 SP Linux 4.9.170 #19 exact MMC driver/config identity；未匹配前 DMA disabled。只对 4 MiB loader 的新错误边界增加测试，不重复基础 fixture。PIO 约 0.47 MB/s、4 MiB ≤1.5 s 性能目标仍未解决。
+### P5 — 低优先级（2026-12-07 身份已记录）
+设备观测身份已固定：kernel `4.9.170 #19`、build ID `a1d211f8…`、`sunxi-mmc v3.35 2019-12-11 14:29`、controller `0x04020000`；`config/h700-mmc-identity.json` + checker 在源码未匹配时保持 `INCOMPLETE` 且 DMA 禁用（run `47782230412` @ `0f5335d8`）。精确源码 commit 仍未匹配；只对 4 MiB loader 的新错误边界增加测试，不重复基础 fixture。PIO 约 0.47 MB/s、4 MiB ≤1.5 s 性能目标仍未解决。
 
 ## 8. 安全门与停止条件
 

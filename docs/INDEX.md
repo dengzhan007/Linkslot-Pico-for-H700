@@ -129,6 +129,7 @@ payload_execution_authorized = false   (全局门)
 - [P2 MMU / cache 判定](h700-p2-mmu-cache-20261203.md)
 - [P4 shim 载荷与 b-demo 联调](h700-shim-payload-20261203.md)
 - [MMC 板级 profile 与 CSD 期望契约](h700-mmc-board-profile.md)
+- [H700 MMC identity（device-observed）](h700-mmc-identity-20261207.md)
 - [IDMAC descriptor 契约与来源（H616 参考）](h700-idmac-descriptor-contract-20261207.md)
 
 **上游与产品**
@@ -149,6 +150,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-a32-entry.yml`：EL3→AArch32 候选入口契约、stub 机器码与候选范围门。
 - `h700-spl-direct-build.yml`：pinned U-Boot/SPL TOC direct-handoff host build、ELF/map/SPL raw 和结构/尺寸审计；不产可安装镜像。
 - `h700-payload-binding.yml`：项目 32 KiB BL33 raw 与 TOC `u-boot` item 的 entry/vector/offset/size/SHA 绑定检查，含变异测试。
+- `h700-mmc-identity.yml`：设备观测的 kernel/sunxi-mmc 身份契约；源码未匹配时保持 `INCOMPLETE` 且 DMA 禁用。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
 - `h700-second-stage-build-split.yml`：32 KiB loader 与第二级构建分离检查。
 - `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型。
