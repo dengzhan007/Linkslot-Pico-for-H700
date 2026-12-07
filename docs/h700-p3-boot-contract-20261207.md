@@ -114,8 +114,8 @@ CI：`h700-p3-contract` run `47776061153` @ `04896944`，编译/状态机测试�
 | 区域 | 范围 | owner | 来源 |
 |---|---|---|---|
 | `toc-package` | `0x42e00000 + 0x140000` | `spl` | `vendor-handoff.c:41` |
-| `dtbo-image` | `0x4a100000 + 0x920` | `unknown` | `vendor-handoff.c:55` |
-| `dtb-image` | `0x4a200000 + 0x23400` | `unknown` | `vendor-handoff.c:56` |
+
+`dtbo-image`/`dtb-image` 曾被列出，但 direct 路径现已显式跳过这两次复制（只保留 `destination == 0x4a000000` 的 `u-boot` item），因此两个区域从 manifest 移除，不再声明为 direct 写入。
 
 `tools/check-h700-boot-memory.py` 现在按 `container: direct-map` 校验 direct 区域边界；非 direct 区域仍按 second-stage window 校验。
 
@@ -123,4 +123,4 @@ CI：`h700-p3-contract` run `47776061153` @ `04896944`，编译/状态机测试�
 
 CI：`h700-p3-contract` run `47776531364` @ `8ec13175`，状态机、memory manifest、watchdog 契约与变异测试全部 success。
 
-边界：direct 路径仍会把 dtbo/dtb 复制到 `0x4a100000`/`0x4a200000`；项目 shim 当前不消费它们，owner 未证明。后续要么证明 owner，要么在 direct 分支显式跳过这两次复制。
+边界：direct 路径只复制 `u-boot` item，不再写 `0x4a100000`/`0x4a200000`；TOC 中的 dtbo/dtb item 仍可存在，但不被消费。运行 `47777852684` @ `da44e7ea` 的 direct audit 仍为 `verdict=checked`、`vendor_indirect=[]`，`h700-p3-contract` run `47776991854` @ `6c2cb01c` 通过。
