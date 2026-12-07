@@ -144,6 +144,8 @@ GitHub run `47763121409` @ `cf78863a` 首次产出可审计的真实 SPL：
 
 ### 6.5 真实 direct-handoff SPL artifact 与尚未闭合的证明（2026-12-07）
 
+> **历史快照（当前部分结论已作废，2026-12-07）：** 本节记录 run 47763807147 的早期 SPL build 与静态 scanner 状态。其 `found==13` / dtbo-dtb copy / “尚无 CFG” 等结论已被后续 patch 和 CFG commits 取代；当前 direct path 只消费 `u-boot` item，caller CFG 已从 entry 追踪到唯一 direct call。当前实际状态以 [最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md) 为准。本节只保留该次 artifact 作为历史构建证据。
+
 H700 direct SPL build audit #27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54 success。artifact h700-spl-direct-audit 347,935 B，包含 audit.json、evidence.txt、spl.bin、u-boot-spl、u-boot-spl.map。
 
 - SPL raw 49,152 B，SHA-256 8ca027568c19d8f8e9095c8d0d1a2aeb7e622dd89af358eafd34231ca625f6f4。
@@ -164,6 +166,8 @@ Source review 确认：
 
 ### 6.6 P0：单一 stub 已链接并经机器码校验（2026-12-07）
 
+> **部分执行细节已作废（2026-12-07）：** 本节的 stub 机器码结论仍有效；其中 `found==13` 的条件已由后续实现改为仅要求 `u-boot` item（`(found & 1) != 1`），direct 分支也只复制该 item。后续步骤与当前 build input 以 [最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md) 为准。
+
 run `47769771465` @ `daf4b5ee`：build、audit、artifact 上传全部成功。
 
 - `verdict=checked`、`handoff_call=True`、`baseos_direct_handoff=0x23c38`、`h700_el3_enter_a32=0x23c3c`；
@@ -183,6 +187,8 @@ run `47769771465` @ `daf4b5ee`：build、audit、artifact 上传全部成功。
 边界：以上只证明最终 ELF 中存在唯一共享 stub 且机器码匹配、direct 调用可达（单条分支）；尚未从 `_start` 建 CFG，也未证明 payload 入口/向量与项目 LK 绑定。
 
 ### 6.7 P1：可达 CFG 与唯一 direct call（2026-12-07，incomplete 但有界）
+
+> **初始 incomplete 已被收口（2026-12-07）：** 下文第一轮 run 47771775454 的 `blk_desc::block_read` unknown 已由直接 `mmc_bread()` 调用修复；该 section 后面的“收口”记录为当前 caller CFG 结论。注意 `mmc_bread()` 内部 host ops callback 仍未审计，不能把 caller CFG 通过扩大为整条 MMC stack 通过。
 
 run `47771775454` @ `61b3cb4a`：构建成功；审计 `verdict=incomplete`，CI 以“精确已知缺口”门通过。
 
