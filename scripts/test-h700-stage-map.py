@@ -42,6 +42,11 @@ def main():
 
     known = json.loads(json.dumps(base))
     known["stages"] = [s for s in known["stages"] if s["name"] != "boot0-code"]
+    for stage in known["stages"]:
+        if stage.get("owner") == "unknown":
+            stage["owner"] = "payload" if stage["name"] == "second-stage" else "spl"
+        stage["cacheability"] = "cached" if stage["kind"] == "window" else "device"
+        stage["permissions"] = "rx"
     result = run(known)
     expect("fully observed map passes", result.returncode == 0, result.stderr)
 
