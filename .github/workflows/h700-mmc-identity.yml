@@ -1,0 +1,35 @@
+name: H700 MMC identity
+
+# Host-only: record the device-observed sunxi-mmc/kernel identity and keep
+# DMA disabled until an exact source match exists. No hardware access.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "config/h700-mmc-identity.json"
+      - "tools/check-h700-mmc-identity.py"
+      - "scripts/test-h700-mmc-identity.py"
+      - ".github/workflows/h700-mmc-identity.yml"
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the mutation tests
+        run: python3 scripts/test-h700-mmc-identity.py
+
+      - name: Check the device identity
+        run: |
+          set -euo pipefail
+          set +e
+          python3 tools/check-h700-mmc-identity.py \
+            --manifest config/h700-mmc-identity.json \
+            --json-out /tmp/h700-mmc-identity.json
+          code=$?
+          set -e
+          cat /tmp/h700-mmc-identity.json
+          test "$code" -eq 5

@@ -1,0 +1,27 @@
+{
+  "schema": "h700-mmc-identity/v1",
+  "comment": "Device-observed MMC identity. Source status 'unmatched' keeps the contract incomplete and DMA disabled.",
+  "kernel": {
+    "release": "4.9.170",
+    "build": "#19",
+    "build_id": "a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68",
+    "notes_sha256": "6065c1a7ae894047f0e902551811b39d0c5a11b5afd894083eae46497d56e12d",
+    "evidence": "reports/rg34xx-inventory-20261202/kernel-build-id.json"
+  },
+  "driver": {
+    "name": "sunxi-mmc",
+    "version": "v3.35 2019-12-11 14:29",
+    "controller_base": "0x04020000",
+    "compatible": "allwinner,sun50i-mmc",
+    "evidence": "reports/rg34xx-inventory-20261202/dmesg-hardware-lines.txt"
+  },
+  "source": {
+    "status": "unmatched",
+    "commit": null,
+    "reason": "no public source matched the observed version string"
+  },
+  "policy": {
+    "dma_allowed": false,
+    "memory_layout_approved": false
+  }
+}
