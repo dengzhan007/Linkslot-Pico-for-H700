@@ -10,12 +10,15 @@ on:
     paths:
       - "config/h700-boot-memory.json"
       - "config/h700-watchdog-ownership.json"
+      - "config/h700-stage-map.json"
       - "platform/h700/boot/h700_boot_sequence.c"
       - "platform/h700/boot/h700_boot_sequence.h"
       - "platform/h700/boot/tests/h700_boot_sequence_test.c"
       - "tools/check-h700-boot-memory.py"
       - "tools/check-h700-watchdog-ownership.py"
+      - "tools/check-h700-stage-map.py"
       - "scripts/test-h700-p3-contract.py"
+      - "scripts/test-h700-stage-map.py"
       - ".github/workflows/h700-p3-contract.yml"
 
 jobs:
@@ -52,5 +55,19 @@ jobs:
           python3 tools/check-h700-watchdog-ownership.py \
             --contract config/h700-watchdog-ownership.json
 
+      - name: Check the static stage map
+        run: |
+          set -euo pipefail
+          set +e
+          python3 tools/check-h700-stage-map.py \
+            --manifest config/h700-stage-map.json \
+            --json-out /tmp/h700-stage-map-report.json
+          code=$?
+          set -e
+          cat /tmp/h700-stage-map-report.json
+          test "$code" -eq 5
+
       - name: Run the mutation tests
-        run: python3 scripts/test-h700-p3-contract.py
+        run: |
+          python3 scripts/test-h700-p3-contract.py
+          python3 scripts/test-h700-stage-map.py

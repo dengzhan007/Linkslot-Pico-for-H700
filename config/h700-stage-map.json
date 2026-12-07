@@ -1,0 +1,66 @@
+{
+  "schema": "h700-stage-map/v1",
+  "comment": "Static aggregation only. 'unknown' confidence keeps the map incomplete; nothing here approves memory.",
+  "stages": [
+    {
+      "name": "boot0-code",
+      "kind": "file",
+      "file_offset": "0x21300",
+      "confidence": "unknown",
+      "source": "static trace boundary 90398d86",
+      "approved": false
+    },
+    {
+      "name": "spl2",
+      "kind": "load",
+      "base": "0x50000",
+      "bytes": "0xc000",
+      "entry": "0x50060",
+      "confidence": "observed-static",
+      "source": "tools/audit-h700-stock-spl2.py",
+      "approved": false
+    },
+    {
+      "name": "spl",
+      "kind": "load",
+      "base": "0x20060",
+      "bytes": "0xb228",
+      "bss_base": "0x30000",
+      "bss_bytes": "0x6c0",
+      "entry": "0x20060",
+      "confidence": "observed-static",
+      "source": "direct SPL audit baseline 924a8134",
+      "approved": false
+    },
+    {
+      "name": "toc-package",
+      "kind": "staging",
+      "base": "0x42e00000",
+      "bytes": "0x140000",
+      "confidence": "observed-source",
+      "source": "vendor-handoff.c:41",
+      "approved": false
+    },
+    {
+      "name": "bl33-slot",
+      "kind": "load",
+      "base": "0x4a000000",
+      "bytes": "0x8000",
+      "entry": "0x4a000000",
+      "confidence": "observed-static",
+      "source": "h700-payload-binding.json",
+      "approved": false
+    },
+    {
+      "name": "second-stage",
+      "kind": "window",
+      "base": "0x50000000",
+      "bytes": "0x200000",
+      "entry": "0x50000000",
+      "confidence": "observed-host-fixture",
+      "source": "h700-second-stage manifest",
+      "approved": false
+    }
+  ],
+  "memory_layout_approved": false
+}

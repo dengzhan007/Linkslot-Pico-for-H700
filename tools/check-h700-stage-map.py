@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Check the static H700 stage map.
+
+The map aggregates Boot0/SPL/SPL2/BL33/TOC/second-stage extents. It is a
+description, not an approval: every stage must carry a source and confidence,
+overlapping load extents fail, and an `unknown` confidence keeps the verdict
+`incomplete`.
+"""
+
+import argparse
+import json
+import sys
+
+REQUIRED = ("name", "kind", "confidence", "source", "approved")
+KINDS = {"file", "load", "staging", "window"}
+CONFIDENCE = {"observed-static", "observed-source",
+              "observed-host-fixture", "unknown"}
+
+
+def to_int(value, field):
+    if isinstance(value, int):
+        return value
+    if not isinstance(value, str):
+        raise ValueError("bad %s: %r" % (field, value))
+    return int(value, 0)
+
+
+def check(manifest):
+    errors = []
+    unknown = False
+    entries = []
+    for stage in manifest.get("stages") or []:
+        name = stage.get("name") or "<unnamed>"
+        for field in REQUIRED:
+            if field not in stage:
+                errors.append("%s: missing %s" % (name, field))
+        if stage.get("approved") is not False:
+            errors.append("%s: approved must stay false" % name)
+        if stage.get("kind") not in KINDS:
+            errors.append("%s: bad kind %r" % (name, stage.get("kind")))
+        if stage.get("confidence") not in CONFIDENCE:
+            errors.append("%s: bad confidence %r" % (name, stage.get("confidence")))
+        if stage.get("confidence") == "unknown":
+            unknown = True
+        if not stage.get("source"):
+            errors.append("%s: empty source" % name)
+
+        if stage.get("kind") == "file":
+            if "file_offset" not in stage:
+                errors.append("%s: file stage needs file_offset" % name)
+            continue
+
+        if "base" not in stage or "bytes" not in stage:
+            errors.append("%s: range needs base and bytes" % name)
+            continue
+        base = to_int(stage["base"], name + ".base")
+        size = to_int(stage["bytes"], name + ".bytes")
+        if size <= 0:
+            errors.append("%s: empty range" % name)
+        if "entry" in stage:
+            entry = to_int(stage["entry"], name + ".entry")
+            if entry & 3:
+                errors.append("%s: entry is not 4-byte aligned" % name)
+            if not (base <= entry < base + size):
+                errors.append("%s: entry is outside the stage" % name)
+        if "bss_base" in stage:
+            bss = to_int(stage["bss_base"], name + ".bss_base")
+            if bss & 7:
+                errors.append("%s: BSS base is not 8-byte aligned" % name)
+            if "bss_bytes" not in stage:
+                errors.append("%s: bss_base without bss_bytes" % name)
+        entries.append({"name": name, "kind": stage["kind"],
+                        "base": base, "bytes": size})
+
+    loads = sorted((e for e in entries if e["kind"] == "load"),
+                   key=lambda e: e["base"])
+    for earlier, later in zip(loads, loads[1:]):
+        if earlier["base"] + earlier["bytes"] > later["base"]:
+            errors.append("%s overlaps %s" % (earlier["name"], later["name"]))
+
+    if manifest.get("memory_layout_approved") is not False:
+        errors.append("memory_layout_approved must stay false")
+    return errors, unknown
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--json-out")
+    args = parser.parse_args(argv)
+
+    try:
+        manifest = json.load(open(args.manifest, encoding="utf-8"))
+        errors, unknown = check(manifest)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print("FAIL: %s" % exc, file=sys.stderr)
+        return 2
+
+    report = {
+        "schema": "h700-stage-map-report/v1",
+        "verdict": "incomplete" if unknown else "checked",
+        "stages": len(manifest.get("stages") or []),
+        "errors": errors,
+        "memory_layout_approved": False,
+    }
+    if args.json_out:
+        with open(args.json_out, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+
+    for message in errors:
+        print("FAIL: %s" % message, file=sys.stderr)
+    if errors:
+        return 3
+    if unknown:
+        print("INCOMPLETE: a stage has unknown confidence")
+        return 5
+    print("PASS: static stage map is complete and disjoint")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Mutation tests for the static H700 stage map."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECK = ROOT / "tools/check-h700-stage-map.py"
+MAP = ROOT / "config/h700-stage-map.json"
+
+
+def run(manifest):
+    fd, name = tempfile.mkstemp(prefix="stage-map-", suffix=".json")
+    os.close(fd)
+    path = Path(name)
+    path.write_text(json.dumps(manifest))
+    result = subprocess.run(
+        [sys.executable, str(CHECK), "--manifest", str(path)],
+        capture_output=True, text=True)
+    path.unlink()
+    return result
+
+
+def main():
+    base = json.loads(MAP.read_text())
+    failures = []
+
+    def expect(name, condition, detail=""):
+        if condition:
+            print("PASS: %s" % name)
+        else:
+            print("FAIL: %s %s" % (name, detail))
+            failures.append(name)
+
+    result = run(base)
+    expect("unknown confidence is incomplete", result.returncode == 5,
+           result.stderr)
+
+    known = json.loads(json.dumps(base))
+    known["stages"] = [s for s in known["stages"] if s["name"] != "boot0-code"]
+    result = run(known)
+    expect("fully observed map passes", result.returncode == 0, result.stderr)
+
+    approved = json.loads(json.dumps(base))
+    approved["stages"][0]["approved"] = True
+    expect("approved stage is rejected", run(approved).returncode == 3)
+
+    overlap = json.loads(json.dumps(base))
+    for stage in overlap["stages"]:
+        if stage["name"] == "bl33-slot":
+            stage["base"] = "0x20060"
+    expect("overlapping loads are rejected", run(overlap).returncode == 3)
+
+    entry = json.loads(json.dumps(base))
+    for stage in entry["stages"]:
+        if stage["name"] == "spl":
+            stage["entry"] = "0x1000"
+    expect("entry outside stage is rejected", run(entry).returncode == 3)
+
+    missing = json.loads(json.dumps(base))
+    missing["stages"][0].pop("source")
+    expect("missing source is rejected", run(missing).returncode == 3)
+
+    badconf = json.loads(json.dumps(base))
+    badconf["stages"][0]["confidence"] = "measured"
+    expect("unknown confidence label is rejected", run(badconf).returncode == 3)
+
+    filestage = json.loads(json.dumps(base))
+    filestage["stages"][0].pop("file_offset")
+    expect("file stage without offset is rejected", run(filestage).returncode == 3)
+
+    if failures:
+        print("FAILED: %s" % ", ".join(failures))
+        return 1
+    print("PASS: H700 stage map mutations")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
