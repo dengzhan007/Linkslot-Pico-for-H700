@@ -42,11 +42,15 @@ struct h700_boot_sequence {
     enum h700_boot_reason reason;
     uint32_t preload_bytes;
     uint32_t watchdog_reloads;
+    uint32_t resets;
     uint32_t entry;
     uint32_t vbar;
 };
 
 void h700_boot_seq_init(struct h700_boot_sequence *seq);
+
+/* Models a power-on reset: always returns to IDLE, never resumes a handoff. */
+void h700_boot_seq_reset(struct h700_boot_sequence *seq);
 
 /* bytes must be non-zero and the sequence idle. */
 int h700_boot_seq_preload(struct h700_boot_sequence *seq, uint32_t bytes);

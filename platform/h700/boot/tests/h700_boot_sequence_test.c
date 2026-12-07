@@ -103,6 +103,35 @@ int main(void)
     check(seq.state == H700_BOOT_FALLBACK, "fallback state");
     check(h700_boot_seq_preload(&seq, 1u) != 0, "fallback rejects further boot");
 
+    /* Reset before commit returns to IDLE and requires a fresh preload. */
+    h700_boot_seq_init(&seq);
+    check(h700_boot_seq_preload(&seq, 0x4000u) == 0, "preload before reset");
+    check(h700_boot_seq_verify(&seq, 1, 1) == 0, "verify before reset");
+    check(h700_boot_seq_cache_ready(&seq) == 0, "cache before reset");
+    check(h700_boot_seq_handoff_ready(&seq, 0x4a001000u, 0x4a002000u) == 0,
+          "handoff-ready before reset");
+    h700_boot_seq_reset(&seq);
+    check(seq.state == H700_BOOT_IDLE, "reset before commit is idle");
+    check(seq.resets == 1u, "reset before commit is counted");
+    check(!h700_boot_seq_can_jump(&seq), "reset before commit cannot jump");
+    check(h700_boot_seq_preload(&seq, 0x4000u) == 0,
+          "preload after reset is accepted");
+
+    /* Reset after commit also returns to IDLE; it never resumes the handoff. */
+    h700_boot_seq_init(&seq);
+    check(h700_boot_seq_preload(&seq, 0x4000u) == 0, "preload after commit reset");
+    check(h700_boot_seq_verify(&seq, 1, 1) == 0, "verify after commit reset");
+    check(h700_boot_seq_cache_ready(&seq) == 0, "cache after commit reset");
+    check(h700_boot_seq_watchdog_reload(&seq) == 0, "reload after commit reset");
+    check(h700_boot_seq_handoff_ready(&seq, 0x4a001000u, 0x4a002000u) == 0,
+          "handoff after commit reset");
+    check(h700_boot_seq_commit(&seq) == 0, "commit before reset");
+    h700_boot_seq_reset(&seq);
+    check(seq.state == H700_BOOT_IDLE, "reset after commit is idle");
+    check(seq.resets == 1u, "reset after commit is counted");
+    check(!h700_boot_seq_can_jump(&seq), "reset after commit cannot jump");
+    check(h700_boot_seq_commit(&seq) != 0, "reset after commit cannot commit");
+
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);
         return 1;

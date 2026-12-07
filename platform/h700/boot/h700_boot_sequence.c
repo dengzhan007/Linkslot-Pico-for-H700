@@ -11,11 +11,21 @@ void h700_boot_seq_init(struct h700_boot_sequence *seq)
     seq->reason = H700_REASON_NONE;
     seq->preload_bytes = 0u;
     seq->watchdog_reloads = 0u;
+    seq->resets = 0u;
     seq->entry = 0u;
     seq->vbar = 0u;
 }
 
-static int reject(struct h700_boot_sequence *seq, enum h700_boot_reason reason)
+void h700_boot_seq_reset(struct h700_boot_sequence *seq)
+{
+    uint32_t resets;
+
+    if (seq == 0)
+        return;
+    resets = seq->resets + 1u;
+    h700_boot_seq_init(seq);
+    seq->resets = resets;
+}
 {
     if (seq != 0)
         seq->reason = reason;
