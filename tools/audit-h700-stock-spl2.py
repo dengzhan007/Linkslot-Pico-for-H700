@@ -93,11 +93,35 @@ def main(argv):
                                  "value": hex(value),
                                  "name": LITERALS[value]})
 
+    # A monotonic load table is the plausible owner of these literals: it
+    # carries both the monitor and the payload destinations within a small
+    # window even when no adrp/add references it directly.
+    load_tables = []
+    for hit in literal_hits:
+        if hit["name"] != "monitor-base":
+            continue
+        start = hit["at"] - 0x20
+        end = hit["at"] + 0x40
+        words = []
+        for address in range(start, end, 4):
+            offset = address - COMPONENT_VMA
+            if 0 <= offset <= COMPONENT_SIZE - 4:
+                words.append(u32(comp, offset))
+        if PAYLOAD_BASE in words:
+            load_tables.append({
+                "at": hex(hit["at"]),
+                "window": [hex(address) for address in (start, end)],
+                "words": [hex(word) for word in words],
+                "has_monitor": True,
+                "has_payload": True,
+            })
+
     engine = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
     engine.detail = True
     branch_targets = []
     rmr_sites = []
     msr_sites = []
+    mrs_sites = []
     constant_sites = []
     indirect_hits = []
     store_hits = []
@@ -122,6 +146,8 @@ def main(argv):
             msr_sites.append({"at": insn.address, "text": insn.op_str})
             if "S3_0_C12_C12_6" in insn.op_str:
                 rmr_sites.append(insn.address)
+        elif mnemonic == "mrs":
+            mrs_sites.append({"at": insn.address, "text": insn.op_str})
 
         if mnemonic in ("br", "blr") and ops and ops[0].type == 1:  # REG
             name = reg_name(ops[0])
@@ -230,6 +256,8 @@ def main(argv):
         "store_hits": store_hits,
         "indirect_hits": indirect_hits,
         "msr_sites": msr_sites,
+        "mrs_sites": mrs_sites,
+        "load_table_candidates": load_tables,
         "monitor_branch_targets": branch_targets,
         "rmr_el3_sites": [hex(site) for site in rmr_sites],
         "monitor_referenced": monitor_seen,

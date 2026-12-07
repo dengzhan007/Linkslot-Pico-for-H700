@@ -52,6 +52,8 @@ BaseOS 的 `build-early-mmc.py` 需要以下**不在 git 中**的 generation 输
 
 **常量使用追踪（同一工具）：** 对 `movz/movk`、`adrp/adr`、`ldr` literal 与 `add` 组成的寄存器值做了跟踪，未解析出 monitor/payload 字面量的 pc 相对消费者；`constant_sites`、`store_hits`、`indirect_hits` 均为空。因此当前只能停在“字面量存在”，不能声称已看到加载/跳转路径。
 
+**装载表证据：** 在 VMA `0x5a7ac`–`0x5a80c` 的连续字中同时出现 `0x48000000`、`0x4a100000`、`0x4a200000`、`0x4a000000`，并夹有偏移/尺寸字 `0x1a2d0`、`0x1a400`、`0x920`、`0x1ae00`、`0x23400`、`0x3e200`、`0x8000`。这符合 boot-item 装载表的结构（monitor / DTBO / DTB / BL33），解释为何代码里没有地址立即数：表经间接基址消费。各字段的顺序与语义尚未指派，不能据此声称已证明装载顺序。
+
 **EL3/EL2 初始化证据：** 同一段 AArch64 代码在 VMA `0x50228`–`0x502e0` 写 `scr_el3`、`cptr_el3`、`hcr_el2`、`cptr_el2`、`cpacr_el1`、`daifclr #4`、`cntfrq_el0`、`spsel #1`。这确认出厂 SPL2 在 **EL3** 运行并主动配置安全/虚拟化与计数器状态；但 `RMR_EL3` 写入未被识别，monitor 的启动方式仍需单独追踪。
 
 结论：出厂 SPL2 **确实携带 monitor 与 payload 基址**，与“SPL2 装载并交接 monitor”的模型一致；但字面量存在不等于控制流已证明，仍需对加载/分支路径做进一步追踪。审计产物仅 JSON，`produces_image=false`、`installable=false`。
