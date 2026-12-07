@@ -164,7 +164,7 @@ static void exhaustive_sequences(void)
                 h700_recovery_init(&state, start);
                 for (step = 0; step < length; step++) {
                     uint32_t before = state.attempts_remaining;
-                    uint32_t committed_before = state.committed;
+                    int committed_before = state.committed;
 
                     (void)h700_recovery_decide(&state, events[c % count]);
                     c /= count;
