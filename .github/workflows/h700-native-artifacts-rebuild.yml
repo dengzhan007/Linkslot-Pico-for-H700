@@ -87,6 +87,27 @@ jobs:
             --boot-prefix .ci/prepared/boot-prefix.img \
             --out build/native-artifacts
 
+      - name: Publish the artefact summary
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib, json, pathlib
+          root = pathlib.Path("build/native-artifacts/native")
+          manifest = json.loads((root / "manifest.json").read_text())
+          summary = {
+              "manifest_keys": sorted(manifest),
+              "package_sha256": manifest.get("package_sha256"),
+              "generation": manifest.get("generation"),
+              "files": {},
+          }
+          for name in ("loader.bin", "image.bin", "firmware.bin", "native-generated.h"):
+              data = (root / name).read_bytes()
+              summary["files"][name] = {"bytes": len(data),
+                                        "sha256": hashlib.sha256(data).hexdigest()}
+          print("```json")
+          print(json.dumps(summary, indent=2))
+          print("```")
+          PY
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
