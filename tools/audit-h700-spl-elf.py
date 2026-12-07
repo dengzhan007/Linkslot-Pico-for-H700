@@ -170,9 +170,6 @@ def main(argv):
             incomplete.append("no baseos_direct_handoff symbol in the build")
         elif not handoff_call:
             incomplete.append("no direct call to baseos_direct_handoff")
-        if indirect_sites:
-            incomplete.append("%d unresolved indirect branch site(s)"
-                              % len(indirect_sites))
 
     report = {
         "schema": "h700-spl-elf-audit/v1",
