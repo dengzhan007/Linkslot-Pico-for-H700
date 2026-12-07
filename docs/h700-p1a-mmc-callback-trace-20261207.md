@@ -57,13 +57,27 @@ mmc_bread → mmc_read_blocks → mmc_send_cmd → ops->send_cmd
 
 **注意：** 两张 ops 表同名（`sunxi_mmc_ops`），静态搜索会产生歧义；本结论来自**配置 + 链接符号**，而非符号名推断。任何 `CONFIG_SPL_*` 变更都必须重新做这一步。
 
-## 4. 剩余边界
+## 4. 旁路核对（同一构建产物）
 
-已关闭：`send_cmd` 间接边的唯一目标。仍未覆盖：
+`mmc_bread()` 旁的两处疑似间接边已逐一收敛：
+
+| 旁路 | 实际行为 | 是否新增间接目标 |
+|---|---|---|
+| `mmc_get_b_max()`（mmc.c:501） | 仅当 `ops->get_b_max` 非 NULL 才调用；legacy 表（sunxi_mmc.c:557-561）只设了 `send_cmd/set_ios/init`，没有 `get_b_max` | **否**：退化为 `cfg->b_max`（`CONFIG_SYS_MMC_MAX_BLK_COUNT` 常量） |
+| `mmc_switch_part()`（mmc.c:533） | 仅在 `CONFIG_MMC_TINY` 下走这里；否则走 `blk_dselect_hwpart()`。`mmc_switch_part → mmc_switch → mmc_send_cmd` | **否**：最终仍回到同一个 `ops->send_cmd` 目标 |
+
+因此 TOC 读取路径上所有可达的 MMC 间接调用共用同一个目标：
+
+```
+ops->send_cmd  ⇒ sunxi_mmc_send_cmd_legacy ⇒ sunxi_mmc_send_cmd_common
+```
+
+## 5. 剩余边界
+
+已关闭：`send_cmd` 间接边与两处旁路的唯一目标。仍未覆盖：
 
 - `sunxi_mmc_send_cmd_common()` 内部的寄存器序列仍需逐项对照 P1 CFG；
-- `mmc_get_b_max()`、hardware-partition selection 等旁路是否进入该配置的可达路径，尚未逐条核对；
-- 输入 Boot0/TOC SHA-256 与 package FNV 仍未写入同一 manifest（本步只补了 `.config` 与工具链）。
+- 输入 Boot0/TOC SHA-256 与 package FNV 尚未写入同一 manifest（本步只补了 `.config` 与工具链）。
 
 ## 5. 边界
 
