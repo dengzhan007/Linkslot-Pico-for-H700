@@ -88,6 +88,11 @@ if __name__ == "__main__":
         import traceback
         lines = traceback.format_exc().splitlines()
         traceback.print_exc()
+        frames = traceback.extract_tb(exc.__traceback__)
+        if frames:
+            last = frames[-1]
+            print("::error::at %s:%d in %s" %
+                  (last.filename, last.lineno, last.name))
         for line in lines[-12:]:
             print("::error::" + line)
         print("::error::direct SPL build failed: %s" % exc)
