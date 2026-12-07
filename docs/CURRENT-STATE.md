@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**最近已审计代码 HEAD：** `824152b69c38723a4bc3d057bfd672689b586f54`（2026-12-07）；审计报告与本轮文档随后追加为独立 docs commits。
+**当前分支 HEAD：** `18f9df8e90d49124f6174ea96ab90444cf703796`（本次审计文档提交）；最新 SPL build 为 `924a8134ac687a20f0d81322647c9da69d068b54`；direct patch/audit 代码为 `cf78863ad3a66c630c37cd729313c6d1c26b7a54`。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -24,7 +24,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：P0/P2 已闭合；原 BL31 handoff 的 P1-B2 为 incomplete；当前评估 SPL 直启、跳过 BL31 的 host-only 候选，入口契约和真实 SPL ELF/CFG 尚未闭合 |
+| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：原 BL31 B2 为 incomplete；SCR=0x31、entry ledger/prologue host 部分已有；真实 SPL ELF/map/raw 已构建，但 CFG、stub 机器码、项目 payload binding、memory owner 与 recovery 未闭合 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
@@ -32,7 +32,9 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 ## 3. Milestone A：当前候选与证据
 
-**当前候选目标：** 在保留 stock Boot0/SPL 恢复路径的前提下，评估由 pinned H700 SPL 在 preload/校验 payload 后直接完成 EL3→AArch32 交接、跳过 vendor BL31，再进入 32 KiB LK loader。该路径仍只是 host-only candidate：尚无修改后 SPL 的真实 ELF/map/CFG 证明，AArch32 SCR/EL1 初始状态契约仍需纠正和补全，也未生成可刷写镜像。A 阶段仍以可诊断 LK 入口、明确恢复和重复启动为验收，不扩展为完整 runtime。
+**当前候选目标：** 评估 pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。真实 SPL ELF/map/raw 已由 GitHub Actions 构建归档；但 audit verdict=checked 不是可达 CFG 证明。direct call 顺序/唯一性、最终 ERET stub、项目 LK payload 与 entry/vector 绑定、watchdog/reset recovery 和 DRAM owner 尚未闭合。当前没有可安装镜像。A 阶段仍以最小 LK 可诊断入口、可靠回退与重复启动为验收，不扩展成完整 runtime。
+
+
 
 **历史证据范围：** 以下 host 与实机记录均来自旧的 stock SPL → vendor BL31 → BL33 handoff 链。它们证明旧链曾执行到 BL33，但不证明当前评估的 SPL bypass-BL31 候选；旧链的 P1 owner 结论仍为 `incomplete`。
 
@@ -143,16 +145,21 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ## 6. 当前工作边界与下一步
 
-**当前状态（2026-12-07）：** Milestone A 仍进行中，B/C 未开始。P0 与 P2 已闭合；原 BL31 handoff 的 P1-B2 结果为 `incomplete`，当前停止同层次扫描，改评估 SPL 跳过 BL31 的 host-only 候选。SPL 实际 ELF/CFG、AArch32 SCR/EL1 初始状态、memory owner 和恢复状态机仍未闭合。P3 的 SD CID/CSD 与 P4 载荷执行有历史实机证据；4 MiB FAT32 生产 loader 集成现已通过 host CI，但不代表实机 4 MiB 性能。PIO 性能门未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+**当前状态（2026-12-07）：** Milestone A 进行中，B/C 未开始。BL31 B2 仍 `incomplete`。TOC vendor-handoff SPL direct build 已产出真实 ELF/map/raw，但 audit 还不是 CFG/path proof；handoff 时序、stub 机器码、项目 payload identity、watchdog recovery 和 memory owner 未闭合。SCR=0x31、A32 entry ledger/prologue 已完成 host/source 部分，尚未集成到项目 LK payload。4 MiB FAT32 loader host 集成通过；PIO 性能目标未达成。详见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
 ### P1 当前边界
 
-- 2026-12-06 的 FEL 实验确认 BootROM FEL 可用，芯片 ID 为 `0x00182300`；MEM_READ 只读通路可访问，但单次长度上限为 32 B。FEL 发生在 SPL/BL31 执行前，BL33 命令通道发生在 handoff 后；两者均无法覆盖 BL31 执行期间的资源 owner 状态。
-- 匹配 BL31 的 B1 CFG 与 B2 provenance 已完成：1,849 reachable、0 个已识别 extent memory findings、1 个地址 getter、5 条间接边、0 decode gaps；5/5 间接边均 unknown，整体 `incomplete`。停止重复同类静态/常量扫描，不把结果解释为“已证明不访问”或“extent 已释放”。
-- 当前下一路线是 SPL 直接交接、跳过 BL31。它只排除 vendor BL31 作为该次启动中的竞争者，不自动排除其它 CPU、secure-world、DMA/IOMMU 或其它 bus master。
-- AArch32 stub 的 `SCR_EL3` 已由 `0x1` 修正为 `0x31`：归档 cpuinfo 证明 MIDR `0x410fd034`（A53 r0p4），DDI 0500E 要求 RES1[5:4]；C 测试、掩码式机器码 checker、manifest 与文档已同步。ERET 后的实际状态仍未实机验证。
-- 入口状态 ledger 尚未闭合：SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer/CNTKCTL、GIC、watchdog 与入口寄存器 ABI 均需逐项给出来源和初始化责任。现有 shim 在 SP/转换状态确定前输出 UART marker；直启版本必须采用 stackless prologue，且 MMIO mapping 未明前不得访问 UART。
-- 不再重复 FEL/MMIO/PSCI 同类探测；不做 canary，不启用 DMA。完整判定与实施次序见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+- 原 BL31 B1/B2 已完成到当前静态分析边界：1,849 reachable、0 已识别 extent findings、1 getter、5 间接边 unknown、0 decode gaps；整体 incomplete。停止重复同类扫描。
+- SPL direct 是替代 handoff 路线，只排除该次启动中的 vendor BL31；不会自动排除其他 CPU、DMA/IOMMU 或 bus masters。
+- 真实 TOC vendor-handoff SPL build 成功：#27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54，产出 49,152 B SPL raw、ELF、map、audit evidence。ELF entry 0x20060、allocated span 45,608 B、BSS 0x30000..0x306c0。
+- 当前 audit verdict=checked 不是 CFG 证明：handoff_call 仅在全 ELF 扫描到 branch 至 symbol；未从 _start 证明可达/唯一，38 条 indirect sites 未解析且不令脚本 incomplete。
+- 当前 patch 只覆盖 TOC vendor-handoff.c，在 found==13 后立即 ERET，早于原 vendor header/FDT/watchdog 末段操作；native-boot.c default path 未纳入此构建。
+- SCR_EL3=0x31 已按 MIDR 0x410fd034 / Cortex-A53 r0p4 修正；SPSR_EL3=0x1d3。entry state ledger 与 stackless prologue 已有 host 检查，但最终 SPL ERET 机器码尚未由 checker 锁定，prologue 也未集成到项目 LK raw。
+- TOC u-boot item 尚未和项目 LK/second-stage payload SHA、entry/vector linker symbols 绑定；固定 0x4a000000/0x4a001000 仍是候选地址。
+- memory window 0x50000000 + 4 MiB、staging 0x50200000、descriptor 0x50300000 owner/cacheability 仍 unknown；watchdog measured=false，direct reset/recovery 尚未闭合。
+- 不重复 FEL/MMIO/PSCI 同类探测；不做 canary，不启用 DMA。下一步见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+
+
 
 ### P4 当前边界
 
@@ -163,30 +170,32 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ### 最近提交与 CI
 
-- 最近已审计代码 HEAD：`824152b69c38723a4bc3d057bfd672689b586f54`。
-- **H700 4 MiB FAT32 host fixture #3 / run [47738314003](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738314003) @ `824152b69c38723a4bc3d057bfd672689b586f54`：** success；真实 `h700_shim_load_and_jump()` loader 路径完成 4 MiB host fixture。
-- **RG34XX BL31 static memory audit #651 / run [47732759767](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47732759767) @ `a461e6b5a1ca9f2c660700a837cc4cfaa05ea3a8`：** workflow success；B2 结果仍为 5/5 unknown、`incomplete`，不是 P1 通过。
-- **H700 AArch32 entry contract #4 / run [47738052587](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052587) @ `c9708b32de42a41321dcb49033a5746512322dc3`：** host checker success，但那次验证的是旧 `SCR_EL3=0x1` 假设，不能作为入口架构闭合证据。
-- **H700 AArch32/AArch64 compile check #1030 / run [47738052565](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052565) @ `c9708b32de42a41321dcb49033a5746512322dc3`：** 两种目标编译通过；只证明编译。
-- **H700 second-stage build split #5 / run [47737203429](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47737203429) @ `ef38c1d7d28eee306fc00c1b5fb4ae2d7fa0c639`：** host build split 检查通过。
-- **未解决的尺寸门失败：** H700 minimal LK link regression #205 / run [47738052576](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052576) @ `c9708b32de42a41321dcb49033a5746512322dc3` 与 Linkslot LK Rust feasibility #1515 / run [47738052617](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052617) @ 同一 commit，均由 P3 hardware-opt-in variant 超过 32 KiB BL33 runtime/BSS linker assert 导致；不能放宽尺寸门。
-- 最新代码 HEAD 只对应 4 MiB fixture #3；上述旧 run 不构成最新 HEAD 全量 CI 全绿。
+- 当前分支 HEAD：18f9df8e90d49124f6174ea96ab90444cf703796（本次审计文档提交）。
+- **H700 direct SPL build audit #27 / run [47763807147](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763807147) @ 924a8134ac687a20f0d81322647c9da69d068b54：** success；artifact 包含 SPL raw 49,152 B、ELF、map、audit JSON 与 hashes。证明真实构建和结构/尺寸扫描，不证明 CFG。
+- **H700 direct SPL build audit #26 / run [47763121409](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763121409) @ cf78863ad3a66c630c37cd729313c6d1c26b7a54：** build/audit success。
+- **H700 SPL ELF audit #6 / run [47763121279](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763121279) @ 同一 SHA：** success。
+- **H700 direct handoff fixture #5 / run [47763121323](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763121323) @ 同一 SHA：** success。
+- **H700 minimal LK link regression #208 / run [47742481547](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47742481547) @ b9f2b504f87e1299b6dff8ddae62022dd3464415：** success；P3 超限变体按预期被 32 KiB linker assert 拒绝。
+- **Linkslot LK Rust feasibility #1518 / run [47742481552](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47742481552) @ 同一 SHA：** success；cross-compile job 完成。
+- **H700 4 MiB FAT32 host fixture #3 / run [47738314003](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738314003) @ 824152b69c38723a4bc3d057bfd672689b586f54：** success；真实生产 shim loader host fixture。
+- **RG34XX BL31 static memory audit #652 / run [47733869018](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47733869018) @ a461e6b5a1ca9f2c660700a837cc4cfaa05ea3a8：** workflow success；B2 仍 5/5 unknown、incomplete，不是 P1 通过。
 
-### 实机前执行顺序（host-only）
+最新 HEAD 是 doc-only，没有全量 CI run；不得称“最新 HEAD 全绿”。
 
-1. **修正 EL3→AArch32 SCR 契约（已完成 host 层）：** MIDR `0x410fd034`（A53 r0p4）已由归档 cpuinfo 固定；`SCR_EL3=0x31` 已同步 header、assembly、tests、checker 与 manifest，含缺失 RES1/非法位负向用例。剩余为 ERET 后实际状态与入口 ledger（P1）。
 
-   **P1 host 层进展：** 入口状态 ledger 已建立于 `docs/h700-a32-entry-state-ledger-20261207.md`（SCTLR/MMU/cache、VBAR、栈、FP、timer、GIC、watchdog 逐项标明来源或 UNKNOWN）；候选 `h700_a32_prologue.S` 实现“屏蔽中断→装栈→ICIALLU→清 M/C/I→写 VBAR→清 BSS→进 C”且无早期 MMIO，`check-h700-a32-prologue.py` 做机器码校验。生产入口未改，直启仍待实机。
 
-1. **P3 host 层（已完成）：** `config/h700-boot-memory.json` 单一 manifest（未知 owner → INCOMPLETE）；`h700_boot_sequence.{h,c}` 状态机 + host 测试；`config/h700-watchdog-ownership.json` + 校验器（measured=false）；CI `h700-p3-contract.yml`。
-2. **完成入口状态 ledger 与 stackless prologue。** 逐项核对 SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 与寄存器 ABI；SP 初始化前无栈依赖，MMIO mapping 未明确前不访问 UART/外设。
-3. **建立 pinned SPL 真实构建和 CFG 审计。** 使用 BaseOS SPL pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，在 preload/verify 后实现 host-only direct-handoff patch；对真实 ELF/map/objdump 做调用图和最终分支证明，保留 stock fallback。SPL code < `0x2c000`、BSS < `0x34000`。
-4. **补齐 payload、memory 与恢复状态机。** 统一 loader、payload、stack、BSS、vectors、staging 和 descriptor 的 owner/range/attribute；host 测试 watchdog 生命周期、generation/native attempt/ack/vendor_resume 与失败恢复，不写 RTC/GP/WDT。
-5. **修复 32 KiB 尺寸门 workflow。** 将 P3 hardware-opt-in 超限变体改为明确负向尺寸测试，或把过大的服务移至第二级；保持 raw/runtime/BSS 不超过 32 KiB。
-6. **MMC exact source 与 DMA 维持低优先级。** 继续尝试恢复现场 Linux 4.9.170 #19 精确 driver identity；未匹配前 DMA disabled。该项不阻塞先复用 SPL preload 的 host 路径。
-7. **仅在发现具体缺口时扩展 4 MiB fixture。** 生产 loader 集成已通过，不重复基础解析/加载测试；host 结果不等于硅片吞吐或 DRAM owner。
+### 接下来实施顺序（host-only）
 
-所有以上任务均为 host/source/CI。任何设备操作仍须新的精确 SHA、介质、观测与恢复方案及单次授权。完整验收与停止条件见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+1. **P0：修正 patcher 与单一 ERET stub。** 确保 patcher 改的是实际 U-Boot worktree；统一 inline ERET 与 h700_a32_entry.S，最终 SPL ELF checker 验证唯一 stub；定义 package validation、payload load、cache/barrier、watchdog transfer 与 entry ABI 的执行顺序。
+2. **P1：handoff 路径 CFG/dataflow。** 从 _start 构建可达图，证明 board_init_f → vendor handoff → package verify/load → 唯一 direct call；对 handoff 相关间接边 fail-closed。
+3. **P2：项目 payload binding。** 将本项目 32 KiB LK raw、second-stage payload、entry/vector symbols、TOC item offset/size 与 SHA/generation manifest 绑定；不得默认 stock u-boot item 就是项目 payload。
+4. **P3：memory/watchdog/recovery。** 汇总 Boot0/SPL/SPL2/U-Boot/payload maps，闭合 owner/lifetime/cacheability；host 测试 watchdog reset、attempt pair、ack/vendor_resume 与 stock fallback。
+5. **P4：定向 CI。** 32 KiB expected-rejection #208/#1518 已通过，hard cap 不变。后续按变更 paths 运行 direct SPL/A32/minimal link/Rust/P3/second-stage/FAT32。
+6. **P5：低优先级。** 恢复 Linux 4.9.170 #19 exact MMC identity；未匹配前 DMA disabled。4 MiB 基础 loader fixture 不重复，仅补具体新缺口。
+
+所有以上工作均为 source/host/CI；任何设备操作仍需精确 artifact SHA、介质、观测与恢复方案及单次授权。
+
+
 
 ### 历史 P0 / P1 证据
 
