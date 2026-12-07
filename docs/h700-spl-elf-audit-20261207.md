@@ -42,7 +42,19 @@ BaseOS 的 `build-early-mmc.py` 需要以下**不在 git 中**的 generation 输
 
 这些必须来自已固定的 generation 重建流程或现场只读捕获，不能在 CI 里伪造。接入前，`direct` 模式不能声称验证了直启 SPL。
 
-## 5. 边界
+## 5. 出厂 SPL2 二进制审计
+
+`tools/audit-h700-stock-spl2.py` 直接审计 Boot0 容器内嵌的 SPL2 组件（`boot0-primary.bin` +0x11000，0xC000 B，VMA 假定 0x50000）：
+
+- 头部：`eGON.BT0`、tag `SPL\x02`、声明尺寸 `0xC000`、入口 ARM 分支目标 `+0x60`；
+- 字面量：`0x4a000000`（payload）出现在 VMA `0x50168`、`0x5a7f0`；`0x48000000`（monitor）出现在 `0x5a7cc`；
+- 未发现直接 `b/bl` 落入 monitor 窗口，也未识别出 `RMR_EL3` 的 `msr` 指令（可能经寄存器加载后间接执行）。
+
+结论：出厂 SPL2 **确实携带 monitor 与 payload 基址**，与“SPL2 装载并交接 monitor”的模型一致；但字面量存在不等于控制流已证明，仍需对加载/分支路径做进一步追踪。审计产物仅 JSON，`produces_image=false`、`installable=false`。
+
+CI：`.github/workflows/h700-spl2-stock-audit.yml` 从 `reports` 分支读取归档捕获并运行该工具。
+
+## 6. 边界
 
 - 基线构建只证明“该 pin + 该工具链”的 ELF 可复现，不证明 vendor 出货 SPL 或设备实际执行的字节；
 - 不覆盖 ERET 后状态、内存 owner、DMA、secure world；

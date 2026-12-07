@@ -1,0 +1,47 @@
+name: H700 stock SPL2 audit
+
+# Binary-level audit of the SPL2 component embedded in the archived Boot0
+# capture. No rebuild, no device access, no image. The capture is read from the
+# reports branch of this repository.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/audit-h700-stock-spl2.py"
+      - ".github/workflows/h700-spl2-stock-audit.yml"
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Capstone
+        run: python3 -m pip install --break-system-packages capstone==5.0.6
+
+      - name: Extract the archived Boot0 capture
+        run: |
+          set -euo pipefail
+          git fetch --depth 1 origin reports:refs/remotes/origin/reports
+          git show origin/reports:reports/rg34xx-inventory-20261127-uart/boot0-primary.bin \
+            > /tmp/boot0-primary.bin
+          stat -c '%s bytes' /tmp/boot0-primary.bin
+          sha256sum /tmp/boot0-primary.bin
+
+      - name: Audit the embedded SPL2
+        run: |
+          python3 tools/audit-h700-stock-spl2.py \
+            --boot0 /tmp/boot0-primary.bin \
+            --json-out spl2-audit.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h700-stock-spl2-audit
+          path: spl2-audit.json
+          retention-days: 14
