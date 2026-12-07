@@ -54,7 +54,7 @@ def main(argv):
     subprocess.run([sys.executable, str(REPO / "scripts/patch-h700-spl-direct.py"),
                     "--uboot", str(work), "--repo", str(REPO)], check=True)
     patched = source.read_text(encoding="utf-8")
-    if ("if (found != 13)" not in patched
+    if ("(found & 1) != 1" not in patched
             or "baseos_direct_handoff(0x4a000000ul" not in patched):
         raise SystemExit("unsupported handoff path: TOC vendor anchor not patched")
     (spl_dir / "vendor-handoff.c").write_text(
