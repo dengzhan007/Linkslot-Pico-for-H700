@@ -2,6 +2,8 @@
 
 对照 [roadmap.md](roadmap.md) 的 P4 验收条件逐项判定。**host、CI 和硅片证据分开记录**；旧镜像通过不代表 HEAD 的新性能路径已通过。
 
+> **2026-12-07 审计更正：** 仓库已有 IDMAC descriptor builder/host test，但该实现的 H616 地址 shift 与链表字段假设存在来源冲突，不能称为已完成硬件契约。DMA 仍禁用。详见 [H700 最终目标可行性与实机前任务审计](h700-final-goal-prehardware-audit-20261207.md)。
+
 ## 验收矩阵
 
 | # | 验收条件 | 状态 | 证据与剩余差距 |
@@ -11,7 +13,7 @@
 | 3 | 4 MiB 载荷冷启动加载 ≤ 1.5 s，读速保底 ≥ 3 MB/s、目标 ≥ 15 MB/s | **未达成（PIO 架构上限）** | 硅片实测 1 MB 载荷最快 2.264 s（镜像 `8dfb00bc`，I-cache 开启、CMD17 基线），外推 4 MiB ≈ 9 s，距 1.5 s 差约 6 倍。根因已定位为 PIO 的 uncached MMIO 访问延迟：每 32 位 FIFO 字约 8 µs、每字节约 2.14 µs，且 MMIO 不能被 D-cache 加速。详见下节「硅片实测」。 |
 | 4 | AArch32 CRC32 ≥ 50 MB/s | **进行中** | x86 `-O2` 4 MiB benchmark 为 92.9 MB/s；A53 侧尚无独立 CRC 计时。当前 `SHIM_MARK_PAY_CNT` 已含 CRC，但未拆出单独的 CRC 区间。 |
 | 5 | 第二级窗口属性与执行一致性明确 | **进行中** | 硅片读回 `SCTLR=0x30c00820`（M/C/I 全 0），确认当前 shim 以 MMU 关闭、物理地址方式运行。`SHIM_SCTLR_IC=0x30c01820` 仅证明 I-cache 可单独开启（无页表），不代表 D-cache 或 Normal-cacheable 属性。P2 在另一镜像完成的 MMU/cache/scratch 测试不能替代 P4 载荷窗口映射证据。 |
-| 6 | DMA 仅在守卫全绿且实测 ≥ PIO + 30% 后启用 | **未开始，但已成唯一候选路径** | 当前数据搬运走 AHB/PIO，IDMA 显式关闭。新增实测依据：PIO 上限约 0.47 MB/s，4 MiB 门在 PIO 下不可达，因此 DMA 从「优化项」变为「达标前置」。但仍缺 IDMAC 描述符的权威定义（本地 U-Boot 副本为 SPL-uart 裁剪版，无 DMA 代码），且 32 KiB 槽已无余量。保持 disabled，直到描述符来源与 ownership 守卫齐全。 |
+| 6 | DMA 仅在守卫全绿且实测 ≥ PIO + 30% 后启用 | **进行中（host 草案；硬件禁用）** | PIO 实测约 0.47 MB/s，4 MiB/1.5 s 性能门不可达。IDMAC builder 与 host test 已存在，但 2026-12-07 审计发现 H616 地址 shift、next-descriptor pointer、64 KiB 长度编码及末项标志与 Linux 主线 H616 参考配置不一致；现场 4.9.170 #19 精确驱动仍未匹配。当前测试不足以批准 DMA；先修正来源和独立 golden vectors，再分别闭合 memory ownership、IOMMU/cache 与 descriptor 生命周期。 |
 
 ## HEAD 上新增的读卡性能路径
 
@@ -61,10 +63,13 @@
 
 ## 下一步验收顺序
 
-1. 将 8-sector CMD18 变为显式 opt-in，补齐上述 host regression，并把 PIO/clock/FAT 测试纳入独立且必运行的 P4 CI。
-2. 建立 4 MiB 真实 FAT32 host fixture，使用实际分区绝对 LBA、连续/碎片簇链和 loader 的 64 B + body 读法；逐字节比对读出内容、header CRC 和 payload CRC。
-3. 在第二级 payload 构建中增加 CNTPCT 读耗时与 CRC 耗时报告；独立验证 A32 汇编/编译代码，不使用 x86 benchmark 代替。
-4. 修复 workflow 架构：32 KiB job 只链接 shim；完整 GammaOS LK/H700 runtime + Linkslot overlay 在独立第二级窗口编译/链接，独立检查 BSS、heap、stack、entry 和 artifact manifest。
-5. P1 的 32 KiB extent owner gate 与第二级 payload window owner/属性 gate 均闭合，并取得对应精确镜像的一次性授权后，才做一次硅片测量；同时观察 24 MHz readback、CMD17 基准、CMD18 八扇区、4 MiB 读/CRC、双 CRC、payload loop 与命令通道。性能不达标时先降回 CMD17/低时钟定位，不自动引入 DMA。
+执行顺序以 [2026-12-07 实机前任务审计](h700-final-goal-prehardware-audit-20261207.md) 为准：
+1. 先匹配现场 Linux 4.9.170 #19 驱动来源并纠正 IDMAC descriptor；无法匹配时 DMA 继续禁用。
+2. 将 32 KiB shim 和完整第二级 LK/H700/Linkslot 构建分离，保留 shim 尺寸硬门。
+3. 建立 GPT/FAT32 4 MiB host fixture，覆盖绝对 LBA、连续/碎片簇、64 B header + body、CRC 和分块/窗口边界。
+4. 增加 AArch32 CNTPCT 的读卡/CRC 分段计量。
+5. 并行评估覆盖 BL31 执行时段的 P1 观测路径；重复 FEL/MMIO 读数不能替代该证据。
+6. 第二级 memory owner/属性/执行契约和测试载体 attempt 闩锁分别收敛。
+7. P1、第二级窗口和 host/构建/载体门均闭合，且获得精确 SHA 的新单次授权后，才做整合硅片验证。
 
 **禁止的捷径：** 不扩大 32 KiB 槽、不跳过 memory owner gate、不把 Linux-time 读数当作 BL33 所有权、不把 x86 吞吐当成 A53 吞吐、不在 DMA 未资格化时启用 DMA。
