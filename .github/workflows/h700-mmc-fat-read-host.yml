@@ -35,8 +35,4 @@ jobs:
       - name: Build and run the IDMAC descriptor test
         run: |
           set -euo pipefail
-          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
-            -Iplatform/h700/storage/mmc \
-            platform/h700/storage/mmc/tests/h700_mmc_dma_desc_test.c \
-            -o /tmp/h700-dma-desc-test
-          /tmp/h700-dma-desc-test
+          sh scripts/test-h700-mmc-dma-desc.sh

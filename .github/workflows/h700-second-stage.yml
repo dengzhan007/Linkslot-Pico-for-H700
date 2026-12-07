@@ -1,0 +1,48 @@
+name: H700 second-stage build split
+
+# Host-only: build the 32 KiB BL33 product and the second-stage payload as two
+# separate products, then check both manifests. Nothing here touches a card or
+# a board, and a passing run never means the DRAM window is approved.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/**"
+      - "platform/h700/runtime/**"
+      - "platform/h700/arch/**"
+      - "scripts/build-h700-shim-image.sh"
+      - "scripts/build-h700-second-stage.sh"
+      - "scripts/test-h700-second-stage-manifest.py"
+      - "tools/h700-second-stage-manifest.py"
+      - ".github/workflows/h700-second-stage.yml"
+
+jobs:
+  manifest-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifest checks against synthetic ELF32 images
+        run: python3 scripts/test-h700-second-stage-manifest.py
+
+  build-split:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang, lld and llvm tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm
+      - name: Build BL33 and second stage separately
+        run: |
+          set -euo pipefail
+          H700_CC=clang \
+          H700_NM=llvm-nm \
+          H700_READELF=llvm-readelf \
+          H700_OBJCOPY=llvm-objcopy \
+          H700_PYTHON=python3 \
+            scripts/build-h700-second-stage.sh --out build/second-stage
+      - name: Show the combined manifest
+        run: cat build/second-stage/manifest.json

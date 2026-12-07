@@ -1,0 +1,36 @@
+name: H700 4 MiB FAT32 host fixture
+
+# Host-only: build a real GPT + FAT32 volume in memory, put a 4 MiB file on a
+# deliberately fragmented cluster chain, and read it through the same adapter
+# and fat_ro.c the shim uses. Also checks that a truncated chain and a bad
+# cluster fail closed, and that a 2 MiB window rejects a whole 4 MiB load.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/storage/fat/**"
+      - "platform/h700/storage/mmc/**"
+      - "platform/h700/boot/tests/h700_shim_noexfat_stubs.c"
+      - ".github/workflows/h700-fat32-4mib-host.yml"
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the 4 MiB fixture
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/storage/mmc \
+            -Iplatform/h700/storage/fat \
+            -Iplatform/h700/storage/gpt \
+            -Iplatform/h700/runtime/include \
+            platform/h700/storage/mmc/tests/h700_fat32_4mib_host_test.c \
+            platform/h700/storage/mmc/h700_sunxi_mmc_fat.c \
+            platform/h700/storage/fat/fat_ro.c \
+            platform/h700/boot/tests/h700_shim_noexfat_stubs.c \
+            -o /tmp/h700-fat32-4mib
+          /tmp/h700-fat32-4mib
