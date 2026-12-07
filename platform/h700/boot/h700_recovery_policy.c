@@ -36,6 +36,10 @@ enum h700_recovery_action h700_recovery_decide(
     case H700_RECOVERY_GENERATION_MISMATCH:
     case H700_RECOVERY_BUDGET_EXHAUSTED:
         return H700_RECOVERY_BOOT_STOCK;
+    case H700_RECOVERY_VENDOR_RESUME:
+        /* The direct path never loaded the vendor monitor; RMR resume is
+         * unavailable, so stock fallback must be a cold boot/reset. */
+        return H700_RECOVERY_REFUSE;
     default:
         return H700_RECOVERY_REFUSE;
     }

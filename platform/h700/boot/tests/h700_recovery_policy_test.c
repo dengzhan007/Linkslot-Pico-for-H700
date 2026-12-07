@@ -58,6 +58,9 @@ int main(void)
     check(h700_recovery_decide(&state, H700_RECOVERY_BUDGET_EXHAUSTED) ==
               H700_RECOVERY_BOOT_STOCK,
           "budget exhaustion selects stock");
+    check(h700_recovery_decide(&state, H700_RECOVERY_VENDOR_RESUME) ==
+              H700_RECOVERY_REFUSE,
+          "vendor resume is refused on the direct path");
 
     check(h700_recovery_decide(0, H700_RECOVERY_PRE_COMMIT_FAIL) ==
               H700_RECOVERY_REFUSE,
