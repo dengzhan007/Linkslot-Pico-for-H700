@@ -34,14 +34,14 @@
 | A. 硬件 trace / 调试通道 | 设备暴露可用 trace 或调试接口 | 可能不存在，需要硬件与工具 | 未验证，不作为当前工作 |
 | B. BL31 静态控制流 / 数据流证明 | 匹配 monitor 与完整来源追踪 | 5 条运行期间接边最终依赖运行期数据 | B1/B2 已执行，结果 `incomplete`，停止同层次扫描 |
 | C. 搬移 BL33 到另一个 DRAM 地址 | BL31 必须存在可配置参数/入口 | 当前反汇编显示固定地址 getter，缺少参数路径证据 | 当前不采用 |
-| D. SPL 直接启动 payload、跳过 BL31 | pinned SPL 已 preload payload；SPL 自行完成 EL3→AArch32 entry | 失去 PSCI/SMC/secure timer，必须补全 CPU 初态与 fallback | **当前推荐的 host-only feasibility 路线** |
+| D. SPL 直接启动 payload、跳过 BL31 | TOC vendor-handoff direct build 已产出真实 ELF/map/raw；CFG/path、最终 stub、项目 payload identity、watchdog/reset recovery 与 DRAM owner 未闭合 | 失去 PSCI/SMC/secure timer，必须补全 CPU 初态、handoff 顺序和 recovery | **当前推荐的 host-only feasibility 路线，仍进行中** |
 | E. 受控运行期采集 | 一次新授权与明确观测通道 | 只能观察一次运行，无法单独证明完整生命周期 | 暂不申请 |
 
 ## 4. 决定
 
 1. **P1 保持打开。** BL31 B2 的 5/5 间接边来源均未知，不能将 `incomplete` 改写为 `no_reference` 或 owner 已闭合。
 2. **停止同类 BL31 静态扫描。** 只有出现新的可验证输入（例如完整初始化源、可信运行期状态或另一类证据）才重新打开该路线。
-3. **当前优先路线改为 D：SPL direct handoff。** 先修正 AArch32 入口契约，再审计 pinned SPL 的真实 ELF/map/CFG；保留 stock fallback。此路线只消除 BL31 这一特定竞争源，不自动关闭其它内存 owner。
+3. **当前优先路线改为 D：SPL direct handoff。** SCR=0x31、入口 ledger/prologue host 部分已建立；pinned SPL direct build 已产出真实 ELF/map/raw。当前 audit checked 不是 CFG 证明；下一步先统一最终 ERET stub、修正 patch 顺序，再完成 handoff CFG、payload/hash binding 与 recovery。此路线只消除 BL31 这一特定竞争源，不自动关闭其它内存 owner。
 4. **不进行同类 FEL/MMIO/PSCI 探测。** 运行期采集只有在有明确证据价值、范围及恢复步骤后再单独申请授权。
 5. 在入口契约、SPL 控制流、memory manifest 和恢复状态机均通过 host gates 前，不生成可刷写镜像，不申请新的 payload execution 授权。
 
@@ -140,3 +140,12 @@ gaps         = 0
 - 不把任何静态结果当作 extent 已释放。
 
 **当前结论（2026-12-07）：** B2 已执行但不闭合；首选下一步已从继续解析 BL31 间接边改为修正 AArch32 入口并审计真实 SPL direct handoff。详见 [最新启动链审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+ 
+
+### 7.4 真实 SPL build 已通过，但尚不构成 handoff 证明（2026-12-07）
+
+H700 direct SPL build audit #27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54 success，产出 49,152 B SPL raw、ELF 和 map。当前 audit verdict=checked 不是 CFG：handoff_call 只是在全部 executable segments 中找到了一个指向 handoff symbol 的 branch，并未从 _start 证明调用可达；38 条 indirect sites 未解析且不令 verdict incomplete。
+
+Direct call 只覆盖 TOC vendor-handoff 路径，在 found==13 后、原 vendor header/FDT/watchdog 末段之前执行；native default path 未纳入此次构建。最终 ERET machine code 没有由 SPL ELF checker 锁定，项目 LK payload 与 entry/VBAR 也未通过 hash 和 linker symbols 绑定。stock monitor 分支保留于源码，不等于 direct 失败后的 runtime recovery 已证明。
+
+真实 SPL 可重复构建这项 host 工作已闭合；P1 direct handoff path、payload 和 DRAM owner 仍进行中。安全门不变。
