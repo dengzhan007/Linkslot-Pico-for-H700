@@ -51,13 +51,29 @@ A 剩两条验收没闭合：**槽位的硅片侧生命周期**与**可重复冷
 ### P4 实施顺序与架构边界
 
 1. **BL33 与第二级分离。** BL33 只做最小入口、SD 识别、只读 FAT32 文件读取、容器校验和跳转；保持 32 KiB 链接/运行时/BSS 断言。完整 GammaOS LK/H700 runtime 与 Linkslot overlay 应以第二级 payload 构建，拥有独立 linker script、装载地址、内存范围 manifest 和尺寸预算。综合 CI 若把完整 LK overlay 链入 32 KiB 槽，属于测试目标分层错误，不能通过扩大槽位修复。
-2. **读卡优化逐项资格化。** 已有 PIO host 单元测试覆盖 CMD17 与 CMD18 四扇区读、CMD12、R1 错误、FIFO/controller timeout 和恢复；当前 shim 选择八扇区上限，因此须补齐八扇区及 CMD12 stop-response 边界。设备源码仍保留“仅 CMD17 在板上成功”的旧注释，却把 `fat_max_blocks` 设为 8；实现必须改成明确的 build-time opt-in，默认走已验证的 CMD17，避免文档、注释和运行配置矛盾。
-3. **时钟与读回。** 24 MHz 是 HOSC 派生的候选数据时钟；模块时钟计算 host tests 不能证明板上真实 SDCLK。必须读回 CCU MMC0 clock config 与 CLKCR、报告有效频率，并保留失败降档至 400 kHz 的路径。当前 shim 只报告 `SHIM_CLKCR_AFTER`，尚未报告 CCU clock config readback。
-4. **性能计量。** host 构建 4 MiB CRC benchmark 不代表 A53。目标镜像必须对真实 4 MiB FAT 文件记录 read bytes/sector count/elapsed CNTPCT、CRC elapsed CNTPCT、最终 CRC 与加载总时间。当前 FAT large-payload host test 为 2 MiB；须扩展到完整 4 MiB，并覆盖绝对分区 LBA 和碎片簇链。
+2. **读卡优化逐项资格化。** CMD18 已改为显式 build-time opt-in，默认恢复为已在硅片验证的 CMD17；8 扇区 CMD18/CMD12 host 用例已加入（不等于硅片资格化）。下一步检查 stop-response、R1/FIFO timeout、controller recovery 与失败后状态复位；CMD18 在新的单次硅片资格化前保持实验配置。
+3. **时钟与读回。** 24 MHz HOSC 派生数据时钟的 CCU MMC0 clock config 与 CLKCR 均已在 shim 中读回，且已有硅片值；这两项只证明当前配置路径，不等于所有更高时钟档位已资格化。保留失败降档路径，未经单独验证不得提升到 50 MHz。
+4. **性能计量。** host 构建 4 MiB CRC benchmark 不代表 A53。目标镜像必须分别记录真实文件 read bytes/sector count/read elapsed CNTPCT、CRC elapsed CNTPCT、最终 CRC 与总加载时间。当前 large-payload host test 是 2 MiB payload/FAT16；新任务是 4 MiB GPT/FAT32 fixture，覆盖绝对分区 LBA 和连续/碎片簇链。当前 staging window 仍为 2 MiB，测试必须先定义分块/流式模型，不得假定更大 DRAM 区域已获批。
 5. **内存属性。** 当前 shim 明确在 MMU 关闭状态下进行物理访问；P2 的 cache/scratch 证据来自另一诊断镜像，不能当成 P4 payload window 已是 Normal-cacheable 的证据。第二级窗口的 owner、地址范围、页表属性、I-cache 同步和跳转约定必须独立闭合。
-6. **DMA 暂缓。** 保持 AHB/PIO 为默认。DMA descriptor、IOMMU/cache 所有权未闭合时不启用 DMA；只有通过 guard、cache 操作、descriptor 生命周期和相同 4 MiB workload 的实测，并达到 PIO 的 1.3 倍吞吐，才可提出切换。
+6. **DMA 暂缓。** 保持 AHB/PIO 为默认。仓库已有 IDMAC descriptor builder/host test，但 2026-12-07 审计发现其 H616 `idma_des_shift`、next-descriptor pointer、64 KiB 长度编码及末项标志假设与 Linux 主线 H616 参考驱动不一致；现场 Linux 4.9.170 #19 的精确实现仍待匹配。先修来源与独立 golden tests；ownership/IOMMU/cache/descriptor 生命周期均未闭合前不启用 DMA。即使这些门通过，也必须在同一 4 MiB workload 上实测达到 PIO 的 1.3 倍吞吐后才可提出切换。
 
 P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推进；但它们都不能提前打开 A/B/C 的安全门。下一次硅片测试需在 P1 的 32 KiB extent owner gate 与 P4 第二级窗口 owner/属性/执行一致性 gate 均闭合、且取得精确 SHA 的独立授权后进行，并将 4 MiB 吞吐、CRC 速率、MMC clock readback、CMD18、双 CRC、服务通道和供电域观察合并到同一镜像。
+
+
+### 2026-12-07 实机前收敛顺序
+
+本轮审计和代码问题详见 [H700 最终目标可行性与实机前任务审计](h700-final-goal-prehardware-audit-20261207.md)。本节为现行任务口径，替代上文中已过期的实现待办：
+
+1. **IDMAC descriptor 先纠偏。** 当前 builder 不是硬件可用实现：H616 参考驱动使用 `idma_des_shift=2`，descriptor 链需有效 next pointer，64 KiB 长度编码和末项标志也有专门规则。先匹配 RG34XX Linux 4.9.170 #19 的精确驱动来源，再修实现与独立 golden tests；来源无法匹配时继续禁用 DMA。
+2. **拆分第二级构建。** 保持 32 KiB BL33 尺寸硬门；完整 LK/H700 runtime + Linkslot 1.0.49 overlay 单独链接，产生独立 linker script、entry、range/size manifest。构建通过不代表 memory window 已获批。
+3. **4 MiB FAT32 host 端到端测试。** 当前 fixture 仍是 2 MiB FAT16，shim staging window 为 2 MiB。新 fixture 使用 GPT 分区绝对 LBA、真实 FAT32、连续与碎片簇；按明确的分块/流式模型验证 4 MiB 文件、64 B header + body、CRC、错误与边界。
+4. **目标侧计量准备。** 以 AArch32 CNTPCT 分别计量读取与 CRC，报告 bytes/sectors/elapsed/CRC；host benchmark 不代替 Cortex-A53 性能数据。
+5. **P1 观测路径决策。** 只研究能覆盖 BL31 执行时段的匹配固件插桩或外部 trace；停止重复同类 FEL/MMIO 读数。若无法取得该时段证据，明确评估替代 handoff，不降低 owner 门。
+6. **第二级 memory contract 与测试载体。** 对代码、栈、BSS、页表、payload/staging 和 descriptor 设单一 manifest；分别证明 owner、映射属性与执行一致性。测试载体 attempt 闩锁只通过版本锁定的正式 capsule/generation 路径解决。
+
+**推荐并行方式：** 任务 1 为 DMA 路线前置；任务 2、3 可并行；任务 4 随实际 load path 接入；任务 5 与 1–4 并行但始终是 A→B 硬门；任务 6 随第二级 linker 布局收敛。全部先做 host-only，不产生新的实机授权。
+
+**下一次实机准入：** P1 的 32 KiB owner gate、第二级窗口 owner/属性/执行 gate、host 测试、第二级构建、可恢复载体和精确镜像 preflight 必须全部闭合，并取得针对精确 SHA 的新单次授权。DMA 仍默认关闭，除非 descriptor、ownership、cache 与性能条件全部分别通过。
 
 
 **P0 实测结论（2026-12-02 14:17 +08，镜像 `9733a861…`，48 × 4,000,000）：** 心跳 `0x01`–`0x2f` 从 `+16.962 s` 连续打印到 `+176.636 s`，间隔稳定在 3.429–3.522 s，**LK marker 之后没有任何 stock 标记**。armed watchdog 若不被 reload，第 1 次喂狗后 16.7 s（`+33.7 s`）必复位，`+33.7 s` 之后不可能再出现 40 余条心跳；实际跑了近 10 个窗口 → **`CTRL=0x000014af` 确实 reload 看门狗，P0 成立**。观测 47/48 条是因为序列需要 `16.962 + 47×3.471 ≈ 180.1 s` 而采集窗口只有 180 s，属窗口预算错误，由截断档记录，不推断缺失尾条。同一次实测给出速率标定 ≈1.15 M 次迭代/秒，据此 v1/v2 的 1 条心跳得到定量解释，此前的"喂狗是否生效"歧义闭合。**本次不闭合 P1**：喂狗延展窗口与 BL33 槽位所有权无关。
