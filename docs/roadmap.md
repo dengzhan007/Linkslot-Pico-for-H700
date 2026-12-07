@@ -12,7 +12,7 @@
 
 ## Milestone A — 最小可诊断 LK 启动
 
-**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。真实 SPL ELF/map/raw 已由 CI 构建；但 handoff CFG、最终 stub 机器码、项目 LK payload 绑定、入口状态与 recovery 尚未闭合。
+**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。P0 stub 与 vendor handoff caller CFG 已有真实 SPL ELF/host 证据；P2 shim/TOC binding 已独立通过 host 检查，但尚未接入同一 direct SPL build；memory owner、MMC 内部 callback、durable recovery 与实际重复启动仍未闭合。
 
 **A 范围内：**
 - 真实 LK 入口和最小链接，不启动完整 scheduler。
@@ -60,20 +60,19 @@ P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；
 P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推进；但它们都不能提前打开 A/B/C 的安全门。下一次硅片测试需在 P1 的 32 KiB extent owner gate 与 P4 第二级窗口 owner/属性/执行一致性 gate 均闭合、且取得精确 SHA 的独立授权后进行，并将 4 MiB 吞吐、CRC 速率、MMC clock readback、CMD18、双 CRC、服务通道和供电域观察合并到同一镜像。
 
 
-### 2026-12-07 实机前收敛顺序
+### 2026-12-07 direct-SPL host 收敛顺序
 
-最新执行细节见 [H700 最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+当前执行细节和精确 CI 证据统一见 [H700 最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。后续按以下顺序推进，不要求设备操作：
 
-1. **P0 direct patch 集成修正：** 修复 patcher 对真实 U-Boot worktree 的 source/Makefile 应用；统一唯一 ERET stub；定义 preload/verify/cache/watchdog/entry 顺序。
-2. **P1 handoff CFG/dataflow：** 从 SPL _start 追踪到唯一 direct call，验证可达性、前置检查、错误路径和 ERET terminal；handoff 相关 unknown 必须 fail-closed。
-3. **P2 项目 payload binding：** 将项目真实 32 KiB LK loader / second-stage payload、TOC item、SHA/generation、entry/vector symbols 做 host 端到端绑定。
-4. **P3 memory / watchdog / recovery：** 合并 Boot0/SPL/SPL2/U-Boot/payload memory ledger；host 测试 watchdog reset、attempt pair、ack/vendor_resume 与 stock recovery。
-5. **P4 CI 与固定尺寸门：** 32 KiB over-budget expected-rejection 已由 #208/#1518 通过；尺寸门不变，后续只按 paths 重跑。
-6. **P5 低优先级：** 恢复 Linux 4.9.170 #19 exact MMC identity（未匹配前 DMA disabled）；4 MiB 基础 fixture 不重做，只补具体新边界。
+1. **P0a — patch/CI 一致性：** 修复 synthetic patch workflow 中过期的 `found==13` 条件；移除旧 inline ERET 死代码；补齐 direct SPL workflow 的 stub/adapter path triggers；把 `.config`、toolchain、TOC/Boot0 输入哈希纳入 artifact。
+2. **P1a — MMC caller dataflow：** 从真实 SPL `.config` 和链接对象追踪 `mmc_bread → mmc_read_blocks → mmc_send_cmd → sunxi host ops`，解析 TOC read 可达的回调目标。vendor caller CFG 通过不等于整条 MMC 路径无间接边。
+3. **P2 — 一体化项目 payload pipeline：** 在同一 CI workflow 内构建 32 KiB shim、替换 stock TOC1 `u-boot` item、验证 entry/vector/SHA，再把同一个 `toc-project.bin` 传给 direct SPL build；输出 package FNV 与所有 artifact hashes 的总 manifest。
+4. **P3a/P3b — recovery 与 memory contract：** 基于正式 capsule/update-flow 语义做 attempt pair/ack/generation/reset fault injection；同步收敛 Boot0/SPL2/SPL/TOC/BL33/second-stage owner 与生命周期。未知值必须保持 UNKNOWN。
+5. **P4 — generation provenance：** 对真实 deployed marker 与 rebuild manifest 建立来源锁，定位两者差异，不通过生成新 generation 绕过 mismatch。
+6. **P5 — MMC source：** 精确匹配 kernel Build ID 对应的 `sunxi-mmc` 源码和配置；匹配前 DMA disabled。
+7. **P6 — 定向 CI：** 只按变更 paths 运行 direct SPL、patch、A32、minimal link、payload binding、P3、generation、MMC workflows。docs-only HEAD 不得表述为全量 CI 已通过。
 
-以上仅为 host/source/CI。任何写卡、FEL/MMIO/SMC/PSCI、RTC/GP/WDT 写入、DMA 与 payload execution 均不在本方案授权范围。
-
-
+**设备边界：** 以上仅为 source/host/CI。任何写卡、FEL/MMIO/SMC/PSCI、RTC/GP/WDT 写入、DMA 与 payload execution 均须精确 artifact、介质、观测方案、恢复路径和新的单次明确授权。P0/P1/P2 host 通过不代表 memory owner 获批或 Milestone A 完成。
 
 ## Milestone B — H700 平台运行时
 
