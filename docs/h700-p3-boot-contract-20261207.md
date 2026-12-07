@@ -166,10 +166,11 @@ CI：`h700-p3-contract` run `47780391422` @ `0ebc5fbf`，stage map 检查与变�
 - `PRE_COMMIT_FAIL` 消耗一次attempt：剩余 >0 → `retry-direct`，耗尽 → `boot-stock`；
 - `POST_COMMIT_RESET`：已提交 → `boot-stock`；未提交 → `refuse`；
 - `GENERATION_MISMATCH` / `BUDGET_EXHAUSTED` → `boot-stock`；
+- `VENDOR_RESUME` 始终 `refuse`：direct 路径没有装载 vendor monitor，RMR resume 不可用；stock fallback 必须是冷启动/复位；
 - 提交后任何 `PRE_COMMIT_FAIL` 都被 `refuse`，不允许回滚重试。
 
-测试覆盖 attempt 预算、提交后复位、generation mismatch、预算耗尽、未知事件与空状态。
+测试覆盖 attempt 预算、提交后复位、generation mismatch、预算耗尽、vendor_resume 拒绝、未知事件与空状态。
 
-CI：`h700-p3-contract` run `47780948319` @ `c9b5ce41` success。
+CI：`h700-p3-contract` run `47780948319` @ `c9b5ce41` 与 run `47781442874` @ `71046451` success。
 
-边界：这是策略模型，不执行复位、不写 capsule attempt 状态；vendor_resume 与真实 stock fallback 触发仍未被本模块证明。
+边界：这是策略模型，不执行复位、不写 capsule attempt 状态；stock fallback 的真实触发仍未被本模块证明。
