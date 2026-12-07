@@ -1,10 +1,11 @@
 # 当前状态（唯一事实源）
 
-**更新：** 2026-12-07 21:25 (+08)  
+**更新：** 2026-12-07 22:40 (+08)  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**当前 HEAD：** `1c2a2b8d2eb27dcd2e54a833f84d54470aed3d70`（T7 文档收口；docs-only）  
-**最新代码/契约证据：** T1 `47821641452` @ `1c3e0de9`；T2 `47822337377` @ `70f0f9f1`；T3 `47823346990` @ `cb1a7244`；T4 `47824669578` @ `637997b3`；T5 `47826297546` @ `0ed5720`；T6 `47827054740` @ `98a78e6f`  
-**HEAD-close CI：** T7 提交 `00436b7f` 的 5 个受影响 workflow 均 success；当前 docs-only HEAD 没有新 workflow 运行  
+**当前 HEAD：** `78a601bc`（T9 续查结束；local == origin）  
+**最新代码/契约证据：** T1 `47821641452` @ `1c3e0de9`；T2 `47822337377` @ `70f0f9f1`；T3 `47823346990` @ `cb1a7244`；T4 `47824669578` @ `637997b3`；T5 `47826297546` @ `0ed5720`；T6 `47827054740` @ `98a78e6f`；T8 `47830920575` @ `bd7d41ef`；T9 `47841436019` @ `f67f267a`  
+**HEAD-close CI：** 各 workflow 最近一次均 success；docs-only 提交不产生固件 CI 运行  
+**⚠ 未闭合缺陷（下一位优先）：** SPL 的 `baseos_vendor_handoff.o` 里比较常量是 `0x787689ec`，而包 `toc-project.bin` 的 FNV 是 `0x8e9b1e84` —— 真机上会走到 `b.ne fail`，直启必然失败。证据与三步修法见 [handoff-2026-12-07-t9.md](handoff-2026-12-07-t9.md)。  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
