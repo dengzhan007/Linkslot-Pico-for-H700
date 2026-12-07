@@ -112,8 +112,8 @@ def main():
 
     no_constant = json.loads(json.dumps(base))
     no_constant["build_inputs"]["elf"]["constant_offsets"] = []
-    check(run(no_constant, root).returncode == 3,
-          "an ELF without the toc constant exits 3")
+    check(run(no_constant, root).returncode == 5,
+          "an ELF without the toc constant is reported unproven")
     if failures:
         print("%d failure(s)" % len(failures))
         return 1

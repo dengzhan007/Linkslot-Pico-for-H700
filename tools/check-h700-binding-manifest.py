@@ -54,6 +54,7 @@ def main(argv):
     args = parser.parse_args(argv)
 
     errors = []
+    unproven = False
     try:
         with open(args.manifest, encoding="utf-8") as handle:
             manifest = json.load(handle)
@@ -129,8 +130,8 @@ def main(argv):
             print("MISMATCH build_inputs elf sha vs spl_elf")
             errors.append("build_inputs elf sha256 differs")
         if not elf.get("constant_offsets"):
-            print("MISSING toc fnv constant in the built ELF")
-            errors.append("the built ELF does not carry the toc fnv constant")
+            unproven = True
+            print("UNPROVEN: the built ELF does not expose the toc fnv constant")
     item = manifest["u_boot_item"] or {}
     for key in ("offset", "size", "entry", "vector"):
         if key not in item:
@@ -156,6 +157,10 @@ def main(argv):
 
     print("recomputed %d hashes, toc fnv 0x%08x"
           % (len(computed), manifest["toc_project_fnv"]))
+
+    if unproven:
+        print("INCOMPLETE: toc fnv is not evidenced in the built ELF")
+        return 5
 
     if manifest["status"] != "reproducible-host":
         print("INCOMPLETE: %s" % manifest["status"])

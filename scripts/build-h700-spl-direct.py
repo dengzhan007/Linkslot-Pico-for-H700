@@ -57,6 +57,7 @@ def emit_build_inputs(package, boot0, out, argv):
     try:
         import capstone
         md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
+        md.skipdata = True
         pending = {}
         for insn in md.disasm(blob, 0):
             if insn.mnemonic not in ("movz", "movk"):
