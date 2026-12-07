@@ -1,7 +1,7 @@
 # BaseOS 上游相关性与实机前 host-only 工作计划（2026-12-07）
 
 **目标仓库：** `dengzhan007/Linkslot-Pico-for-H700`  
-**目标仓库当前分支 HEAD：** `18f9df8e90d49124f6174ea96ab90444cf703796`（审计文档提交）；direct SPL build commit：`924a8134ac687a20f0d81322647c9da69d068b54`  
+**目标仓库最近已审计构建基线：** direct SPL build commit `924a8134ac687a20f0d81322647c9da69d068b54`；patch/audit commit `cf78863ad3a66c630c37cd729313c6d1c26b7a54`  
 **上游：** `pvaibhav/BaseOS`  
 **结论：** 有可利用的 H700 研究资料与验证方法，但没有应直接合并到本项目的 BaseOS 运行时或启动链代码。上游工作主要服务于 Linux / mainline Linux 交接；本项目仍以裸机 LK + Rust `no_std` Linkslot 为目标。
 
