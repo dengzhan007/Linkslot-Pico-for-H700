@@ -86,6 +86,9 @@ if __name__ == "__main__":
         raise
     except Exception as exc:
         import traceback
+        lines = traceback.format_exc().splitlines()
         traceback.print_exc()
+        for line in lines[-12:]:
+            print("::error::" + line)
         print("::error::direct SPL build failed: %s" % exc)
         sys.exit(1)
