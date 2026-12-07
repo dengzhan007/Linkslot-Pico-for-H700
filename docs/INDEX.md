@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最近已审计代码 HEAD：** `824152b69c38723a4bc3d057bfd672689b586f54`；产品移植基线仍为 Linkslot main 1.0.49
+**当前分支 HEAD：** `18f9df8e90d49124f6174ea96ab90444cf703796`（本次审计文档提交）；最新 direct SPL build @ `924a8134ac687a20f0d81322647c9da69d068b54`；产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -13,7 +13,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** A → B 过渡；P4 二级载荷链已有实机运行证据，B/C 仍未开始。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程状态：** 原 BL31 P1-B2 已执行但 incomplete；当前优先评估 pinned SPL 直启并跳过 BL31，尚缺正确的 A32 SCR/EL1 初始状态契约和真实 SPL ELF/CFG 审计。4 MiB GPT/FAT32 fixture 已接入生产 loader 并在 host CI 通过；IDMAC 只有 H616-family 参考，现场 4.9.170 驱动未匹配，DMA 保持禁用。
+- **当前工程状态：** 原 BL31 P1-B2 为 incomplete；TOC vendor-handoff SPL direct build 已有真实 ELF/map/raw，但 audit checked 不是 CFG 证明。direct call 顺序、最终 stub、项目 LK payload/hash/entry/vector 绑定、memory owner 与 recovery 尚未闭合。SCR=0x31、entry ledger/prologue 已完成 host 部分；4 MiB loader 和 32 KiB expected-rejection 回归均有 host CI 通过。4.9.170 驱动未匹配，DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -31,7 +31,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；P0/P2 已闭合，BL31 B2 incomplete，SPL bypass-BL31 仅为 host feasibility candidate，A32 状态契约与真实 SPL CFG 未闭合 |
+| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；BL31 B2 incomplete；SPL direct build 有真实 ELF/map/raw，但 CFG、最终 stub、项目 payload binding、memory owner 与 recovery 未闭合 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -117,6 +117,7 @@ payload_execution_authorized = false   (全局门)
 - [P1 观测路径决策](h700-p1-observation-decision-20261207.md)
 - [替代 handoff 可行性分析](h700-alternative-handoff-feasibility-20261207.md)
 - [SPL 直启审计：payload 入口契约](h700-spl-direct-boot-audit-20261207.md)
+- [AArch32 直启入口状态 ledger](h700-a32-entry-state-ledger-20261207.md)
 - [BaseOS 上游相关性与下一步 host-only 计划](baseos-upstream-relevance-20261207.md)
 - [H700 最新启动链审计与实施方案（2026-12-07）](h700-latest-audit-implementation-plan-20261207.md)
 
@@ -145,6 +146,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 心跳序列、窗口跨度、跨串口读取块的字节偏移时间戳和 legacy capture fixture。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-a32-entry.yml`：EL3→AArch32 候选入口契约、stub 机器码与候选范围门。
+- `h700-spl-direct-build.yml`：pinned U-Boot/SPL TOC direct-handoff host build、ELF/map/SPL raw 和结构/尺寸审计；不产可安装镜像。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
 - `h700-second-stage-build-split.yml`：32 KiB loader 与第二级构建分离检查。
 - `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型。
