@@ -50,6 +50,10 @@ BaseOS 的 `build-early-mmc.py` 需要以下**不在 git 中**的 generation 输
 - 字面量：`0x4a000000`（payload）出现在 VMA `0x50168`、`0x5a7f0`；`0x48000000`（monitor）出现在 `0x5a7cc`；
 - 未发现直接 `b/bl` 落入 monitor 窗口，也未识别出 `RMR_EL3` 的 `msr` 指令（可能经寄存器加载后间接执行）。
 
+**常量使用追踪（同一工具）：** 对 `movz/movk`、`adrp/adr`、`ldr` literal 与 `add` 组成的寄存器值做了跟踪，未解析出 monitor/payload 字面量的 pc 相对消费者；`constant_sites`、`store_hits`、`indirect_hits` 均为空。因此当前只能停在“字面量存在”，不能声称已看到加载/跳转路径。
+
+**EL3/EL2 初始化证据：** 同一段 AArch64 代码在 VMA `0x50228`–`0x502e0` 写 `scr_el3`、`cptr_el3`、`hcr_el2`、`cptr_el2`、`cpacr_el1`、`daifclr #4`、`cntfrq_el0`、`spsel #1`。这确认出厂 SPL2 在 **EL3** 运行并主动配置安全/虚拟化与计数器状态；但 `RMR_EL3` 写入未被识别，monitor 的启动方式仍需单独追踪。
+
 结论：出厂 SPL2 **确实携带 monitor 与 payload 基址**，与“SPL2 装载并交接 monitor”的模型一致；但字面量存在不等于控制流已证明，仍需对加载/分支路径做进一步追踪。审计产物仅 JSON，`produces_image=false`、`installable=false`。
 
 CI：`.github/workflows/h700-spl2-stock-audit.yml` 从 `reports` 分支读取归档捕获并运行该工具。

@@ -94,21 +94,127 @@ def main(argv):
                                  "name": LITERALS[value]})
 
     engine = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    engine.detail = True
     branch_targets = []
     rmr_sites = []
+    msr_sites = []
+    constant_sites = []
+    indirect_hits = []
+    store_hits = []
+    registers = {}
+
+    def reg_name(operand):
+        return insn.reg_name(operand.reg)
+
     for insn in engine.disasm(comp[A64_OFFSET:], COMPONENT_VMA + A64_OFFSET):
-        if insn.mnemonic in ("b", "bl") and insn.op_str.startswith("#"):
+        ops = insn.operands
+        mnemonic = insn.mnemonic
+
+        if mnemonic in ("b", "bl") and insn.op_str.startswith("#"):
             try:
                 target = int(insn.op_str[1:], 0)
             except ValueError:
-                continue
-            if MONITOR_BASE <= target < MONITOR_END:
+                target = None
+            if target is not None and MONITOR_BASE <= target < MONITOR_END:
                 branch_targets.append({"at": insn.address, "to": hex(target)})
-        if insn.mnemonic == "msr" and "S3_0_C12_C12_6" in insn.op_str:
-            rmr_sites.append(insn.address)
+
+        if mnemonic == "msr":
+            msr_sites.append({"at": insn.address, "text": insn.op_str})
+            if "S3_0_C12_C12_6" in insn.op_str:
+                rmr_sites.append(insn.address)
+
+        if mnemonic in ("br", "blr") and ops and ops[0].type == 1:  # REG
+            name = reg_name(ops[0])
+            value = registers.get(name)
+            if value in LITERALS:
+                indirect_hits.append({"at": insn.address, "kind": mnemonic,
+                                      "reg": name, "value": hex(value),
+                                      "name": LITERALS[value]})
+            continue
+
+        destination = None
+        if ops and ops[0].type == 1 and mnemonic.startswith(("mov", "adr")):
+            destination = reg_name(ops[0])
+
+        if mnemonic in ("movz", "movk") and destination is not None and len(ops) >= 2:
+            shift = 0
+            if "lsl" in insn.op_str:
+                try:
+                    shift = int(insn.op_str.split("lsl #")[1], 0)
+                except (IndexError, ValueError):
+                    shift = 0
+            value = (ops[1].imm & 0xFFFF) << shift
+            if mnemonic == "movz":
+                registers[destination] = value
+            else:
+                registers[destination] = (registers.get(destination, 0) &
+                                          ~(0xFFFF << shift)) | value
+
+        elif mnemonic == "adrp" and destination is not None and len(ops) >= 2:
+            registers[destination] = ops[1].imm
+
+        elif mnemonic == "adr" and destination is not None and len(ops) >= 2:
+            registers[destination] = ops[1].imm
+
+        elif mnemonic == "mov" and destination is not None and len(ops) >= 2 and ops[1].type == 2:
+            registers[destination] = ops[1].imm
+
+        elif mnemonic in ("add", "sub") and destination is not None and len(ops) >= 3:
+            base = registers.get(reg_name(ops[1])) if ops[1].type == 1 else None
+            if base is not None and ops[2].type == 2:  # IMM
+                delta = ops[2].imm if mnemonic == "add" else -ops[2].imm
+                registers[destination] = (base + delta) & 0xFFFFFFFFFFFFFFFF
+
+        elif mnemonic.startswith("ldr") and destination is not None and len(ops) >= 2:
+            if ops[1].type == 3:  # MEM
+                base_name = insn.reg_name(ops[1].mem.base) if ops[1].mem.base else None
+                if base_name == "pc":
+                    base = insn.address
+                else:
+                    base = registers.get(base_name)
+                index = None
+                if ops[1].mem.index:
+                    index = registers.get(insn.reg_name(ops[1].mem.index))
+                if base is not None and (not ops[1].mem.index or index is not None):
+                    address = base + ops[1].mem.disp + (index or 0)
+                    offset = address - COMPONENT_VMA
+                    if 0 <= offset <= COMPONENT_SIZE - 4:
+                        registers[destination] = u32(comp, offset)
+
+        if destination is not None and registers.get(destination) in LITERALS:
+            value = registers[destination]
+            constant_sites.append({"at": insn.address, "reg": destination,
+                                   "value": hex(value),
+                                   "name": LITERALS[value],
+                                   "via": mnemonic})
+
+        if mnemonic.startswith("str") and ops and ops[0].type == 1:
+            source = reg_name(ops[0])
+            value = registers.get(source)
+            if value in LITERALS:
+                address = None
+                if len(ops) >= 2 and ops[1].type == 3 and ops[1].mem.base:
+                    base = registers.get(insn.reg_name(ops[1].mem.base))
+                    if base is not None:
+                        address = base + ops[1].mem.disp
+                store_hits.append({"at": insn.address, "reg": source,
+                                   "value": hex(value),
+                                   "name": LITERALS[value],
+                                   "address": hex(address) if address else None})
 
     monitor_seen = (any(hit["name"] == "monitor-base" for hit in literal_hits)
-                    or bool(branch_targets))
+                    or bool(branch_targets)
+                    or any(hit["name"] == "monitor-base" for hit in indirect_hits)
+                    or any(hit["name"] == "monitor-base" for hit in store_hits))
+    if any(hit["name"] == "monitor-base" for hit in indirect_hits):
+        verdict = "monitor-used-in-branch"
+    elif any(hit["name"] == "monitor-base" for hit in store_hits):
+        verdict = "monitor-stored"
+    elif monitor_seen:
+        verdict = "monitor-referenced"
+    else:
+        verdict = "incomplete"
+
     report = {
         "schema": "h700-stock-spl2-audit/v1",
         "component": {
@@ -120,10 +226,14 @@ def main(argv):
             "declared_size": hex(declared),
         },
         "literal_hits": literal_hits,
+        "constant_sites": constant_sites,
+        "store_hits": store_hits,
+        "indirect_hits": indirect_hits,
+        "msr_sites": msr_sites,
         "monitor_branch_targets": branch_targets,
         "rmr_el3_sites": [hex(site) for site in rmr_sites],
         "monitor_referenced": monitor_seen,
-        "verdict": "monitor-referenced" if monitor_seen else "incomplete",
+        "verdict": verdict,
         "errors": [],
         "produces_image": False,
         "installable": False,
