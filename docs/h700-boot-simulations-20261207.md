@@ -34,6 +34,18 @@
 SPL2 装载表中的 `0x48000000`/`0x4a000000` 与 package 的 monitor/u-boot 目标一致（`spl2_table_matches=true`）。  
 verdict：**pass**。
 
+## C-native. 用重建产物跑完整 capsule 路径（GitHub Actions）
+
+`.github/workflows/h700-native-artifacts-rebuild.yml` 在重建成功后直接运行 `scripts/sim-h700-native.py`，对重建的 `manifest.json` 与四个产物做一致性校验，并跑 preload→verify→cache→handoff→commit。
+
+- run **47752374418** @ `4da86455`；运行页注解 `SIMC`：
+  - `generation = 4056a2de0685b8c1098897868b551842a29be621447c58dcb4d9a2f360cd1310`
+  - `package_matches = true`
+  - `verdict = pass`
+  - 文件 SHA-256 前缀：loader `1067b58bbb19f7ef`、image `d71e5bd87b23fb40`、firmware `dfbfd9fae8a6ad51`、native-generated.h `e80553837af77dc7`
+
+**边界：** `package_matches` 指的是重建链内部的 package 一致；尚未与设备现场部署的 native generation marker 对比。
+
 ## 结论与边界
 
 - A、C 给出了可重复的 host 证据；B 只证明了 SPL2 入口流程可进入，未证明表消费；
