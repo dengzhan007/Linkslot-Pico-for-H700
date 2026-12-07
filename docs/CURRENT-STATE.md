@@ -152,7 +152,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 - MMC 24 MHz 时钟路径及 CCU/CLKCR 读回已有实机证据；CMD18 为显式 build-time opt-in，默认保留已在板上验证的 CMD17 路径。
 - 1 MiB 读取最快实测 2.264 s，PIO 约 0.47 MB/s；4 MiB 目标 ≤1.5 s 在当前 PIO 路径下不可达。PIO 保留为安全基准，不再以小幅轮询调优作为达标预期。
-- 当前 IDMAC descriptor builder 已有 host 测试，但本轮发现 H616 地址 shift、链表 next pointer、64 KiB 长度编码及末项标志与 Linux 主线 H616 参考驱动不一致。它只能视为 host 草案，DMA 保持禁用；先匹配现场 4.9.170 #19 驱动来源再修正。详见专题审计。
+- **IDMAC descriptor 契约（2026-12-07 修正）：** 已按固定来源 Linux `sunxi-mmc.c` 提交 `007722b8` 重写：H616 `idma_des_shift=2`、链式 `buf_addr_ptr2`、64 KiB 长度编码为 0、末项 `LD|ER` 并清 `DIC`、DLBA 同 shift、启动前显式屏障；host test 改为手算 golden vectors。**现场 4.9.170 #19 的驱动/配置仍未取到，H700 的 shift 属 H616-family 参考而非设备匹配**，所以 DMA 保持禁用，`H700_MEMORY_LAYOUT_APPROVED=false` 不变。详见 [IDMAC descriptor 契约与来源](h700-idmac-descriptor-contract-20261207.md)。
 - 现有大载荷 host 测试仍为 2 MiB payload/FAT16；shim staging window 为 2 MiB。4 MiB FAT32 验收必须明确分块/流式或经证明的更大窗口，不能把 host 模拟地址当作已批准 DRAM。
 
 ### 最近提交与 CI
