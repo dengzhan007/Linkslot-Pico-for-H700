@@ -47,6 +47,16 @@ jobs:
           code=$?
           set -e
           echo "audit exit=$code"
+          python3 - <<'PY'
+          import json
+          report = json.load(open("build/spl-elf-audit/audit.json"))
+          for message in report.get("errors", []):
+              print("::error::" + message)
+          for message in report.get("incomplete", []):
+              print("::warning::" + message)
+          print("verdict=%s branches=%s bss=%s" % (
+              report.get("verdict"), report.get("branches"), report.get("bss")))
+          PY
           test "$code" -eq 0
 
       - name: Record the artefact identity

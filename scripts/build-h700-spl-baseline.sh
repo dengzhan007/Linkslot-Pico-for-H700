@@ -29,6 +29,11 @@ tar -xzf "$ARCHIVE" -C "$WORK"
 cd "$WORK/u-boot-2026.10"
 
 make anbernic_rg35xx_h700_defconfig
+# Match the BaseOS SPL layout so the 0x2c000/0x34000 gates describe this build.
+scripts/config --set-val SPL_BSS_START_ADDR 0x30000 \
+               --set-val SPL_BSS_MAX_SIZE 0x4000 \
+               --enable SPL_MMC_WRITE
+make CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
 make CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" spl/u-boot-spl
 
 test -f spl/u-boot-spl

@@ -35,9 +35,9 @@ BSS_END_LIMIT = 0x34000
 def load_elf(path):
     data = open(path, "rb").read()
     if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
-        raise SystemExit("error: expected a little-endian ELF64")
+        raise ValueError("expected a little-endian ELF64")
     if struct.unpack_from("<H", data, 0x12)[0] != 0xB7:
-        raise SystemExit("error: expected AArch64")
+        raise ValueError("expected AArch64")
     e_entry = struct.unpack_from("<Q", data, 0x18)[0]
     e_shoff = struct.unpack_from("<Q", data, 0x28)[0]
     e_shentsize = struct.unpack_from("<H", data, 0x3A)[0]
@@ -65,7 +65,7 @@ def load_elf(path):
         if name == ".text":
             text = (data[header[4]:header[4] + header[5]], header[3])
     if text is None:
-        raise SystemExit("error: no .text section")
+        raise ValueError("no .text section")
     return data, e_entry, text, extents
 
 
@@ -77,7 +77,7 @@ def load_map(path):
         if match:
             symbols.setdefault(match.group(2), int(match.group(1), 16))
     if not symbols:
-        raise SystemExit("error: no symbols in map")
+        raise ValueError("no '0xADDR symbol' lines in map")
     return symbols
 
 
@@ -128,9 +128,14 @@ def main(argv):
     bss_end = symbols.get("__bss_end")
     if bss_start is None or bss_end is None:
         incomplete.append("map has no __bss_start/__bss_end")
-    elif bss_end > BSS_END_LIMIT:
-        errors.append("BSS ends at %#x, over the %#x limit"
-                      % (bss_end, BSS_END_LIMIT))
+    else:
+        bss_gate = config.get("CONFIG_SPL_BSS_START_ADDR")
+        if bss_gate not in (None, "0x30000", "196608"):
+            incomplete.append("BSS base %s is not the audited 0x30000 layout"
+                              % bss_gate)
+        elif bss_end > BSS_END_LIMIT:
+            errors.append("BSS ends at %#x, over the %#x limit"
+                          % (bss_end, BSS_END_LIMIT))
 
     start_symbol = symbols.get("_start", symbols.get("__start"))
     if start_symbol is not None and start_symbol != entry:
@@ -205,4 +210,10 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except SystemExit:
+        raise
+    except Exception as exc:  # parse/shape failure, distinct from gate failure
+        print("error: %s" % exc, file=sys.stderr)
+        sys.exit(2)
