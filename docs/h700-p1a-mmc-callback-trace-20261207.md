@@ -27,7 +27,7 @@ mmc_bread()                    drivers/mmc/mmc.c
 
 ## 3. 收敛结果（依据本次构建产物）
 
-产物 `h700-spl-direct-audit`（run `6c191923`，0.3 MB）已包含 `spl.config` 与 `toolchain.txt`，据此判定：
+产物 `h700-spl-direct-audit`（run `47812951422` @ `9e4a275d`，artifact `16056703414`）已包含 `spl.config`、链接 map 与 `toolchain.txt`，据此判定：
 
 ```
 # CONFIG_SPL_DM is not set      ← SPL 不走 DM
