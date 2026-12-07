@@ -13,11 +13,9 @@
  *
  * Nothing here performs MMIO, enables DMA, or approves a DRAM window.
  */
-#include <stdint.h>
+extern void h700_el3_enter_a32(unsigned long entry, unsigned long vbar);
 
-extern void h700_el3_enter_a32(uint64_t entry, uint64_t vbar);
-
-void baseos_direct_handoff(uint64_t entry, uint64_t vbar)
+void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
 {
     h700_el3_enter_a32(entry, vbar);
 }

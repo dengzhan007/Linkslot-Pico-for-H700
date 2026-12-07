@@ -50,22 +50,9 @@ DIRECT_CALL = """\
 
 FUNC_ANCHOR = "int baseos_vendor_handoff(struct blk_desc *card, u32 *result, const u8 *stock)\n"
 
-DIRECT_DEF = """\
+DIRECT_DECL = """\
 #ifdef BASEOS_DIRECT_HANDOFF
-__attribute__((__noinline__)) void baseos_direct_handoff(unsigned long entry, unsigned long vbar)
-{
-    __asm__ volatile(
-        "msr vbar_el1, %1\\n"
-        "mov x2, #0x31\\n"
-        "msr scr_el3, x2\\n"
-        "mov x2, #0x1d3\\n"
-        "msr spsr_el3, x2\\n"
-        "msr elr_el3, %0\\n"
-        "dsb sy\\n"
-        "isb\\n"
-        "eret\\n"
-        :: "r"(entry), "r"(vbar) : "x2", "memory");
-}
+extern void baseos_direct_handoff(unsigned long entry, unsigned long vbar);
 #endif
 
 """
@@ -106,7 +93,9 @@ def main(argv):
 
     if args.check:
         text = source.read_text(encoding="utf-8")
-        ok = MARK in text and "baseos_direct_handoff(" in text
+        ok = (MARK in text
+              and "extern void baseos_direct_handoff" in text
+              and "baseos_direct_handoff(" in text)
         print("direct patch present: %s" % ok)
         return 0 if ok else 5
 
@@ -114,11 +103,11 @@ def main(argv):
     if "#define BASEOS_DIRECT_HANDOFF" not in text:
         text = "#define BASEOS_DIRECT_HANDOFF 1\n" + text
         source.write_text(text, encoding="utf-8")
-    if "baseos_direct_handoff(unsigned long entry" not in text:
+    if "extern void baseos_direct_handoff" not in text:
         if text.count(FUNC_ANCHOR) != 1:
             print("error: function anchor is not unique", file=sys.stderr)
             return 3
-        text = text.replace(FUNC_ANCHOR, DIRECT_DEF + FUNC_ANCHOR, 1)
+        text = text.replace(FUNC_ANCHOR, DIRECT_DECL + FUNC_ANCHOR, 1)
         source.write_text(text, encoding="utf-8")
         text = source.read_text(encoding="utf-8")
 

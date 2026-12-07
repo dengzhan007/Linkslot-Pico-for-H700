@@ -13,6 +13,7 @@ baseos_direct_handoff() is called after the payload has been copied.
 import argparse
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -57,10 +58,27 @@ def main(argv):
         raise SystemExit("patch did not apply")
     (spl_dir / "vendor-handoff.c").write_text(
         "#define BASEOS_DIRECT_HANDOFF 1\n" + patched, encoding="utf-8")
+    for extra in ("h700_direct_handoff.c", "h700_direct_entry.S"):
+        shutil.copyfile(arch / extra, spl_dir / extra)
 
     builder = load("spl_build", spl_dir / "build-early-mmc.py")
     builder.PARENT = out.parent
     original = subprocess.run
+    original_copy = builder.shutil.copyfile
+
+    def copy(src, dst):
+        original_copy(src, dst)
+        dst = Path(dst)
+        if dst.name == "baseos_vendor_handoff.c":
+            for extra in ("h700_direct_handoff.c", "h700_direct_entry.S"):
+                original_copy(spl_dir / extra, dst.with_name(extra))
+            makefile = dst.with_name("Makefile")
+            body = makefile.read_text(encoding="utf-8")
+            if "h700_direct_handoff.o" not in body:
+                makefile.write_text(
+                    body + "\nifdef CONFIG_XPL_BUILD\n"
+                    "obj-y += h700_direct_handoff.o h700_direct_entry.o\n"
+                    "endif\n", encoding="utf-8")
 
     def run(command, **kwargs):
         if isinstance(command, list) and command[:3] == [
@@ -72,6 +90,7 @@ def main(argv):
         return original(command, **kwargs)
 
     builder.subprocess.run = run
+    builder.shutil.copyfile = copy
     builder.main(out, Path(args.boot0), True, Path(args.package), False, None)
 
     elf = out / "u-boot-2026.10/spl/u-boot-spl"

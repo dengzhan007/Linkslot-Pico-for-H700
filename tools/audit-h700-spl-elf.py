@@ -110,6 +110,18 @@ def nearest(symbols, address):
     return best
 
 
+def instructions_at(execs, engine, address, limit):
+    for text, base in execs:
+        if base <= address < base + len(text):
+            found = []
+            for insn in engine.disasm(text[address - base:], address):
+                found.append(insn)
+                if len(found) >= limit:
+                    break
+            return found
+    return []
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("--elf", required=True)
@@ -189,6 +201,44 @@ def main(argv):
         elif not handoff_call:
             incomplete.append("no direct call to baseos_direct_handoff")
 
+        entry_stub = symbols.get("h700_el3_enter_a32")
+        adapter_call = False
+        stub_verified = False
+        stub_detail = []
+        if entry_stub is None:
+            incomplete.append("no h700_el3_enter_a32 symbol in the build")
+        elif direct_handoff is not None:
+            for insn in instructions_at(execs, engine, direct_handoff, 8):
+                if insn.mnemonic in ("b", "bl") \
+                        and insn.op_str.startswith("#"):
+                    adapter_call = int(insn.op_str[1:], 0) == entry_stub
+                    break
+                if insn.mnemonic in ("br", "blr"):
+                    break
+            if not adapter_call:
+                incomplete.append(
+                    "baseos_direct_handoff does not branch to h700_el3_enter_a32")
+
+            expected = [
+                ("msr", "vbar_el1, x1"),
+                ("mov", "x2, #0x31"),
+                ("msr", "scr_el3, x2"),
+                ("mov", "x2, #0x1d3"),
+                ("msr", "spsr_el3, x2"),
+                ("msr", "elr_el3, x0"),
+                ("dsb", "sy"),
+                ("isb", ""),
+                ("eret", ""),
+            ]
+            stub = instructions_at(execs, engine, entry_stub, len(expected))
+            stub_detail = [(i.mnemonic, " ".join(i.op_str.split()))
+                           for i in stub[:len(expected)]]
+            if stub_detail != expected:
+                incomplete.append("h700_el3_enter_a32 machine code differs: %r"
+                                  % (stub_detail,))
+            else:
+                stub_verified = True
+
     report = {
         "schema": "h700-spl-elf-audit/v1",
         "mode": args.mode,
@@ -206,6 +256,11 @@ def main(argv):
         "indirect_sites": indirect_sites[:200],
         "handoff_call": handoff_call,
         "handoff_addr": hex(direct_handoff) if direct_handoff is not None else None,
+        "entry_stub": hex(symbols["h700_el3_enter_a32"])
+        if "h700_el3_enter_a32" in symbols else None,
+        "adapter_call": adapter_call if args.mode == "direct" else None,
+        "stub_verified": stub_verified if args.mode == "direct" else None,
+        "stub_sequence": stub_detail if args.mode == "direct" else [],
         "errors": errors,
         "incomplete": incomplete,
         "produces_image": False,
