@@ -56,13 +56,14 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 | BL33 头部字段写入 | SPL 写，BL31 读取 | SPL 写后无人读取；可保留但无意义 |
 | stock 回退 | `stock-resume64.S` 经 RMR | 必须保留独立路径 |
 
-## 4. 可行性判断
+## 4. 可行性判断（根据真实构建修正）
 
-- **路径存在且唯一：** 两个 RMR 入口点，没有直接跳转，替换点清晰。
-- **主要风险不在 SPL 装载，而在 AArch32 入口契约**：EL3 → AArch32 的状态切换目前没有 host 模型。
-- **下一步 host 工作：** 写一个最小 AArch32 入口 stub（设置 `SCR_EL3/SPSR/ELR/VBAR` 后 `ERET`），用 Unicorn 或静态检查验证寄存器序列，再决定是否需要实机验证。
+- 原始 SPL 有 TOC vendor-handoff 与 native default 两条 monitor handoff 路径；当前 direct patch 只覆盖 TOC vendor-handoff 路径，不能声称两条都已覆盖。
+- TOC direct 变体已有真实 ELF/map/raw 构建，但当前 audit verdict=checked 不是可达 CFG 证明。
+- AArch32 host contract 和 stackless prologue 已有独立检查；最终 SPL ELF 的 ERET machine code 与项目 LK payload 尚未绑定。
+- 方案 B 仍是优先 host-only 路线，但状态为进行中，不是可启动。
 
-在入口 stub 的寄存器契约定案前，不申请实机授权，也不把方案 B 标为“可启动”。
+
 
 ## 6. 入口契约定案（host，2026-12-07）
 
@@ -103,15 +104,13 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 
 候选集状态为 `candidate`，`memory_layout_approved` 恒为 false；它只防范围漂移，不批准任何地址。
 
-### 6.3 P2 前置条件核查（2026-12-07）
+### 6.3 P2 本机前置阻塞已由 GitHub Actions 构建取代
 
-尝试开始 P2（pinned SPL 真实 ELF/map/CFG 审计）时发现前置条件不成立：
+此前本机没有 U-Boot 树、aarch64 cross-toolchain 和 WSL distro，只代表本地环境不能 build。该状态已被 run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54 取代：GitHub Ubuntu runner 已使用 pinned U-Boot v2026.10 构建 SPL，并归档 ELF/map/SPL raw/audit evidence。
 
-- `build/audit-work/baseos-src` 是指定 BaseOS 仓库，**不含 U-Boot 树**（无 `u-boot/`、无 `spl/` 构建目录）；
-- 本机无 `aarch64-linux-gnu-gcc`（也无 `arm-none-eabi-gcc`）；
-- WSL 已安装但**没有任何发行版**（`wsl -l -q` 为空），无法提供 Linux 构建环境。
+新的阻塞不再是“无法生成 ELF”，而是 ELF audit 还没有 handoff 相关 CFG/dataflow，见 §6.5。verdict=checked 不得解释成控制流已证明。
 
-因此 P2 的“可复现 SPL 构建 → 真实 ELF/map/objdump”尚不能执行；源码正则初筛结论保持 `via_monitor`，不得当作构建产物证明。需要的最小前置：U-Boot v2026.10 源码 + aarch64 交叉工具链 + Linux/POSIX 构建环境（WSL 发行版或容器）。在这些就绪前，不生成或声明任何 SPL ELF。
+
 
 ## 5. 安全状态（不变）
 
@@ -141,3 +140,24 @@ GitHub run `47763121409` @ `cf78863a` 首次产出可审计的真实 SPL：
 审计器同时修正：反汇编从仅 `.text` 改为遍历 `PT_LOAD|PF_X` 并对非法字按 4 字节重同步；否则 48 KiB SPL 只会被看到 1 条分支，无法判断调用。
 
 边界：这是**构建产物审计**，没有写卡、没有上电、没有执行 payload；`H700_MEMORY_LAYOUT_APPROVED`、`candidate_eligible`、`payload_execution_authorized` 均保持 false，DMA 仍禁用。候选资格不因本次通过而改变。
+
+
+### 6.5 真实 direct-handoff SPL artifact 与尚未闭合的证明（2026-12-07）
+
+H700 direct SPL build audit #27 / run 47763807147 @ 924a8134ac687a20f0d81322647c9da69d068b54 success。artifact h700-spl-direct-audit 347,935 B，包含 audit.json、evidence.txt、spl.bin、u-boot-spl、u-boot-spl.map。
+
+- SPL raw 49,152 B，SHA-256 8ca027568c19d8f8e9095c8d0d1a2aeb7e622dd89af358eafd34231ca625f6f4。
+- ELF 915,696 B，SHA-256 2997182cae796128c62aecee5ac79dd08e76163d5a4012d5387cf0ac009bbd71。
+- map 258,978 B，SHA-256 007467d269a32fc81ffe397d2e5b8cbe127fa586b97adca9fa00e16b106e2f90。
+- ELF entry 0x20060，allocated span 45,608 B；BSS 0x30000..0x306c0；38 条 indirect sites。
+
+Source review 确认：
+
+1. patch 只改 TOC vendor-handoff.c；native-boot.c 默认路径没有进入当前 direct build。
+2. direct call 在 found==13（u-boot/dtbo/dtb 已加载、不含 monitor）后立即 ERET，早于原 vendor header params、FDT stamp 和末端 watchdog 操作。
+3. audit-h700-spl-elf.py 没有从 _start 构建 CFG；handoff_call 仅表示全 executable segments 中找到 branch 到 handoff symbol，38 个 indirect sites 未解析且不令 verdict incomplete。
+4. 当前 vendor source 使用 inline ERET；独立 h700_a32_entry.S / h700_a32_prologue.S 未被证明链接到最终 SPL 或载入 payload。最终 ELF checker 尚未验证 SCR/SPSR/ELR/VBAR/barrier/ERET。
+5. entry 0x4a000000 与 VBAR 0x4a001000 为硬编码值，没有项目 Linkslot/LK payload、entry/vector linker symbols 和 SHA/generation binding。
+6. stock #else 分支源码保留不是 direct 失败后的运行期 recovery 证明；watchdog reset、attempt state、vendor_resume 和 ack 仍需 host state machine 验证。
+
+边界：本次只构建和审计 host artifact，无 boot0/capsule、无安装镜像、无设备操作；不改变任何内存 owner 或安全门。
