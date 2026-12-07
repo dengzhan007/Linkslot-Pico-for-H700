@@ -1,9 +1,9 @@
 # 仓库索引与 Agent 接手指南
 
-**更新：** 2026-12-07  
+**更新：** 2026-12-07 20:22 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**本轮审计输入快照：** `fa8fa20e18e31c0a32eccffb786b55e66521ec8a`（文档更新前 docs-only 快照）  
-**最近 direct SPL build/audit：** `da44e7ea0c112cd9dae301d8dd7428829d8efa46` / run `47777852684`；产品移植基线仍为 Linkslot main 1.0.49
+**本轮审计 HEAD：** `444847ed91007c380a13ff7f076b01ba0d95d96f`（较上一轮增加 22 个提交）  
+**最近 direct SPL build/audit：** run `47812951422` @ `9e4a275d`；已包含同 workflow shim/TOC/SPL 绑定，产品移植基线仍为 Linkslot main 1.0.49
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -14,7 +14,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** Milestone A 进行中；B/C 未开始。4 MiB FAT32 loader 集成目前有 host fixture 证据，不代表当前 direct-BL31-bypass 候选已通过实机验证。
 - **首要硬阻断：** P1 的 32 KiB BL33 extent 排他所有权尚未证明，A 未闭合。
-- **当前工程状态：** 原 BL31 P1-B2 为 incomplete；SPL direct 的 P0 ERET stub 与 P1 vendor-handoff caller CFG 子项已有真实 SPL ELF/host 证据，但 `mmc_bread` 内部 MMC callback 未审完。P2 项目 shim/TOC replacement 的 host binding 已通过，尚未接入同一 direct SPL build（当前 build 仍使用原始 stock TOC package）。P1 memory owner、P3 durable recovery、generation provenance 与 MMC source match 未闭合；4.9.170 驱动未匹配，DMA disabled。
+- **当前工程状态：** P0a patch/CI、P1 caller CFG、P1a `send_cmd` callback 唯一目标和 P2 同 workflow shim→TOC→SPL host pipeline 已有证据；`sunxi_mmc_send_cmd_common()` 内部寄存器路径及 P1 memory owner 仍未闭合。P3a 仅为 host recovery mapping，P3b stage owner unknown；generation drift 未解释；Linux 4.9.170 #19 MMC source 未匹配，DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -32,7 +32,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；BL31 B2 incomplete；SPL direct P0 stub 与 vendor caller CFG 子项有证据；P2 binding 尚未与 direct SPL build 合流；memory owner、MMC callback、durable recovery 未闭合 |
+| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；P0/P0a、P1 caller/callback 目标和 P2 combined host pipeline 有证据；memory owner、MMC helper 内部路径、durable recovery 与实际重复启动未闭合 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
@@ -157,7 +157,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 心跳序列、窗口跨度、跨串口读取块的字节偏移时间戳和 legacy capture fixture。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-a32-entry.yml`：EL3→AArch32 候选入口契约、stub 机器码与候选范围门。
-- `h700-spl-direct-build.yml`：pinned U-Boot/SPL TOC direct-handoff host build、ELF/map/SPL raw 和结构/尺寸审计；不产可安装镜像。
+- `h700-spl-direct-build.yml`：同 workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 entry/vector/SHA，再以同一 `toc-project.bin` 构建 direct SPL；归档 binding manifest、`.config`、toolchain、ELF/map/raw；不产可安装镜像。
 - `h700-payload-binding.yml`：项目 32 KiB BL33 raw 与 TOC `u-boot` item 的 entry/vector/offset/size/SHA 绑定检查，含变异测试。
 - `h700-mmc-identity.yml`：设备观测的 kernel/sunxi-mmc 身份契约；源码未匹配时保持 `INCOMPLETE` 且 DMA 禁用。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
