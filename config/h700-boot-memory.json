@@ -12,6 +12,11 @@
     "source": "p4-loader-tests",
     "approved": false
   },
+  "direct_window": {
+    "name": "direct-map",
+    "base": "0x40000000",
+    "bytes": "0x10000000"
+  },
   "ranges": [
     {
       "name": "bl33-slot",
@@ -94,6 +99,42 @@
       "cacheability": "unknown",
       "permissions": "rw",
       "source": "p4-loader-tests",
+      "approved": false
+    },
+    {
+      "name": "toc-package",
+      "base": "0x42e00000",
+      "bytes": "0x140000",
+      "container": "direct-map",
+      "owner": "spl",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "rw",
+      "source": "vendor-handoff.c:41",
+      "approved": false
+    },
+    {
+      "name": "dtbo-image",
+      "base": "0x4a100000",
+      "bytes": "0x920",
+      "container": "direct-map",
+      "owner": "unknown",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "rw",
+      "source": "vendor-handoff.c:55",
+      "approved": false
+    },
+    {
+      "name": "dtb-image",
+      "base": "0x4a200000",
+      "bytes": "0x23400",
+      "container": "direct-map",
+      "owner": "unknown",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "rw",
+      "source": "vendor-handoff.c:56",
       "approved": false
     }
   ]

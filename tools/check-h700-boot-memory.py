@@ -47,6 +47,10 @@ def check(manifest):
     window_base = to_int(window["base"], "window.base")
     window_bytes = to_int(window["bytes"], "window.bytes")
     window_end = window_base + window_bytes
+    direct = manifest.get("direct_window") or {}
+    direct_base = to_int(direct["base"], "direct_window.base") if direct else None
+    direct_end = (direct_base + to_int(direct["bytes"], "direct_window.bytes")
+                  if direct_base is not None else None)
 
     entries = {}
     for item in manifest.get("ranges") or []:
@@ -79,7 +83,13 @@ def check(manifest):
         item["_bytes"] = to_int(item["bytes"], name + ".bytes")
         if item["_bytes"] <= 0:
             errors.append("%s: empty range" % name)
-        if item["_base"] < window_base or item["_base"] + item["_bytes"] > window_end:
+        if item.get("container") == "direct-map":
+            if direct_base is None or direct_end is None:
+                errors.append("%s: direct-map container is not declared" % name)
+            elif (item["_base"] < direct_base or
+                  item["_base"] + item["_bytes"] > direct_end):
+                errors.append("%s escapes the direct map" % name)
+        elif item["_base"] < window_base or item["_base"] + item["_bytes"] > window_end:
             if item.get("name") != "bl33-slot":
                 errors.append("%s escapes the second-stage window" % name)
         entries[name] = item
