@@ -80,6 +80,31 @@ def main():
           % proc.returncode)
     check(data["materialized"], "the materialised address is listed")
 
+    # Indirect target resolved from a literal pool: ldr x3,#8; br x3; data
+    # points at code at 0x48000010, which is a RET.
+    proc, data = run([0x58000043, 0xD61F0060, 0x48000010, 0x00000000, RET])
+    check(proc.returncode == 0, "literal-resolved branch is followed (rc=%d)"
+          % proc.returncode)
+    check(data["resolved"] and data["resolved"][0]["target"] == "0x48000010",
+          "the resolved target is reported")
+
+    # Indirect target resolved through a one-entry table:
+    # mov x3,#0x48000000; ldr x3,[x3,#0x20]; br x3; table[0]=0x48000040; RET there.
+    table_image = [0xD2A90003, 0xF9401063, 0xD61F0060] + [NOP] * 5 + \
+                  [0x48000040, 0x00000000] + [NOP] * 7 + [RET]
+    proc, data = run(table_image)
+    check(proc.returncode == 0, "table-resolved branch is followed (rc=%d)"
+          % proc.returncode)
+    check(data["resolved"] and data["resolved"][0]["via"] == "table",
+          "the table provenance is reported")
+
+    # Register copied from an unknown source stays unresolved.
+    proc, data = run([0xAA0003E3, 0xD61F0060])  # mov x3, x0; br x3
+    check(proc.returncode == 2, "unknown register stays unresolved (rc=%d)"
+          % proc.returncode)
+    check(data["indirect"] and data["indirect"][0]["why"] == "unresolved",
+          "the unresolved reason is reported")
+
     proc, _ = run([RET], extra=["--sha256", "00" * 32])
     check(proc.returncode == 3, "wrong monitor SHA exits 3 (rc=%d)"
           % proc.returncode)
