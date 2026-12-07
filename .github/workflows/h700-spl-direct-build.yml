@@ -113,9 +113,27 @@ jobs:
           PY
           test "$code" -eq 0
 
+      - name: Record the artifact hashes
+        if: always()
+        run: |
+          {
+            ls -l /work/spl-direct/spl.bin \
+              /work/spl-direct/u-boot-2026.10/spl/u-boot-spl \
+              /work/spl-direct/u-boot-2026.10/spl/u-boot-spl.map 2>&1
+            sha256sum /work/spl-direct/spl.bin \
+              /work/spl-direct/u-boot-2026.10/spl/u-boot-spl \
+              /work/spl-direct/u-boot-2026.10/spl/u-boot-spl.map 2>&1
+          } > /work/spl-direct/evidence.txt
+          cat /work/spl-direct/evidence.txt
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: h700-spl-direct-audit
-          path: /work/spl-direct/audit.json
+          path: |
+            /work/spl-direct/audit.json
+            /work/spl-direct/evidence.txt
+            /work/spl-direct/spl.bin
+            /work/spl-direct/u-boot-2026.10/spl/u-boot-spl
+            /work/spl-direct/u-boot-2026.10/spl/u-boot-spl.map
           retention-days: 14
