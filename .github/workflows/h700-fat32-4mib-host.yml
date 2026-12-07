@@ -11,6 +11,8 @@ on:
     paths:
       - "platform/h700/storage/fat/**"
       - "platform/h700/storage/mmc/**"
+      - "platform/h700/boot/h700_shim_payload.c"
+      - "platform/h700/boot/h700_shim_payload.h"
       - "platform/h700/boot/tests/h700_shim_noexfat_stubs.c"
       - ".github/workflows/h700-fat32-4mib-host.yml"
 

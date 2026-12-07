@@ -33,6 +33,7 @@
 
 #include "h700_sunxi_mmc_fat.h"
 #include "fat_ro.h"
+#include "h700_shim_payload.h"
 
 #define SECTOR 512u
 #define PART_LBA 2048u
@@ -46,6 +47,8 @@
 #define FILE_CLUSTERS (FILE_BYTES / SECTOR)
 #define CHAIN_FIRST 100u
 #define CHAIN_STRIDE 7u
+#define LOADER_CHAIN_FIRST 60000u
+#define LOADER_WINDOW_BASE 0x50000000u
 #define CHUNK (64u * 1024u)
 #define WINDOW_BYTES (2u * 1024u * 1024u)
 
@@ -56,6 +59,7 @@ static unsigned g_block_calls;
 static unsigned g_block_max;
 
 static uint32_t crc_iter(uint32_t crc, const unsigned char *p, uint32_t n);
+static uint32_t expected_crc(void);
 
 static void put16(unsigned char *p, unsigned v)
 {
@@ -228,6 +232,9 @@ static void build_fat32(void)
                 uint32_t next = (c + 1u < FILE_CLUSTERS) ? chain_cluster(c + 1u)
                                                          : 0x0fffffffu;
                 put32(f + clus * 4u, next);
+                put32(f + (LOADER_CHAIN_FIRST + c) * 4u,
+                      (c + 1u < FILE_CLUSTERS) ? LOADER_CHAIN_FIRST + c + 1u
+                                               : 0x0fffffffu);
             }
         }
     }
@@ -238,11 +245,47 @@ static void build_fat32(void)
     put16(root + 26u, chain_cluster(0u));
     put32(root + 28u, FILE_BYTES);
 
+    /* Second file: a real container for the production loader. */
+    memcpy(root + 32u, "LOADER  BIN", 11u);
+    root[32u + 11u] = 0x20;
+    put16(root + 32u + 26u, LOADER_CHAIN_FIRST);
+    put32(root + 32u + 28u, FILE_BYTES);
+
     for (i = 0u; i < FILE_CLUSTERS; ++i) {
         unsigned char *clus = sector_ptr(DATA_START + (chain_cluster(i) - 2u));
         uint32_t off;
         for (off = 0u; off < SECTOR; ++off)
             clus[off] = pattern(i * SECTOR + off);
+    }
+
+    /* LOADER.BIN: 64-byte container header followed by the same body pattern. */
+    {
+        unsigned char header[64];
+        uint32_t off;
+
+        memset(header, 0, sizeof header);
+        put32(header + 0u, H700_SHIM_MAGIC);
+        put32(header + 4u, H700_SHIM_HEADER_SIZE);
+        put32(header + 8u, H700_SHIM_API_VERSION);
+        put32(header + 12u, H700_SHIM_ARCH_ARMV7A);
+        put32(header + 16u, LOADER_WINDOW_BASE);
+        put32(header + 20u, FILE_BYTES - H700_SHIM_HEADER_SIZE);
+        put32(header + 24u, LOADER_WINDOW_BASE);
+        put32(header + 28u, 0u);
+        put32(header + 32u, expected_crc());
+        put32(header + 36u, 0u);
+        put32(header + 28u, crc32_bytes(header, sizeof header));
+
+        for (i = 0u; i < FILE_CLUSTERS; ++i) {
+            unsigned char *clus =
+                sector_ptr(DATA_START + (LOADER_CHAIN_FIRST + i - 2u));
+            for (off = 0u; off < SECTOR; ++off) {
+                uint32_t pos = i * SECTOR + off;
+                clus[off] = (pos < H700_SHIM_HEADER_SIZE)
+                                ? header[pos]
+                                : pattern(pos);
+            }
+        }
     }
 }
 
@@ -510,6 +553,92 @@ static int run_broken_chain(uint32_t clusters, uint32_t corrupt_value,
     return ok;
 }
 
+static unsigned g_jump_calls;
+static uint32_t g_jump_entry;
+
+static void loader_jump(void *context, uint32_t entry_addr)
+{
+    (void)context;
+    ++g_jump_calls;
+    g_jump_entry = entry_addr;
+}
+
+static uint32_t loader_size(void *context)
+{
+    return ((fat_file *)context)->size;
+}
+
+static int loader_read(void *context, uint32_t offset, void *destination,
+                       uint32_t length)
+{
+    return fat_read((fat_file *)context, offset, destination, length) == length
+               ? 0
+               : -1;
+}
+
+static int run_production_loader(void)
+{
+    struct h700_sunxi_mmc_block_device device;
+    fat_vol vol;
+    fat_file file;
+    struct h700_shim_source source;
+    struct h700_shim_target target;
+    struct h700_shim_window window;
+    struct h700_shim_report report;
+    unsigned char *buffer;
+    enum h700_shim_result result;
+
+    if (mount(&vol, &device) != 0) {
+        printf("FAIL: loader mount\n");
+        return 0;
+    }
+    if (fat_open(&vol, "loader.bin", &file) != 0 || file.size != FILE_BYTES) {
+        printf("FAIL: loader open (size=%u)\n", file.size);
+        return 0;
+    }
+
+    buffer = (unsigned char *)malloc(FILE_BYTES);
+    if (buffer == NULL)
+        return 0;
+
+    source.context = &file;
+    source.size = loader_size;
+    source.read_at = loader_read;
+    target.context = 0;
+    target.jump = loader_jump;
+
+    window.base = LOADER_WINDOW_BASE;
+    window.destination = buffer;
+
+    /* 2 MiB window cannot hold a 4 MiB payload: rejected before any copy. */
+    window.size = WINDOW_BYTES;
+    g_jump_calls = 0u;
+    g_jump_entry = 0u;
+    result = h700_shim_load_and_jump(&target, &window, &source, &report);
+    printf("loader/2MiB: result=%d jumps=%u\n", (int)result, g_jump_calls);
+    if (result != H700_SHIM_BAD_PAYLOAD_SIZE || g_jump_calls != 0u) {
+        printf("FAIL: oversized payload was not rejected by the loader\n");
+        free(buffer);
+        return 0;
+    }
+
+    /* A 4 MiB window accepts it; the loader verifies the CRC and jumps once. */
+    window.size = FILE_BYTES;
+    result = h700_shim_load_and_jump(&target, &window, &source, &report);
+    printf("loader/4MiB: result=%d jumps=%u entry=0x%08x crc=0x%08x\n",
+           (int)result, g_jump_calls, g_jump_entry, report.payload_crc32);
+    if (result != H700_SHIM_OK || g_jump_calls != 1u ||
+        g_jump_entry != LOADER_WINDOW_BASE ||
+        report.payload_crc32 != expected_crc()) {
+        printf("FAIL: production loader did not load and jump correctly\n");
+        free(buffer);
+        return 0;
+    }
+
+    free(buffer);
+    return 1;
+}
+
 int main(void)
 {
     if (!build_image())
@@ -517,6 +646,8 @@ int main(void)
     if (!verify_gpt())
         return 1;
     if (!run_full())
+        return 1;
+    if (!run_production_loader())
         return 1;
     if (!run_broken_chain(4096u, 0x0fffffffu, "truncated-chain"))
         return 1;

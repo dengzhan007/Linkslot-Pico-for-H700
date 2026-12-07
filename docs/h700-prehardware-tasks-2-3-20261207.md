@@ -77,6 +77,8 @@
 - exFAT（本 fixture 只测 FAT32）；
 - 大于 2 MiB 的真实窗口（owner 未批准，不能假设）。
 
+> **2026-12-07 后续（生产 loader 接入）：** fixture 已增加第二个文件 `LOADER.BIN`（4 MiB 容器，64 B 头 + 双 CRC），并用真实 `h700_shim_load_and_jump` 驱动：2 MiB 窗口返回 `H700_SHIM_BAD_PAYLOAD_SIZE(-10)` 且不跳转；4 MiB 窗口返回 `OK`、仅跳转一次到 `0x50000000`、CRC 与 fixture 一致。这证明 4 MiB FAT32 读路径与生产 loader 的窗口/CRC/跳转决策已端到端打通；仍不代表真实 DRAM 地址获批。
+
 ## 3. 与审计顺序的关系
 
 - 任务 2、3 的 host 部分完成，但**不改变**任务 1 的 DMA 禁用状态，也不改变 P1 硬门。
