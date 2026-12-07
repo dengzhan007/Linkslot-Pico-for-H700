@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**当前快照 HEAD：** `fa8fa20e18e31c0a32eccffb786b55e66521ec8a`（docs-only；无对应全量 CI）  
+**本轮审计输入快照：** `fa8fa20e18e31c0a32eccffb786b55e66521ec8a`（文档更新前 docs-only 快照；当前代码证据基线另列）  
 **当前代码证据：** direct SPL `da44e7ea0c112cd9dae301d8dd7428829d8efa46`；P3 / payload host contracts `7104645146284429c30bb04b6c81d35f02f6aab8`；MMC identity `0f5335d8df45d19e85be63c69c7513f0e56a860a`  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
