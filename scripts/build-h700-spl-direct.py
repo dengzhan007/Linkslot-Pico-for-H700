@@ -119,7 +119,8 @@ def emit_build_inputs(package, boot0, out, argv):
     for item in defines:
         if item.startswith("-DBASEOS_TOC_FNV="):
             toc_define = int(item.split("=", 1)[1], 16)
-    obj = out / "u-boot-2026.10/arch/arm/mach-sunxi/baseos_vendor_handoff.o"
+    candidates = sorted(out.glob("**/baseos_vendor_handoff.o"))
+    obj = candidates[0] if candidates else out / "missing-baseos_vendor_handoff.o"
     obj_blob = obj.read_bytes() if obj.exists() else b""
     obj_word_hits = a64_const_hits(obj_blob, fnv)
     elf_word_hits = a64_const_hits(blob, fnv)
