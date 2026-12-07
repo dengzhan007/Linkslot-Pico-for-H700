@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld
-          python3 -m pip install --break-system-packages zstandard
+          python3 -m pip install --break-system-packages zstandard unicorn==2.1.3
           mkdir -p "$HOME/.rustup/toolchains/ci/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
           ln -sf /usr/bin/ld.lld \
             "$HOME/.rustup/toolchains/ci/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld/ld.lld"
