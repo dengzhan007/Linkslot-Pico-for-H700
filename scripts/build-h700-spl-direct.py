@@ -126,6 +126,34 @@ def emit_build_inputs(package, boot0, out, argv):
     obj_hits = obj_blob.count(needle) + len(obj_word_hits)
     if elf_word_hits:
         offsets.extend(elf_word_hits)
+    disasm_note = None
+    symbols = []
+    if obj.exists():
+        for tool, extra in (("aarch64-linux-gnu-objdump", ["-d"]),
+                            ("llvm-objdump", ["-d"])):
+            try:
+                out_text = subprocess.run([tool, *extra, str(obj)],
+                                          capture_output=True, text=True).stdout
+            except OSError:
+                continue
+            if out_text:
+                (out / "handoff.disasm.txt").write_text(
+                    out_text, encoding="utf-8")
+                disasm_note = "handoff.disasm.txt (%d bytes)" % len(out_text)
+                low = out_text.lower().count("1e84")
+                high = out_text.lower().count("8e9b")
+                print("disasm halves: 1e84=%d 8e9b=%d" % (low, high))
+                break
+        for tool in ("aarch64-linux-gnu-nm", "llvm-nm"):
+            try:
+                sym = subprocess.run([tool, str(obj)],
+                                     capture_output=True, text=True).stdout
+            except OSError:
+                continue
+            if sym:
+                symbols = [line.split()[-1] for line in sym.splitlines()
+                           if line.strip()]
+                break
     record = {
         "schema": "h700-spl-build-inputs/v1",
         "argv": list(argv),
@@ -143,7 +171,8 @@ def emit_build_inputs(package, boot0, out, argv):
         "defines": defines,
         "toc_fnv_define": toc_define,
         "object": {"path": str(obj), "bytes": len(obj_blob),
-                   "constant_hits": obj_hits},
+                   "constant_hits": obj_hits, "symbols": symbols,
+                   "disasm": disasm_note},
         "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
         "elf": {
             "path": str(elf),
@@ -153,7 +182,7 @@ def emit_build_inputs(package, boot0, out, argv):
     }
     (out / "build-inputs.json").write_text(
         json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
-    print("build-inputs: package fnv 0x%08x, elf hits %d" % (fnv, len(offsets)))
+    print("build-inputs: package fnv 0x%08x, elf hits %d, obj hits %d, symbols %d" % (fnv, len(offsets), obj_hits, len(symbols)))
 
 def main(argv):
     parser = argparse.ArgumentParser()
