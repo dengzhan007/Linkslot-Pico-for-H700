@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**当前分支 HEAD：** `18f9df8e90d49124f6174ea96ab90444cf703796`（本次审计文档提交）；最新 SPL build 为 `924a8134ac687a20f0d81322647c9da69d068b54`；direct patch/audit 代码为 `cf78863ad3a66c630c37cd729313c6d1c26b7a54`。
+**最近已审计代码/构建基线：** SPL build `924a8134ac687a20f0d81322647c9da69d068b54`；direct patch/audit 代码 `cf78863ad3a66c630c37cd729313c6d1c26b7a54`。后续提交仅同步文档。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -170,7 +170,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ### 最近提交与 CI
 
-- 当前分支 HEAD：18f9df8e90d49124f6174ea96ab90444cf703796（本次审计文档提交）。
+- 最近已审计代码/构建基线：SPL build 924a8134ac687a20f0d81322647c9da69d068b54；patch/audit cf78863ad3a66c630c37cd729313c6d1c26b7a54。
 - **H700 direct SPL build audit #27 / run [47763807147](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763807147) @ 924a8134ac687a20f0d81322647c9da69d068b54：** success；artifact 包含 SPL raw 49,152 B、ELF、map、audit JSON 与 hashes。证明真实构建和结构/尺寸扫描，不证明 CFG。
 - **H700 direct SPL build audit #26 / run [47763121409](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763121409) @ cf78863ad3a66c630c37cd729313c6d1c26b7a54：** build/audit success。
 - **H700 SPL ELF audit #6 / run [47763121279](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47763121279) @ 同一 SHA：** success。
