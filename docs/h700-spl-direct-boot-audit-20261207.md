@@ -129,6 +129,7 @@ GitHub run `47763121409` @ `cf78863a` 首次产出可审计的真实 SPL：
 - step 7 `Build the direct-handoff SPL` 成功（U-Boot v2026.10 + `anbernic_rg35xx_h700_defconfig`，`SPL_BSS_START_ADDR=0x30000`）；
 - step 9 `Audit the direct SPL ELF` 成功，`verdict=checked`、`handoff_call=True`、`baseos_direct_handoff=0x23c38`；
 - 分支普查：`b=384`、`bl=573`、`blr=24`、`br=14`；38 个间接分支点只记录、不判失败（完整 SPL 必然存在间接跳转，不能把它们当作 handoff 缺失）。
+- artifact `h700-spl-direct-audit` 现同时包含 `audit.json`、`spl.bin`、`u-boot-spl`、`u-boot-spl.map` 与 `evidence.txt`（大小/哈希）；run `47763807147` @ `924a8134` 验证为 340 KB。
 
 为使该构建成立，修正了四个真实缺陷：
 
