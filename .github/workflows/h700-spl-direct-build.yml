@@ -93,9 +93,24 @@ jobs:
             python3 scripts/make-elf-map.py "$elf" /work/spl-direct/symbols.map
             map=/work/spl-direct/symbols.map
           fi
+          set +e
           python3 tools/audit-h700-spl-elf.py \
             --elf "$elf" --map "$map" --mode direct \
             --json-out /work/spl-direct/audit.json
+          code=$?
+          set -e
+          python3 - <<'PY'
+          import json
+          report = json.load(open("/work/spl-direct/audit.json"))
+          for message in report.get("errors", []):
+              print("::error::" + message)
+          for message in report.get("incomplete", []):
+              print("::error::" + message)
+          print("verdict=%s handoff_call=%s indirect=%d" % (
+              report.get("verdict"), report.get("handoff_call"),
+              len(report.get("indirect_sites", []))))
+          PY
+          test "$code" -eq 0
 
       - uses: actions/upload-artifact@v4
         if: always()
