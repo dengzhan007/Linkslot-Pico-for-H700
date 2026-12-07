@@ -5,8 +5,11 @@
   "components": [
     "platform/h700/boot/h700_a32_entry.h",
     "platform/h700/boot/shim/h700_a32_entry.S",
+    "platform/h700/boot/shim/h700_a32_prologue.S",
     "platform/h700/boot/tests/h700_a32_entry_test.c",
     "scripts/check-h700-a32-entry-stub.py",
+    "scripts/check-h700-a32-prologue.py",
+    "docs/h700-a32-entry-state-ledger-20261207.md",
     "docs/h700-spl-direct-boot-audit-20261207.md"
   ],
   "production_build_scripts": [

@@ -109,6 +109,8 @@ Arm Cortex-A53 MPCore Technical Reference Manual DDI 0500E 的 SCR_EL3 Table 4-8
 
 必须先把入口做成可审计的 stackless prologue：在 SP 未建立前不得执行依赖栈的指令；在地址转换与 Device mapping 未确定前不得访问 UART 或其它 MMIO；在异常尚未有有效向量处理前维持中断屏蔽；明确从入口 SCTLR 状态过渡到项目所需状态，并对指令缓存同步与数据屏障给出来源。不能靠“先打印 marker 看起来正常”代替契约。
 
+**执行状态（2026-12-07，host 层）：** 新增候选 `platform/h700/boot/shim/h700_a32_prologue.S`：`cpsid if` → 装 SP → `ICIALLU` → 清 `SCTLR.M/C/I` → 写 VBAR → 清 BSS → `bl`，全程无 UART/MMIO；`scripts/check-h700-a32-prologue.py` 按机器码校验顺序、掩码与 barrier。生产 `h700_shim_start.S` 保持原样，其历史 `E` marker 证据仍只适用于 BL31 路径。状态来源与未决项见 `h700-a32-entry-state-ledger-20261207.md`。
+
 ## 6. 4 MiB FAT32 生产 loader 集成：已闭合范围
 
 **H700 4 MiB FAT32 host fixture #3 / run 47738314003 @ `824152b69c38723a4bc3d057bfd672689b586f54`** success。  

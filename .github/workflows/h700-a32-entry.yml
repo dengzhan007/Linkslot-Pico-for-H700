@@ -9,8 +9,10 @@ on:
     paths:
       - "platform/h700/boot/h700_a32_entry.h"
       - "platform/h700/boot/shim/h700_a32_entry.S"
+      - "platform/h700/boot/shim/h700_a32_prologue.S"
       - "platform/h700/boot/tests/h700_a32_entry_test.c"
       - "scripts/check-h700-a32-entry-stub.py"
+      - "scripts/check-h700-a32-prologue.py"
       - "scripts/check-h700-direct-boot-candidate.py"
       - "scripts/build-h700-direct-boot-host.py"
       - "scripts/test-check-h700-direct-boot-candidate.py"
@@ -61,3 +63,10 @@ jobs:
           clang --target=aarch64-none-elf -c \
             platform/h700/boot/shim/h700_a32_entry.S -o /tmp/h700-a32-entry.o
           python3 scripts/check-h700-a32-entry-stub.py --elf /tmp/h700-a32-entry.o
+
+      - name: Assemble and check the direct-boot prologue
+        run: |
+          set -euo pipefail
+          clang --target=armv7a-none-eabi -march=armv7-a -marm -c \
+            platform/h700/boot/shim/h700_a32_prologue.S -o /tmp/h700-a32-prologue.o
+          python3 scripts/check-h700-a32-prologue.py --elf /tmp/h700-a32-prologue.o

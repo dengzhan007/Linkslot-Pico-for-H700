@@ -175,6 +175,8 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 ### 实机前执行顺序（host-only）
 
 1. **修正 EL3→AArch32 SCR 契约（已完成 host 层）：** MIDR `0x410fd034`（A53 r0p4）已由归档 cpuinfo 固定；`SCR_EL3=0x31` 已同步 header、assembly、tests、checker 与 manifest，含缺失 RES1/非法位负向用例。剩余为 ERET 后实际状态与入口 ledger（P1）。
+
+   **P1 host 层进展：** 入口状态 ledger 已建立于 `docs/h700-a32-entry-state-ledger-20261207.md`（SCTLR/MMU/cache、VBAR、栈、FP、timer、GIC、watchdog 逐项标明来源或 UNKNOWN）；候选 `h700_a32_prologue.S` 实现“屏蔽中断→装栈→ICIALLU→清 M/C/I→写 VBAR→清 BSS→进 C”且无早期 MMIO，`check-h700-a32-prologue.py` 做机器码校验。生产入口未改，直启仍待实机。
 2. **完成入口状态 ledger 与 stackless prologue。** 逐项核对 SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 与寄存器 ABI；SP 初始化前无栈依赖，MMIO mapping 未明确前不访问 UART/外设。
 3. **建立 pinned SPL 真实构建和 CFG 审计。** 使用 BaseOS SPL pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，在 preload/verify 后实现 host-only direct-handoff patch；对真实 ELF/map/objdump 做调用图和最终分支证明，保留 stock fallback。SPL code < `0x2c000`、BSS < `0x34000`。
 4. **补齐 payload、memory 与恢复状态机。** 统一 loader、payload、stack、BSS、vectors、staging 和 descriptor 的 owner/range/attribute；host 测试 watchdog 生命周期、generation/native attempt/ack/vendor_resume 与失败恢复，不写 RTC/GP/WDT。
