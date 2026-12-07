@@ -2,7 +2,7 @@
 
 **仓库：** dengzhan007/Linkslot-Pico-for-H700  
 **分支：** porting/linkslot-1.0.45-feasibility  
-**当前 HEAD：** 0a29da9731efabcd153f8ee17132860936fc10f9（文档提交）  
+**本轮审计起始分支快照：** 0a29da9731efabcd153f8ee17132860936fc10f9（文档同步前；固件/构建基线见下）  
 **最新 SPL build：** 924a8134ac687a20f0d81322647c9da69d068b54  
 **Patch / ELF audit 代码：** cf78863ad3a66c630c37cd729313c6d1c26b7a54  
 **目标：** RG34XX 非 SP / H700 / 1 GiB DRAM  
@@ -23,7 +23,7 @@
 
 ## 2. 分支、构建与 CI 证据
 
-- 当前 HEAD：0a29da9731efabcd153f8ee17132860936fc10f9（文档提交）。
+- 本轮审计起始分支快照：0a29da9731efabcd153f8ee17132860936fc10f9；后续只追加文档，不改变本报告所审计的 SPL 构建输入。
 - 最新 SPL build commit：924a8134ac687a20f0d81322647c9da69d068b54。
 - Direct patch/audit 代码 commit：cf78863ad3a66c630c37cd729313c6d1c26b7a54。
 - BaseOS-MultiFrontend source pin：cbe253a43f46cf551cc9a6c79a84015bde3686cf。
