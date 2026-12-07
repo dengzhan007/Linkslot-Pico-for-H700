@@ -122,6 +122,85 @@ def instructions_at(execs, engine, address, limit):
     return []
 
 
+def collect_instructions(execs, engine):
+    insns = []
+    by_addr = {}
+    for text, base in execs:
+        offset = 0
+        while offset < len(text):
+            consumed = 0
+            for insn in engine.disasm(text[offset:], base + offset):
+                consumed += insn.size
+                insns.append(insn)
+                by_addr[insn.address] = insn
+            offset += consumed if consumed else 4
+    return insns, by_addr
+
+
+def branch_target(insn):
+    for token in reversed(insn.op_str.replace(",", " ").split()):
+        if token.startswith("#"):
+            try:
+                return int(token[1:], 0)
+            except ValueError:
+                return None
+    return None
+
+
+def cfg_checks(insns, by_addr, entry, symbols):
+    def successors(insn):
+        nxt = insn.address + insn.size
+        mnemonic = insn.mnemonic
+        if mnemonic == "b":
+            target = branch_target(insn)
+            return [target] if target is not None else []
+        if mnemonic.startswith("b.") or mnemonic in (
+                "cbz", "cbnz", "tbz", "tbnz", "bl"):
+            target = branch_target(insn)
+            return [target, nxt] if target is not None else [nxt]
+        if mnemonic == "ret":
+            return []
+        if mnemonic in ("br", "blr"):
+            return [nxt] if mnemonic == "blr" else []
+        return [nxt]
+
+    reachable = set()
+    queue = [entry]
+    while queue:
+        address = queue.pop()
+        if address in reachable or address not in by_addr:
+            continue
+        reachable.add(address)
+        for target in successors(by_addr[address]):
+            if target in by_addr:
+                queue.append(target)
+
+    vendor = symbols.get("baseos_vendor_handoff")
+    adapter = symbols.get("baseos_direct_handoff")
+    vendor_calls = []
+    vendor_indirect = []
+    if vendor is not None and adapter is not None:
+        for address in sorted(reachable):
+            insn = by_addr[address]
+            if insn.mnemonic in ("b", "bl") \
+                    and branch_target(insn) == adapter:
+                if nearest(symbols, address) == "baseos_vendor_handoff":
+                    vendor_calls.append(address)
+            if insn.mnemonic in ("br", "blr"):
+                if nearest(symbols, address) == "baseos_vendor_handoff":
+                    vendor_indirect.append(address)
+        if vendor_calls:
+            vendor_indirect = [a for a in vendor_indirect
+                               if a < vendor_calls[0]]
+
+    return {
+        "reachable": len(reachable),
+        "vendor_reachable": vendor in reachable if vendor is not None else False,
+        "adapter_call_sites": [hex(a) for a in vendor_calls],
+        "vendor_indirect_before_call": [hex(a) for a in vendor_indirect],
+    }
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("--elf", required=True)
@@ -239,6 +318,22 @@ def main(argv):
             else:
                 stub_verified = True
 
+        insns, by_addr = collect_instructions(execs, engine)
+        cfg = cfg_checks(insns, by_addr, entry, symbols)
+        if not cfg["vendor_reachable"]:
+            incomplete.append("CFG: baseos_vendor_handoff unreachable from entry")
+        sites = cfg["adapter_call_sites"]
+        if len(sites) != 1:
+            incomplete.append(
+                "CFG: expected one reachable direct call to handoff, found %d"
+                % len(sites))
+        if cfg["vendor_indirect_before_call"]:
+            incomplete.append(
+                "CFG: unresolved indirect branch before handoff: %s"
+                % ", ".join(cfg["vendor_indirect_before_call"]))
+    else:
+        cfg = {}
+
     report = {
         "schema": "h700-spl-elf-audit/v1",
         "mode": args.mode,
@@ -261,6 +356,7 @@ def main(argv):
         "adapter_call": adapter_call if args.mode == "direct" else None,
         "stub_verified": stub_verified if args.mode == "direct" else None,
         "stub_sequence": stub_detail if args.mode == "direct" else [],
+        "cfg": cfg,
         "errors": errors,
         "incomplete": incomplete,
         "produces_image": False,
