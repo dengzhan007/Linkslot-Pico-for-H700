@@ -124,3 +124,17 @@ CI：`h700-p3-contract` run `47776061153` @ `04896944`，编译/状态机测试�
 CI：`h700-p3-contract` run `47776531364` @ `8ec13175`，状态机、memory manifest、watchdog 契约与变异测试全部 success。
 
 边界：direct 路径只复制 `u-boot` item，不再写 `0x4a100000`/`0x4a200000`；TOC 中的 dtbo/dtb item 仍可存在，但不被消费。运行 `47777852684` @ `da44e7ea` 的 direct audit 仍为 `verdict=checked`、`vendor_indirect=[]`，`h700-p3-contract` run `47776991854` @ `6c2cb01c` 通过。
+
+## 8. Reset 语义（2026-12-07）
+
+`h700_boot_seq_reset()` 显式模拟一次 power-on reset：
+
+- 无论提交前后，状态都回到 `IDLE`，`entry`/`vbar`/`preload_bytes`/`watchdog_reloads` 清零；
+- `resets` 计数保留，用于 host 侧 attempt 观察；
+- reset 后不会自动恢复 handoff，也不能直接 `commit`；必须重新 preload/verify/cache/reload。
+
+测试覆盖：提交前 reset、提交后 reset、reset 后重新 preload、reset 后 commit 拒绝。
+
+CI：`h700-p3-contract` run `47779063220` @ `9f839318` success。
+
+边界：这是状态机语义，不是 RTC/GP/WDT 写操作；真实复位后的 stock fallback/attempt pair 仍需结合 update-flow 与硬件采集。

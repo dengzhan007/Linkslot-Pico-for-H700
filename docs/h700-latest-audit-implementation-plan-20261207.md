@@ -146,7 +146,7 @@ P1 收口状态：direct 路径已无 handoff 相关间接边，verdict=checked�
 1. **[partial]** direct map 已补 `toc-package`，并显式跳过 dtbo/dtb 复制；Boot0/SPL2/second-stage 的完整 map 汇总仍未完成。
 2. **[partial]** `toc-package` owner 为 `spl`（来源 `vendor-handoff.c:41`）；dtbo/dtb 不再被 direct 路径写入，因此从 manifest 移除；其余 unknown 仍使 checker 保持 `INCOMPLETE`。
 3. **[done]** `h700_boot_sequence` 要求 commit 前至少一次 watchdog reload，并拒绝 handoff 后的 reload；direct SPL 顺序为 checkpoint → `writel(0x14af,0x030090b0)` → stub → ERET。run `47776061153` @ `04896944` 通过；`measured` 仍 false。
-4. **[pending]** 测试 reset-before-commit、reset-after-commit、attempt pair、generation mismatch、ack/vendor_resume 与 stock fallback。
+4. **[partial]** `h700_boot_seq_reset()` 已覆盖 reset-before/after-commit（均回 IDLE、不自动恢复、需重新 preload）；generation/ack 由既有 update-flow 测试覆盖，本次未重复；attempt pair、vendor_resume 与 stock fallback 仍未在 direct 路径上闭合。
 5. **[done]** 不写 RTC/GP/WDT，不执行 payload；模型只描述策略。
 
 ### P4 — 变更后定向 CI
