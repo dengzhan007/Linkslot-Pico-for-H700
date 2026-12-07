@@ -11,10 +11,15 @@ import argparse
 import json
 import sys
 
-REQUIRED = ("name", "kind", "confidence", "source", "approved")
+REQUIRED = ("name", "kind", "confidence", "source", "approved",
+            "owner", "lifetime", "cacheability", "permissions")
 KINDS = {"file", "load", "staging", "window"}
 CONFIDENCE = {"observed-static", "observed-source",
               "observed-host-fixture", "unknown"}
+OWNERS = {"bl33-loader", "payload", "spl", "unknown"}
+LIFETIMES = {"boot", "payload", "persistent"}
+CACHEABILITY = {"mmu-off", "cached", "device", "unknown"}
+PERMISSIONS = {"rwx", "rw", "rx", "r", "unknown"}
 
 
 def to_int(value, field):
@@ -44,6 +49,21 @@ def check(manifest):
             unknown = True
         if not stage.get("source"):
             errors.append("%s: empty source" % name)
+
+        if stage.get("owner") not in OWNERS:
+            errors.append("%s: bad owner %r" % (name, stage.get("owner")))
+        if stage.get("owner") == "unknown":
+            unknown = True
+        if stage.get("lifetime") not in LIFETIMES:
+            errors.append("%s: bad lifetime %r" % (name, stage.get("lifetime")))
+        if stage.get("cacheability") not in CACHEABILITY:
+            errors.append("%s: bad cacheability %r" % (name, stage.get("cacheability")))
+        if stage.get("cacheability") == "unknown":
+            unknown = True
+        if stage.get("permissions") not in PERMISSIONS:
+            errors.append("%s: bad permissions %r" % (name, stage.get("permissions")))
+        if stage.get("permissions") == "unknown":
+            unknown = True
 
         if stage.get("kind") == "file":
             if "file_offset" not in stage:

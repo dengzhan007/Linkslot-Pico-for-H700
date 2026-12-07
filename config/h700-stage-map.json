@@ -1,6 +1,6 @@
 {
-  "schema": "h700-stage-map/v1",
-  "comment": "Static aggregation only. 'unknown' confidence keeps the map incomplete; nothing here approves memory.",
+  "schema": "h700-stage-map/v2",
+  "comment": "Static aggregation only. 'unknown' confidence, owner, cacheability or permissions keep the map incomplete; nothing here approves memory.",
   "stages": [
     {
       "name": "boot0-code",
@@ -8,6 +8,10 @@
       "file_offset": "0x21300",
       "confidence": "unknown",
       "source": "static trace boundary 90398d86",
+      "owner": "unknown",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
       "approved": false
     },
     {
@@ -18,6 +22,10 @@
       "entry": "0x50060",
       "confidence": "observed-static",
       "source": "tools/audit-h700-stock-spl2.py",
+      "owner": "spl",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
       "approved": false
     },
     {
@@ -30,6 +38,10 @@
       "entry": "0x20060",
       "confidence": "observed-static",
       "source": "direct SPL audit baseline 924a8134",
+      "owner": "spl",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
       "approved": false
     },
     {
@@ -39,6 +51,10 @@
       "bytes": "0x140000",
       "confidence": "observed-source",
       "source": "vendor-handoff.c:41",
+      "owner": "spl",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
       "approved": false
     },
     {
@@ -49,6 +65,10 @@
       "entry": "0x4a000000",
       "confidence": "observed-static",
       "source": "h700-payload-binding.json",
+      "owner": "unknown",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
       "approved": false
     },
     {
@@ -59,6 +79,10 @@
       "entry": "0x50000000",
       "confidence": "observed-host-fixture",
       "source": "h700-second-stage manifest",
+      "owner": "payload",
+      "lifetime": "payload",
+      "cacheability": "unknown",
+      "permissions": "unknown",
       "approved": false
     }
   ],
