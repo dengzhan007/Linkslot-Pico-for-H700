@@ -415,6 +415,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
          * side of the tree, not what the module clock actually selects. */
         sd_emit(0, "SHIM_CCU_MMC0_CFG",
                 ccu_io.read32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG));
+#if !SHIM_MINIMAL_BL33
         /* CPUX source and divider, from the sun50iw9 CCU layout:
          *   0x000 pll1_cfg   EN b31, P b[17:16], N b[15:8]
          *   0x500 cpu_axi    MUX b[25:24] (0=OSC24M, 3=PLL_CPUX), AXI div b[1:0]
@@ -435,6 +436,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
             sd_emit(0, "SHIM_CPU_AXI_CFG", axi);
             sd_emit(0, "SHIM_CPUX_MHZ", mhz);
         }
+#endif
+#if !SHIM_MINIMAL_BL33
         /* SCTLR tells whether the core is even running with caches and MMU on:
          * instruction fetch from DRAM with C/I clear is a plausible cause for
          * the measured ~2.3 M iterations/s. */
@@ -452,6 +455,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
             __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
             sd_emit(0, "SHIM_SCTLR_IC", sctlr);
         }
+#endif
+#if !SHIM_MINIMAL_BL33
         /* Fixed iteration count, small enough to keep the boot near a second
          * even on a very slow core. */
 #ifndef SHIM_CPU_CAL_ITERS
@@ -471,6 +476,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
             sd_emit(0, "SHIM_CPU_CAL_CNT", sd_cntpct_low() - t0);
             (void)spin;
         }
+#endif
         /* Readback: reveals whether the divider field really returned to /1
          * and whether the card clock stayed enabled after the update. */
         sd_emit(0, "SHIM_CLKCR_AFTER",

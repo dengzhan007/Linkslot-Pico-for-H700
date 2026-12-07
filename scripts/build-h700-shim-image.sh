@@ -43,6 +43,11 @@ CFLAGS="--target=arm-none-eabi -marm -mcpu=cortex-a53 -mfloat-abi=soft -O2 \
 if [ -n "${SHIM_FAT_MULTIBLOCK_SECTORS:-}" ]; then
     CFLAGS="$CFLAGS -DSHIM_FAT_MULTIBLOCK_SECTORS=$SHIM_FAT_MULTIBLOCK_SECTORS"
 fi
+# The deployed BL33 slot build excludes the bench-only observations so the
+# 32 KiB extent keeps its margin; bench builds stay available elsewhere.
+if [ "$VARIANT" = "bl33" ]; then
+    CFLAGS="$CFLAGS -DSHIM_MINIMAL_BL33=1"
+fi
 INC="-I$ROOT/platform/h700 -I$ROOT/platform/h700/boot -I$ROOT/platform/h700/runtime -I$ROOT/platform/h700/arch"
 
 $CC $CFLAGS $INC -c "$ROOT/platform/h700/boot/shim/h700_shim_start.S" -o "$OUT/start.o"
