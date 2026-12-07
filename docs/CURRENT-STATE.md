@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-07 20:22 (+08)  
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**本轮审计 HEAD：** `444847ed91007c380a13ff7f076b01ba0d95d96f`（较上一轮 `4e5d72f4` 前进 22 个提交）  
+**本轮审计 HEAD：** `00436b7f`（T1–T6 收口；较上一轮 `444847ed` 前进 6 个代码/契约提交）  
 **当前代码证据：** direct SPL + shim/TOC binding run `47812951422` @ `9e4a275d`；direct-handoff fixture run `47818450251` @ `d6f69c44`；P3 contract run `47815454967` @ `d501bd8f`；generation lock run `47816074327` @ `2d142ca8`；MMC identity run `47816947406` @ `9518f8ee`  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
@@ -18,19 +18,19 @@
 - **P2 integrated build：** 同一 `h700-spl-direct-build` workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 binding，并把同一 `toc-project.bin` 交给 direct SPL builder；manifest `same_package_for_both=true`。这是 host artifact，不是可安装镜像。
 - **P3a recovery mapping：** capsule/attempt/reset/generation/vendor-resume 的 10 条 host 场景断言已接入 P3 contract；不证明真实持久化或掉电一致性。
 - **P3b stage map：** 六个 stage 的 owner/lifetime/cacheability/permissions 已进入 schema v2；UNKNOWN 强制 `INCOMPLETE`。
-- **P4 provenance：** 部署 marker 与 rebuild generation 的 drift 已由 checker 锁定，来源仍未解释。
-- **P5 MMC identity：** 设备 kernel/driver/controller 身份已记录，精确源码仍 unmatched，DMA disabled。
-- **P6 CI：** 15 个 workflow 的最近状态已核对；direct-handoff fixture 的陈旧红已由后续 commit 修复。
+- **P4 provenance：** drift 已由 checker 锁定；T5 用 artifact 逐项排除 image/boot0/PIN，把差异收缩到 policy 或 input 字节，仍未定位到字段。
+- **P5/P6 MMC source：** 设备身份已记录；T6 用代码检索命中逐字匹配 `DRIVER_RIVISION "v3.35 2019-12-11 14:29"` 的公开树，登记为 candidate（非 matched），并证伪既有 mainline 描述符契约对设备驱动的适用性。DMA disabled。
+- **P6 CI：** 16 个 workflow 的最近状态已核对；direct-handoff fixture 的陈旧红已修复。**T1** 完成 `send_cmd_common` 读取路径审计（22 个 MMIO 点、6 个出口、无 IDMAC 访问）；**T2** manifest v2 可从归档文件独立重算；**T3** 4 MiB 目标被 checker 强制为 blocked；**T4** 对真实 recovery 策略做 1560 条序列的故障注入。
 
 **仍未闭合的阻断**
 
 - Milestone A 的内存 owner / lifecycle 硬门：32 KiB BL33 slot、Boot0/SPL2 runtime range、second-stage、TOC staging 与 descriptor owner/cacheability/permissions 未获批；`boot0-code` 运行时范围 unknown。
-- `sunxi_mmc_send_cmd_common()` 内部寄存器序列、超时/stop/reset 与错误清理路径尚未逐项对照。
-- manifest 仍缺 Boot0 输入 SHA-256、TOC package FNV 与相关 build argument 的绑定字段；`toc-project.bin` 原始包未随 direct SPL artifact 归档。
-- stage map / payload binding 的 second-stage 窗口为 2 MiB，而性能验收目标包含 4 MiB payload；容量设计尚未统一。
+- ~~`sunxi_mmc_send_cmd_common()` 读取路径未审计~~ → T1 已登记 22 个 MMIO 点与 6 个出口；未覆盖的是寄存器级硬件行为（FIFO 水位、超时计数单位）与错误注入实测。
+- manifest v2 已补 Boot0/TOC FNV/item 位置并归档 `toc-project.bin`；仍缺构建时实际 `BASEOS_TOC_FNV` 的 ELF 取证与 builder 参数的结构化记录。
+- 2 MiB 窗口与 4 MiB 目标的矛盾已由 checker 强制记为 `blocked`（T3）；4 MiB 所需的窗口策略仍未设计。
 - P3a 仅是 host recovery policy mapping；真实 attempt pair/ack 持久性、掉电原子性与 stock cold-boot fallback 未验证，watchdog `measured=false`。
-- 部署 generation `022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee` 与 rebuild generation `4056a2de0685b8c1098897868b551842a29be621447c58dcb4d9a2f360cd1310` 不一致，原因未解释。
-- Linux `4.9.170 #19` 的精确 `sunxi-mmc` 源码尚未匹配；DMA 保持 disabled。
+- generation 漂移已收缩到 `policy` 序列化或 `inputs` 字节（image/boot0/PIN 已用哈希排除，T5）；具体字段未定位，需要两次构建的 policy/inputs 导出后 diff。
+- `sunxi-mmc` 只到 candidate（逐字版本串命中，未归属设备构建，T6）；厂商 IDMAC 语义与 mainline 描述符契约不同源，DMA 保持 disabled。
 
 **安全门（不变）**
 
@@ -44,7 +44,7 @@ payload_execution_authorized = false
 DMA                          = disabled
 ```
 
-**最近可核对证据：** direct SPL + integrated P2 run `47812951422` @ `9e4a275d`（artifact `16056703414`）；direct handoff fixture `47818450251` @ `d6f69c44`；P3 contract `47815454967` @ `d501bd8f`；generation lock `47816074327` @ `2d142ca8`；MMC identity `47816947406` @ `9518f8ee`。CI 的 success 只表示对应 host/static contract 符合 workflow 判据；当前没有可安装镜像。
+**最近可核对证据（逐 workflow，非全量 CI 结论）：** T1 readpath `47821641452` @ `1c3e0de9`；T2 direct SPL manifest `47822337377` @ `70f0f9f1`；T3 P3 contract `47823346990` @ `cb1a7244`；T4 P3 contract `47824669578` @ `637997b3`；T5 generation lock `47826297546` @ `0ed5720`；T6 MMC identity `47827054740` @ `98a78e6f`；T7 收口提交 `00436b7f` 只触发 5 个相关 workflow（4 success，Rust feasibility 仍在跑）。CI 的 success 只表示对应 host/static contract 符合 workflow 判据；多个 checker 以 `INCOMPLETE`(exit 5) 为**预期**结果，绿灯不代表门已闭合。当前没有可安装镜像。
 
 
 ## 1. 项目目标与架构
