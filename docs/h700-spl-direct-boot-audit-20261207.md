@@ -85,7 +85,9 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 
 ### 6.1 Stub 与机器码校验
 
-新增 `platform/h700/boot/shim/h700_a32_entry.S`（`h700_el3_enter_a32(entry, vbar)`）：按契约写 `VBAR_EL1`、`SCR_EL3=1`、`SPSR_EL3=0x1d3`、`ELR_EL3=entry`，`dsb/isb` 后 `ERET`。
+新增 `platform/h700/boot/shim/h700_a32_entry.S`（`h700_el3_enter_a32(entry, vbar)`）：按契约写 `VBAR_EL1`、`SCR_EL3=0x31`、`SPSR_EL3=0x1d3`、`ELR_EL3=entry`，`dsb/isb` 后 `ERET`。
+
+**CPU 身份与 RES1 修正（2026-12-07）：** 归档的 `/proc/cpuinfo`（`reports/rg34xx-inventory-20261202/cpuinfo.txt`，四个 CPU 一致）给出 implementer `0x41`、variant `0x0`、part `0xd03`、revision `4`，即 MIDR `0x410fd034`（Cortex-A53 r0p4）。按 DDI 0500E SCR_EL3 Table 4-82，[5:4] 为 RES1，旧值 `0x1` 不合格；在 NS=1、RW=0、EA/IRQ/FIQ=0 策略下契约为 `0x31`。这与既有 BL31 仿真记录（`h700-generic-timer-gic-evidence-20261129.md` 记录的 `SCR_EL3=0x31`）一致。机器码 checker 改为按掩码判定：必须置 RES1[5:4]、NS=1，且 RW/EA/IRQ/FIQ 与所有未建模位为 0；C 测试覆盖缺失 RES1、NS=0、RW/EA/IRQ/FIQ 置位与越界位。
 
 `scripts/check-h700-a32-entry-stub.py` 反汇编编译产物，逐条校验顺序与常量，并拒绝 `ERET` 前的任何分支。
 

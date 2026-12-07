@@ -150,7 +150,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 2026-12-06 的 FEL 实验确认 BootROM FEL 可用，芯片 ID 为 `0x00182300`；MEM_READ 只读通路可访问，但单次长度上限为 32 B。FEL 发生在 SPL/BL31 执行前，BL33 命令通道发生在 handoff 后；两者均无法覆盖 BL31 执行期间的资源 owner 状态。
 - 匹配 BL31 的 B1 CFG 与 B2 provenance 已完成：1,849 reachable、0 个已识别 extent memory findings、1 个地址 getter、5 条间接边、0 decode gaps；5/5 间接边均 unknown，整体 `incomplete`。停止重复同类静态/常量扫描，不把结果解释为“已证明不访问”或“extent 已释放”。
 - 当前下一路线是 SPL 直接交接、跳过 BL31。它只排除 vendor BL31 作为该次启动中的竞争者，不自动排除其它 CPU、secure-world、DMA/IOMMU 或其它 bus master。
-- AArch32 stub 当前的 `SCR_EL3=0x1` 漏掉 Cortex-A53 TRM 的 RES1 bits [5:4]；`0x31` 仅是 NS=1、RW=0、EA/IRQ/FIQ=0 策略下的候选值，必须先核对 H700 CPU MIDR/Revision 和适用 TRM。
+- AArch32 stub 的 `SCR_EL3` 已由 `0x1` 修正为 `0x31`：归档 cpuinfo 证明 MIDR `0x410fd034`（A53 r0p4），DDI 0500E 要求 RES1[5:4]；C 测试、掩码式机器码 checker、manifest 与文档已同步。ERET 后的实际状态仍未实机验证。
 - 入口状态 ledger 尚未闭合：SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer/CNTKCTL、GIC、watchdog 与入口寄存器 ABI 均需逐项给出来源和初始化责任。现有 shim 在 SP/转换状态确定前输出 UART marker；直启版本必须采用 stackless prologue，且 MMIO mapping 未明前不得访问 UART。
 - 不再重复 FEL/MMIO/PSCI 同类探测；不做 canary，不启用 DMA。完整判定与实施次序见 [最新审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
 
@@ -166,7 +166,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 最近已审计代码 HEAD：`824152b69c38723a4bc3d057bfd672689b586f54`。
 - **H700 4 MiB FAT32 host fixture #3 / run [47738314003](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738314003) @ `824152b69c38723a4bc3d057bfd672689b586f54`：** success；真实 `h700_shim_load_and_jump()` loader 路径完成 4 MiB host fixture。
 - **RG34XX BL31 static memory audit #651 / run [47732759767](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47732759767) @ `a461e6b5a1ca9f2c660700a837cc4cfaa05ea3a8`：** workflow success；B2 结果仍为 5/5 unknown、`incomplete`，不是 P1 通过。
-- **H700 AArch32 entry contract #4 / run [47738052587](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052587) @ `c9708b32de42a41321dcb49033a5746512322dc3`：** host checker success，但它验证的是当前 `SCR_EL3=0x1` 假设；该常量遗漏 RES1，旧 run 不能作为入口架构闭合证据。
+- **H700 AArch32 entry contract #4 / run [47738052587](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052587) @ `c9708b32de42a41321dcb49033a5746512322dc3`：** host checker success，但那次验证的是旧 `SCR_EL3=0x1` 假设，不能作为入口架构闭合证据。
 - **H700 AArch32/AArch64 compile check #1030 / run [47738052565](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052565) @ `c9708b32de42a41321dcb49033a5746512322dc3`：** 两种目标编译通过；只证明编译。
 - **H700 second-stage build split #5 / run [47737203429](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47737203429) @ `ef38c1d7d28eee306fc00c1b5fb4ae2d7fa0c639`：** host build split 检查通过。
 - **未解决的尺寸门失败：** H700 minimal LK link regression #205 / run [47738052576](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052576) @ `c9708b32de42a41321dcb49033a5746512322dc3` 与 Linkslot LK Rust feasibility #1515 / run [47738052617](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738052617) @ 同一 commit，均由 P3 hardware-opt-in variant 超过 32 KiB BL33 runtime/BSS linker assert 导致；不能放宽尺寸门。
@@ -174,7 +174,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 
 ### 实机前执行顺序（host-only）
 
-1. **修正 EL3→AArch32 SCR 契约。** 先锁定 H700 CPU MIDR/Revision 与适用 Cortex-A53 TRM，再核验 SCR_EL3 RES1/RES0；`0x31` 只作为当前策略下的最小候选值。同步更新 header、assembly、tests、checker 和 manifest，加入缺失 RES1/非法 RES0 的负向用例。
+1. **修正 EL3→AArch32 SCR 契约（已完成 host 层）：** MIDR `0x410fd034`（A53 r0p4）已由归档 cpuinfo 固定；`SCR_EL3=0x31` 已同步 header、assembly、tests、checker 与 manifest，含缺失 RES1/非法位负向用例。剩余为 ERET 后实际状态与入口 ledger（P1）。
 2. **完成入口状态 ledger 与 stackless prologue。** 逐项核对 SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 与寄存器 ABI；SP 初始化前无栈依赖，MMIO mapping 未明确前不访问 UART/外设。
 3. **建立 pinned SPL 真实构建和 CFG 审计。** 使用 BaseOS SPL pin `cbe253a43f46cf551cc9a6c79a84015bde3686cf`，在 preload/verify 后实现 host-only direct-handoff patch；对真实 ELF/map/objdump 做调用图和最终分支证明，保留 stock fallback。SPL code < `0x2c000`、BSS < `0x34000`。
 4. **补齐 payload、memory 与恢复状态机。** 统一 loader、payload、stack、BSS、vectors、staging 和 descriptor 的 owner/range/attribute；host 测试 watchdog 生命周期、generation/native attempt/ack/vendor_resume 与失败恢复，不写 RTC/GP/WDT。

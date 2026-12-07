@@ -34,7 +34,7 @@
 - 当前审计代码 HEAD：`824152b69c38723a4bc3d057bfd672689b586f54`；该代码提交之后新增了 SPL direct-boot candidate 与真实 loader fixture 集成。
 - **RG34XX BL31 static memory audit #651 / run [47732759767](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47732759767) @ `a461e6b5a1ca9f2c660700a837cc4cfaa05ea3a8`：** workflow success；匹配 monitor 107,216 B、SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`，1,849 reachable、0 extent findings、1 getter、5 indirect unknown、0 decode gaps，B2 结果 `incomplete`，P1 未闭合。
 - 替代 handoff 分析不再推荐继续堆叠 BL31 静态分析；当前优先评估 pinned SPL 直启并跳过 BL31。BaseOS SPL pin 为 `cbe253a43f46cf551cc9a6c79a84015bde3686cf`；现有文本 scanner 仅是源码初筛，下一步必须使用真实链接 SPL ELF/map/objdump/CFG。
-- AArch32 entry stub 当前写 `SCR_EL3=0x1`；Cortex-A53 TRM 的 SCR_EL3 [5:4] 为 RES1，目标 MIDR/Revision 尚需精确核对。入口 stack/MMU/cache/VBAR/timer/GIC/watchdog 状态也未形成完整 ledger。
+- AArch32 entry stub 的 `SCR_EL3` 已按 H700 的 MIDR `0x410fd034`（A53 r0p4）修正为 `0x31`（含 RES1[5:4]）；入口 stack/MMU/cache/VBAR/timer/GIC/watchdog 状态仍未形成完整 ledger。
 - **H700 4 MiB FAT32 host fixture #3 / run [47738314003](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47738314003) @ `824152b69c38723a4bc3d057bfd672689b586f54`：** success；fixture 已通过真实 shim loader，不再列为待接入生产 loader 的任务。
 - H616-family IDMAC golden tests、generation lock、memory manifest 与计量工具仍按各自证据范围使用；这些 host 产物不改变设备资格门。
 
@@ -44,7 +44,7 @@
 
 | 顺序 | 工作 | 具体执行 | 验收与停止条件 |
 |---|---|---|---|
-| 1 | **修正 EL3→AArch32 SCR 与入口契约** | 先锁定 H700 CPU MIDR/Revision 与 Cortex-A53 TRM；根据 RES1/RES0 重推 SCR_EL3；同步 header、assembly、tests、checker、manifest | 当前 `0x1` 不合格；`0x31` 仅为候选。CPU 身份或寄存器依据不明即停止，不猜常量 |
+| 1 | **修正 EL3→AArch32 SCR 与入口契约** | MIDR `0x410fd034` 已固定，SCR 修正为 `0x31`；header、assembly、tests、掩码式 checker、manifest 已同步 | host 层完成；ERET 后状态与入口 ledger 仍开放 |
 | 2 | **完成 A32 初始状态 ledger / stackless prologue** | 核对 SCTLR_EL1/MMU/cache、VBAR alias、SVC SP、CPACR/FPEXC、timer、GIC、watchdog 和寄存器 ABI；SP 初始化前无栈依赖，mapping 未知前无 UART/MMIO | 每项有来源、初态和初始化策略；未知项明确 UNKNOWN，不依赖 BL31 继承状态 |
 | 3 | **真实 SPL ELF/map/CFG 审计** | 对固定 SPL pin 做可复现 host build，在 payload preload/verify 后替换 monitor handoff；验证唯一最终入口、间接边、状态设置、watchdog 和 stock fallback | 使用真实链接产物而不是 regex 文本扫描；未知分支/解码缺口 fail-closed；SPL code < `0x2c000`、BSS < `0x34000` |
 | 4 | **payload / memory / recovery host 状态机** | 统一 loader、payload、stack、BSS、vectors、staging、descriptor memory manifest；覆盖 generation/native attempt pair/ack/vendor_resume、失败恢复和 watchdog 交接 | 不写 RTC/GP/WDT，不伪造 generation；unknown owner 拒绝；候选不标记可安装 |

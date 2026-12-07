@@ -6,12 +6,14 @@ ERET model is not available here. This checker instead disassembles the
 assembled stub and pins the contract in instruction order:
 
     msr vbar_el1, x1
-    mov  x2, #1          -> msr scr_el3, x2
+    mov  x2, #0x31       -> msr scr_el3, x2   (RES1[5:4] | NS=1)
     mov  x2, #0x1d3      -> msr spsr_el3, x2
     msr  elr_el3, x0
     dsb sy; isb; eret
 
-Any missing write, wrong constant, or branch before ERET fails.
+Any missing write, wrong constant, or branch before ERET fails. The SCR value
+is checked by mask, not by matching one literal: RES1[5:4] must be set, NS
+must be 1, and RW/EA/IRQ/FIQ plus every unmodelled bit must be zero.
 """
 
 import argparse
@@ -35,8 +37,25 @@ EXPECTED = [
     ("isb", None),
     ("eret", None),
 ]
-SCR_VALUE = 0x1
+SCR_RES1 = 0x30
+SCR_NS = 0x1
+SCR_ALLOWED = 0x33  # NS | IRQ | FIQ | EA | RES1[5:4]
 SPSR_VALUE = 0x1D3
+
+
+def scr_ok(value):
+    """Contract check, by mask rather than by one accepted literal."""
+    if (value & SCR_RES1) != SCR_RES1:
+        return False
+    if value & ~SCR_ALLOWED:
+        return False
+    if value & 0x400:  # RW
+        return False
+    if not value & SCR_NS:
+        return False
+    if value & 0x0E:  # IRQ | FIQ | EA
+        return False
+    return True
 
 
 def text_from_elf(path):
@@ -92,9 +111,11 @@ def main(argv):
             except (IndexError, ValueError):
                 errors.append("instruction %d has no immediate" % index)
 
-    if constants != [SCR_VALUE, SPSR_VALUE]:
-        errors.append("constants are %r, expected [0x1, 0x1d3]"
-                      % (constants,))
+    if len(constants) != 2 or not scr_ok(constants[0]):
+        errors.append("SCR constant %r violates the RES1/NS/RW contract"
+                      % (constants[0] if constants else None,))
+    if len(constants) < 2 or constants[1] != SPSR_VALUE:
+        errors.append("SPSR constant is not 0x1d3")
 
     for insn in instructions:
         if insn.mnemonic.startswith("b") or insn.mnemonic in ("br", "blr"):

@@ -82,6 +82,8 @@ SPL 源码 pin：`cbe253a43f46cf551cc9a6c79a84015bde3686cf`（BaseOS-MultiFronte
 Arm Cortex-A53 MPCore Technical Reference Manual DDI 0500E 的 SCR_EL3 Table 4-82 指明 [5:4] 为 RES1、[10] 为 RW、[3:0] 分别包含 EA/FIQ/IRQ/NS。当前选择 NS=1、RW=0、EA/IRQ/FIQ=0 时，`SCR_EL3=0x1` 缺少强制 RES1 位；相同策略下的最小候选常量为 `0x31`。  
 来源：[Arm 官方 Cortex-A53 MPCore TRM，SCR_EL3 Table 4-82](https://documentation-service.arm.com/static/5e9075f9c8052b1608761519#page=142)。
 
+**执行状态（2026-12-07，host 层完成）：** CPU 身份已由归档 `reports/rg34xx-inventory-20261202/cpuinfo.txt` 固定：implementer `0x41`、variant `0x0`、part `0xd03`、revision `4` → MIDR `0x410fd034`（A53 r0p4）。header、assembly、C 测试、掩码式 stub checker 与 candidate manifest 已同步为 `0x31`，并新增缺失 RES1、NS=0、RW/EA/IRQ/FIQ 置位与越界位负向用例。ERET 后的实际 EL 状态仍无模型，P0 不因此变成实机闭合。
+
 **修正准入：** 先从目标设备现有只读报告或已存档 CPU register inventory 中核实 MIDR/Revision，并确认适用的 Cortex-A53 TRM revision 与实现特性；再推导 RES1/RES0、RW、NS、异常路由及其它相关位。完成后同步更新 header、assembly、C tests、机器码 checker、candidate manifest 和文档。增加负向测试，确保遗漏 RES1、误置 RES0、误开 RW/IRQ/FIQ/EA 时均 fail-closed。没有 MIDR/feature 证据前，`0x31` 仍是待验证候选，不可称为最终值。
 
 ### 5.2 AArch32 入口状态 ledger 尚未完成

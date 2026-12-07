@@ -64,9 +64,10 @@ def main(argv):
         "status": config.get("status", "candidate"),
         "components": components,
         "entry_contract": {
-            "scr_el3": "NS=1, RW=0",
+            "scr_el3": "0x31 (NS=1, RW=0, RES1[5:4]=1, EA/IRQ/FIQ=0)",
             "spsr_el3": EXPECTED_SPSR,
             "target": "non-secure AArch32 EL1 / SVC",
+            "midr": "0x410fd034 (Cortex-A53 r0p4)",
         },
         "produces_image": False,
         "memory_layout_approved": False,

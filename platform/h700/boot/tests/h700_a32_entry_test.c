@@ -20,13 +20,23 @@ static void check(int condition, const char *message)
 
 int main(void)
 {
-    check(H700_A32_SCR_VALUE == 0x1u, "SCR value is NS only");
+    check(H700_A32_SCR_VALUE == 0x31u, "SCR is NS with mandatory RES1[5:4]");
+    check(H700_A32_CPU_MIDR == 0x410fd034u, "MIDR is Cortex-A53 r0p4");
     check(h700_a32_scr_valid(H700_A32_SCR_VALUE), "default SCR is valid");
+    check(!h700_a32_scr_valid(H700_A32_SCR_NS),
+          "SCR without RES1[5:4] is rejected");
+    check(!h700_a32_scr_valid(H700_A32_SCR_RES1),
+          "secure target (NS=0) is rejected");
     check(!h700_a32_scr_valid(H700_A32_SCR_VALUE | H700_A32_SCR_RW),
           "AArch64 target (RW=1) is rejected");
-    check(!h700_a32_scr_valid(0u), "secure target (NS=0) is rejected");
     check(!h700_a32_scr_valid(H700_A32_SCR_VALUE | H700_A32_SCR_IRQ),
           "unmodelled IRQ routing is rejected");
+    check(!h700_a32_scr_valid(H700_A32_SCR_VALUE | H700_A32_SCR_FIQ),
+          "unmodelled FIQ routing is rejected");
+    check(!h700_a32_scr_valid(H700_A32_SCR_VALUE | H700_A32_SCR_EA),
+          "external abort routing is rejected");
+    check(!h700_a32_scr_valid(H700_A32_SCR_VALUE | (1u << 12)),
+          "bits outside the contract are rejected");
 
     check(H700_A32_SPSR_VALUE == 0x1d3u, "SPSR is SVC with A/I/F masked");
     check(h700_a32_spsr_valid(H700_A32_SPSR_VALUE), "default SPSR is valid");

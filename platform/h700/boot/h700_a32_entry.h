@@ -16,20 +16,38 @@
  *
  * This is a host-side contract only. Nothing here enters the payload, enables
  * DMA, or approves the payload window.
+ *
+ * CPU identity (archived RG34XX /proc/cpuinfo, all four CPUs):
+ *   implementer 0x41, variant 0x0, part 0xd03, revision 4
+ *   -> MIDR_EL1 = 0x410fd034, Cortex-A53 r0p4.
+ * Cortex-A53 MPCore TRM (DDI 0500E) SCR_EL3 Table 4-82 marks bits [5:4] RES1
+ * and bit [3] EA. A value of 0x1 therefore omitted mandatory RES1 bits; the
+ * contract value below is 0x31 for the chosen NS=1, RW=0, EA/IRQ/FIQ=0 policy.
  */
 #ifndef H700_A32_ENTRY_H
 #define H700_A32_ENTRY_H
 
 #include <stdint.h>
 
+#define H700_A32_CPU_MIDR      0x410fd034u  /* A53 r0p4, see header note */
+
 /* SCR_EL3 bits used by the transition. */
 #define H700_A32_SCR_NS        (1u << 0)   /* 1 = non-secure */
-#define H700_A32_SCR_RW        (1u << 10)  /* 0 = AArch32 at the target EL */
 #define H700_A32_SCR_IRQ       (1u << 1)
 #define H700_A32_SCR_FIQ       (1u << 2)
+#define H700_A32_SCR_EA        (1u << 3)
+#define H700_A32_SCR_RES1      (0x30u)     /* bits [5:4] are RES1 on A53 */
+#define H700_A32_SCR_RW        (1u << 10)  /* 0 = AArch32 at the target EL */
 
-/* NS=1, RW=0: the same world BL31 hands to BL33 today. */
-#define H700_A32_SCR_VALUE     (H700_A32_SCR_NS)
+/* NS=1, RW=0, EA/IRQ/FIQ=0, RES1[5:4]=1: the same world BL31 hands to BL33
+ * today, expressed with the RES1 bits the architecture requires. */
+#define H700_A32_SCR_VALUE     (H700_A32_SCR_NS | H700_A32_SCR_RES1)
+
+/* Bits this contract deliberately leaves at zero; anything outside this set
+ * is rejected rather than carried into the payload. */
+#define H700_A32_SCR_ALLOWED   (H700_A32_SCR_NS | H700_A32_SCR_IRQ | \
+                                H700_A32_SCR_FIQ | H700_A32_SCR_EA | \
+                                H700_A32_SCR_RES1)
 
 /* AArch32 CPSR/SPSR fields for the payload entry. */
 #define H700_A32_MODE_SVC      0x13u
@@ -45,13 +63,17 @@
 
 static inline int h700_a32_scr_valid(uint32_t scr)
 {
-    /* RW must be 0 (AArch32), NS must be 1, and the routing bits we do not
-     * model must stay clear so an unexpected configuration is rejected. */
+    /* Fail closed on every bit this contract does not model: mandatory RES1
+     * bits must be present, and RW/EA/IRQ/FIQ must stay clear. */
+    if ((scr & H700_A32_SCR_RES1) != H700_A32_SCR_RES1)
+        return 0;
+    if ((scr & ~H700_A32_SCR_ALLOWED) != 0u)
+        return 0;
     if ((scr & H700_A32_SCR_RW) != 0u)
         return 0;
     if ((scr & H700_A32_SCR_NS) == 0u)
         return 0;
-    if ((scr & (H700_A32_SCR_IRQ | H700_A32_SCR_FIQ)) != 0u)
+    if ((scr & (H700_A32_SCR_IRQ | H700_A32_SCR_FIQ | H700_A32_SCR_EA)) != 0u)
         return 0;
     return 1;
 }
