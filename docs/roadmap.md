@@ -12,7 +12,7 @@
 
 ## Milestone A — 最小可诊断 LK 启动
 
-**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。P0/P0a host/ELF 子项已有证据；P1 caller CFG 与 MMC `send_cmd` callback 目标已收敛；P2 shim→TOC replacement→direct SPL 已在同一 host workflow 合流。memory owner、MMC helper 内部寄存器路径、manifest 输入 provenance、durable recovery 与实际重复启动仍未闭合。
+**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。T1 已完成 MMC read-path 静态 trace（22 MMIO 点、6 出口、无 IDMAC）；T2 manifest v2 可独立复算；T3 将 2 MiB/4 MiB 矛盾判为 blocked；T4 完成 1,560 条 host recovery 序列；T5 缩小 generation drift；T6 找到 MMC source candidate 但未匹配设备 build ID。内存 owner 仍是 A 硬阻断。
 
 **A 范围内：**
 - 真实 LK 入口和最小链接，不启动完整 scheduler。
@@ -32,7 +32,7 @@
 
 ## A → B 过渡 — 从「能出字」到「能自举」
 
-A 仍需闭合可重复交接与恢复。原 BL31 handoff 的 P1-B2 仍为 incomplete，不重复同类扫描。当前 SPL direct 的共享 ERET stub、vendor handoff caller CFG 与 MMC `send_cmd` callback 唯一目标已有 ELF/构建产物证据；但 `sunxi_mmc_send_cmd_common()` 内部寄存器/错误路径与 memory owner 未闭合。P2 shim→TOC→direct SPL 已在同一 workflow 合流，manifest 输入链仍缺 Boot0 SHA / TOC FNV。P3a 仅为 host recovery mapping，P3b owner 未闭合；generation drift、MMC source match 与实际重复启动仍是 A 的阻断项。
+A 仍需闭合内存 owner 与可重复交接。T1 的 MMC read-path 静态 trace 已覆盖 22 个 MMIO 点与 6 个出口；不再把整个 `send_cmd_common()` 静态路径列为待办，FIFO/timeout 硬件语义仅保留为有界 A-risk。T2 manifest v2 已可复算，剩余 `BASEOS_TOC_FNV` ELF 取证与 builder 参数结构化归档。T3 已将 2 MiB / 4 MiB 矛盾标为 blocked。T4 1,560 条 recovery host 序列已完成，但不证明持久化。T5 drift 已缩小到 policy/input 字节；T6 source 只有 candidate。首要 A-blocker 是 stage owner/lifetime/cacheability/permissions。
 
 P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；P1 是路线相关的内存 owner 门，不得把 scratch 补充判据或 BL31 静态扫描结果当成 owner 批准。SPL direct candidate 通过 host tests 也不等于 A 闭合或 B 开始。
 
@@ -60,21 +60,17 @@ P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；
 P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推进；但它们都不能提前打开 A/B/C 的安全门。下一次硅片测试需在 P1 的 32 KiB extent owner gate 与 P4 第二级窗口 owner/属性/执行一致性 gate 均闭合、且取得精确 SHA 的独立授权后进行，并将 4 MiB 吞吐、CRC 速率、MMC clock readback、CMD18、双 CRC、服务通道和供电域观察合并到同一镜像。
 
 
-### 2026-12-07 direct-SPL host 收敛顺序
+### 2026-12-07 T1–T7 收敛后的执行顺序
 
-已完成的 host 项：P0a patch/CI 一致性；P1 caller CFG；P1a `send_cmd` callback 唯一目标；P2 同 workflow shim→TOC→SPL；P3a recovery mapping；P3b stage 属性字段；P4 generation drift lock；P5 source identity 记录；P6 定向 CI 矩阵。各项的范围和证据见 [CURRENT-STATE.md](CURRENT-STATE.md) 与 [H700 最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。
+T1–T6 已按各自范围完成，T7 已同步单一事实源。不要重复执行 MMC read-path 静态 trace、manifest v2 独立复算、recovery 1,560 序列或 generation 已排除项；除非输入源码/配置发生变化。
 
-后续只推进未闭合项：
+1. **T8 — P1 memory owner（首要 A-blocker）：** 建立 Boot0→SPL2→SPL→TOC→BL33→second-stage 的来源、runtime ranges、owner、lifetime、cacheability、permissions ledger；解决 2 MiB/4 MiB 窗口设计。未知保持 incomplete，不做 canary。
+2. **T9 — manifest 收尾：** 取证实际 `BASEOS_TOC_FNV` ELF 值，结构化归档 builder 参数，checker 独立复核。
+3. **T10 — generation drift：** 对 policy serialization / input bytes 做逐字节 diff；image/Boot0/PIN hash 已排除，不重复扫描，不重生成、不部署。
+4. **T11 — MMC source attribution：** 从 candidate 追踪设备 Build ID 的 SDK/source/config；未匹配前 DMA disabled。
+5. **T12 — 首测 preflight：** 只在 T8 经独立审查后准备精确 artifact、介质、观测与恢复文档；不在此步骤执行设备操作。
 
-1. **P1a-2 — MMC helper CFG：** 逐项审 `sunxi_mmc_send_cmd_common()` 的寄存器序列、AHB/FIFO、timeout/stop/reset/error paths；unknown indirect edge 保持 incomplete。
-2. **P2a — manifest provenance：** 增加 Boot0 SHA、TOC FNV、item offset/size、build pins/args；归档 `toc-project.bin` 并验证 SPL builder 消费的包与 binding manifest 一致。
-3. **P3b — memory owner 与 payload window：** 收敛 Boot0/SPL2/SPL/TOC/BL33/second-stage 的范围和属性；解决目前 2 MiB stage window 与 4 MiB payload 目标的差异。owner 未闭合前不做 canary。
-4. **P3a — host recovery fault injection：** 扩展 capsule decode、attempt pair/ack、generation 与 commit interruption 测试；仅使用 host model，不接入任何 RTC/GP/WDT 写入。
-5. **P4 — generation drift：** 找出设备 marker 与 rebuild generation 的具体输入差异，不重生成、不部署。
-6. **P5 — MMC source/performance：** 精确匹配 Linux 4.9.170 #19 source/config；此前 DMA disabled，保持 PIO。
-7. **P6 — targeted CI：** 仅运行受变更 paths 影响的 workflow；docs-only 修改不重跑完整矩阵。
-
-**停止条件：** 任一 memory owner、source provenance 或 callback 仍为 unknown，相关 gate 就保持 incomplete；任何硬件写入、DMA 或 payload execution 均需新的精确授权。
+**停止条件：** 任何 owner/address/cacheability/permission 只能依赖推断时，checker 保持 incomplete；若证明需要设备写入或 payload execution，停止等待独立审查和用户授权。T1–T6 的 CI 绿灯不打开安全门。
 
 ## Milestone B — H700 平台运行时
 
