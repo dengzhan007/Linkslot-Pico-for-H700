@@ -80,7 +80,7 @@ jobs:
           for log in /work/configure.log /work/build.log /work/spl-direct/build.log /work/spl-direct/configure.log; do
             if [ -f "$log" ]; then
               echo "== $log"
-              tail -n 3 "$log" | sed 's/^/::error::/'
+              tail -n 6 "$log" | sed 's/^/::error::/'
             fi
           done
 
