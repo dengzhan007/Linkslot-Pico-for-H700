@@ -57,13 +57,22 @@ def load_elf(path):
     text = None
     execs = []
     extents = []
+    e_phoff = struct.unpack_from("<Q", data, 0x20)[0]
+    e_phentsize = struct.unpack_from("<H", data, 0x36)[0]
+    e_phnum = struct.unpack_from("<H", data, 0x38)[0]
+    for index in range(e_phnum):
+        fields = struct.unpack_from("<IIQQQQQQ", data,
+                                    e_phoff + index * e_phentsize)
+        p_type, p_flags, p_offset, p_vaddr, _paddr, p_filesz = fields[:6]
+        if p_type == 1 and p_flags & 1 and p_filesz:
+            execs.append((data[p_offset:p_offset + p_filesz], p_vaddr))
     for header in headers:
         name = name_of(header)
         flags = header[2]
         section_type = header[1]
         if flags & 0x2 and section_type != 8:  # SHF_ALLOC, not SHT_NOBITS
             extents.append((header[3], header[5]))
-        if flags & 0x4 and section_type != 8:  # SHF_EXECINSTR
+        if flags & 0x4 and section_type != 8 and not execs:  # SHF_EXECINSTR
             execs.append((data[header[4]:header[4] + header[5]], header[3]))
         if name == ".text":
             text = (data[header[4]:header[4] + header[5]], header[3])
@@ -151,23 +160,28 @@ def main(argv):
     handoff_call = False
     direct_handoff = symbols.get("baseos_direct_handoff")
     for text, text_addr in execs:
-        for insn in engine.disasm(text, text_addr):
-            mnemonic = insn.mnemonic
-            if mnemonic not in calls:
-                continue
-            calls[mnemonic] += 1
-            if mnemonic in ("blr", "br"):
-                indirect_sites.append({"at": insn.address,
-                                       "kind": mnemonic,
-                                       "operand": insn.op_str})
-                continue
-            if mnemonic.startswith("b") and insn.op_str.startswith("#"):
-                try:
-                    target = int(insn.op_str[1:], 0)
-                except ValueError:
+        offset = 0
+        while offset < len(text):
+            consumed = 0
+            for insn in engine.disasm(text[offset:], text_addr + offset):
+                consumed += insn.size
+                mnemonic = insn.mnemonic
+                if mnemonic not in calls:
                     continue
-                if direct_handoff is not None and target == direct_handoff:
-                    handoff_call = True
+                calls[mnemonic] += 1
+                if mnemonic in ("blr", "br"):
+                    indirect_sites.append({"at": insn.address,
+                                           "kind": mnemonic,
+                                           "operand": insn.op_str})
+                    continue
+                if mnemonic.startswith("b") and insn.op_str.startswith("#"):
+                    try:
+                        target = int(insn.op_str[1:], 0)
+                    except ValueError:
+                        continue
+                    if direct_handoff is not None and target == direct_handoff:
+                        handoff_call = True
+            offset += consumed if consumed else 4
 
     if args.mode == "direct":
         if direct_handoff is None:
