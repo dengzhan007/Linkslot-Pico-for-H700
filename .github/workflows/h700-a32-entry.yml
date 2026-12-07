@@ -1,0 +1,27 @@
+name: H700 AArch32 entry contract
+
+# Host-only: pin the SCR_EL3/SPSR/ELR/VBAR values a direct-boot stub must
+# program, and the rejection rules for wrong world/EL configurations.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/h700_a32_entry.h"
+      - "platform/h700/boot/tests/h700_a32_entry_test.c"
+      - ".github/workflows/h700-a32-entry.yml"
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the entry contract test
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -Iplatform/h700/boot \
+            platform/h700/boot/tests/h700_a32_entry_test.c \
+            -o /tmp/h700-a32-entry-test
+          /tmp/h700-a32-entry-test

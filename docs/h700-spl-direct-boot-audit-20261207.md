@@ -64,6 +64,25 @@ SPL 当前运行在 **AArch64 EL3**（`vendor-handoff.c` 检查 `CurrentEL == 12
 
 在入口 stub 的寄存器契约定案前，不申请实机授权，也不把方案 B 标为“可启动”。
 
+## 6. 入口契约定案（host，2026-12-07）
+
+选择**非安全 AArch32 EL1 / SVC**，与 BL31 当前交给 BL33 的世界一致：
+
+| 项 | 值 | 理由 |
+|---|---|---|
+| `SCR_EL3.NS` | 1 | 现有 BL33 观测都在非安全世界 |
+| `SCR_EL3.RW` | 0 | 目标是 AArch32 |
+| `SCR_EL3.IRQ/FIQ` | 0 | 未建模的路由保持关闭，避免“看起来有效”的错误配置 |
+| `SPSR_EL3` | `0x1d3`（SVC + A/I/F） | 与标准 BL33 入口一致 |
+| `ELR_EL3` | payload 入口 | 4 字节对齐 |
+| `VBAR` | A32 向量基址 | 32 字节对齐 |
+
+拒绝规则：`RW=1`、`NS=0`、置位 IRQ/FIQ、非 SVC 模式、未屏蔽中断、入口/向量未对齐，一律判无效。
+
+契约已落在 `platform/h700/boot/h700_a32_entry.h`，host 测试 `PASS: AArch32 entry contract`。
+
+**仍未定：** GIC/定时器是否需要重初始化、watchdog reload 归属、以及 `ERET` 后第一条 A32 指令的实际约束（需一次实机验证或更完整的 Unicorn 模型）。
+
 ## 5. 安全状态（不变）
 
 ```
