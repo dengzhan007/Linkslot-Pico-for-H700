@@ -1,0 +1,37 @@
+name: H700 pre-BL33 entry snapshot ABI
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/diag/h700_el3_entry_snapshot.S"
+      - "tools/test-h700-entry-snapshot-abi.py"
+      - ".github/workflows/h700-entry-snapshot-abi.yml"
+
+jobs:
+  host-abi-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the AArch64 assembler and disassembler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm python3
+
+      - name: Compile and audit the read-only snapshot ABI
+        run: |
+          set -euo pipefail
+          python3 tools/test-h700-entry-snapshot-abi.py --self-test
+          python3 tools/test-h700-entry-snapshot-abi.py --out-dir build/h700-entry-snapshot
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h700-entry-snapshot-abi
+          path: build/h700-entry-snapshot/
+          if-no-files-found: warn
+          retention-days: 14
