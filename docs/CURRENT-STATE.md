@@ -354,3 +354,8 @@ preflight：源镜像 SHA-256 `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a
 ## 历史任务单（已作废，2026-12-07）
 
 > 本节之后旧版 P3/P4 TODO 与 2026-12-04 计划清单已整体移除，避免它们继续覆盖当前路线。最新状态、阻断项和唯一下一步见本文件 §6；完整审计与实施验收见 [H700 最新启动链审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)。旧过程保留在 `docs/journal/`，不得从旧任务单派生工作。
+
+
+## 2026-12-08 direct-SPL peripheral security finding
+
+Latest direct-SPL ELF (`357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`) calls `clock_init_sec()` and `gtbus_init()`, but both are single `ret` stubs; it has no SPC/CCU/R_PRCM/DMA security setup. Its EL3 handoff sets `SCR_EL3=0x31` and ERETs to Non-secure AArch32 EL1. The exact vendor monitor, by contrast, attempts 14 SPC DEC_PORT_SET writes plus CCU, R_PRCM and DMA security writes before BL33. H700-family `sun50iw9p1` Linux source maps `sunxi_soc_secure` to SID offset `0xA0`, mask `0xF`; this word is absent from existing read-only reports. Therefore direct-SPL's Non-secure UART0 and SD/MMC access depends on the target secure-status/fuse condition and any earlier Boot0 configuration. Do not copy the vendor's broad writes yet. One bounded read-only 4-byte SID NVMEM read at offset `0xA0` is now the next hardware observation; details and command are pending user execution. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
