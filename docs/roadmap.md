@@ -19,6 +19,7 @@
 - 有界、只写的 UART0 proof-of-life writer；仅依赖经证明的继承状态。
 - 固定 native / SPL / capsule / loader 的输入身份、完整 hash、readback 和可重复 artifact。
 - 对选定交接路线证明 loader/payload 的内存范围、owner 与生命周期；SPL bypass-BL31 只消除 BL31 这一特定 owner，不自动排除其它 CPU、secure-world、DMA/IOMMU 或第二级窗口。
+- 副核初始状态必须单独证明：当前 direct-SPL ELF 未发现启用 multi-entry、spin-table、PSCI server 或 SMP-kick 启动路径，但这不证明 CPU1–CPU3 在 BL33 入口处于复位/断电/停驻；需要可信 pre-BL33 只读状态证据，不能用 Linux 接管后的 CPU online 信息替代。
 - 精确 preflight、恢复步骤、单次授权和少量重复冷启动。
 
 **A 不包括：** GIC/timer、scheduler、heap/newlib、SD/VFS、Rust 前端、显示、输入、音频、RTC 或模拟器核心。这些不应倒灌为首测前置条件。
