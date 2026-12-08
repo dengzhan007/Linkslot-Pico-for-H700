@@ -192,7 +192,9 @@
         "package_sha256": "019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79",
         "stored_checksum": "0x05de9cfc",
         "checksum_validated": true
-      }
+      },
+      "profile": "shared",
+      "active_in_direct_spl": true
     },
     {
       "name": "bl33-slot",
@@ -284,58 +286,66 @@
           "note": "Separate host-only early-MMU/PIO layout diagnostic, not the active minimal-LK candidate."
         }
       },
-      "package_offset": "0x800"
+      "package_offset": "0x800",
+      "profile": "shared",
+      "active_in_direct_spl": true
     },
     {
       "name": "monitor-slot",
       "kind": "load",
       "base": "0x48000000",
       "confidence": "observed-host-fixture",
-      "source": "validated Allwinner TOC1 item header; payload-binding run 47967672516, artifact toc-project.bin SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; item monitor offset 0x100800, SHA-256 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31",
+      "source": "validated Allwinner TOC1 item header; payload-binding run 47967672516, artifact toc-project.bin SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; item monitor offset 0x100800, SHA-256 676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31; vendor-handoff profile only; direct-SPL patch retains item recognition then skips non-u-boot items before memcpy",
       "owner": "unknown",
       "writer": "spl",
-      "reader": "unknown",
-      "executor": "unknown",
+      "reader": "spl (monitor parameter writes)",
+      "executor": "EL3 monitor",
       "lifetime": "boot",
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
       "bytes": "0x1a2d0",
-      "package_offset": "0x100800"
+      "package_offset": "0x100800",
+      "profile": "vendor-handoff",
+      "active_in_direct_spl": false
     },
     {
       "name": "dtbo-slot",
       "kind": "load",
       "base": "0x4a100000",
       "confidence": "observed-host-fixture",
-      "source": "validated Allwinner TOC1 item header; payload-binding run 47967672516, artifact toc-project.bin SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; item dtbo offset 0x11ac00, SHA-256 4bee281701610f96dcbdd1d38cb8df28386224d8c68b668b9a7a7a9df8e73ec2",
+      "source": "validated Allwinner TOC1 item header; payload-binding run 47967672516, artifact toc-project.bin SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; item dtbo offset 0x11ac00, SHA-256 4bee281701610f96dcbdd1d38cb8df28386224d8c68b668b9a7a7a9df8e73ec2; vendor-handoff profile only; direct-SPL patch skips non-u-boot items before memcpy",
       "owner": "unknown",
       "writer": "spl",
       "reader": "unknown",
-      "executor": "unknown",
+      "executor": "none",
       "lifetime": "boot",
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
       "bytes": "0x920",
-      "package_offset": "0x11ac00"
+      "package_offset": "0x11ac00",
+      "profile": "vendor-handoff",
+      "active_in_direct_spl": false
     },
     {
       "name": "dtb-slot",
       "kind": "load",
       "base": "0x4a200000",
       "confidence": "observed-host-fixture",
-      "source": "validated Allwinner TOC1 item header; payload-binding run 47967672516, artifact toc-project.bin SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; item dtb offset 0x11b800, SHA-256 c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1",
+      "source": "validated Allwinner TOC1 item header; payload-binding run 47967672516, artifact toc-project.bin SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; item dtb offset 0x11b800, SHA-256 c28c87380ffab00148bf4dc457e70b8c6c576470dcfbc53df64addddf89603a1; vendor-handoff profile only; direct-SPL patch skips non-u-boot items before memcpy",
       "owner": "unknown",
       "writer": "spl",
-      "reader": "spl",
-      "executor": "unknown",
+      "reader": "EL3 monitor (DTB pointer handoff; downstream readers unknown)",
+      "executor": "none",
       "lifetime": "boot",
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
       "bytes": "0x23400",
-      "package_offset": "0x11b800"
+      "package_offset": "0x11b800",
+      "profile": "vendor-handoff",
+      "active_in_direct_spl": false
     },
     {
       "name": "second-stage",
