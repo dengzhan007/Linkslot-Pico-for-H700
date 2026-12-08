@@ -17,6 +17,7 @@ on:
       - "scripts/test-h700-spl-disasm.py"
       - "tools/audit-h700-spl-elf.py"
       - "tools/audit-h700-spl-cpu-startup.py"
+      - "tools/audit-h700-spl-entry-console-path.py"
       - "tools/check-h700-binding-manifest.py"
       - "tools/h700-toc-replace-item.py"
       - "tools/h700-payload-binding.py"
@@ -233,6 +234,16 @@ jobs:
           python3 tools/audit-h700-spl-cpu-startup.py --self-test
           python3 tools/audit-h700-spl-cpu-startup.py --elf "$elf" --config /work/spl-direct/spl.config --objdump llvm-objdump --json-out /work/spl-direct/cpu-startup-audit.json
 
+      - name: Audit SPL serial console initialization and direct handoff path
+        run: |
+          set -euo pipefail
+          python3 tools/audit-h700-spl-entry-console-path.py \
+            --elf /work/spl-direct/u-boot-2026.10/spl/u-boot-spl \
+            --raw /work/spl-direct/spl.bin \
+            --objdump llvm-objdump \
+            --nm llvm-nm \
+            --json-out /work/spl-direct/entry-console-audit.json
+
       - name: Emit the binding manifest
         if: always()
         run: |
@@ -345,6 +356,7 @@ jobs:
           path: |
             /work/spl-direct/audit.json
             /work/spl-direct/cpu-startup-audit.json
+            /work/spl-direct/entry-console-audit.json
             /work/spl-direct/binding-manifest.json
             /work/spl-direct/spl.config
             /work/spl-direct/build-inputs.json
