@@ -82,6 +82,11 @@ def command_blocks(text):
 def instruction_lines(text):
     """Yield (offset, mnemonic, operands) from GNU or LLVM objdump output."""
     for line in text.splitlines():
+        # objdump appends the decoded value or symbol as a comment. Strip it
+        # before splitting operands, otherwise `mov w2, #0x89ec // #35212`
+        # yields an immediate of "0x89ec // #35212" and the low half of the
+        # constant is silently dropped.
+        line = line.split("//")[0].split(";")[0]
         fields = line.split("\t")
         if len(fields) >= 3 and fields[0].strip().endswith(":"):
             try:
@@ -121,6 +126,9 @@ def compared_constants(text):
             try:
                 value = int(immediate, 0)
             except ValueError:
+                # `mov wN, wM` or a symbolic immediate: forget the register so
+                # a stale half is never combined into a false constant.
+                state.pop(register, None)
                 continue
             shift = 0
             if len(parts) >= 3 and "lsl" in parts[2]:
@@ -303,8 +311,15 @@ def emit_build_inputs(package, boot0, out, argv, started):
     if not match:
         observed = (", ".join("0x%08x" % value for value in compared_values)
                     or "none")
+        recorded = (", ".join("0x%08x@cmd%d" % (entry["value"],
+                                                entry["command_index"])
+                              for entry in define_values) or "none")
         print("::error::TOC FNV constant mismatch: the package is 0x%08x but "
               "the object compares %s" % (fnv, observed))
+        print("::error::recorded -DBASEOS_TOC_FNV values: %s" % recorded)
+        print("::error::object mtime %s, build started %.3f, stale %s"
+              % ("missing" if obj_mtime is None else "%.3f" % obj_mtime,
+                 started, stale))
         if toc_define is not None and toc_define != fnv:
             print("::error::the recorded -DBASEOS_TOC_FNV=0x%08x differs from "
                   "the package fnv" % toc_define)

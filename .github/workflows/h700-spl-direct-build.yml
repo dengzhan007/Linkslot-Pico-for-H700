@@ -10,6 +10,7 @@ on:
       - "scripts/build-h700-spl-direct.py"
       - "scripts/patch-h700-spl-direct.py"
       - "scripts/test-h700-binding-manifest.py"
+      - "scripts/test-h700-spl-disasm.py"
       - "tools/audit-h700-spl-elf.py"
       - "tools/check-h700-binding-manifest.py"
       - "platform/h700/boot/shim/h700_a32_entry.S"
@@ -95,6 +96,8 @@ jobs:
 
       - name: Run the manifest checker mutation tests
         run: python3 scripts/test-h700-binding-manifest.py
+      - name: Run the disassembly decoder tests
+        run: python3 scripts/test-h700-spl-disasm.py
 
       - name: Run the binding mutation tests
         run: python3 scripts/test-h700-payload-binding.py
