@@ -33,7 +33,8 @@ The linked hook has exactly one `str r0,[r1]` through the selected RVBAR pointer
 **Selector caveat:** this direct-SPL RMR hook uses `(VER_REG & 0xff) != 0` for the alternate mapping. Do not conflate it with the older BaseOS native-SPL equality test (`& 7 == 2`) or the matched vendor BL31 helper's low-three-bit rule. The RG34XX live `0x03000024` value has not been captured for this purpose. No selector rule was changed.
 
 Pinned source references:
-- [U-Boot v2026.10 sunxi boot0.h](https://github.com/u-boot/u-boot/blob/v2026.10/arch/arm/include/asm/arch-sunxi/boot0.h)
+- [U-Boot sunxi boot0.h source reference](https://github.com/u-boot/u-boot/blob/ddb50d58ee013903c11cb9a8f066cfe0b845b842/arch/arm/include/asm/arch-sunxi/boot0.h) (the 28-word A32 hook matches the final ELF sequence)
+- [U-Boot RMR switch reference](https://github.com/u-boot/u-boot/blob/ddb50d58ee013903c11cb9a8f066cfe0b845b842/arch/arm/mach-sunxi/rmr_switch.S)
 - [U-Boot v2026.10 AArch64 start.S](https://github.com/u-boot/u-boot/blob/v2026.10/arch/arm/cpu/armv8/start.S)
 
 ## 3. Secondary-core startup profile in the linked SPL
