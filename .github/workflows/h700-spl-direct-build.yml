@@ -16,6 +16,7 @@ on:
       - "scripts/test-h700-payload-binding.py"
       - "scripts/test-h700-spl-disasm.py"
       - "tools/audit-h700-spl-elf.py"
+      - "tools/audit-h700-spl-cpu-startup.py"
       - "tools/check-h700-binding-manifest.py"
       - "tools/h700-toc-replace-item.py"
       - "tools/h700-payload-binding.py"
@@ -224,6 +225,18 @@ jobs:
             uname -a
           } > "$dst/toolchain.txt"
           cat "$dst/toolchain.txt"
+
+      - name: Audit the direct SPL CPU startup profile
+        run: |
+          set -euo pipefail
+          elf=/work/spl-direct/u-boot-2026.10/spl/u-boot-spl
+          python3 tools/audit-h700-spl-cpu-startup.py --self-test
+          python3 tools/audit-h700-spl-cpu-startup.py \\
+            --elf "$elf" \\
+            --config /work/spl-direct/spl.config \\
+            --objdump llvm-objdump \\
+            --json-out /work/spl-direct/cpu-startup-audit.json
+
       - name: Emit the binding manifest
         if: always()
         run: |
@@ -335,6 +348,7 @@ jobs:
           name: h700-spl-direct-audit
           path: |
             /work/spl-direct/audit.json
+            /work/spl-direct/cpu-startup-audit.json
             /work/spl-direct/binding-manifest.json
             /work/spl-direct/spl.config
             /work/spl-direct/build-inputs.json
