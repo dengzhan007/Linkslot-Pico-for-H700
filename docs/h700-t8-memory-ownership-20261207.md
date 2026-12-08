@@ -17,15 +17,15 @@
 78: baseos_stamp_fdt((void *)0x4a200000, tag)
 ```
 
-| 区间 | 基址 | 尺寸 | 写入者 | 读取者 | 执行者 |
-|---|---:|---:|---|---|---|
-| TOC package | `0x42e00000` | `0x140000` | SPL（`blk_dread`，`0xa00` 扇区） | SPL（item 遍历 + FNV） | 无 |
-| BL33 item | `0x4a000000` | `0x8000` | SPL（`memcpy` + 参数块原地改写） | SPL | BL33 loader |
-| monitor | `0x48000000` | `0x1a2d0`（TOC offset `0x100800`） | SPL | 未知 | 未知 |
-| DTBO | `0x4a100000` | `0x920`（TOC offset `0x11ac00`） | SPL | 未知 | 未知 |
-| DTB | `0x4a200000` | `0x23400`（TOC offset `0x11b800`） | SPL（含 `stamp_fdt`） | SPL | 未知 |
+| 区间 | profile | 基址 | 尺寸 | 写入者 | 读取者 | 执行者 |
+|---|---|---:|---:|---|---|---|
+| TOC package | shared / direct-SPL active | `0x42e00000` | `0x140000` | SPL（`blk_dread`/`mmc_bread`） | SPL（item 遍历 + FNV） | 无 |
+| BL33 item | shared / direct-SPL active | `0x4a000000` | `0x8000` | SPL（`memcpy` + 参数块原地改写） | SPL | BL33 loader |
+| monitor | vendor-handoff only | `0x48000000` | `0x1a2d0`（TOC offset `0x100800`） | SPL | SPL（参数写入） | BL31 |
+| DTBO | vendor-handoff only | `0x4a100000` | `0x920`（TOC offset `0x11ac00`） | SPL | 未知 | 无 |
+| DTB | vendor-handoff only | `0x4a200000` | `0x23400`（TOC offset `0x11b800`） | SPL（含 `stamp_fdt`） | BL31（指针传递） | 无 |
 
-monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v6 交叉校验。BL33 的 32 KiB 是本项目注入的 TOC item size，不等于天然、排他的 32 KiB RAM 分配。
+monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v6 交叉校验；它们是 vendor-handoff profile 的目的区间，不是当前 direct-SPL profile 的活动 load。direct patch 保留 item 识别，在复制前对非 u-boot 项 `continue`。BL33 的 32 KiB 是本项目注入的 TOC item size，不等于天然、排他的 32 KiB RAM 分配。
 
 ## 2. 2026-12-08 更正：Boot0 file offset 与 runtime VMA 分离
 
@@ -94,7 +94,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 
 `tools/test_h700_toc_replace_item.py` 覆盖有效/无效 checksum、item 尺寸、清零尾部、其他三个 item payload 保持不变，以及 TOC1 item 与 stage map 的四项绑定。stage map 本身仍不把 owner/reader/executor 未知项猜成已知。
 
-注意：payload-binding run 的 u-boot raw 是 32 KiB shim；direct-SPL build 使用不同 BL33 raw，故整个 package SHA/FNV 会随 u-boot payload 改变。TOC item offsets 与 monitor/DTBO/DTB size 则由相同 stock package 与替换规则保持一致。
+注意：payload-binding run 的 u-boot raw 是 32 KiB shim；direct-SPL build 使用不同 BL33 raw，故整个 package SHA/FNV 会随 u-boot payload 改变。TOC item offsets 与 monitor/DTBO/DTB size 则由相同 stock package 与替换规则保持一致。`scripts/patch-h700-spl-direct.py` 保留 monitor/DTBO/DTB 的 item classification，但 direct-SPL profile 在 `memcpy` 前跳过它们；这三个目的区间仅属于 vendor-handoff profile。
 
 ## 6. 仍未闭合
 
@@ -103,12 +103,12 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 | inner Boot0 / SPL2 的实际选择 | selector 条件已静态解码；inventory 当时的 RTC/GP live values 未捕获，实际走哪条路径未知 |
 | 项目 direct-SPL writer | build profile 与 VMA 有 host/ELF 证据；实际设备加载者/运行路径仍未知 |
 | BL33 32 KiB extent | item size 与最小候选 code/BSS/stack footprint 已知；排他 owner、完整生命周期及异步访问仍未闭合 |
-| monitor / DTBO / DTB | TOC offsets、load size 与目标地址已由有效包确认；owner、完整 lifetime、reader/executor 仍 unknown |
+| monitor / DTBO / DTB | TOC offsets、size 与 vendor-handoff 目标地址已确认；direct-SPL profile 不加载它们。若保留 vendor fallback，仍需补 owner/lifetime/部分 reader 证据 |
 | cacheability / permissions | 未有覆盖这些范围的页表/MPU/硬件属性证据，保持 unknown |
 | second-stage | 当前契约为 2 MiB；4 MiB payload 仍 blocked。owner、descriptor/staging 生命周期、缓存同步与失败回滚未闭合 |
 | 其他 owner | CPU1–CPU3、secure-world、DMA/IOMMU 与其他 bus master 仍需按所选路线保留为 unknown |
 
-下一步继续 T8：不再重复提取 monitor/DTBO/DTB 长度；优先闭合 BL33、monitor、DTBO、DTB 与 TOC staging 的排他 owner/lifetime，以及 BL31/secure world、CPU1–CPU3、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions；再把 second-stage staging 与 descriptor 生命周期接入同一契约。不能由现有源码/归档/ELF证明的项目保留 unknown。
+下一步继续 T8：优先闭合 direct-SPL 活动路径中的 BL33、TOC staging、second-stage 与 descriptor 的排他 owner/lifetime，以及 CPU1–CPU3、BL31/secure world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
 
 ## 7. CI 与边界
 
