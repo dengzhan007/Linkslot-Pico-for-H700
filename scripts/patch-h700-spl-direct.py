@@ -278,10 +278,11 @@ def main(argv):
                             "        __asm__ volatile (\"nop\");\n"
                             "#else\n"
                             + original_handoff + "#endif\n")
-            if text.count(original_handoff) != 1:
-                print("error: cannot uniquely locate direct handoff block for snapshot halt", file=sys.stderr)
-                return 6
-            text = text.replace(original_handoff, halt_handoff, 1)
+            if "#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n    for (;;)\n" not in text:
+                if text.count(original_handoff) != 1:
+                    print("error: cannot uniquely locate direct handoff block for snapshot halt", file=sys.stderr)
+                    return 6
+                text = text.replace(original_handoff, halt_handoff, 1)
         source.write_text(text, encoding="utf-8")
         shutil.copyfile(repo / SNAPSHOT_SOURCE, arch / "h700_entry_snapshot_printf.c")
 
