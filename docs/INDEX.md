@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最新代码基线：** `68fa64b07d1506c77df6ac8627cd23d9266347b7`（T8 stage-map v7：SPL early/relocated GD、malloc ranges 与 phase reuse）  
+**最新代码基线：** `65252e93563577a2706b84fb4a2cba3386191d59`（T8 direct-SPL CPU startup ELF audit integration；RVBAR selector classifier 在 `f8002bae` 双平台验证）  
 **最近定向 CI：** H700 P3 boot contract #44 / run `47989330254`、direct SPL build audit #122 / run `47989330259`、payload binding #33 / run `47989330272` 均在 `68fa64b0` success；stage-map v7 runtime allocation ranges + overlap/phase-reuse mutations 通过。 Direct SPL build audit #125 / run `47990149265` @ `65252e93` success（CPU startup ELF audit `checked`，artifact `16136422188`）；boot audit tools #2721 / run `47989956368` @ `f8002bae` success（RVBAR 低 8 位全量分类测试，Linux/Windows）。P4 stack analyzer #120 / run `47986510065` success：production-LTO 最大已枚举路径 3,140 B，stack reserve 8,960 B，剩余 5,820 B；no-LTO `.su` 119 项。全局最大调用链与硅片 high-water 仍未证明。前序 #118/#119 因把 LTO 内联的 FAT mount helper 当独立符号而 fail，#120 修正路径模型并覆盖 PIO recovery 后通过。T9 已闭合：`0x6cc4b53f` 是 `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 逆元变换，object 与最终 SPL ELF 均验证该比较，manifest recompute 与 artifact hash 步骤通过。
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
