@@ -6,7 +6,7 @@
 
 **P1 memory-owner 五部分结论（2026-12-08）：** 静态拆解完成，但 P1 blocker 未关闭；22 个 stage 的 cacheability/permissions 全 unknown，无 owner approval。现有 snapshot 只覆盖候选 direct-SPL diagnostic 路径的 CPU0 EL1 translation/cache state，不能代表部署链 `native-boot.c`，也不能证明副核、TrustZone、IOMMU 或其他 bus master。下一步只针对匹配 silicon revision 的可信 TRM/vendor source 做寄存器来源核对，不重复通用扫描、不猜 MMIO 地址。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
 
-**P1 memory-owner 当前进度（2026-12-09）：** 第 1–6 部分静态审计与来源交叉取证已完成；候选 direct-SPL cache/MMU 状态已关联到 checkpoint31 实测基线，但 first UART permission、DRAM owner/cacheability、CPU1–CPU3、secure attribution、IOMMU/DMA 仍未闭合。当前 MMC DMA 未启用，PIO 是唯一允许路径。下一步审计候选 direct-SPL peripheral security 与活动 DRAM actor 生命周期，并独立审计部署链 `native-boot.c` 的状态传递；不重复通用扫描或已完成的 snapshot 测试。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md) 和 [state-transfer timeline](h700-p1-direct-spl-state-transfer-20261209.md)。
+**P1 memory-owner 当前进度（2026-12-09）：** 第 1–6 部分静态审计与来源交叉取证已完成；候选 direct-SPL cache/MMU 状态已关联到 checkpoint31 实测基线，但 first UART permission、DRAM owner/cacheability、CPU1–CPU3、secure attribution、IOMMU/DMA 仍未闭合。当前 MMC DMA 未启用，PIO 是唯一允许路径。下一步审计 A32 Boot0/FEL context 在 RMR reset-to-A64 前的 cache/`fel_stash` 可见性，再审计候选 direct-SPL peripheral security 与活动 DRAM actor 生命周期；部署链 `native-boot.c` 状态传递独立维护，不重复通用扫描或已完成的 snapshot 测试。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md) 和 [state-transfer timeline](h700-p1-direct-spl-state-transfer-20261209.md)。
 
 **更新：** 2026-12-09 (+08)
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
