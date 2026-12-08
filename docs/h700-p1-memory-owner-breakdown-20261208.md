@@ -380,3 +380,12 @@ DMA                         = disabled
 - 最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证和既有最小 LK 镜像构建/启动阶段工作保留为已完成证据；本轮没有撤销或重写这些结果。
 - 当前 `bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不等于此前测试失败。此前验证的范围仍限于当时的镜像、启动路径和观测项目。
 - 当前阻断集中在 P1 内存所有权、cache/MMU 属性、CPU/secure-world/master 状态，以及 2 MiB staging window 对 4 MiB payload 的容量不匹配。继续沿原有“最小可诊断 LK → 完整运行时 → Linkslot 集成”路线推进，但在内存安全门关闭前不扩大 payload、allocator 或 DMA 使用范围。
+
+
+## 2026-12-08 P1 第 6 部分补充：BL31 SEC mem 日志格式的跨平台参照
+
+- 对实机采集的 RG34XX monitor.bin 做只读字符串提取，确认包含以下 BL31 格式串：`NOTICE:  sec mem [%d] addr:0x%llx`、`NOTICE:  sec mem [%d] size:0x%llx`，来源路径字符串为 `plat/sun50iw9p1/bl31_sunxi_setup.c`。这证明当前 monitor build 内编入了打印 secure-memory map 地址/大小的代码路径，但不证明该路径必然执行，也不证明 map 非空。
+- 找到一份公开 Allwinner sun60iw2/A733 设备 UART 日志，实际打印 `SEC mem [0]`、`SEC mem [1]` 及 DRM mem 的 base/size；其 monitor/BL31 版本、SoC 与 RG34XX 不同。该记录只用于确认上述日志格式确实用于输出 secure-memory map，不能移植其地址、数量、大小或寄存器语义到 H700。
+- 公开检索未找到 `plat/sun50iw9p1/bl31_sunxi_setup.c` 的可用源码，也未找到 RG34XX/RG35XX H 对应版本的完整 `SEC mem` 运行日志。现有同版 RG35XX H 日志片段没有出现这些行；需谨慎区分“未打印/未采集到”与“map 为空”。
+- 对下一次 RG34XX 被动 UART 采集，重点保留完整 BL31 启动段，从 BL31 banner 前至少数行开始，直到 U-Boot banner 后；搜索 `SEC mem`、`DRM mem`、`secure os exist`、`tsp_ep_info`。这仍只是观测计划，不要求用户现在采集。
+- 本轮仍未获得 H700 secure map 的 base/size；不推算、不探测、不改变内存布局。
