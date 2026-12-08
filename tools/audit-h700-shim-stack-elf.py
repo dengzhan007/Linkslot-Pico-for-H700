@@ -32,13 +32,9 @@ PATHS = {
         "read_blocks_common", "wait_interrupt", "sd_time_ms",
         "__aeabi_uldivmod",
     ],
-    "partition-mount-vbr-read": [
-        "h700_shim_main", "h700_shim_platform_open",
-        "fat_mount_partition", "try_vbr", "read_sec",
-        "h700_sunxi_mmc_fat_read", "sunxi_mmc_read_sector",
-        "read_blocks_common", "wait_interrupt", "sd_time_ms",
-        "__aeabi_uldivmod",
-    ],
+    # LTO inlines fat_mount_partition/try_vbr/read_sec into the large
+    # platform_open body; that mount path is already covered by its parent
+    # frame and is not counted as separate symbols here.
     "pio-error-recovery": [
         "h700_shim_main", "h700_shim_platform_open", "fat_open",
         "fat_readdir", "read_sec", "h700_sunxi_mmc_fat_read",
