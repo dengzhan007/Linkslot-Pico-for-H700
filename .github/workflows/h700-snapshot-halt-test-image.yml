@@ -1,4 +1,5 @@
 name: H700 snapshot-halt test image
+# Host-only packaging; source and SPL inputs are pinned by immutable artifact IDs.
 
 on:
   push:
