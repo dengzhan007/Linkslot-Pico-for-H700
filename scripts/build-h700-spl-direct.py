@@ -112,9 +112,8 @@ def compared_constants(disasm):
     """Decode only AArch64 W-register comparisons used by the 32-bit FNV guard."""
     state = {}
     out = []
-    for insn in instruction_lines(disasm):
-        mnemonic = insn["mnemonic"]
-        parts = split_operands(insn["operands"])
+    for offset, mnemonic, operands, raw in instruction_lines(disasm):
+        parts = split_operands(operands)
         if mnemonic in ("mov", "movz", "movk") and len(parts) >= 2:
             register = parts[0].lower()
             # X-register comparisons are 64-bit address/range checks, not the
@@ -130,10 +129,10 @@ def compared_constants(disasm):
                 previous = state.get(register, {"value": 0, "sources": []})
                 value = ((previous["value"] & 0xFFFF)
                          | ((immediate & 0xFFFF) << 16))
-                sources = previous["sources"] + [insn["raw"]]
+                sources = previous["sources"] + [raw]
             else:
                 value = immediate & 0xFFFF
-                sources = [insn["raw"]]
+                sources = [raw]
             state[register] = {"value": value, "sources": sources}
         elif mnemonic == "cmp" and len(parts) == 2:
             left, right = parts[0].lower(), parts[1].lower()
@@ -143,7 +142,7 @@ def compared_constants(disasm):
                 out.append({
                     "register": right,
                     "value": state[right]["value"] & 0xFFFFFFFF,
-                    "offset": insn["offset"],
+                    "offset": offset,
                     "sources": state[right]["sources"],
                 })
     return out
