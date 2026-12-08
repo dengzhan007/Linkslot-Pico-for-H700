@@ -107,3 +107,28 @@ for (;;)
 Therefore the diagnostic does **not** execute WFI; it spins indefinitely in EL3 after the CR-terminated register line. The audit artifact's `parks_in_el3_after_snapshot=true` refers to this terminal NOP loop. The later BOOT0 output requires a reset or a second independent start; watchdog reset is the leading explanation given the known early-watchdog behavior, but the UART report does not contain a reset-cause readout.
 
 The linked diagnostic SPL config also records `CONFIG_WATCHDOG_TIMEOUT_MSECS=16000`, `CONFIG_SYSRESET_WATCHDOG_AUTO=y`, and `CONFIG_WDT_SUNXI=y`, while `CONFIG_SPL_WATCHDOG` is disabled. These Kconfig values alone do not prove which stage armed the watchdog or the actual silicon reset cause. The early watchdog arming path and inherited timer state still need source-level verification before treating the reset mechanism as proven.
+
+
+## Follow-up: inherited early-watchdog path in the pinned BaseOS builder
+
+The exact BaseOS source pinned by the diagnostic workflow is `dengzhan007/BaseOS-MultiFrontend@cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
+
+In `experiments/h700-boot-speed/spl/build-early-mmc.py`, the ordinary (non-raw-capsule) build path injects the early setup writes at the beginning of `board_init_f()`, before BSS clear, SPL peripheral initialization, and serial console initialization:
+
+```c
+writel(1, (void *)0x030090b4);
+writel(0xb1, (void *)0x030090b8);
+writel(0x14af, (void *)0x030090b0);
+```
+
+The builder's generated report explicitly records `early_watchdog: true`. The same build path later enters `baseos_early_mmc()`, restores stock Boot0 to primary LBA16, enters `baseos_vendor_handoff()`, initializes DRAM, and reaches checkpoint 31. The diagnostic patcher then prints the snapshot and spins forever in EL3 using NOPs, with no watchdog servicing in that terminal loop.
+
+This closes the design-level sequence:
+1. Early watchdog setup occurs before the diagnostic snapshot.
+2. The diagnostic reaches the post-DRAM snapshot and enters the EL3 NOP park.
+3. The watchdog is not serviced by the park loop.
+4. The already-restored stock Boot0 is available at primary LBA16 for the next ROM boot.
+
+Therefore the UART's stock BOOT0 / vendor boot-package / BL3-1 / Linux-kernel sequence is the **expected watchdog-fallback behavior with high confidence**, not evidence that the snapshot logger returned or that the diagnostic directly handed off to BL33. The exact silicon reset cause still was not read, so retain that final measurement caveat. The 16,000 ms Kconfig timeout is not used as proof of the hardware watchdog's inherited timeout; the actual armed timer state was not read.
+
+No further hardware run is needed for this diagnostic objective. The one authorized v2 run observed the intended pre-TOC snapshot and the expected stock fallback sequence.
