@@ -40,6 +40,27 @@ def main():
     expect("unknown confidence is incomplete", result.returncode == 5,
            result.stderr)
 
+    early_malloc = next(s for s in base["stages"]
+                        if s["name"] == "spl-early-malloc-f")
+    saved_state = next(s for s in base["stages"]
+                       if s["name"] == "boot0-saved-state")
+    expect("SPL early malloc reuses Boot0 saved-state only across declared phases",
+           early_malloc["reuse_group"] == saved_state["reuse_group"]
+           and early_malloc["phase"] != saved_state["phase"]
+           and run(base).returncode == 5)
+
+    missing_spl_reuse = json.loads(json.dumps(base))
+    next(s for s in missing_spl_reuse["stages"]
+         if s["name"] == "spl-early-malloc-f").pop("reuse_evidence")
+    expect("SPL early malloc overlap without reuse evidence is rejected",
+           run(missing_spl_reuse).returncode == 3)
+
+    spl_malloc_overlap = json.loads(json.dumps(base))
+    next(s for s in spl_malloc_overlap["stages"]
+         if s["name"] == "spl-relocated-malloc-simple")["base"] = "0x4ff80000"
+    expect("SPL relocated malloc cannot overlap second-stage window",
+           run(spl_malloc_overlap).returncode == 3)
+
     known = json.loads(json.dumps(base))
     known["stages"] = [s for s in known["stages"]
                         if s["name"] != "boot0-code" and s["kind"] != "anchor"]
