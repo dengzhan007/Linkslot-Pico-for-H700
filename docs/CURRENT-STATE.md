@@ -372,3 +372,10 @@ The matching Allwinner Linux source includes `CHECK_SOC_SECURE_ATTR=0x00` on mis
 
 
 Exact stock RG34XX report confirms `CONFIG_NVMEM_SUN50I_SID=y` but does not confirm `CONFIG_SUNXI_SYS_INFO` or `/dev/sunxi_soc_info`. A narrow source-validated ioctl (`CHECK_SOC_SECURE_ATTR=0x00`) exists in Allwinner H700-family Linux source and returns only `sunxi_soc_is_secure()` via SMC read; it is not yet confirmed present on the device. If node and Python 3 exist, one bounded read can check it; otherwise stop. The NVMEM offset read result must not be used as secure-status evidence. Secure status remains UNKNOWN.
+
+
+## 2026-12-08 exact-device secure-status ioctl result
+
+The user executed the bounded `/dev/sunxi_soc_info` ioctl probe successfully: `SUNXI_SECURE_ATTR=0`, `SUNXI_SECURE_ATTR_ERRNO=0`, `SUNXI_SECURE_ATTR_ERRSTR=Success`, `exit=0`. The node and ioctl are present. Per the audited H700-family driver convention, this means the device reports **normal / not Secure Boot**. The earlier “secure status UNKNOWN” statements above are superseded for this one field only.
+
+This does not establish SPC/CCU/R_PRCM peripheral attribution, DMA/IOMMU permissions, DRAM security attribution, or secondary-core state. Direct-SPL peripheral access and P1 memory ownership/cacheability remain unqualified; no broad security writes or payload expansion are authorized by this observation. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
