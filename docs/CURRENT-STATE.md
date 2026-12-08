@@ -4,7 +4,7 @@
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
 **最新代码基线：** `5b0d84c447ad37136fe88a05a766ebe096fe1c9d`（direct-SPL TOC traversal fix + T8 profile binding + T9 diagnostic/decoder corrections；其后文档同步不改变代码结论）
 **已完成定向 CI：** H700 P3 boot contract #29 / run `47968427549` @ `795050c7` success；H700 payload binding #24 / run `47968616412` @ `a4cf5340` success；H700 boot audit tools #2706 / run `47968616655` @ `a4cf5340` success。
-**T9 未闭合：** 最新已完成 H700 direct SPL build audit #78 / run `47969965376` @ `10a36698` 仍 fail-closed：package FNV / macro probe / `.cmd` 均为 `0x78a9522d`，对象 FNV compare 为 `0x6cc4b53f`；同 `.cmd` 重编对象可复现。旧 decoder 的 64-bit pointer compare 误报已修复并加入回归测试；source/assembly/preprocessed diagnostic artifact 已扩充，最新 run #85 / `47970680142` 正在执行，尚未取得新证据。不得放宽断言。
+**T9 未闭合：** 最新已完成 H700 direct SPL build audit #78 / run `47969965376` @ `10a36698` 仍 fail-closed：package FNV / macro probe / `.cmd` 均为 `0x78a9522d`，对象 FNV compare 为 `0x6cc4b53f`；同 `.cmd` 重编对象可复现。旧 decoder 的 64-bit pointer compare 误报已修复并加入回归测试；source/assembly/preprocessed diagnostic artifact 已扩充；#85–#89 依次暴露 decoder/diagnostic helper 缺失（均为审计脚本问题，不是目标代码通过证据），已补齐。最新 run #90 / `47971845763` 正在重跑，尚未取得新证据。不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -19,7 +19,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #33 / run `47969945253` success；TOC1 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333` 与 direct patch #20 / run `47969697379` 均 success。T9 direct SPL build #78 / run `47969965376` 因对象 FNV compare mismatch fail-closed；诊断改进后的 #85 / run `47970680142` 正在运行。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #33 / run `47969945253` success；TOC1 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333` 与 direct patch #20 / run `47969697379` 均 success。T9 direct SPL build #78 / run `47969965376` 因对象 FNV compare mismatch fail-closed；诊断修复后的 #90 / run `47971845763` 正在运行。
 
 **仍未闭合的 A-blockers / A-risk**
 
