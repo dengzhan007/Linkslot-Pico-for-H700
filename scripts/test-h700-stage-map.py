@@ -148,6 +148,7 @@ def main():
     missing_reader_condition = json.loads(json.dumps(base))
     toc = next(s for s in missing_reader_condition["stages"] if s["name"] == "toc-package")
     toc["additional_readers"] = ["payload"]
+    toc.pop("additional_reader_condition", None)
     expect("conditional additional reader needs an explicit condition",
            run(missing_reader_condition).returncode == 3)
 
