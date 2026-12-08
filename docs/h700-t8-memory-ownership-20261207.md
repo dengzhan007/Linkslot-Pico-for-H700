@@ -116,8 +116,8 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 - stage-map v5 checker：H700 boot audit tools #2694 / run `47965876449` @ `61024fad`，success。
 - stage-map v6 runtime layout：H700 P3 boot contract #26 / run `47966623021` @ `74ffea65`，success。
 - TOC item extents + package-offset fields：H700 P3 boot contract #28/#29 / runs `47968301428`、`47968427549`，均 success；#27 因 anchor mutation test 未随 load range 更新而失败，修正后通过。
-- TOC1 checksum/replacement + stage-map binder：H700 payload binding #22 / run `47968527257`，success；boot audit tools #2705 / run `47968527178`，success。
+- TOC1 checksum/replacement + stage-map binder：H700 payload binding #22 / run `47968527257` 与 #24 / run `47968616412`，均 success；boot audit tools #2705 / run `47968527178`、#2706 / run `47968616655`，均 success。
 - rollout 中间 #24 / run `47966596771` 因 checker 已要求 runtime_layout 而配置尚未提交而失败；#25 / run `47966603841` 因测试 fixture 尚未填入 nested cacheability/permissions 而失败；修正后 #26 通过。早前 v5 rollout 的 #20 亦因测试先于配置提交而失败，后续 #21/#22 通过。
-- direct SPL build audit #65 / run `47967672474` 仍因 T9 object FNV compare 与当前 package FNV 不一致而 fail-closed；该项见 CURRENT-STATE/T9，不改变本节 TOC1 checksum 与 item extent 的通过结论。
+- direct SPL build audit #71 / run `47968616511` @ `a4cf5340` 仍因 T9 object FNV compare `0x6cc4b53f` 与 package/macro FNV `0x78a9522d` 不一致而 fail-closed；该项见 CURRENT-STATE/T9，不改变本节 TOC1 checksum 与 item extent 的通过结论。
 - 纯 host / 静态来源审计；未上机、未写卡、未执行 payload。没有 canary，没有改变安全门。
 - `H700_MEMORY_LAYOUT_APPROVED=false`；owner、cacheability、permissions 与硬件资格仍未闭合。
