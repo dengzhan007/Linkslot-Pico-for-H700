@@ -3,7 +3,7 @@
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
 **最新代码基线：** `61024fad767f042af5827bfd508531f713caf2a4`（stage-map v5 checker；其后文档同步不改变代码结论）
-**已完成定向 CI：** H700 P3 boot contract #21 / run `47965707433` @ `a98d7a96` success；H700 boot audit tools #2693 / run `47965673372` @ `a50e42e3` success。
+**已完成定向 CI：** H700 P3 boot contract #22 / run `47965876387` @ `61024fad` success；H700 boot audit tools #2694 / run `47965876449` @ `61024fad` success。
 **T9 未闭合：** H700 direct SPL build audit #62 / run `47964328565` @ `c3c47826` 在 direct-handoff SPL build 步骤 fail-closed；对象比较常量 `0x787689ec` 与包 FNV `0x8e9b1e84` 不一致。最新诊断已加入展开宏与中间汇编输出，但根因仍未定位；不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
@@ -19,7 +19,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；本轮 T8 P3 contract #21 / run `47965707433` @ `a98d7a96` success，boot audit tools #2693 / run `47965673372` @ `a50e42e3` success。T9 direct SPL build #62 / run `47964328565` @ `c3c47826` 因 FNV mismatch fail-closed。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；本轮 T8 P3 contract #22 / run `47965876387` @ `61024fad` success，boot audit tools #2694 / run `47965876449` @ `61024fad` success。T9 direct SPL build #62 / run `47964328565` @ `c3c47826` 因 FNV mismatch fail-closed。
 
 **仍未闭合的 A-blockers / A-risk**
 
