@@ -2,7 +2,7 @@
 """Unit tests for the TOC FNV constant decoder in build-h700-spl-direct.py.
 
 Regressions cover objdump comments, decimal immediates, register moves, and
-64-bit address comparisons that must not be truncated into 32-bit constants.
+64-bit address comparisons that must not be truncated, and either CMP operand order.
 """
 
 import importlib.util
@@ -58,6 +58,12 @@ POINTER_COMPARE = "\n".join([
     "   e4:\teb04005f \tcmp\tx2, x4",
 ])
 
+REVERSED_FNV_COMPARE = "\\n".join([
+    "   10c:\\t528a45a0 \\tmov\\tw0, #0x522d",
+    "   110:\\t72cf1520 \\tmovk\\tw0, #0x78a9, lsl #16",
+    "   114:\\t6b00003f \\tcmp\\tw1, w0",
+])
+
 FNV_AFTER_POINTER_COMPARE = "\n".join([
     "   e0:\t9143c084 \tadd\tx4, x4, #0xd00",
     "   e4:\teb04005f \tcmp\tx2, x4",
@@ -75,6 +81,8 @@ check(decode(POINTER_COMPARE) == [],
       "64-bit pointer comparisons must not be truncated to 32-bit constants")
 check(decode(FNV_AFTER_POINTER_COMPARE) == [0x6CC4B53F],
       "the W-register FNV compare must survive a preceding X-register compare")
+check(decode(REVERSED_FNV_COMPARE) == [0x78A9522D],
+      "the reversed CMP operand order must retain the O0 FNV constant")
 
 if failures:
     print("h700-spl-disasm: %d failure(s)" % len(failures))
