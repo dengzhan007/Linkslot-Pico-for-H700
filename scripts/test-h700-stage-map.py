@@ -52,8 +52,22 @@ def main():
             if stage.get(field) in (None, "unknown"):
                 stage[field] = "spl" if field != "executor" else "none"
     result = run(known)
-    expect("fully observed map without unknown-extent anchors passes",
+    expect("fully observed map with declared stage reuse passes",
            result.returncode == 0, result.stderr)
+
+    same_phase = json.loads(json.dumps(base))
+    for stage in same_phase["stages"]:
+        if stage["name"] == "spl":
+            stage["phase"] = "stock-spl2"
+    expect("overlapping stages in the same phase are rejected",
+           run(same_phase).returncode == 3)
+
+    missing_reuse_evidence = json.loads(json.dumps(base))
+    for stage in missing_reuse_evidence["stages"]:
+        if stage["name"] == "spl":
+            stage.pop("reuse_evidence")
+    expect("overlap without reuse evidence is rejected",
+           run(missing_reuse_evidence).returncode == 3)
 
     approved = json.loads(json.dumps(base))
     approved["stages"][0]["approved"] = True
@@ -95,7 +109,7 @@ def main():
 
     fake_runtime = json.loads(json.dumps(base))
     for stage in fake_runtime["stages"]:
-        if stage["name"] == "boot0-code":
+        if stage["name"] == "outer-boot0-file":
             stage["base"] = "0x20000"
     expect("a file stage cannot claim a runtime range",
            run(fake_runtime).returncode == 3)
