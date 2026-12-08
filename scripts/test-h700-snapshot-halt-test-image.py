@@ -79,7 +79,7 @@ def test_input_binding() -> None:
         "CONFIG_SPL_STACK=0x52a00",
     ))
     result = module.validate_spl_inputs(
-        raw, elf, map_data, audit, diagnostic, production, config, bytes(primary))
+        raw, elf, audit, diagnostic, production, config, bytes(primary))
     assert result["raw_sha256"] == hashlib.sha256(raw).hexdigest()
     assert result["production_toc_fnv_match"] is True
     assert result["diagnostic_toc_read_performed"] is False
