@@ -1,10 +1,10 @@
-# T5：generation 漂移的解释链（2026-12-07）
+# T5：generation 漂移根因（2026-12-08）
 
-**结论：** 漂移未完全定位，但已从"原因不明"收缩到**一类具体输入**：`image`、`boot0`、PIN 三者已用哈希排除，剩下的只能是 `policy` JSON 或 `inputs` 源字节。同时证明两次构建并非同环境（loader/firmware 不同），因此"同 pin 就该同 generation"这个前提本身不成立。
+**结论：** 已找到并由两端 workflow 源码确认的根因：比较的不是同一种构建模式。部署复现启用了 `raw_capsule=True`，Linkslot 重建 artifact 使用默认 `raw_capsule=False`。该开关同时改变 policy serialization 和 generation 输入文件集合；两者都进入 generation SHA-256。原先“剩余原因不明”的结论已被本报告取代。
 
-## 1. 计算规则（源码级）
+## 1. Generation 计算式
 
-`experiments/h700-boot-speed/native/build.py`：
+固定 BaseOS 源码 `experiments/h700-boot-speed/native/build.py`：
 
 ```python
 generation = hashlib.sha256(
@@ -16,60 +16,81 @@ generation = hashlib.sha256(
 ).digest()
 ```
 
-五类输入：`policy`、payload `image`、源码 PIN、`inventory/boot0.bin`、以及 `inputs` 列表中的全部源文件（含 `build.py` 自身）。
+这里的 `PIN` 是 U-Boot archive SHA-256，不是 BaseOS Git commit。准确值为 `f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739`；BaseOS builder source commit 则为 `cbe253a43f46cf551cc9a6c79a84015bde3686cf`。
 
-**这意味着：generation 是构建环境的函数，不是产品的跨环境稳定身份。** 只要 toolchain 改变导致派生字段变化，generation 就会变。
+## 2. 两端构建模式
 
-## 2. 逐项排除（哈希证据）
-
-部署侧数据来自 `rg34xx-native-generation-provenance.md`（run 45301188593）；重建侧来自本次下载的 artifact `16030495236`（run 47751287753 / `8d1daf86`）。
-
-| 输入 | 部署复现 | 重建 | 结论 |
+| 端 | 证据 | 实际调用 | 模式 |
 |---|---|---|---|
-| PIN | `cbe253a4…` | `cbe253a4…` | **相同** |
-| `image` | `d71e5bd8…6fc3` (8,556,544 B) | `d71e5bd8…6fc3` | **完全相同** |
-| `boot0` | `b6edbf39…049b` | `b6edbf39…049b` | **完全相同** |
-| generation | `022f0d88…` | `4056a2de…` | 不同 |
+| 部署复现 | BaseOS workflow run [45301188593](https://github.com/dengzhan007/BaseOS-MultiFrontend/actions/runs/45301188593)，workflow commit `448d7f4f332cbfc4b316ad53aa361dbe53145ed7` | `build.py --target rg34xx --raw-capsule` | `raw_capsule=True` |
+| Linkslot 重建 | artifact run [47751287753](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47751287753)，workflow commit `8d1daf8625e9390bd0fc7d9ea352e335ccebe095` | `native.build(target, inventory, output)`，未传 `raw_capsule` | 默认 `raw_capsule=False` |
 
-同 pin、同 image、同 boot0，generation 仍不同 ⇒ 差异必在 `policy` 或 `inputs`。
+两端都固定到 BaseOS builder source commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`。差异是调用模式，不是源码 pin。
 
-## 3. 两次构建确实不同环境（旁证）
+## 3. Policy serialization 差异
 
-| 产物 | 部署复现 | 重建 |
-|---|---|---|
-| A32 loader | `48b2a837…8590` | `1067b58b…dc82` |
-| native firmware | `dc9dc3ae…28e9` | `dfbfd9fa…130b` |
+Linkslot rebuild artifact `16030495236` 的 `native/policy.json` 已直接下载并检查。Raw policy 则根据同一 rebuild policy、固定 `build.py` 的 `raw_capsule` 分支和固定 `capsule/contract.json` 重建用于审计的序列化；它不是从已过期的部署 artifact 直接提取。
 
-loader 与 firmware 不在 generation 公式里，但它们由同一份源码编译而来却字节不同，直接证明**编译器/链接器环境不同**。既然 `policy` 里含 `early_display_tables`、`kernel_dtb_sha256` 等派生字段，环境差异完全可能改变 `policy` 的序列化字节。
+| 指标 | rebuild artifact：non-raw | deployed mode：raw policy reconstruction |
+|---|---:|---:|
+| 顶层字段数 | 20 | 22 |
+| canonical JSON bytes（`json.dumps(policy, sort_keys=True)`） | 3,396 | 4,945 |
+| canonical SHA-256 | `a4ebda3c8504855bd3e16a478c7971e9919001a45871e558db223d828e89f910` | `505bc49457e22ec981fb42f3c450dd29b78d75ef59312f49c74253962bbcba1d` |
+| pretty `policy.json` SHA-256 | `036af6e68983ba6b55a68f6d94d5d6227a84edf118252e37658d3ab2a8e7c938` | `24b6a9b1ab90ab1ed3c8216b20106ee396508c0f2f3b094da5e07c5f5b4470ae` |
 
-## 4. 能确认 / 不能确认
+Raw mode 新增两个 policy 顶层键：
 
-**能确认：**
+- `persistent_boot`：version 2、pending magic、generation cookie、outer commit owner、inner adopt-only mode、healthy-media-write 禁止策略和失败恢复策略；
+- `raw_capsule`：固定的 `native/capsule/contract.json` 内容。
 
-- generation 的完整计算式与五类输入（源码行号可查）；
-- `image`、`boot0`、PIN 三项不是漂移来源（哈希相同）；
-- 两次构建的 loader/firmware 不同，说明构建环境不同；
-- 因此"同一 pin 必然复现同一 generation"不成立。
+因此，policy 序列化本身就不可能相同。
 
-**不能确认：**
+## 4. Generation input 集合差异
 
-- 具体是 `policy` 的哪一个字段，或 `inputs` 中哪一个文件发生了字节变化；
-- 需要把两次构建的 `policy` JSON 与 `inputs` 清单逐项导出后做差分。这需要 pinned tree、prepared bundle 与两次构建的完整输入集，属 H1，本轮未做。
+Non-raw 模式的基础 `inputs` 列表为 33 个源文件。Raw-capsule 模式额外加入 13 个文件：
 
-## 5. 对 P4 契约的影响
+```text
+experiments/h700-boot-speed/spl/early-mmc.c
+experiments/h700-boot-speed/spl/build-early-mmc.py
+experiments/h700-boot-speed/spl/persistent-attempt.h
+experiments/h700-boot-speed/spl/stock-resume64.S
+experiments/h700-boot-speed/spl/dram-retry64.S
+src/native-attempt.h
+experiments/h700-boot-speed/variant-survey/fdt-contract.py
+experiments/h700-boot-speed/native/capsule/contract.json
+experiments/h700-boot-speed/native/capsule/build.py
+experiments/h700-boot-speed/native/capsule/entry.S
+experiments/h700-boot-speed/native/capsule/capsule.c
+experiments/h700-boot-speed/native/capsule/payloads.S
+experiments/h700-boot-speed/native/capsule/include/string.h
+```
 
-`config/h700-generation-provenance.json` 的 `drift_status` 从 `unexplained` 改为 `narrowed`，并附 `analysis` 说明已排除项。两个 generation 值**不改**，CI 仍断言"值不同"（exit 3），因此"把记录改成相等来消绿灯"这条路依旧走不通。
+这些文件的原始字节被按顺序拼接进入 generation 计算。Raw mode 与 non-raw mode 的输入字节流因此也不同。
 
-`deployment_approved` / `regeneration_approved` 保持 `false`。
+## 5. 共同项与原 generation 值
 
-## 6. 下一步（若要闭合 T5）
+| 项目 | 两端共同值 |
+|---|---|
+| BaseOS builder source commit | `cbe253a43f46cf551cc9a6c79a84015bde3686cf` |
+| U-Boot archive PIN | `f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739` |
+| image SHA-256 | `d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3` |
+| prepared stock Boot0 SHA-256 | `b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b` |
 
-1. 在重建 workflow 中额外导出 `policy.json`（`json.dumps(policy, sort_keys=True)` 的字节）与 `inputs` 清单（路径 + sha256）；
-2. 对部署复现执行同样导出；
-3. 逐字段 diff，得到唯一差异字段；
-4. 若差异来自 toolchain，则结论是"generation 必须把 toolchain 纳入 pin 才能跨环境复现"——这是契约层面的结论，不是构建瑕疵。
+| 记录 | Generation |
+|---|---|
+| deployed marker | `022f0d8816c861ebbec05f0d0d7f513d6b974d9930661d20fa8ad51b7b4c0fee` |
+| Linkslot non-raw rebuild | `4056a2de0685b8c1098897868b551842a29be621447c58dcb4d9a2f360cd1310` |
 
-## 7. 边界
+旧报告把 loader/firmware 字节差异解释为“编译器/链接器环境不同”的证据不再成立：Raw-capsule 模式会改变 policy、generation 和额外源输入，因而派生 loader/firmware 字节不同并不能单独证明 toolchain 不同。
 
-- 只读：下载 artifact、读文档与源码；未重生成、未部署、未上机；
-- 未修改任何 generation 值。
+## 6. 证据边界与安全约束
+
+- 部署 workflow 的 artifact `14877904442`（run `45301188593`）目前已无法从 GitHub Actions API 获取；部署侧 raw policy SHA 是基于 pinned source、contract 和可下载的 rebuild policy 重建的，不应标成“部署 artifact 直接提取”。
+- Rebuild artifact `16030495236` 可下载，non-raw policy file SHA 为直接测得值。
+- 本报告没有调用 builder、没有重新生成镜像/capsule、没有部署，也没有修改任一 generation marker。
+- `deployed_marker` 和 `rebuild_generation` 保持原值；`deployment_approved=false`、`regeneration_approved=false`。
+- 生成身份差异已解释为 build-mode mismatch，但两值仍不同。Generation lock checker 继续 exit 3；不能把“原因已解释”误读为两代产物可互换。
+
+## 7. 后续规则
+
+任何未来的 mode-aligned reproduction（如另行授权）必须明确使用 `raw_capsule=True`，并同时导出 policy canonical bytes 与按序 input manifest。当前不启动该重建；本任务以现有 artifact 和 pinned source 的只读差分完成。
