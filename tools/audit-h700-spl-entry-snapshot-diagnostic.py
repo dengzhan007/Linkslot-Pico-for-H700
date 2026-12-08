@@ -168,9 +168,6 @@ def audit(
     elf_bytes = elf.read_bytes()
     if EXPECTED_FORMAT not in elf_bytes:
         raise AssertionError("ELF does not contain the audited %016lx snapshot format")
-    if not any(b"BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC" in line
-               for line in [b"BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC"]):
-        raise AssertionError("unreachable")
 
     raw_bytes = raw.read_bytes()
     baseline_bytes = baseline_raw.read_bytes()
