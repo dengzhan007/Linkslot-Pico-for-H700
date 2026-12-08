@@ -18,6 +18,14 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 - 首测执行边界：写入前核对下载文件 SHA；只向独立 test TF 写入完整 raw image；确认写盘工具目标盘容量/盘符无误；首次上电捕获 UART 115200 日志和现象，等待约 30 秒即可结束观察；若无输出/挂起，手动断电，取出测试卡，恢复原系统卡。不要反复重启或尝试其他镜像。
 - 观察结果回传后只分析快照字段和 halt 位置；P1 memory owner/cacheability/permissions、secondary cores、TrustZone、IOMMU 与其他 bus master 仍需独立证据。
 
+## 2026-12-08 snapshot-halt 首次实机观测：未取得寄存器快照
+
+- 用户确认独立 test TF 已成功写入并完成校验；首次启动 UART 采集共收到 107 bytes，包含两次 SPL banner。不是串口静默，但未出现 `EL1ENTRY`，没有 SCTLR/TTBR0/TTBR1/TCR/MAIR 值。
+- 结果定性：`SPL_OUTPUT_PRESENT_SNAPSHOT_NOT_OBSERVED`。只能证明启动早期串口曾输出，不能证明 snapshot logger 已执行，不能推断 CPU0 的 MMU/cache/page-table 状态，也不能将 P1 标为通过。
+- 静态复核 patcher 与 pinned BaseOS `native-boot.c`：当前 halt 变体将 logger 放在 `baseos_vendor_handoff()` 的 `sunxi_board_init()` 和 checkpoint 31 之后；启动 banner 则由更早的 `preloader_console_init()` 输出。现有 host audit 验证 logger 符号、MRS 顺序、printf 路径和 ELF 控制流，但不能证明执行到该位置时 UART 仍然可用，也不能由两条 banner 区分具体停止点。
+- 因此“`sunxi_board_init()` 后 UART 状态变化/输出路径失效”仅是待检查假设，不是根因结论。下一步先做 host-side 源码/最终 ELF 控制流与 console 生命周期审计，核实 checkpoint 31 前后所有可能早退路径及 UART clock/pin/console 是否被改动；不要立即重刷或反复上电。
+- 当前测试卡保持原样，原系统 TF 未动。已有授权只覆盖 SHA `5faee4af...` 的这次观察；任何修改 logger 位置或重构后的新镜像都必须重新给出 SHA、preflight 和风险边界，再请求单独实机授权。P1 gate、payload/allocator/DMA 安全限制不变。
+
 ## 2026-12-08 snapshot-halt test-TF image 已完成 host-side packaging
 
 - H700 snapshot-halt test image workflow #12 / run `48058668981` @ `0d05dc68` **success**；artifact `16166441613`（`h700-snapshot-halt-test-image`，约 107.3 MB zip）。
