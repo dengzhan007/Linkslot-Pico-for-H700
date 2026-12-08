@@ -2,8 +2,8 @@
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
-**最新代码基线：** `61024fad767f042af5827bfd508531f713caf2a4`（stage-map v5 checker；其后文档同步不改变代码结论）
-**已完成定向 CI：** H700 P3 boot contract #22 / run `47965876387` @ `61024fad` success；H700 boot audit tools #2694 / run `47965876449` @ `61024fad` success。
+**最新代码基线：** `74ffea65b649b740d3b35404ea880a9c3bf4bc4e`（stage-map v6 + BL33 runtime layout checker；其后文档同步不改变代码结论）
+**已完成定向 CI：** H700 P3 boot contract #26 / run `47966623021` @ `74ffea65` success；H700 boot audit tools #2695 / run `47966554163` @ `6bd00492` 与 #2696 / run `47966596670` @ `967332f8` success。
 **T9 未闭合：** H700 direct SPL build audit #62 / run `47964328565` @ `c3c47826` 在 direct-handoff SPL build 步骤 fail-closed；对象比较常量 `0x787689ec` 与包 FNV `0x8e9b1e84` 不一致。最新诊断已加入展开宏与中间汇编输出，但根因仍未定位；不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
@@ -19,11 +19,11 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；本轮 T8 P3 contract #22 / run `47965876387` @ `61024fad` success，boot audit tools #2694 / run `47965876449` @ `61024fad` success。T9 direct SPL build #62 / run `47964328565` @ `c3c47826` 因 FNV mismatch fail-closed。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；本轮 T8 P3 contract #26 / run `47966623021` @ `74ffea65` success，boot audit tools #2695/#2696 / runs `47966554163`、`47966596670` success。T9 direct SPL build #62 / run `47964328565` @ `c3c47826` 因 FNV mismatch fail-closed。
 
 **仍未闭合的 A-blockers / A-risk**
 
-- **A-blocker：** T8 已从 outer-selector 静态审计确定 outer Boot0 `[0x20000,0x40000)`、临时 trampoline `[0x50000,0x50044)`、saved-state `[0x52000,0x52048)`，以及 inner Boot0 / SPL2 二选一覆盖 `0x20000` 的运行区间；file offset 与 VMA 已分离。仍未闭合：BL33 32 KiB extent 排他 owner、monitor/DTBO/DTB extent、project direct-SPL writer、TOC/second-stage/descriptor 生命周期及全表 cacheability/permissions。
+- **A-blocker：** T8 已确定 outer Boot0 `[0x20000,0x40000)`、trampoline `[0x50000,0x50044)`、saved-state `[0x52000,0x52048)` 与 inner Boot0/SPL2 阶段复用；hash-pinned minimal-LK artifact 证明 7,896 B raw、BSS 与 8 KiB stack 的 `_end=0x4a003efc` 落在 32 KiB slot 内，余量 `0x4104`。仍未闭合：BL33 排他 owner/其他访问者、monitor/DTBO/DTB extent、project direct-SPL writer、TOC/second-stage/descriptor 生命周期及全表 cacheability/permissions。
 - **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
 - **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
 - **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
@@ -176,12 +176,13 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 当前 A 阶段已完成 T1–T6 各自声明范围内的 host/static 工作。按 [执行准则](DEVELOPMENT-EXECUTION-PRINCIPLES.md)，下一步停止扩展外围审计，优先解除内存 owner 这一 A-blocker。
 
 ### T8 — P1 memory ownership closure（首要）
-- **地址图已更正（host/static）：** stage map v5 分离 outer/inner Boot0 与 SPL2 的 file offset 和 runtime VMA；outer Boot0 `[0x20000,0x40000)`，trampoline `0x50000/0x44`，saved-state `0x52000/0x48`，inner Boot0 `[0x20000,0x30000)` 与 SPL2 `[0x20000,0x2c000)` 是不同 selector phase 的候选，不是并发 load。`0x21300` 是 inner Boot0 VMA，不是 file offset。
-- **下一步：** 用最终 BL33 ELF/map 核对 32 KiB item 内 code/stack/BSS/参数范围；从实际 TOC item header 取 monitor/DTBO/DTB extent；闭合 TOC buffer、second-stage staging 与 descriptor 的 owner/lifetime。
+- **地址图与阶段复用已更正：** stage map v6 分离 outer/inner Boot0 与 SPL2 的 file offset/runtime VMA；outer Boot0 `[0x20000,0x40000)`，trampoline `0x50000/0x44`，saved-state `0x52000/0x48`，inner Boot0 `[0x20000,0x30000)` 与 SPL2 `[0x20000,0x2c000)` 为不同 selector phase。
+- **BL33 host footprint 已闭合：** latest minimal-link artifact #223 的 raw 7,896 B；BSS `[0x4a001ed8,0x4a003efc)`；8 KiB stack `[0x4a001ed8,0x4a003ed8)`；`_end=0x4a003efc`，32 KiB slot end `0x4a008000`，余量 `0x4104`。artifact provenance/hash 已记录，SHA256SUMS 校验通过。此证据只针对最小 kmain host candidate。
+- 同 artifact 的 early-MMU/PIO diagnostic profile `_end=0x4a00c024`，16 KiB page table `[0x4a008000,0x4a00c000)` 超出 32 KiB slot；必须保持 non-deployable，不能作为 BL33 候选。
+- **下一步：** 闭合 BL33 32 KiB 区间的排他 owner 与其他访问者（BL31/secure world、CPU1–CPU3、DMA/其他 bus master）；从 TOC item header 取 monitor/DTBO/DTB 精确 extent；闭合 TOC buffer、second-stage staging 与 descriptor 的 owner/lifetime。cacheability/permissions 仍 unknown。
 - 2 MiB 当前窗口仍不能承载 4 MiB payload；连续 4 MiB 或安全分块方案需证明不覆盖活动代码、缓存同步与失败回滚。
 - 验收：所有区间有可复核来源、无未声明 overlap、owner/lifetime/cacheability/permissions 完整；真实配置 checker complete 后才提交独立审查。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
-
 ### T9 — P2 manifest 最后两项
 - 已加入对象级 `BASEOS_TOC_FNV` fail-closed 断言；对象比较常量 `0x787689ec` 与 `toc-project.bin` FNV `0x8e9b1e84` 不一致时构建直接失败。
 - 最近 direct SPL audit #62 / run `47964328565` @ `c3c47826` 在构建步骤失败；后续诊断提交增加完整预处理输出与中间汇编导出，仍未取得足以定位根因的通过证据。build ELF audit 因构建失败而 skipped。
