@@ -3,7 +3,7 @@
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
 **最新代码基线：** `68fa64b07d1506c77df6ac8627cd23d9266347b7`（T8 stage-map v7：SPL early/relocated GD、malloc ranges 与 phase reuse）  
-**最近定向 CI：** H700 P3 boot contract #44 / run `47989330254`、direct SPL build audit #122 / run `47989330259`、payload binding #33 / run `47989330272` 均在 `68fa64b0` success；stage-map v7 runtime allocation ranges + overlap/phase-reuse mutations 通过。P4 stack analyzer #120 / run `47986510065` success：production-LTO 最大已枚举路径 3,140 B，stack reserve 8,960 B，剩余 5,820 B；no-LTO `.su` 119 项。全局最大调用链与硅片 high-water 仍未证明。前序 #118/#119 因把 LTO 内联的 FAT mount helper 当独立符号而 fail，#120 修正路径模型并覆盖 PIO recovery 后通过。T9 已闭合：`0x6cc4b53f` 是 `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 逆元变换，object 与最终 SPL ELF 均验证该比较，manifest recompute 与 artifact hash 步骤通过。
+**最近定向 CI：** H700 P3 boot contract #44 / run `47989330254`、direct SPL build audit #122 / run `47989330259`、payload binding #33 / run `47989330272` 均在 `68fa64b0` success；stage-map v7 runtime allocation ranges + overlap/phase-reuse mutations 通过。 Direct SPL build audit #125 / run `47990149265` @ `65252e93` success（CPU startup ELF audit `checked`，artifact `16136422188`）；boot audit tools #2721 / run `47989956368` @ `f8002bae` success（RVBAR 低 8 位全量分类测试，Linux/Windows）。P4 stack analyzer #120 / run `47986510065` success：production-LTO 最大已枚举路径 3,140 B，stack reserve 8,960 B，剩余 5,820 B；no-LTO `.su` 119 项。全局最大调用链与硅片 high-water 仍未证明。前序 #118/#119 因把 LTO 内联的 FAT mount helper 当独立符号而 fail，#120 修正路径模型并覆盖 PIO recovery 后通过。T9 已闭合：`0x6cc4b53f` 是 `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 逆元变换，object 与最终 SPL ELF 均验证该比较，manifest recompute 与 artifact hash 步骤通过。
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -170,7 +170,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 心跳序列、窗口跨度、跨串口读取块的字节偏移时间戳和 legacy capture fixture。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-a32-entry.yml`：EL3→AArch32 候选入口契约、stub 机器码与候选范围门。
-- `h700-spl-direct-build.yml`：同 workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 entry/vector/SHA，再以同一 `toc-project.bin` 构建 direct SPL；另编译独立 no-LTO `-fstack-usage` 诊断对象，归档 P4 shim 每函数栈帧清单（不等于调用链峰值或硅片 high-water）；归档 binding manifest、`.config`、toolchain、ELF/map/raw；不产可安装镜像。
+- `h700-spl-direct-build.yml`：同 workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 entry/vector/SHA，再以同一 `toc-project.bin` 构建 direct SPL；另编译独立 no-LTO `-fstack-usage` 诊断对象，归档 P4 shim 每函数栈帧清单（不等于调用链峰值或硅片 high-water）；执行 final SPL ELF CPU startup profile checker；归档 binding manifest、`.config`、toolchain、ELF/map/raw 与 CPU audit JSON；不产可安装镜像。
 - `h700-payload-binding.yml`：项目 32 KiB BL33 raw 与 TOC `u-boot` item 的 entry/vector/offset/size/SHA 绑定检查，含变异测试。
 - `h700-mmc-identity.yml`：设备观测的 kernel/sunxi-mmc 身份契约；源码未匹配时保持 `INCOMPLETE` 且 DMA 禁用。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
