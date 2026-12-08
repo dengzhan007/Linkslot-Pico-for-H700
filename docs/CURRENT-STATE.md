@@ -2,9 +2,9 @@
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
-**最新代码基线：** `5b0d84c447ad37136fe88a05a766ebe096fe1c9d`（direct-SPL TOC traversal fix + T8 profile binding + T9 diagnostic/decoder corrections；其后文档同步不改变代码结论）
-**已完成定向 CI：** H700 P3 boot contract #29 / run `47968427549` @ `795050c7` success；H700 payload binding #24 / run `47968616412` @ `a4cf5340` success；H700 boot audit tools #2706 / run `47968616655` @ `a4cf5340` success。
-**T9 未闭合：** 最新 H700 direct SPL build audit #91 / run `47972351353` fail-closed。`.cmd`、macro probe final define、`-E -dD` 宏定义历史及预处理后的 source line 51 均为 `0x78a9522d`；记录的 `asm_command` 也含相同 `-DBASEOS_TOC_FNV=0x78a9522d`，同源 `.loc 1 51` 却生成 compare `0x6cc4b53f`。预处理历史只见一次宏定义，无后续重定义；同 `.cmd` 重编对象与原对象完全一致。已排除 stale object、package staging、宏重定义和命令行 define 不一致；下一步用 `-O0` 与 GCC tree dumps 定位优化/后端阶段。不得放宽断言。
+**最新代码基线：** `a43c0a4065d24a3d4d86ae25642dc9eaafed7bd5`（T9 O0/tree-dump diagnostics + P4 explained-drift checker/workflow wording；其后文档同步不改变代码结论）
+**已完成定向 CI：** H700 P3 boot contract #33 / run `47969945253` success；H700 payload binding #28 / run `47969965324` success；H700 boot audit tools #2710 / run `47974768629` @ `8c447863` success；H700 generation lock #8 / run `47974789618` @ `059eac3b` success。
+**T9 未闭合：** direct SPL build audit #93 / run `47972966730` fail-closed，artifact `16129202258`。`-O0` assembly 与 original GIMPLE 保留正确值 `0x78a9522d`；`-Os` optimized GIMPLE 与最终 object 改成 `0x6cc4b53f`。已确认错误 immediate 在 GCC 优化阶段出现；下一步用 `-fdump-tree-all` 定位首次变化的 pass，并修正反向 `cmp` 的诊断 decoder。不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
