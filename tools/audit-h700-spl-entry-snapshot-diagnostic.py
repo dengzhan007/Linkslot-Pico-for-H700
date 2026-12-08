@@ -155,6 +155,12 @@ def audit(
     if halt_after_snapshot:
         if direct_sites:
             raise AssertionError("halt diagnostic unexpectedly calls direct handoff")
+        forbidden_names = ("mmc_bread", "memcpy", "baseos_direct_handoff",
+                           "h700_el3_enter_a32")
+        forbidden_targets = {symbols[name] for name in forbidden_names
+                             if name in symbols}
+        if any(target in forbidden_targets for _pc, _mn, target in handoff_calls):
+            raise AssertionError("halt diagnostic reads the TOC or copies/enters a payload before stopping")
         handoff_ins = handoff["instructions"]
         assert isinstance(handoff_ins, list)
         after_logger = [ins for ins in handoff_ins if int(ins["address"]) > logger_sites[0]]
@@ -303,6 +309,8 @@ def audit(
         "halt_after_snapshot": halt_after_snapshot,
         "direct_handoff_called": not halt_after_snapshot,
         "parks_in_el3_after_snapshot": halt_after_snapshot,
+        "toc_package_read_before_halt": False if halt_after_snapshot else None,
+        "bl33_copy_before_halt": False if halt_after_snapshot else None,
         "mrs_registers": mrs,
         "printf_format": EXPECTED_FORMAT.decode("ascii"),
         "snapshot_output_contains_lf": False,
