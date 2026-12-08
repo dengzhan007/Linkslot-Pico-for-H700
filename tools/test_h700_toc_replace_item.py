@@ -116,8 +116,8 @@ def main():
 
             binding = subprocess.run(
                 [sys.executable, str(BIND), "--raw", str(raw),
-                 "--package", str(replaced), "--pin-file", str(PIN)],
-                 "--stage-map", str(ROOT / "config/h700-stage-map.json")]
+                 "--package", str(replaced), "--pin-file", str(PIN),
+                 "--stage-map", str(ROOT / "config/h700-stage-map.json")],
                 capture_output=True, text=True)
             expect("payload binder accepts checksum-valid TOC1",
                    binding.returncode == 0, binding.stdout + binding.stderr)
