@@ -20,12 +20,12 @@
 | 区间 | profile | 基址 | 尺寸 | 写入者 | 读取者 | 执行者 |
 |---|---|---:|---:|---|---|---|
 | TOC package | shared / direct-SPL active | `0x42e00000` | `0x140000` | SPL（`blk_dread`/`mmc_bread`） | SPL（item 遍历 + FNV） | 无 |
-| BL33 item | shared / direct-SPL active | `0x4a000000` | `0x8000` | SPL（`memcpy` + 参数块原地改写） | SPL | BL33 loader |
+| BL33 item | shared / direct-SPL active | `0x4a000000` | `0x8000` | SPL（TOC item `memcpy`） | BL33 loader | BL33 loader |
 | monitor | vendor-handoff only | `0x48000000` | `0x1a2d0`（TOC offset `0x100800`） | SPL | SPL（参数写入） | BL31 |
 | DTBO | vendor-handoff only | `0x4a100000` | `0x920`（TOC offset `0x11ac00`） | SPL | 未知 | 无 |
 | DTB | vendor-handoff only | `0x4a200000` | `0x23400`（TOC offset `0x11b800`） | SPL（含 `stamp_fdt`） | BL31（指针传递） | 无 |
 
-monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v6 交叉校验；它们是 vendor-handoff profile 的目的区间，不是当前 direct-SPL profile 的活动 load。direct patch 保留 item 识别，在复制前对非 u-boot 项 `continue`。BL33 的 32 KiB 是本项目注入的 TOC item size，不等于天然、排他的 32 KiB RAM 分配。
+monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v6 交叉校验；它们是 vendor-handoff profile 的目的区间，不是当前 direct-SPL profile 的活动 load。direct patch 保留 item 识别，在复制前对非 u-boot 项 `continue`，并在 `(found & 1)` 后直接 handoff，早于 vendor `found == 15`、header 参数写入与 `stamp_fdt` 路径。因此 direct-SPL BL33 writer 只有 TOC item copy；vendor header writes 不属于当前 direct profile。BL33 的 32 KiB 是 TOC item extent，不等于天然、排他的 32 KiB RAM 分配。
 
 ## 2. 2026-12-08 更正：Boot0 file offset 与 runtime VMA 分离
 
@@ -86,6 +86,30 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 
 stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；checker 验证几何关系、SHA 元数据格式/存在性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。artifact 的实际 SHA256SUMS 已在本轮下载后独立校验通过；CI checker 本身不下载 artifact。
 
+### 4.1 当前 direct-SPL 实际 BL33：P4 shim（与 minimal-LK reference 分开）
+
+当前 TOC item 实际装入的是 P4 shim，而不是上面的 minimal-LK kmain candidate。H700 direct SPL audit #115 / run [47983262190](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47983262190) artifact ID `16133333817`，commit `c548257e`；workflow 对 `shim.bin`、unpadded raw、ELF、map 生成 SHA256SUMS 并在同一 run 执行 `sha256sum -c`。
+
+| P4 shim 项 | 值 |
+|---|---:|
+| padded `shim.bin` | 32,768 B；SHA-256 `09005266af05bd83dba083cafe72f58f53c289ac051c593dc3e1b644a1dbc5c1` |
+| unpadded ELF load image | 21,756 B；SHA-256 `f9720621f3f37f6334ecd886c50cee8ac60e0046308db21476a4ca9ce4f19ca0` |
+| ELF | 93,092 B；SHA-256 `9f14b38642637cd05e3076fd0279c63f37ae7be6a4fbfb56026a84ea130b1b97` |
+| linker map | 17,386 B；SHA-256 `3221185ac6e6f194151d2618562f92ce6f2e8124e7b2ba4c6c2146d3a0b688b0` |
+| entry branch | `0x4a000000/4 B` |
+| vendor header window | `[0x4a000004,0x4a001000)`，文件内容全零 |
+| vectors | `0x4a001000/0x20` |
+| unpadded raw end / `__bss_start` | `0x4a0054fc` |
+| BSS clear range | `[0x4a0054fc,0x4a005c88)`，`0x78c`（实际 `.bss` section 从 `0x4a005500` 开始，`0x788`） |
+| stack | `[0x4a005c88,0x4a007f88)`，`0x2300`（8.75 KiB） |
+| `_end` | `0x4a007f88` |
+| 32 KiB slot headroom | **`0x78`（120 B）** |
+
+构建校验确认 padded raw 前 21,756 B 与 ELF objcopy raw 完全一致、尾部 padding 全零、vendor header window 全零。当前实际 shim 的 `_end` 仅比 slot end 提前 120 B；上面的 minimal-LK reference headroom `0x4104` 不能拿来代表当前 shim。**冻结 BL33 代码尺寸**：任何新增功能、栈调整或链接选项变更都必须重跑此布局检查。8.75 KiB stack reserve 有 `stack_low_water` instrumentation，但没有本版本 P4 shim 的实机高水位捕获，不能据此缩小 stack。
+
+`config/h700-stage-map.json` 新增 `p4_shim_layout` 并保留旧 `runtime_layout` 作为 `minimal-lk-reference-only`。checker 对两个 profile 分别校验；P4 layout 的 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions unknown 不变。H700 P3 boot contract #40 / run [47983757039](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47983757039) success；direct SPL build audit #116 / run [47983714643](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47983714643) 与 payload binding #31 / run [47983714790](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47983714790) success。前序 #38/#39 在新 checker 已要求 p4 layout、配置/fixture 尚未同步时失败；#40 修正后通过。
+
+
 ## 5. TOC1 checksum 与 item extent 交叉验证
 
 真实 stock TOC1 的替换流程已修复：替换工具先验证输入 TOC1，再替换 `u-boot` item、清零旧分配中未使用的尾部、更新 item size、重算 Allwinner additive checksum，最后再次解析验证输出。payload binder 对真实 TOC1 增加 checksum 验证，并可用 `--stage-map` 将四个 item 的 package offset、size 与运行时目的地址逐项对照 stage map v6。
@@ -109,13 +133,13 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 |---|---|
 | inner Boot0 / SPL2 的实际选择 | selector 条件已静态解码；inventory 当时的 RTC/GP live values 未捕获，实际走哪条路径未知 |
 | 项目 direct-SPL writer | build profile 与 VMA 有 host/ELF 证据；实际设备加载者/运行路径仍未知 |
-| BL33 32 KiB extent | item size 与最小候选 code/BSS/stack footprint 已知；排他 owner、完整生命周期及异步访问仍未闭合 |
+| BL33 32 KiB extent | 当前 P4 shim 的 code/BSS/stack 已由 hash-pinned ELF/map 精确闭合，`_end=0x4a007f88`、仅余 120 B；minimal-LK host reference 不是当前活动 image。排他 owner、完整生命周期、异步访问与 P4 stack 高水位仍未闭合 |
 | monitor / DTBO / DTB | TOC offsets、size 与 vendor-handoff 目标地址已确认；direct-SPL profile 不加载它们。若保留 vendor fallback，仍需补 owner/lifetime/部分 reader 证据 |
 | cacheability / permissions | 未有覆盖这些范围的页表/MPU/硬件属性证据，保持 unknown |
 | second-stage | 当前活动窗口为 `[0x50000000,0x50200000)`（2 MiB）；stage map 已分成 BL33 loader 写入与 payload 执行两个顺序阶段，owner 与 payload 后续 reader/writer 仍 unknown。4 MiB 目标 blocked；descriptor/staging 目前只是 fixture/未来布局，不是活动范围 |
 | 其他 owner | CPU1–CPU3、secure-world、DMA/IOMMU 与其他 bus master 仍需按所选路线保留为 unknown |
 
-下一步继续 T8：优先闭合 direct-SPL 活动路径中 BL33 slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime，以及 CPU1–CPU3、secure-world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
+下一步继续 T8：优先闭合 direct-SPL 活动路径中 P4 BL33 shim slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime，以及 CPU1–CPU3、secure-world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
 
 ## 7. CI 与边界
 
