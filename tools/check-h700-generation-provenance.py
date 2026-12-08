@@ -65,6 +65,9 @@ def main(argv):
         return 2
 
     same = values["deployed_marker"] == values["rebuild_generation"]
+    drift_status = str(record.get("drift_status") or "unexplained")
+    analysis = record.get("analysis") or {}
+    explanation = str(record.get("explanation") or "")
     report = {
         "deployed_marker": values["deployed_marker"],
         "rebuild_generation": values["rebuild_generation"],
@@ -74,9 +77,12 @@ def main(argv):
                 "field": "generation",
                 "deployed": values["deployed_marker"],
                 "rebuild": values["rebuild_generation"],
-                "status": "unexplained",
+                "status": drift_status,
+                "cause": analysis.get("root_cause"),
+                "evidence_level": analysis.get("evidence_level"),
             }
         ],
+        "explanation": explanation,
         "deployment_approved": False,
         "regeneration_approved": False,
     }
@@ -86,10 +92,14 @@ def main(argv):
             json.dump(report, handle, indent=2, sort_keys=True)
 
     if not same:
-        print("DRIFT: the rebuild generation is not the deployed marker")
+        if drift_status == "explained-mode-mismatch":
+            print("EXPLAINED MODE MISMATCH: the recorded generations came from different build modes")
+            print("  cause: %s" % (analysis.get("root_cause") or "recorded build-mode difference"))
+        else:
+            print("DRIFT: the rebuild generation is not the deployed marker")
         print("  deployed: %s" % values["deployed_marker"])
         print("  rebuild : %s" % values["rebuild_generation"])
-        print("no new deployment generation may be issued until this is explained")
+        print("generation identities remain different; deployment and regeneration stay blocked")
         return 3
 
     print("MATCH: rebuild generation equals the deployed marker")
