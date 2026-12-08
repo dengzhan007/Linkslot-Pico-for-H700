@@ -40,8 +40,9 @@
     "generation_formula": "sha256(json.dumps(policy, sort_keys=True).encode() + bytes.fromhex(sha(image)) + bytes.fromhex(PIN) + source_boot0 + b''.join(path.read_bytes() for path in inputs))",
     "common_inputs": {
       "image_sha256": "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3",
-      "boot0_sha256": "b6edbf39f0d4b2c4c5bffdbde7f6c3a3a7f3e7e9e4f2c3a6c0f0f0f0f0f0049b",
-      "libfdt_pin": "cbe253a43f46cf551cc9a6c79a84015bde3686cf"
+      "boot0_sha256": "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b",
+      "u_boot_archive_pin_sha256": "f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739",
+      "baseos_builder_source_commit": "cbe253a43f46cf551cc9a6c79a84015bde3686cf"
     },
     "policy_diff": {
       "rebuild_top_level_keys": 20,
