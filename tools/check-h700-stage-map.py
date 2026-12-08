@@ -2,9 +2,10 @@
 """Check the static H700 stage map.
 
 The map aggregates Boot0/SPL/SPL2/BL33/TOC/second-stage extents. It is a
-description, not an approval: every stage must carry a source and confidence,
-overlapping load extents fail, and an `unknown` confidence keeps the verdict
-`incomplete`.
+description, not an approval: every stage must carry a source and confidence.
+Overlapping loads fail unless both declare the same reuse group, distinct
+phases, and non-empty source evidence; unknown ownership or attributes keep
+the verdict `incomplete`.
 """
 
 import argparse
