@@ -294,3 +294,11 @@ DMA                         = disabled
 - [ ] 对比 Knulli boot-package DTS 与实机 stock TOC1 DTB 的完整节点/属性差异，限定 monitor profile 的适用范围。
 
 本部分只做仓库/报告/公开源码静态取证，没有读取实机寄存器、写卡、启动镜像或执行 payload。P1 gate 继续 blocked。
+
+### 6. 匹配 monitor 的字符串级证据与被动日志机会
+
+对已确认 byte-identical 的 107,216-byte monitor.bin 做只读 ASCII string inventory：
+- 存在 platform/source markers：allwinner,t507、plat/sun50iw9p1/bl31_sunxi_setup.c、bl31/bl31_main.c。
+- 存在 secure-memory log format：NOTICE: sec mem [%d] addr:0x%llx 与 NOTICE: sec mem [%d] size:0x%llx；另有 NOTICE: secure os exist、BL3-1: Preparing for EL3 exit to %s world。
+- 这只能证明匹配 monitor 二进制包含这些字符串，不能证明对应分支在本机 cold boot 必然执行，也不能从字符串本身推导 region base/size。
+- 2026-11-28 uart-runtime.txt 只记录 Linux post-boot tty/pinmux runtime，没有 BL31 startup serial transcript。下一项低风险证据应是**被动捕获原厂卡正常启动的 UART0 输出**，不发送输入、不调用 SMC/PSCI、不写寄存器；重点检查是否实际打印 sec mem address/size、secure OS 状态与 BL31→BL33 entry。若用户当前串口链路无法接收，则保留为待采集，不为此新增硬件购买要求。
