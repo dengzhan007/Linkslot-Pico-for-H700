@@ -104,8 +104,8 @@ def main(argv):
     for other in items:
         if other is item:
             continue
-        if item["offset"] < other["offset"] + other["size"] \\
-                and other["offset"] < new_end:
+        if (item["offset"] < other["offset"] + other["size"]
+                and other["offset"] < new_end):
             print("error: new item overlaps %r" % other["name"],
                   file=sys.stderr)
             return 4
