@@ -8,7 +8,7 @@
 
 1. **活动区间与阶段边界（本报告完成）：** 固定当前 direct-SPL profile 的实际区间、范围端点、软件 actor、读写/执行阶段、已证明的顺序复用，以及不应混入的非活动/未来区间。
 2. **排他 owner 与完整 lifetime（本报告第 2 部分完成 source-level actor inventory）：** 对 TOC package、BL33 slot、second-stage window 追踪 Boot0/SPL/BL33/payload/secure-world/CPU1–CPU3 的所有已知访问者；证明释放/交接点，不能证明的保留 unknown。物理排他 owner 仍未闭合。
-3. **Cacheability、translation 与权限：** 将 EL3→A32 入口状态、首笔 UART MMIO、BL33 后续状态、payload 入口约定分别建模；不继承旧 vendor-BL31 P2 结果。
+3. **Cacheability、translation 与权限（第 3 部分静态缺口审计已完成，实际属性契约仍 blocked）：** 将 EL3→A32 入口状态、首笔 UART MMIO、BL33 后续状态、payload 入口约定分别建模；不继承旧 vendor-BL31 P2 结果。
 4. **非 CPU 访问与一致性：** 有针对性地核对 DMA/IOMMU/其他 bus master、secure-world 与副核访问；DMA 保持 disabled。
 5. **冲突审计与 gate 决议：** 将前四部分证据合并，运行 stage-map/checker/CI；明确哪些仍 blocked，以及是否具备提出独立只读实机观测的条件。静态检查不能替代实机 owner 证明。
 
