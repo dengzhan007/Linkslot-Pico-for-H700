@@ -238,6 +238,24 @@ secondary core. This does **not** close the single-core startup gate. The
 exact target H700 register semantics, bit29 feature-gate value, pre-BL31
 mutations, and state at BL33 entry remain unmeasured.
 
+### Direct-SPL route delta (2026-12-08)
+
+A separate bounded host audit of the exact direct-SPL final ELF and captured
+`.config` found that this build disables U-Boot multi-entry, spin-table,
+`CONFIG_ARMV8_PSCI`, and SMP-enable startup; its weak `smp_kick_all_cpus`
+hook is a one-instruction `ret`. The compiled AArch32 RMR hook writes only
+one selected primary RVBAR pointer before resetting the current core. It does
+not write the secondary RVBAR offsets in that hook. See
+[direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md).
+
+This narrows what the **direct-SPL code itself** initiates; it does not prove
+the state inherited from outer/inner Boot0, nor CPU1–CPU3 live reset, power,
+coherency, or parking at BL33 entry. The H700 selector value and register
+semantics also remain unobserved. Keep the single-core gate **UNKNOWN** until a
+trusted read-only pre-BL33 snapshot is available. Do not invoke the matched
+BL31 `PSCI_AFFINITY_INFO` helper as a probe: the prior audit showed that this
+path writes CPU-control registers.
+
 ## 6.1 Linux-time CPU and PSCI inventory (2026-12-02)
 
 The second RG34XX root-ADB read-only inventory
