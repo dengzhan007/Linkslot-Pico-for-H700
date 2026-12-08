@@ -11,30 +11,34 @@ if spec is None or spec.loader is None:
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
+
 def main() -> int:
-    expected = {
-        0: ("0x09010040", "0x09010040", True),
-        1: ("0x09010040", "0x08100040", False),
-        2: ("0x08100040", "0x08100040", True),
-        3: ("0x09010040", "0x08100040", False),
-        4: ("0x09010040", "0x08100040", False),
-        5: ("0x09010040", "0x08100040", False),
-        6: ("0x09010040", "0x08100040", False),
-        7: ("0x09010040", "0x08100040", False),
-    }
-    for value, wanted in expected.items():
+    # Exhaustively exercise the full low byte. The current direct-SPL hook
+    # tests all eight bits; the historical native SPL and matched BL31 rules
+    # test only the low three bits.
+    for value in range(256):
+        low3 = value & 7
         got = module.classify(value)
-        actual = (got["spl_rvbar_base"], got["bl31_psci_rvbar_base"], got["rules_match"])
-        assert actual == wanted, (value, actual, wanted)
-    for value in (-1, 8):
+        direct = "0x08100040" if value != 0 else "0x09010040"
+        native = "0x08100040" if low3 == 2 else "0x09010040"
+        bl31 = "0x09010040" if low3 == 0 else "0x08100040"
+        assert got["ver_reg_low8"] == value
+        assert got["ver_reg_low3"] == low3
+        assert got["direct_rmr_spl_rvbar_base"] == direct
+        assert got["native_spl_rvbar_base"] == native
+        assert got["bl31_psci_rvbar_base"] == bl31
+        assert got["direct_rmr_vs_bl31_match"] == (direct == bl31)
+        assert got["native_spl_vs_bl31_match"] == (native == bl31)
+    for value in (-1, 256):
         try:
             module.classify(value)
         except ValueError:
             pass
         else:
             raise AssertionError("accepted invalid selector %d" % value)
-    print("PASS: RVBAR selector parity across all eight low3 values")
+    print("PASS: RVBAR selection rules across all 256 VER_REG[7:0] values")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
