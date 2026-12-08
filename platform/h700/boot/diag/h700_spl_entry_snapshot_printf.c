@@ -10,7 +10,7 @@
  * AArch64 procedure-call ABI. No data-memory scratch or extra stack frame is
  * required by this helper when built with the audited -Os configuration.
  */
-typedef unsigned long long h700_u64;
+typedef unsigned long h700_u64;
 
 extern int printf(const char *format, ...);
 
@@ -35,7 +35,7 @@ __attribute__((noinline, used)) void h700_spl_print_el1_entry_snapshot(void)
     );
 
     (void)printf(
-        "EL1ENTRY SCTLR=%016llx TTBR0=%016llx TTBR1=%016llx TCR=%016llx MAIR=%016llx\r\n",
+        "EL1ENTRY SCTLR=%016lx TTBR0=%016lx TTBR1=%016lx TCR=%016lx MAIR=%016lx\r\n",
         sctlr, ttbr0, ttbr1, tcr, mair
     );
 }
