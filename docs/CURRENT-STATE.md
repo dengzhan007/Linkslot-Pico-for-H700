@@ -504,3 +504,10 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - H616 manual identifies `0x03007000–0x03007fff` as SMC and describes its function (secure DRAM regions/master properties), but no usable register semantics were found for offsets `+0xa0/+0xa4/+0xa8`. Matched BL31 full-image scanner candidates remain outside the primary security routine and are not proof of true instructions or runtime reachability; keep them unclassified.
 - UART0 is mapped at `0x05000000`; H616 SPC has 14 decode-port SET registers, but no source found maps UART0 to a particular port. The TF-A SPC fuse erratum remains unresolved; `SUNXI_SECURE_ATTR=0` reports non-Secure-Boot status only and does not identify that fuse.
 - Updated [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Direct-SPL bypasses vendor BL31 and has no equivalent security setup. NS UART0 permission, SMC DRAM/master attribution, owner/cache/MMU, CPU1–CPU3 and DMA remain blocked. Host-only; no hardware I/O or register writes.
+
+
+## 2026-12-09 matched-BL31 SMC callback refinement
+
+- Re-inspected exact matched BL31 artifact #15577419190. The `0x030070a0/+0xa4` references are not just isolated decode hits: callback-oriented disassembly contains coherent loops that select an index via SMC +`0xa0`, read/write +`0xa4`, and copy data to/from a table at `0x48180000`. One path is conditioned on bit 0 of SID +`0xa0`; the meaning of that bit remains unknown. A separate sequence reads SMC +`0xa8`, writes zero to +`0xa0`, then reads +`0xa4`.
+- This supports classifying the accesses as likely SMC indexed-register/table handling in non-primary callback-oriented code, but exact fields, operation semantics, and cold-boot invocation remain unproven. They are not part of the primary-entry security setup routine and do not prove effective DRAM/master attribution. No P1 gate changes.
+- Details in [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Host-only artifact inspection; no hardware I/O, MMIO, writes, payload, DMA, or allocator.
