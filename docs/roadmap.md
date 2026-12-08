@@ -12,7 +12,7 @@
 
 ## Milestone A — 最小可诊断 LK 启动
 
-**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。T1 已完成 MMC read-path 静态 trace（22 MMIO 点、6 出口、无 IDMAC）；T2 manifest v2 可独立复算，T9 已用 object + final SPL ELF 双重证据闭合 package FNV 比较（GCC `forwprop3` 使用模逆等价形式）；T3 将 2 MiB/4 MiB 矛盾判为 blocked；T4 完成 1,560 条 host recovery 序列；T10 解释 generation mode drift；T11 的 MMC source 仍未匹配设备 Build ID。T8 已校正 Boot0/SPL2 runtime ranges 与 file-offset/VMA；hash-pinned minimal-LK ELF/map 证明 32 KiB BL33 候选 footprint 在 slot 内；checksum-valid TOC1 与 binder 已确认 monitor/DTBO/DTB 的 package offset、size 和 runtime destination。排他 owner/lifetime、cacheability/permissions 仍是 A 硬阻断。
+**目标：** 建立可审计、可恢复的 H700 SPL → AArch32 LK 最小交接，在不扩大 32 KiB loader 上限的前提下执行 pinned LK CRT0、异常向量和最小 kmain，通过 UART0 发出唯一成功标记，然后 halt。当前评估 TOC vendor-handoff 的 SPL direct ERET 路线。T1 已完成 MMC read-path 静态 trace（22 MMIO 点、6 出口、无 IDMAC）；T2 manifest v2 可独立复算，T9 已用 object + final SPL ELF 双重证据闭合 package FNV 比较（GCC `forwprop3` 使用模逆等价形式）；T3 将 2 MiB/4 MiB 矛盾判为 blocked；T4 完成 1,560 条 host recovery 序列；T10 解释 generation mode drift；T11 的 MMC source 仍未匹配设备 Build ID。T8 已校正 Boot0/SPL2 runtime ranges 与 file-offset/VMA；hash-pinned minimal-LK ELF/map 证明 32 KiB BL33 候选 footprint 在 slot 内；checksum-valid TOC1 与 binder 已确认 monitor/DTBO/DTB 的 package offset、size 和 runtime destination。stage map 已把 2 MiB second-stage 分成 loader-write 与 payload-execution 两个有源码证据的顺序阶段；两个阶段的排他物理 owner、cacheability/permissions 仍是 A 硬阻断。memory-contract 中 staging/descriptor 仅为测试 fixture / 未来 4 MiB 目标，不是当前活动区间。
 
 **A 范围内：**
 - 真实 LK 入口和最小链接，不启动完整 scheduler。
@@ -32,7 +32,7 @@
 
 ## A → B 过渡 — 从「能出字」到「能自举」
 
-A 仍需闭合内存 owner 与可重复交接。T1 的 MMC read-path 静态 trace 已覆盖 22 个 MMIO 点与 6 个出口；不再把整个 `send_cmd_common()` 静态路径列为待办，FIFO/timeout 硬件语义仅保留为有界 A-risk。T2 manifest v2 已可复算；T9 已闭合 `BASEOS_TOC_FNV` 的 builder 参数、object compare 与最终 SPL ELF compare 证据，H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success。T3 已将 2 MiB / 4 MiB 矛盾标为 blocked。T4 1,560 条 recovery host 序列已完成，但不证明持久化。T10 已确认 generation 漂移来自 raw-capsule/non-raw build-mode mismatch（policy + 13 input files），marker 不变且不重生成；T11 已确认 exact revision-string candidate，但 Build ID 未匹配，DMA 继续 disabled。首要 A-blocker 是 stage owner/lifetime/cacheability/permissions。
+A 仍需闭合内存 owner 与可重复交接。T1 的 MMC read-path 静态 trace 已覆盖 22 个 MMIO 点与 6 个出口；不再把整个 `send_cmd_common()` 静态路径列为待办，FIFO/timeout 硬件语义仅保留为有界 A-risk。T2 manifest v2 已可复算；T9 已闭合 `BASEOS_TOC_FNV` 的 builder 参数、object compare 与最终 SPL ELF compare 证据，H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success。T3 已将 2 MiB / 4 MiB 矛盾标为 blocked。T4 1,560 条 recovery host 序列已完成，但不证明持久化。T10 已确认 generation 漂移来自 raw-capsule/non-raw build-mode mismatch（policy + 13 input files），marker 不变且不重生成；T11 已确认 exact revision-string candidate，但 Build ID 未匹配，DMA 继续 disabled。首要 A-blocker 是 BL33 slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime/cacheability/permissions；loader-write → payload-execution 的软件阶段已记录，但不证明其它 CPU、secure-world 或 bus master 不访问这些范围。
 
 P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；P1 是路线相关的内存 owner 门，不得把 scratch 补充判据或 BL31 静态扫描结果当成 owner 批准。SPL direct candidate 通过 host tests 也不等于 A 闭合或 B 开始。
 
