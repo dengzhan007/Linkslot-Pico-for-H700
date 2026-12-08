@@ -97,9 +97,9 @@ def audit(elf: Path, raw: Path, objdump: str, nm: str) -> dict:
     if symbols["puts"] not in branch_targets(functions["preloader_console_init"], "b"):
         raise AssertionError("preloader_console_init no longer emits its banner through puts")
     if symbols["serial_puts"] not in branch_targets(functions["puts"], "b"):
-        raise AssertionError("puts default serial route changed")
+        raise AssertionError("puts lost its direct serial_puts path")
     if symbols["serial_putc"] not in branch_targets(functions["putc"], "b"):
-        raise AssertionError("putc default serial route changed")
+        raise AssertionError("putc lost its direct serial_putc path")
     if symbols["baseos_vendor_handoff"] not in branch_targets(functions["baseos_early_mmc"]):
         raise AssertionError("baseos_early_mmc no longer calls baseos_vendor_handoff")
     if symbols["baseos_direct_handoff"] not in branch_targets(functions["baseos_vendor_handoff"]):
@@ -154,8 +154,8 @@ def audit(elf: Path, raw: Path, objdump: str, nm: str) -> dict:
         "serial_console_initialized_before_early_mmc": True,
         "preloader_console_init_calls_serial_init": True,
         "preloader_console_init_emits_banner": True,
-        "puts_default_route_reaches_serial_puts": True,
-        "putc_default_route_reaches_serial_putc": True,
+        "puts_has_direct_serial_puts_path": True,
+        "putc_has_direct_serial_putc_path": True,
         "baseos_early_mmc_reaches_vendor_handoff": True,
         "vendor_handoff_reaches_direct_eret": True,
         "printf_uses_vprintf": True,
