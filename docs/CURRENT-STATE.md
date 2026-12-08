@@ -12,7 +12,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 
 - 已新增 host-only packager `scripts/build-h700-snapshot-halt-test-image.py` 与单元测试 `scripts/test-h700-snapshot-halt-test-image.py`。设计约束：只替换 pinned source image 的 primary eGON 区域 LBA 16 起 256 sectors（128 KiB）；将 48 KiB diagnostic SPL 补零并重封 eGON length/checksum；验证 ELF/map/raw/audit/build-inputs 的 SHA 绑定、Boot0 内嵌参数匹配、production 与 diagnostic package SHA 一致、production TOC FNV 通过且 diagnostic 在 TOC read 前停止；构建后逐字节比较 LBA16 以外的整张镜像，并复核 GPT、secondary Boot0、p4 firmware、BOL4 均未变化。
 - 已新增 workflow `.github/workflows/h700-snapshot-halt-test-image.yml`，从已通过的 direct-SPL run `48053836340` 与 BaseOS artifact `14609459432` 取固定输入，输出 zip、preflight、source/output reports 和 SHA256SUMS。该 workflow 不含块设备访问或写卡步骤。
-- 首次 workflow run `48055715159` 结论为 failure，但 GitHub job/artifact 查询返回空数组，当前无法从可用 API 结果定位失败步骤；已修正 job-level env 中不应使用的 `runner.temp` context，改为固定 runner 临时目录。修正提交 `949c12cb9efe68ff43a6fb3e885a9ca51b472682` 后尚未观察到对应 push run，故 packaging CI **尚未通过**，不能发布镜像或安排实机测试。
+- 首次 workflow run `48055715159` 结论为 failure，job 查询未返回明细。修正 job-level `runner.temp` context 后，run `48058047614` 已确认：packager 单元测试通过，BaseOS source artifact 下载成功且 SHA-256 精确匹配 pinned `6edf7e...5626f0`；失败发生在同仓库 SPL artifact 下载步骤。为消除 `gh run download` 的不透明失败，提交 `6f75f29d830ea107411f2603b5ffefa0af15c530` 改为通过 GitHub artifact API 下载已固定的两个 artifact ID（snapshot `16163179915`、production `16163414061`）。该修正后的 CI 尚未取得 run 结果，故 packaging CI **尚未通过**，不能发布镜像或安排实机测试。
 - 下一步：先确认修正后的 workflow 确实触发并取得 job logs；再逐项修复测试/跨仓库 artifact 下载问题。只有 packager tests、源镜像验证、LBA16-only diff 和输出镜像完整性全部通过后，才请求用户对精确 SHA 的独立 test-TF 进行一次性实机诊断授权。原系统卡保持不动；P1 memory/cache/MMU gate 不因 snapshot-halt 成功而关闭。
 
 ## 2026-12-08 safe snapshot-halt 诊断变体已通过 host CI
