@@ -25,6 +25,9 @@ REQUIRED_STACK_FUNCTIONS = [
     "_vprintf",
     "putc",
     "serial_putc",
+    "get_current",
+    "_serial_putc",
+    "ns16550_putc",
 ]
 EARLY_STACK_TOP = 0x508C0
 CONSUMED_BOOT0_TRAMPOLINE_END = 0x50044
