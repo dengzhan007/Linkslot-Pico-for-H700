@@ -10,7 +10,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 
 ## 2026-12-09 H616 reference manual cross-check（H700 equivalence pending）
 
-- [Allwinner H616 User Manual Rev.1.0](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf) 是当前 H700 build（`CONFIG_MACH_SUN50I_H616=y`）的最近公开参考，不代替 H700 专用 TRM。
+- [Allwinner H616 User Manual Rev.1.0](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf) 是当前 H700 build（`CONFIG_MACH_SUN50I_H616=y`）的最近公开参考；RG34XX boot-package [DTS](https://github.com/knulli-cfw/knulli-linux/blob/knulli-main/package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts) 也声明 `compatible = "allwinner,h616", "arm,sun50iw9p1"`，支持 H616-family 匹配，但仍不代替 H700 专用 TRM。
 - CPU reset：手册默认 CPU0 reset deasserted、CPU[3:1] reset asserted；候选 ELF #167 只设置 CPU0 RVBAR，`smp_kick_all_cpus` 是 `ret`，未发现 C0_RST_CTRL / RVBAR1–3 写入。因此 CPU1–CPU3 **预期 held-reset**，但 H700 等价性与 live reset 状态仍未确认。
 - Cache/reset：手册 C0_CTRL_REG0 默认值表示 L1/L2 在 reset 时自动 invalidate，但 SYSBAR 与 cache-maintenance/shareability broadcast 默认关闭；候选 ELF 未修改 C0_CTRL_REG0。A64 RMR reset entry 的 M/C/I 预期关闭；Boot0/FEL RMR 前缓存状态与 dirty-line 可见性仍未实测。
 - Security：手册定义 SMC（`0x03007000`）与 SPC（`0x03008000`）为 Secure-only controller；SPC 控制外设安全属性，SMC 控制 DRAM/master 安全属性。DMA_SEC_REG（`0x03002020`）默认所有通道 Secure。候选 ELF 未发现这些控制器的初始化；SPC 手册没有给出 UART0 的默认安全属性/bit mapping。
