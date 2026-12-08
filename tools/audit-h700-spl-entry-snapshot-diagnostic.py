@@ -304,7 +304,7 @@ def audit(
         "installable": False,
         "payload_execution_authorized": False,
         "snapshot_logger_call_pc": hex(logger_sites[0]),
-        "direct_handoff_call_pc": hex(direct_sites[0]),
+        "direct_handoff_call_pc": None if halt_after_snapshot else hex(direct_sites[0]),
         "snapshot_logger_precedes_direct_handoff": not halt_after_snapshot,
         "halt_after_snapshot": halt_after_snapshot,
         "direct_handoff_called": not halt_after_snapshot,
