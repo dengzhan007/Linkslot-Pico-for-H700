@@ -503,9 +503,10 @@ def emit_build_inputs(package, boot0, out, argv, started):
 
                     if cleaned:
                         asm = out / "handoff.s"
+                        asm_command = cleaned[:-1] + ["-S", "-o", str(asm), cleaned[-1]]
+                        repro_info["asm_command"] = asm_command
                         asm_result = subprocess.run(
-                            cleaned[:-1] + ["-S", "-o", str(asm), cleaned[-1]],
-                            cwd=str(out / "u-boot-2026.10"),
+                            asm_command, cwd=str(out / "u-boot-2026.10"),
                             capture_output=True, text=True)
                         repro_info["asm_returncode"] = asm_result.returncode
                         if asm_result.returncode:
@@ -520,9 +521,10 @@ def emit_build_inputs(package, boot0, out, argv, started):
                                            for needle in asm_needles))][:32]
 
                         pre = out / "handoff.i"
+                        pre_command = cleaned[:-1] + ["-E", "-dD", "-o", str(pre), cleaned[-1]]
+                        repro_info["preprocess_command"] = pre_command
                         pre_result = subprocess.run(
-                            cleaned[:-1] + ["-E", "-o", str(pre), cleaned[-1]],
-                            cwd=str(out / "u-boot-2026.10"),
+                            pre_command, cwd=str(out / "u-boot-2026.10"),
                             capture_output=True, text=True)
                         repro_info["preprocess_returncode"] = pre_result.returncode
                         if pre_result.returncode:
@@ -536,7 +538,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                                 "%d: %s" % (number, line.strip())
                                 for number, line in enumerate(pre_text.splitlines(), 1)
                                 if any(needle.lower() in line.lower()
-                                       for needle in pre_needles)][:24]
+                                       for needle in pre_needles)][:80]
                             (out / "handoff-pre.txt").write_text(
                                 "\n".join(keep) + "\n", encoding="utf-8")
                             repro_info["pre_lines"] = keep
