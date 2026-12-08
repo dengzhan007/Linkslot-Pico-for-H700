@@ -28,7 +28,8 @@ except ImportError:  # pragma: no cover
 
 COMPONENT_OFFSET = 0x11000
 COMPONENT_SIZE = 0xC000
-COMPONENT_VMA = 0x50000
+# Outer 0x50000 is only the temporary trampoline; selected SPL2 is copied to 0x20000.
+COMPONENT_VMA = 0x20000
 A64_OFFSET = 0x188
 
 MONITOR_BASE = 0x48000000
