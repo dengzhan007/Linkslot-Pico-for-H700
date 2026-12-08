@@ -66,7 +66,7 @@ The ordering is compatible with the intended diagnostic sequence in which the di
 - A watchdog reset between those outputs is **plausible and consistent with the design**, but not proven by this UART capture alone.
 - Do not classify this as an uninterrupted return from the snapshot logger to the stock Boot0 path without auditing the exact final ELF/control flow.
 
-The next work is host-only: inspect the exact v2 SPL ELF and source path from the successful image build, verify the logger's terminal instruction / WFI loop and watchdog configuration, and determine whether the observed BOOT0 output is the expected watchdog fallback. Do not request another hardware run merely to resolve a question answerable from the ELF.
+The next work is host-only: inspect the exact v2 SPL source and build audit, verify the logger's terminal instruction loop and the early watchdog enable/timeout path, and determine whether the observed BOOT0 output is the expected watchdog fallback. Do not request another hardware run merely to resolve a question answerable from the ELF.
 
 ## Qualification boundary and next gate
 
@@ -92,3 +92,18 @@ The static audit reports:
 This materially strengthens the interpretation: the custom diagnostic path is statically designed to park in EL3 after printing the snapshot, before TOC package read and BL33 copy. The later stock BOOT0 output in the UART capture therefore fits a reset/restart after the EL3 park, followed by the restored stock Boot0 fallback. The exact reset source is still not directly measured; watchdog reset is the leading explanation, not a register-confirmed fact. No second hardware run is needed to establish that the diagnostic ELF's intended terminal path is a park.
 
 The diagnostic artifact did not include the ELF binary itself, but its audit JSON, raw image, build inputs, map, and stack-usage evidence are available. This host audit does not prove that every silicon-side reset mechanism behaved exactly as intended.
+
+
+## Terminal-loop correction from patcher source
+
+The exact patcher source at the diagnostic build commit is `scripts/patch-h700-spl-direct.py`. Its `SNAPSHOT_HALT_INSERT` is:
+
+```c
+h700_spl_print_el1_entry_snapshot();
+for (;;)
+    __asm__ volatile ("nop");
+```
+
+Therefore the diagnostic does **not** execute WFI; it spins indefinitely in EL3 after the CR-terminated register line. The audit artifact's `parks_in_el3_after_snapshot=true` refers to this terminal NOP loop. The later BOOT0 output requires a reset or a second independent start; watchdog reset is the leading explanation given the known early-watchdog behavior, but the UART report does not contain a reset-cause readout.
+
+The linked diagnostic SPL config also records `CONFIG_WATCHDOG_TIMEOUT_MSECS=16000`, `CONFIG_SYSRESET_WATCHDOG_AUTO=y`, and `CONFIG_WDT_SUNXI=y`, while `CONFIG_SPL_WATCHDOG` is disabled. These Kconfig values alone do not prove which stage armed the watchdog or the actual silicon reset cause. The early watchdog arming path and inherited timer state still need source-level verification before treating the reset mechanism as proven.
