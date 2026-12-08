@@ -240,6 +240,8 @@ def emit_build_inputs(package, boot0, out, argv, started):
     """
     pkg = package.read_bytes()
     fnv = fnv1a32(pkg)
+    fnv_prime = 16777619
+    preimage = fnv_preimage_constant(fnv, fnv_prime)
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     blob = elf.read_bytes() if elf.exists() else b""
     compare_constants = sorted({fnv, preimage})
@@ -362,8 +364,6 @@ def emit_build_inputs(package, boot0, out, argv, started):
             obj_cmd_text, out / "u-boot-2026.10")
     obj_mtime = obj.stat().st_mtime if obj.exists() else None
     stale = obj_mtime is not None and obj_mtime < started - 120.0
-    fnv_prime = 16777619
-    preimage = fnv_preimage_constant(fnv, fnv_prime)
     source = (out / "u-boot-2026.10/arch/arm/mach-sunxi"
               / "baseos_vendor_handoff.c")
     source_text = source.read_text(errors="replace") if source.exists() else ""
