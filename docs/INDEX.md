@@ -2,8 +2,8 @@
 
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最新代码基线：** `7df95dc9d01de4571eecfa6c34d80dc653677247`（direct-SPL TOC traversal fix + T8 profile binding + T9 command/diagnostic capture；其后为文档同步）  
-**最近定向 CI：** H700 P3 boot contract #33 / run `47969945253` success；H700 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333`、direct patch #20 / run `47969697379` 均 success。T9 direct SPL build audit #78 / run `47969965376` fail-closed，package FNV `0x78a9522d` 与对象 compare `0x6cc4b53f` 不一致；诊断更新后的 #90 / run `47971845763` 正在运行；#85–#89 为辅助诊断脚本修正迭代，不能作为目标代码验证结果。
+**最新代码基线：** `a43c0a4065d24a3d4d86ae25642dc9eaafed7bd5`（T9 O0/tree-dump diagnostics + P4 explained-drift checker/workflow wording；其后为文档同步）  
+**最近定向 CI：** H700 generation lock #8 / run `47974789618` @ `059eac3b` success；H700 boot audit tools #2710 / run `47974768629` @ `8c447863` success。T9 direct SPL build audit #93 / run `47972966730` fail-closed，artifact `16129202258` 证明 `-O0`/original GIMPLE 为 `0x78a9522d`，optimized GIMPLE/最终 object 变成 `0x6cc4b53f`；下一步定位首次改变常量的 GCC optimization pass。P3 boot contract #33、payload binding #28、direct patch #20 仍为 success。
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -14,7 +14,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** Milestone A 进行中；B/C 未开始。4 MiB FAT32 loader 集成目前有 host fixture 证据，不代表当前 direct-BL31-bypass 候选已通过实机验证。
 - **首要硬阻断：** T8 已纠正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned minimal-LK ELF/map 证明 32 KiB BL33 候选 footprint 在 slot 内；checksum-valid TOC1 + binder 已确认 monitor/DTBO/DTB 的 offset/size/destination。direct-SPL 活动路径中的 BL33/TOC staging/second-stage/descriptor 排他 owner/lifetime、cacheability/permissions 与其他访问者仍未证明，A 未闭合；monitor/DTBO/DTB 是 vendor-handoff-only，direct-SPL 会跳过。
-- **当前工程状态：** T1–T7 保持各自范围结论；T8 stage map v6 已确定 outer Boot0、inner Boot0、SPL2、trampoline 与 helper 的地址/阶段复用；最小 BL33 host footprint `_end=0x4a003efc` 落在 32 KiB slot 内；checksum-valid TOC1 + stage-map binder 确认 monitor `0x1a2d0`、DTBO `0x920`、DTB `0x23400`。BL33/TOC staging/second-stage/descriptor 的 owner/lifetime/readers/executors 与属性仍 incomplete；monitor/DTBO/DTB 已标记 vendor-handoff-only，direct-SPL patch 在 memcpy 前跳过；early-led diagnostic layout 超出 32 KiB，不作为 BL33 候选；T3 的 2 MiB/4 MiB 矛盾仍 blocked。T9 package FNV `0x78a9522d` 与 object compare `0x6cc4b53f` 不一致，构建 fail-closed；64-bit compare decoder 与诊断导出已修正，run #90 待取证；DMA disabled。
+- **当前工程状态：** T1–T7 保持各自范围结论；T8 stage map v6 已确定 outer Boot0、inner Boot0、SPL2、trampoline 与 helper 的地址/阶段复用；最小 BL33 host footprint `_end=0x4a003efc` 落在 32 KiB slot 内；checksum-valid TOC1 + stage-map binder 确认 monitor `0x1a2d0`、DTBO `0x920`、DTB `0x23400`。BL33/TOC staging/second-stage/descriptor 的 owner/lifetime/readers/executors 与属性仍 incomplete；monitor/DTBO/DTB 已标记 vendor-handoff-only，direct-SPL patch 在 memcpy 前跳过；early-led diagnostic layout 超出 32 KiB，不作为 BL33 候选；T3 的 2 MiB/4 MiB 矛盾仍 blocked。T9 已确认错误 compare immediate 由 `-Os` optimized GIMPLE 产生，`-O0` 与 original GIMPLE 正确；待定位具体优化 pass。T10 generation drift 已解释为 raw-capsule/non-raw build-mode mismatch，marker 与 approvals 不变；DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
