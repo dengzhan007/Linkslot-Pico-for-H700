@@ -166,8 +166,6 @@ jobs:
       - name: Test the opt-in entry snapshot patch
         run: python3 scripts/test-h700-spl-entry-snapshot-patch.py
 
-      - name: Test the opt-in entry snapshot patch
-        run: python3 scripts/test-h700-spl-entry-snapshot-patch.py
       - name: Build the direct-handoff SPL
         run: |
           python3 scripts/build-h700-spl-direct.py \
