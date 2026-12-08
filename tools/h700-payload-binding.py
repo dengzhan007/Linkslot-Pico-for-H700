@@ -106,6 +106,61 @@ def parse_package(data):
     return items
 
 
+def compare_toc1_to_stage_map(stage_map_path, package, parsed_toc1):
+    stage_map = json.loads(Path(stage_map_path).read_text(encoding="utf-8"))
+    stages = {stage["name"]: stage for stage in stage_map.get("stages", [])}
+    toc_stage = stages.get("toc-package")
+    if toc_stage is None:
+        raise CheckError("stage map has no toc-package staging range")
+
+    def number(value, label):
+        try:
+            return int(value, 0) if isinstance(value, str) else int(value)
+        except (TypeError, ValueError):
+            raise CheckError("%s is not an integer" % label)
+
+    if number(toc_stage.get("bytes"), "toc-package.bytes") != len(package):
+        raise CheckError("TOC package size differs from stage-map staging range")
+
+    mapping = {
+        "u-boot": ("bl33-slot", 0x4A000000),
+        "monitor": ("monitor-slot", 0x48000000),
+        "dtbo": ("dtbo-slot", 0x4A100000),
+        "dtb": ("dtb-slot", 0x4A200000),
+    }
+    items = {item["name"]: item for item in parsed_toc1["items"]}
+    result = []
+    for item_name, (stage_name, expected_base) in mapping.items():
+        item = items.get(item_name)
+        stage = stages.get(stage_name)
+        if item is None:
+            raise CheckError("validated TOC1 has no %s item" % item_name)
+        if stage is None:
+            raise CheckError("stage map has no %s range" % stage_name)
+        package_offset = number(stage.get("package_offset"),
+                                stage_name + ".package_offset")
+        stage_bytes = number(stage.get("bytes"), stage_name + ".bytes")
+        stage_base = number(stage.get("base"), stage_name + ".base")
+        if package_offset != item["offset"]:
+            raise CheckError("%s package offset differs from TOC1 header"
+                             % stage_name)
+        if stage_bytes != item["size"]:
+            raise CheckError("%s size differs from TOC1 item header"
+                             % stage_name)
+        if stage_base != expected_base:
+            raise CheckError("%s runtime base differs from vendor TOC mapping"
+                             % stage_name)
+        result.append({
+            "item": item_name,
+            "stage": stage_name,
+            "package_offset": item["offset"],
+            "bytes": item["size"],
+            "runtime_base": "0x%08x" % stage_base,
+            "sha256": item["sha256"],
+        })
+    return {"schema": stage_map.get("schema"), "items": result}
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="config/h700-payload-binding.json")
@@ -114,6 +169,7 @@ def main(argv):
     parser.add_argument("--elf")
     parser.add_argument("--pin-file")
     parser.add_argument("--json-out")
+    parser.add_argument("--stage-map")
     args = parser.parse_args(argv)
 
     errors = []
@@ -134,6 +190,8 @@ def main(argv):
     raw_sha = hashlib.sha256(raw).hexdigest()
     package_sha = hashlib.sha256(package).hexdigest()
     toc1_info = None
+    parsed_toc1 = None
+    toc1_stage_map = None
     if package[:16] == TOC1_MAGIC:
         try:
             parsed_toc1 = parse_toc1(package)
@@ -144,6 +202,18 @@ def main(argv):
             }
         except Toc1Error as exc:
             errors.append("Allwinner TOC1 validation failed: %s" % exc)
+
+    if args.stage_map:
+        if parsed_toc1 is None:
+            errors.append("stage-map extent binding requires a valid Allwinner TOC1")
+        else:
+            try:
+                toc1_stage_map = compare_toc1_to_stage_map(
+                    args.stage_map, package, parsed_toc1)
+                toc1_info["stage_map_checked"] = True
+                toc1_info["stage_map_schema"] = toc1_stage_map["schema"]
+            except (CheckError, OSError, json.JSONDecodeError) as exc:
+                errors.append("TOC1/stage-map extent mismatch: %s" % exc)
 
     if len(raw) != slot_bytes:
         errors.append("raw is %d bytes, expected %d" % (len(raw), slot_bytes))
@@ -220,6 +290,7 @@ def main(argv):
             "vbar": payload["vbar"],
         },
         "toc1": toc1_info,
+        "toc1_stage_map": toc1_stage_map,
         "toc": {
             "item": item_name,
             "package_bytes": len(package),
