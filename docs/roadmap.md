@@ -20,7 +20,7 @@
 - 固定 native / SPL / capsule / loader 的输入身份、完整 hash、readback 和可重复 artifact。
 - 对选定交接路线证明 loader/payload 的内存范围、owner 与生命周期；SPL bypass-BL31 只消除 BL31 这一特定 owner，不自动排除其它 CPU、secure-world、DMA/IOMMU 或第二级窗口。
 - 副核初始状态必须单独证明：当前 direct-SPL ELF 未发现启用 multi-entry、spin-table、PSCI server 或 SMP-kick 启动路径，但这不证明 CPU1–CPU3 在 BL33 入口处于复位/断电/停驻；需要可信 pre-BL33 只读状态证据，不能用 Linux 接管后的 CPU online 信息替代。
-- direct-SPL 的 EL1 MMU/translation/cache 状态应在 EL3、紧邻 ERET 前采样。pre-BL33 logger 已在独立 opt-in host diagnostic SPL 中链接，H700 direct SPL build audit #141 / run `47997933090` @ `54e6a154` success：诊断 raw 固定 48 KiB、尾部 3,248 B，快照调用在 direct ERET 前；默认生产 raw SHA 仍与 pinned baseline 完全一致。命名 nested frames 合计 608 B / early-stack anchor gap 2,172 B，但间接 DM-serial callback 完整性、全局 early-stack maximum 与 silicon high-water 仍未证明。此诊断 image 不是可安装/可启动镜像；没有采集真实寄存器值，也不构成硬件测试授权。 去重 snapshot patch test step 后，H700 direct SPL build audit #142 / run `47998522012` @ `69156ad` 再次 success，diagnostic artifact `16139693547` 复现同样 SHA/layout/stack 值。
+- direct-SPL 的 EL1 MMU/translation/cache 状态应在 EL3、紧邻 ERET 前采样。pre-BL33 logger 已在独立 opt-in host diagnostic SPL 中链接。#145 / run `48002486863` 与 #146 / run `48002576832` 均 success：最终 ELF 证明 SPL cyclic callback 已注册、NS16550 仅在 LF 字节调用 `schedule()`；logger 已从 CRLF 改为 CR-only，no-LF 审计确认该 logger 路径不会运行 MMC cyclic callback，`snapshot_logger_console_path_fully_accounted=true`。诊断 raw 固定 48 KiB、尾部 3,248 B，快照调用在 direct ERET 前；默认生产 raw SHA 仍与 pinned baseline 完全一致。命名 nested frames 合计 608 B / early-stack anchor gap 2,172 B；**logger 自身的串口路径已闭合**，但全局 early-stack maximum、其它早期回调路径与 silicon high-water 仍未证明。诊断 image 不是可安装/可启动镜像；没有采集真实寄存器值，也不构成硬件测试授权。
 - 精确 preflight、恢复步骤、单次授权和少量重复冷启动。
 
 **A 不包括：** GIC/timer、scheduler、heap/newlib、SD/VFS、Rust 前端、显示、输入、音频、RTC 或模拟器核心。这些不应倒灌为首测前置条件。
