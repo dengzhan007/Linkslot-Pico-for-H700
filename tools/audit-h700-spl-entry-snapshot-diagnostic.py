@@ -127,12 +127,12 @@ def audit(
     required_symbols = [
         "_image_binary_end",
         "baseos_vendor_handoff",
-        "baseos_direct_handoff",
-        "h700_el3_enter_a32",
         "h700_spl_print_el1_entry_snapshot",
         "printf",
         "_vprintf",
     ]
+    if not halt_after_snapshot:
+        required_symbols[2:2] = ["baseos_direct_handoff", "h700_el3_enter_a32"]
     missing = [name for name in required_symbols if name not in symbols]
     if missing:
         raise AssertionError("missing diagnostic ELF symbols: " + ", ".join(missing))
@@ -147,8 +147,9 @@ def audit(
     handoff_calls = direct_targets(handoff)
     logger_sites = [pc for pc, _mn, target in handoff_calls
                     if target == symbols["h700_spl_print_el1_entry_snapshot"]]
+    direct_handoff_symbol = symbols.get("baseos_direct_handoff")
     direct_sites = [pc for pc, _mn, target in handoff_calls
-                    if target == symbols["baseos_direct_handoff"]]
+                    if direct_handoff_symbol is not None and target == direct_handoff_symbol]
     if len(logger_sites) != 1:
         raise AssertionError("expected exactly one snapshot logger call inside baseos_vendor_handoff")
     if halt_after_snapshot:
