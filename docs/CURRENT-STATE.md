@@ -192,7 +192,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 已确认两端构建模式不等价：部署复现 workflow run `45301188593` 显式使用 `--raw-capsule`；Linkslot rebuild run `47751287753` 的 wrapper 调用默认 `native.build()`，即 `raw_capsule=False`。
 - Raw mode 增加 policy keys `persistent_boot` / `raw_capsule`，并把 13 个额外源文件纳入 generation 输入。Non-raw policy canonical SHA `a4ebda3c…e89f910`；raw policy canonical SHA `505bc494…bbcba1d`（后者由 pinned source + contract 重建，部署 artifact 已过期，不是直接提取）。
 - Image、prepared Boot0 与 U-Boot archive PIN 相同；generation 不同由 policy 和 input 集合模式差异解释。loader/firmware 的旧差异不能再单独作为 toolchain 不同的证据。
-- 未重新运行 builder、未重生成/部署、未改 marker；两个 generation 值保留，approvals 仍 false。Checker 仍 exit 3，但会标记 `explained-mode-mismatch`。详见 [T5 drift analysis](h700-t5-generation-drift-20261207.md) 和 [P4 provenance](h700-p4-generation-provenance-20261207.md)。
+- 未重新运行 builder、未重生成/部署、未改 marker；两个 generation 值保留，approvals 仍 false。Checker 仍 exit 3，但会标记 `explained-mode-mismatch`；mutation tests / generation lock run #8 `47974789618` @ `059eac3b` success，workflow step wording 已同步修正。详见 [T5 drift analysis](h700-t5-generation-drift-20261207.md) 和 [P4 provenance](h700-p4-generation-provenance-20261207.md)。
 
 ### T11 — P5 MMC source attribution（有界）
 - 从 T6 candidate 追踪设备 kernel Build ID 对应 SDK、构建产物或厂商归档；版本串命中仍只能记 candidate。
