@@ -59,11 +59,17 @@ def parse_config(text: str, key: str) -> int:
     return int(values[0], 0)
 
 
-def validate_spl_inputs(raw: bytes, audit: dict, diagnostic: dict,
-                        production: dict, config_text: str,
-                        source_primary: bytes) -> dict:
+def validate_spl_inputs(raw: bytes, spl_elf: bytes, spl_map: bytes,
+                        audit: dict, diagnostic: dict, production: dict,
+                        config_text: str, source_primary: bytes) -> dict:
     if len(raw) != RAW_SPL_BYTES:
         raise ValueError(f"diagnostic SPL must be {RAW_SPL_BYTES} bytes")
+    if not egon_valid(raw, RAW_SPL_BYTES):
+        raise ValueError("diagnostic SPL raw eGON header/checksum is invalid")
+    if audit.get("elf_sha256") != sha_bytes(spl_elf):
+        raise ValueError("snapshot audit ELF SHA-256 does not match ELF input")
+    if audit.get("map_sha256") != sha_bytes(spl_map):
+        raise ValueError("snapshot audit map SHA-256 does not match map input")
     if audit.get("verdict") != "checked":
         raise ValueError("snapshot audit verdict is not checked")
     required_true = (
@@ -92,6 +98,8 @@ def validate_spl_inputs(raw: bytes, audit: dict, diagnostic: dict,
         raise ValueError("diagnostic build-inputs does not prove TOC read is absent")
     if verification.get("toc_fnv_audit") != "not-applicable-before-package-read":
         raise ValueError("diagnostic TOC FNV scope is not explicitly not-applicable")
+    if verification.get("match") is not None:
+        raise ValueError("diagnostic TOC FNV match must be null/not-applicable, not pass")
     production_verification = production.get("verification", {})
     if production_verification.get("match") is not True:
         raise ValueError("production build-inputs TOC FNV verification did not pass")
@@ -125,6 +133,8 @@ def validate_spl_inputs(raw: bytes, audit: dict, diagnostic: dict,
         raise ValueError(f"eGON branch target {branch_target:#x} != {EXPECTED_BRANCH_TARGET:#x}")
     return {
         "raw_sha256": sha_bytes(raw),
+        "elf_sha256": sha_bytes(spl_elf),
+        "map_sha256": sha_bytes(spl_map),
         "embedded_boot0_sha256": embedded_boot0_sha,
         "package_sha256": diagnostic_package,
         "production_toc_fnv_match": True,
@@ -157,13 +167,13 @@ def pad_egon_to_primary_extent(raw: bytes) -> bytes:
     result = bytes(padded)
     if not egon_valid(result, PRIMARY_BYTES):
         raise ValueError("padded primary eGON checksum/length validation failed")
-    if result[:len(raw)] != raw[:0x0C] + struct.pack("<I", checksum) + raw[0x10:]:
-        # The only permitted raw-byte differences are the checksum and length words.
-        for offset in range(len(raw)):
-            if offset in range(0x0C, 0x10) or offset in range(0x10, 0x14):
-                continue
-            if result[offset] != raw[offset]:
-                raise ValueError(f"unexpected raw SPL mutation at offset {offset:#x}")
+    expected_prefix = bytearray(raw)
+    struct.pack_into("<I", expected_prefix, 0x0C, checksum)
+    struct.pack_into("<I", expected_prefix, 0x10, PRIMARY_BYTES)
+    if result[:len(raw)] != bytes(expected_prefix):
+        raise ValueError("padding changed bytes outside the eGON checksum/length fields")
+    if any(result[len(raw):]):
+        raise ValueError("primary eGON padding is not zero-filled")
     return result
 
 
@@ -211,6 +221,8 @@ def build(args: argparse.Namespace) -> dict:
     for path, label in (
         (args.source_disk, "source image"),
         (args.spl_raw, "diagnostic SPL raw"),
+        (args.spl_elf, "diagnostic SPL ELF"),
+        (args.spl_map, "diagnostic SPL map"),
         (args.spl_audit, "snapshot audit"),
         (args.spl_build_inputs, "diagnostic build-inputs"),
         (args.production_build_inputs, "production build-inputs"),
@@ -229,12 +241,14 @@ def build(args: argparse.Namespace) -> dict:
     source_primary = assembler.read_at(
         args.source_disk, PRIMARY_LBA * SECTOR, PRIMARY_BYTES)
     raw = args.spl_raw.read_bytes()
+    spl_elf = args.spl_elf.read_bytes()
+    spl_map = args.spl_map.read_bytes()
     audit = json.loads(args.spl_audit.read_text(encoding="utf-8"))
     diagnostic = json.loads(args.spl_build_inputs.read_text(encoding="utf-8"))
     production = json.loads(args.production_build_inputs.read_text(encoding="utf-8"))
     config_text = args.spl_config.read_text(encoding="utf-8")
     input_report = validate_spl_inputs(
-        raw, audit, diagnostic, production, config_text, source_primary)
+        raw, spl_elf, spl_map, audit, diagnostic, production, config_text, source_primary)
 
     # The SPL's native raw header describes 48 KiB. The BootROM primary slot is
     # 128 KiB in this pinned image generation; pad and re-seal that same eGON
@@ -245,6 +259,9 @@ def build(args: argparse.Namespace) -> dict:
     if not compare_outside_primary(args.source_disk, output):
         raise ValueError("output image differs from source outside the single LBA16 write range")
 
+    output_primary = assembler.read_at(output, PRIMARY_LBA * SECTOR, PRIMARY_BYTES)
+    if output_primary != padded:
+        raise ValueError("output LBA16 bytes do not match the padded diagnostic eGON")
     output_report = verifier.verify(output)
     if output_report["failures"] or not output_report["usable_as_source"]:
         raise ValueError("output image failed post-build GPT/Boot0/firmware/BOL4 verification")
@@ -307,6 +324,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-disk", type=pathlib.Path, required=True)
     parser.add_argument("--spl-raw", type=pathlib.Path, required=True)
+    parser.add_argument("--spl-elf", type=pathlib.Path, required=True)
+    parser.add_argument("--spl-map", type=pathlib.Path, required=True)
     parser.add_argument("--spl-audit", type=pathlib.Path, required=True)
     parser.add_argument("--spl-build-inputs", type=pathlib.Path, required=True)
     parser.add_argument("--production-build-inputs", type=pathlib.Path, required=True)
