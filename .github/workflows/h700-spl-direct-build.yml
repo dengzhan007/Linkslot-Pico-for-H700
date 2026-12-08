@@ -231,11 +231,7 @@ jobs:
           set -euo pipefail
           elf=/work/spl-direct/u-boot-2026.10/spl/u-boot-spl
           python3 tools/audit-h700-spl-cpu-startup.py --self-test
-          python3 tools/audit-h700-spl-cpu-startup.py \
-            --elf "$elf" \\
-            --config /work/spl-direct/spl.config \\
-            --objdump llvm-objdump \\
-            --json-out /work/spl-direct/cpu-startup-audit.json
+          python3 tools/audit-h700-spl-cpu-startup.py --elf "$elf" --config /work/spl-direct/spl.config --objdump llvm-objdump --json-out /work/spl-direct/cpu-startup-audit.json
 
       - name: Emit the binding manifest
         if: always()
