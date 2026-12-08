@@ -47,7 +47,7 @@ def make_tree(root: Path) -> Path:
 
 
 def run_patcher(uboot: Path, *extra: str) -> None:
-    subprocess.run(
+    result = subprocess.run(
         [
             sys.executable,
             str(PATCHER),
@@ -57,10 +57,15 @@ def run_patcher(uboot: Path, *extra: str) -> None:
             str(ROOT),
             *extra,
         ],
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
     )
+    if result.returncode:
+        raise AssertionError(
+            "patcher failed (%d) with %r\nstdout:\n%s\nstderr:\n%s"
+            % (result.returncode, extra, result.stdout, result.stderr)
+        )
 
 
 def main() -> int:
