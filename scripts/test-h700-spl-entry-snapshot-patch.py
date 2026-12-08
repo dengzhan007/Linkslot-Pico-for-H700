@@ -127,7 +127,7 @@ def main() -> int:
         assert halt_source.count("#define BASEOS_ENTRY_SNAPSHOT_HALT 1") == 1
         assert halt_source.index("baseos_checkpoint(card, 31);") < halt_source.index(halt_block)
         assert halt_source.index(halt_block) < halt_source.index("u8 *package")
-        assert halt_source.index("#endif\n    return -1;") > halt_source.index("u8 *package")
+        assert halt_source.index("    return -1;\n#endif\n}") > halt_source.index("u8 *package")
         print("PASS: default stays unchanged; opt-in logger and EL3 halt patches are ordered and idempotent")
     return 0
 
