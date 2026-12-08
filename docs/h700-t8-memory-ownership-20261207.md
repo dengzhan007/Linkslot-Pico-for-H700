@@ -76,7 +76,7 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 
 同一 artifact 中的 `h700-early-led-layout` 是另一个 host-only early-MMU/PIO diagnostic profile，不是上述候选：`_end=0x4a00c024`；stack 为 `[0x4a004000,0x4a006000)`；16 KiB translation table 为 `[0x4a008000,0x4a00c000)`，从 32 KiB slot 末端开始并超出 slot。它必须保持 `deployable=false`，不能当作 32 KiB BL33 image。
 
-stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；checker 只验证几何/哈希元数据完整性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。
+stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；checker 验证几何关系、SHA 元数据格式/存在性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。artifact 的实际 SHA256SUMS 已在本轮下载后独立校验通过；CI checker 本身不下载 artifact。
 
 ## 5. 仍未闭合
 
