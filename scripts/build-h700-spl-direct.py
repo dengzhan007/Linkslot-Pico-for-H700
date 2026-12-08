@@ -367,10 +367,11 @@ def emit_build_inputs(package, boot0, out, argv, started):
     source = (out / "u-boot-2026.10/arch/arm/mach-sunxi"
               / "baseos_vendor_handoff.c")
     source_text = source.read_text(errors="replace") if source.exists() else ""
-    source_fnv_proof = bool(
-        re.search(r"static\\s+u32\\s+fnv\\s*\\(", source_text)
+    source_fnv_proof = (
+        "static u32 fnv(" in source_text
         and "16777619u" in source_text
-        and re.search(r"fnv\\s*\\(\\s*package\\s*,[^)]*\\)\\s*!=\\s*BASEOS_TOC_FNV", source_text))
+        and "fnv(package," in source_text
+        and "!= BASEOS_TOC_FNV" in source_text)
     direct_match = fnv in compared_values
     inverse_match = preimage in compared_values
     match = direct_match or (
