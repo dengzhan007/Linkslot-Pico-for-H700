@@ -10,9 +10,11 @@ Primary evidence:
 - v2 snapshot UART report: [reports/h700-v2-first-boot-uart-20261208-230108.md](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/h700-v2-first-boot-uart-20261208-230108.md). Snapshot diagnostic ELF SHA-256 `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`; raw SPL SHA-256 `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`.
 - Build definition: [h700-spl-direct-build.yml](../.github/workflows/h700-spl-direct-build.yml), [build-h700-spl-direct.py](../scripts/build-h700-spl-direct.py), [patch-h700-spl-direct.py](../scripts/patch-h700-spl-direct.py), and [direct entry audit](h700-direct-spl-entry-cache-state-audit-20261208.md).
 
-## Route identity: do not mix the stock fallback with the active direct path
+## Route identity: deployed native-boot chain vs Linkslot direct-SPL candidate
 
 On normal cold boot, the 128 KiB BaseOS outer capsule's A32 selector chooses the SPL2/native-SPL component at VMA `0x20000`; the 64 KiB inner stock eGON Boot0 is the resume/recovery fallback. The exact BROM lookup LBA is not established. The deployed BaseOS active chain uses `native-boot.c` and proceeds through vendor BL31 to its AArch32 loader. The Linkslot direct-SPL candidate audited below is a separate replacement path based on `vendor-handoff.c`; it is not the currently deployed native-boot chain.
+
+**Deployed device chain:** Boot ROM → 128 KiB BaseOS outer capsule → normal-cold selected SPL2/native SPL (`native-boot.c`) → vendor BL31 → AArch32 loader → BOL4/Linux kernel. The 64 KiB inner stock eGON Boot0 is the resume/recovery fallback. See the [active-loader provenance report](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-active-loader-provenance.md). This deployed chain is not the candidate path whose EL3→AArch32 contract is audited below.
 
 The candidate direct-SPL build workflow (host-only; not the deployed native-boot path):
 1. Checks out BaseOS-MultiFrontend commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
@@ -23,12 +25,14 @@ The candidate direct-SPL build workflow (host-only; not the deployed native-boot
 
 The SPL2 VMA correction applies to the outer selector's normal-cold-boot SPL2 component at VMA `0x20000`; it is not a fallback correction. It fixes that component's host audit address but does not establish the candidate direct-SPL handoff state or the deployed `native-boot.c` register state.
 
-## Instruction-ordered state table
+## Instruction-ordered state table — candidate direct-SPL path
+
+The following rows describe the v2 diagnostic candidate up to checkpoint31 and the host-built production candidate from checkpoint31 through direct ERET. They do not describe the deployed `native-boot.c` chain.
 
 | Phase | Operation / state writer | Evidence and value | Confidence / limit |
 |---|---|---|---|
-| BROM → outer capsule | Boot ROM loads the deployed 128 KiB BaseOS capsule; A32 outer selector chooses native A64 SPL | RG34XX active-loader provenance: deployed capsule byte identity and live `baseos,*` markers | Active route is established. Exact BROM lookup LBA and full CPU register state at capsule entry remain unknown. |
-| Native SPL entry | SPL checks `CurrentEL == EL3` and the expected handoff record selector | Pinned BaseOS `vendor-handoff.c`; exact build source is captured by the direct-SPL workflow | EL3 execution is source-checked; complete inherited EL3/EL1 register state from outer capsule is not recorded. |
+| v2 diagnostic image entry | Dedicated test image places diagnostic eGON at LBA16, BOSP at LBA `0x56000`, and stock Boot0 restore source at LBA `0x56001` | v2 test-image report and packager manifest | This is a one-off candidate diagnostic image on a separate test TF, not the deployed 128 KiB BaseOS outer-capsule path. |
+| Candidate SPL entry | Candidate SPL checks `CurrentEL == EL3` and the expected handoff record selector | Pinned BaseOS `vendor-handoff.c`; exact source path is captured by the direct-SPL workflow | Candidate EL3 execution is source-checked; inherited EL3/EL1 state at entry is not fully recorded. |
 | SPL early setup / DRAM | Board init, DRAM training, MMC and TOC work | v2 snapshot was inserted immediately after `baseos_checkpoint(card, 31)`, after `sunxi_board_init()` | Actual DRAM training success is independently observed on RG34XX. This is not a memory-owner or cache-coherency proof. |
 | Checkpoint 31 snapshot | Diagnostic variant reads `SCTLR_EL1`, `TTBR0_EL1`, `TTBR1_EL1`, `TCR_EL1`, `MAIR_EL1` | `SCTLR_EL1=0x00c50838`, `TCR_EL1=0`; M/C/I bits are all clear | Directly observed at this diagnostic checkpoint. TTBR values are not active translation roots while SCTLR.M=0; MAIR alone proves no mapping. |
 | TOC package / shim staging | Direct branch reads the package and copies only the `u-boot` item to `0x4a000000`; non-`u-boot` items are skipped before memcpy | `patch-h700-spl-direct.py`; final SPL audit and binding manifest | Exact direct branch is host-audited. The vendor monitor copy and vendor monitor handoff are bypassed. |
