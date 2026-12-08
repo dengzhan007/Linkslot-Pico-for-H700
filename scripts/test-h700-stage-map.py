@@ -153,6 +153,12 @@ def main():
             stage["kind"] = "anchor"
     expect("an anchor must not claim an extent",
            run(anchor_extent).returncode == 3)
+    profile_mismatch = json.loads(json.dumps(base))
+    for stage in profile_mismatch["stages"]:
+        if stage["name"] == "monitor-slot":
+            stage["active_in_direct_spl"] = True
+    expect("vendor-handoff monitor range is inactive in direct-SPL",
+           run(profile_mismatch).returncode == 3)
     if failures:
         print("FAILED: %s" % ", ".join(failures))
         return 1
