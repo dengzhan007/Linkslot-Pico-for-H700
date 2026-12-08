@@ -592,7 +592,9 @@ def emit_build_inputs(package, boot0, out, argv, started):
 
                         pass_dump_dir = out / "tree-passes"
                         pass_dump_summary = []
-                        for pass_path in sorted(out.rglob("*.t.*")):
+                        for pass_path in sorted(out.rglob("*")):
+                            if not pass_path.is_file() or not re.search(r"\\.\\d+t\\.", pass_path.name):
+                                continue
                             if pass_dump_dir in pass_path.parents:
                                 continue
                             pass_text = pass_path.read_text(errors="replace")
