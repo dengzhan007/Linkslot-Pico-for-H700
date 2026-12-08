@@ -104,3 +104,22 @@ Sources:
 - [sunxi-sysinfo-user.h](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/drivers/char/sunxi-sysinfo/sunxi-sysinfo-user.h)
 - [sunxi-sysinfo.c](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/drivers/char/sunxi-sysinfo/sunxi-sysinfo.c)
 - [sunxi-smc.c](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/drivers/char/sunxi-sysinfo/sunxi-smc.c)
+
+## Exact-device interface availability check
+
+The uploaded 2026-11-27 kernel provenance confirms `CONFIG_NVMEM_SUN50I_SID=y`, which explains the `sunxi-sid0` NVMEM provider. It does not contain a positive record for `CONFIG_SUNXI_SYS_INFO` or `/dev/sunxi_soc_info`; the collector did not inventory that misc node. Thus the ioctl interface is validated in the public H700-family source, but its presence in the exact stock RG34XX kernel is not yet established.
+
+A single bounded runtime command can both check availability and, only if both the character device and Python 3 exist, invoke ioctl 0x00:
+
+```sh
+if [ -c /dev/sunxi_soc_info ] && command -v python3 >/dev/null 2>&1; then
+  python3 -c 'import os,fcntl; f=os.open("/dev/sunxi_soc_info",os.O_RDONLY); print("SUNXI_SECURE_ATTR="+str(fcntl.ioctl(f,0))); os.close(f)'
+elif [ ! -c /dev/sunxi_soc_info ]; then
+  echo SUNXI_SOC_INFO_NODE_NOT_FOUND
+else
+  echo PYTHON3_NOT_FOUND
+fi
+```
+
+This performs no operation if the node or interpreter is absent. If invoked, ioctl 0x00 is the one read-only status operation described above; no other ioctl or sysfs aggregate is accessed. A nonzero ioctl error is not a status value and must be reported as an error, not interpreted as secure/normal.
+
