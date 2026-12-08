@@ -136,7 +136,7 @@ def compared_constants(disasm):
                 continue
             shift = 0
             if len(parts) >= 3:
-                shift_match = re.search(r"lsl\\s*#?(\\d+)", parts[2], re.IGNORECASE)
+                shift_match = re.search(r"lsl\s*#?(\d+)", parts[2], re.IGNORECASE)
                 if shift_match:
                     shift = int(shift_match.group(1))
             if mnemonic == "movk":
