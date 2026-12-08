@@ -183,3 +183,27 @@ stage map v7 的 `runtime_layout` 固定旧 minimal-LK reference provenance，`p
 
 Run #122 + pinned U-Boot v2026.10 source 已闭合 early GD/malloc 与 relocated GD/malloc 的精确区间；Boot0 saved-state 与 early malloc-f 的 0x48-byte overlap 是 transfer 前后顺序复用；post-DRAM malloc pool结束于 0x4fe00000，与 0x50000000 second-stage 之间有 2 MiB gap。两个 stack-top anchor 的 extent 仍 unknown，尤其 relocated stack 向下增长朝向 BL33 / TOC package，因此不批准这些区间的排他 owner。见 [H700 SPL runtime memory map](h700-spl-runtime-memory-20261208.md)。
 
+
+## 2026-12-08 P1 第 6 部分：将 BL31 secure-map 线索从 direct-SPL 活动阻断中剥离
+
+### 当前候选实际走哪条路径
+
+- config/h700-stage-map.json v7 明确标记：toc-package、bl33-slot 为 direct-SPL active；monitor-slot（0x48000000）、dtbo-slot、dtb-slot 均为 active_in_direct_spl=false / profile=vendor-handoff。
+- scripts/patch-h700-spl-direct.py 对 TOC item 保留名称识别，但在 direct 分支只复制 u-boot item，非 u-boot item 在 memcpy 前跳过；找到该 item 后直接调用 EL3→AArch32 handoff，不进入 vendor monitor/RVBAR/RMR 分支。docs/h700-t8-memory-ownership-20261207.md 已记录最终 ELF 对应的 SPL-side last-use 与活动范围。
+- 因此，Knulli boot-package DTB 的 secure.dram_region_mbytes=<0x50> 属性属于 vendor monitor/DTB handoff 配置；当前 direct-SPL 候选不复制 DTB，也不执行 BL31 parser。此前追踪 plat/sun50iw9p1/bl31_sunxi_setup.c 的 SEC mem addr/size 日志路径仍是 stock/vendor handoff 取证，不是当前 direct-SPL 必须等待的阻断项。
+- 同理，stock Linux memblock 的 [0x48000000,0x49000000) 16 MiB 是 vendor BL31 reservation 证据，不自动成为 direct-SPL 活动范围；也不能因 direct 路径跳过 monitor 就把它认定为可分配内存。
+- 之前检索到的通用 Allwinner boot0_main.c 的 monitor_base 分支属于不同 Boot0/package lineage，不能覆盖 RG34XX 精确 outer Boot0/SPL2 证据，后续不再拿它推断 RG34XX 实际启动路径。
+
+### direct-SPL 真正需要闭合的安全问题
+
+1. SPL2/Boot0 交接时的 DRAM/security-controller 状态；特别是直启路径没有执行 vendor BL31 peripheral security setup，不能假设 generic TF-A 的 SPC/CCU/R_PRCM/DMA NS 配置已经发生。
+2. EL3→AArch32 EL1 的继承 SCTLR/translation/cache 状态。最终 SPL ERET stub 不设置 SCTLR/TTBR/TCR/MAIR；active P4 shim 先访问 UART，再清 M/C，故首次 MMIO 仍依赖继承态。
+3. CPU1–CPU3 在 SPL2/direct handoff 与 payload 生命周期内的 reset/power/parking 状态；当前 SPL 未启用 secondary startup，但不能证明它们已停住。
+4. 活动 DRAM actor 的生命周期与排他性：SPL2 low-memory window、TOC staging [0x42e00000,0x42f40000)、BL33 slot [0x4a000000,0x4a008000)、second-stage [0x50000000,0x50200000)；以及 Boot0/secure-world/DMA/IOMMU/DE/VE 等其他潜在访问者。
+5. 2 MiB second-stage window 与 4 MiB 产品目标的分块/扩窗策略，必须在上述 owner 和 cache 属性闭合后设计。
+
+### 任务优先级调整
+
+- 停止把 H700 BL31 的 dram_region_mbytes parser 和 SEC mem 串口输出作为当前 direct-SPL 的首要 blocker；它们只在保留 vendor-handoff fallback 或研究 stock path 时重新打开。
+- 当前下一步是继续 host-only 审计 Boot0→SPL2 的安全状态传递、direct-SPL 入口 cache/MMU 合同，以及活动四个 DRAM 区间的 writer/reader/lifetime；必要时准备 pre-ERET CPU0 快照，但不改活动镜像、不读写设备。
+- 本轮未执行任何设备读取/写入、MMIO 探测、payload 执行或写卡。实机读取只在上述静态工作到达证据边界时通知用户。
