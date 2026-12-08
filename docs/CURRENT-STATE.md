@@ -1,15 +1,14 @@
 # 当前状态（唯一事实源）
 
-**更新：** 2026-12-07 22:40 (+08)  
-**工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）  
-**当前 HEAD：** `78a601bc`（T9 续查结束；local == origin）  
-**最新代码/契约证据：** T1 `47821641452` @ `1c3e0de9`；T2 `47822337377` @ `70f0f9f1`；T3 `47823346990` @ `cb1a7244`；T4 `47824669578` @ `637997b3`；T5 `47826297546` @ `0ed5720`；T6 `47827054740` @ `98a78e6f`；T8 `47830920575` @ `bd7d41ef`；T9 `47841436019` @ `f67f267a`  
-**HEAD-close CI：** 各 workflow 最近一次均 success；docs-only 提交不产生固件 CI 运行  
-**⚠ 未闭合缺陷（下一位优先）：** SPL 的 `baseos_vendor_handoff.o` 实际比较常量是 `0x787689ec`，而包 `toc-project.bin` 的 FNV 是 `0x8e9b1e84`。builder 已于 2026-12-08 加入 fail-closed 断言：从对象反汇编取出实际比较常量，与包 FNV 不等即构建失败，不再以 warning 放行；因此这条缺陷现在会显式中断构建，而不是带进硅片。根因（多条 `-D` 或陈旧 `.o`）仍未定位，CI 预期变红。证据见 [handoff-2026-12-07-t9.md](handoff-2026-12-07-t9.md)。  
+**更新：** 2026-12-08
+**工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
+**最新代码基线：** `61024fad767f042af5827bfd508531f713caf2a4`（stage-map v5 checker；其后文档同步不改变代码结论）
+**已完成定向 CI：** H700 P3 boot contract #21 / run `47965707433` @ `a98d7a96` success；H700 boot audit tools #2693 / run `47965673372` @ `a50e42e3` success。
+**T9 未闭合：** H700 direct SPL build audit #62 / run `47964328565` @ `c3c47826` 在 direct-handoff SPL build 步骤 fail-closed；对象比较常量 `0x787689ec` 与包 FNV `0x8e9b1e84` 不一致。最新诊断已加入展开宏与中间汇编输出，但根因仍未定位；不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
-## 0. 当前快照（2026-12-07）
+## 0. 当前快照（2026-12-08）
 
 **已闭合的 host / ELF / CI 子项**
 
@@ -20,11 +19,11 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 `00436b7f` 触发的 5 个 workflow 均 success；当前 HEAD `1c2a2b8d` 为 docs-only，未触发 CI。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；本轮 T8 P3 contract #21 / run `47965707433` @ `a98d7a96` success，boot audit tools #2693 / run `47965673372` @ `a50e42e3` success。T9 direct SPL build #62 / run `47964328565` @ `c3c47826` 因 FNV mismatch fail-closed。
 
 **仍未闭合的 A-blockers / A-risk**
 
-- **A-blocker：** BL33 32 KiB slot、Boot0 runtime、SPL2/SPL、TOC staging、second-stage 与 descriptor 的地址范围、owner、lifetime、cacheability、permissions 未闭合；`boot0-code` runtime range unknown。
+- **A-blocker：** T8 已从 outer-selector 静态审计确定 outer Boot0 `[0x20000,0x40000)`、临时 trampoline `[0x50000,0x50044)`、saved-state `[0x52000,0x52048)`，以及 inner Boot0 / SPL2 二选一覆盖 `0x20000` 的运行区间；file offset 与 VMA 已分离。仍未闭合：BL33 32 KiB extent 排他 owner、monitor/DTBO/DTB extent、project direct-SPL writer、TOC/second-stage/descriptor 生命周期及全表 cacheability/permissions。
 - **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
 - **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
 - **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
@@ -63,7 +62,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：P0/P0a host/ELF 子项有证据；T1 MMC read-path 静态 trace、T2 manifest v2、T4 recovery host fault-injection 已闭合各自范围；T3 4 MiB window 明确 blocked；memory owner、durable recovery 与重复启动仍未闭合 |
+| **A** | 最小、可诊断的 LK 入口与可重复交接 | **进行中**：P0/P0a 与 T1–T7 各自 host/static 范围有证据；T8 已纠正 Boot0/SPL2 runtime address map，但 memory owner/属性、T3 4 MiB window、durable recovery 与重复启动仍未闭合 |
 | **B** | H700 平台运行时：timer/GIC、heap/newlib、console、SD/VFS、输入/显示/音频/RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot 产品、GB/GBC/GBA 核心、存档/同步、MOD、LAN 管理与发行 | **未开始** |
 
