@@ -1,0 +1,69 @@
+# H700 direct-SPL state-transfer timeline: outer capsule to first BL33 access (2026-12-09)
+
+## Scope and evidence identity
+
+Host-only reconciliation of the exact direct-SPL build path, the v2 post-DRAM EL1 snapshot, and the bound P4 shim. No device access, card write, MMIO, firmware operation, or payload execution occurred in this review.
+
+Primary evidence:
+- Direct SPL build audit #125 / run `47990149265` @ `65252e93563577a2706b84fb4a2cba3386191d59`; final SPL ELF SHA-256 `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`.
+- P4 shim ELF SHA-256 `9f14b38642637cd05e3076fd0279c63f37ae7be6a4fbfb56026a84ea130b1b97`; raw shim SHA-256 `09005266af05bd83dba083cafe72f58f53c289ac051c593dc3e1b644a1dbc5c1`. The #125 binding manifest binds this shim to the SPL build.
+- v2 snapshot UART report: [reports/h700-v2-first-boot-uart-20261208-230108.md](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/h700-v2-first-boot-uart-20261208-230108.md). Snapshot diagnostic ELF SHA-256 `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`; raw SPL SHA-256 `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`.
+- Build definition: [h700-spl-direct-build.yml](../.github/workflows/h700-spl-direct-build.yml), [build-h700-spl-direct.py](../scripts/build-h700-spl-direct.py), [patch-h700-spl-direct.py](../scripts/patch-h700-spl-direct.py), and [direct entry audit](h700-direct-spl-entry-cache-state-audit-20261208.md).
+
+## Route identity: do not mix the stock fallback with the active direct path
+
+The active RG34XX outer capsule is the 128 KiB BaseOS capsule. Its A32 outer selector chooses the AArch64 native SPL path; the embedded 64 KiB stock eGON Boot0 is a fallback component. The exact BROM lookup sector is not established by the available evidence.
+
+The current project direct-SPL workflow:
+1. Checks out BaseOS-MultiFrontend commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
+2. Extracts the Boot0-primary capture from the reports branch and derives the 64 KiB post-header Boot0 parameter block.
+3. Replaces the TOC1 `u-boot` item with the project P4 shim.
+4. Patches BaseOS `experiments/h700-boot-speed/spl/vendor-handoff.c`, not the stock SPL2 fallback component and not the separate `native-boot.c` path.
+5. Builds and audits the final direct-SPL ELF.
+
+Consequently, the stock SPL2 VMA correction is a valid fallback-audit fix, but it does not by itself describe the active direct-SPL execution path.
+
+## Instruction-ordered state table
+
+| Phase | Operation / state writer | Evidence and value | Confidence / limit |
+|---|---|---|---|
+| BROM → outer capsule | Boot ROM loads the deployed 128 KiB BaseOS capsule; A32 outer selector chooses native A64 SPL | RG34XX active-loader provenance: deployed capsule byte identity and live `baseos,*` markers | Active route is established. Exact BROM lookup LBA and full CPU register state at capsule entry remain unknown. |
+| Native SPL entry | SPL checks `CurrentEL == EL3` and the expected handoff record selector | Pinned BaseOS `vendor-handoff.c`; exact build source is captured by the direct-SPL workflow | EL3 execution is source-checked; complete inherited EL3/EL1 register state from outer capsule is not recorded. |
+| SPL early setup / DRAM | Board init, DRAM training, MMC and TOC work | v2 snapshot was inserted immediately after `baseos_checkpoint(card, 31)`, after `sunxi_board_init()` | Actual DRAM training success is independently observed on RG34XX. This is not a memory-owner or cache-coherency proof. |
+| Checkpoint 31 snapshot | Diagnostic variant reads `SCTLR_EL1`, `TTBR0_EL1`, `TTBR1_EL1`, `TCR_EL1`, `MAIR_EL1` | `SCTLR_EL1=0x00c50838`, `TCR_EL1=0`; M/C/I bits are all clear | Directly observed at this diagnostic checkpoint. TTBR values are not active translation roots while SCTLR.M=0; MAIR alone proves no mapping. |
+| TOC package / shim staging | Direct branch reads the package and copies only the `u-boot` item to `0x4a000000`; non-`u-boot` items are skipped before memcpy | `patch-h700-spl-direct.py`; final SPL audit and binding manifest | Exact direct branch is host-audited. The vendor monitor copy and vendor monitor handoff are bypassed. |
+| Direct handoff preparation | Writes watchdog strobe `0x14af` to `0x030090b0`, then calls `baseos_direct_handoff(0x4a000000, 0x4a001000)` | Direct patcher insertion in the `found & 1` success branch | Watchdog operation is independent of cache/MMU state; it does not establish reset cause or memory ownership. |
+| EL3 → AArch32 ERET | `VBAR_EL1=x1`; `SCR_EL3=0x31`; `SPSR_EL3=0x1d3`; `ELR_EL3=x0`; `DSB SY; ISB; ERET` | Exact `h700_a32_entry.S` and final SPL ELF | Explicitly sets vector base, Non-secure AArch32 return state and entry. Does not program `SCTLR_EL1`, TTBR, TCR, MAIR, or perform cache/TLB maintenance. |
+| First P4 instruction / UART | At `0x4a001024`, reads UART0 status `0x0500007c`; at `0x4a001034`, writes marker `E` | Bound P4 shim ELF | These MMIO operations precede the shim's SCTLR read/normalisation. UART access therefore still depends on inherited state and Non-secure peripheral permission. |
+| P4 SCTLR normalisation | Reads SCTLR, clears M/C with mask `#5`, writes it back, executes ISB | Bound P4 shim ELF, PCs `0x4a00103c–0x4a001048` | Happens after first UART access. Does not clean/invalidate caches, clear I, install mappings, or establish memory ownership. |
+
+## Important refinement from the v2 snapshot
+
+The previous cache/MMU audit correctly stated that the v2 snapshot was not sampled at the ERET instruction itself. This review adds a narrower, useful correlation:
+
+- The snapshot-halt patch places the logger immediately after checkpoint 31, after DRAM initialisation and before the TOC package read.
+- The direct production build uses the same BaseOS `vendor-handoff.c` source path and same pre-checkpoint-31 setup.
+- The exact direct-SPL final ELF audit reports no reads or writes of `SCTLR`, `TTBR0/1`, `TCR`, or `MAIR`, and no `DC`, `IC`, `TLBI`, or CP15 c7 cache-maintenance instructions anywhere in that ELF.
+- The EL3→AArch32 stub itself only writes `VBAR_EL1`, `SCR_EL3`, `SPSR_EL3`, and `ELR_EL3`.
+
+Therefore, **there is no statically identified direct-SPL instruction between checkpoint 31 and ERET that changes the sampled EL1 translation/cache control registers or performs cache maintenance**. The v2 values are consequently a high-confidence same-path baseline for the direct-SPL candidate, conditional on the two builds sharing the audited source/configuration and no asynchronous exception/firmware actor changing the state. This is stronger than treating the snapshot as unrelated, but it is still not an instruction-boundary silicon measurement immediately before ERET or at the first AArch32 instruction.
+
+This refinement does not prove that the first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`.
+
+## Cache implementation separation
+
+Do not import cache behaviour from the separate BaseOS `native-boot.c` path. The current direct-SPL build driver copies and patches `vendor-handoff.c`; it does not select the separate native-loader integration that copies `native-cache.c` / `native-cache-off.S`. The exact direct SPL ELF independently confirms the absence of cache-control and cache-maintenance instructions. Therefore the `baseos_native_cache_off()` routine found in the other BaseOS path is not evidence of cache clean/disable on this direct-SPL path.
+
+## Security and permission boundary
+
+The handoff sets `SCR_EL3.NS=1` and returns to Non-secure AArch32 EL1, but the current direct-SPL path bypasses the vendor monitor's SPC/CCU/R_PRCM/DMA security setup. The observed `SUNXI_SECURE_ATTR=0` ioctl result means the driver reports Secure Boot is not enabled; it does not prove UART0/SDMMC decode-port attribution or DRAM security permissions. No vendor security-register writes are approved.
+
+## Updated assessment
+
+- **EL1 control baseline:** observed at post-DRAM checkpoint 31; statically no later EL1 control-register writes found through the direct handoff. Confidence: high, not an exact ERET-boundary sample.
+- **First UART safety:** still unknown because the first MMIO occurs before P4 normalisation and Non-secure peripheral permission is not proven.
+- **Cache coherence / dirty lines / memory attributes:** still incomplete; no cache maintenance is present in the direct-SPL path, and no physical DRAM owner contract follows from the register snapshot.
+- **CPU1–CPU3, secure attribution, IOMMU/DMA and other bus masters:** independent unknowns; unchanged.
+- **P1 / memory approval:** remains blocked. No payload, allocator, 4 MiB expansion, DMA, firmware write, or additional hardware test is approved by this analysis.
+
+No new hardware observation is required for this source/ELF correlation. A future exact ERET-boundary snapshot would only be justified if it resolves a specific remaining question that cannot be established statically, and would require a separate diagnostic-image review and authorization.
