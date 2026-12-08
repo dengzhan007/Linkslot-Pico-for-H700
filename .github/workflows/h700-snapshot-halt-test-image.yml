@@ -31,6 +31,8 @@ jobs:
     env:
       SOURCE_RUN_ID: ${{ github.event.workflow_run.id || '48053836340' }}
       BASEOS_ARTIFACT_ID: "14609459432"
+      SNAPSHOT_ARTIFACT_ID: "16163179915"
+      PRODUCTION_ARTIFACT_ID: "16163414061"
       BASEOS_READ_TOKEN: ${{ secrets.BASEOS_READ_TOKEN }}
       WORK_DIR: /tmp/h700-snapshot-halt
     steps:
@@ -67,14 +69,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p $WORK_DIR/snapshot $WORK_DIR/production
-          gh run download "$SOURCE_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name h700-spl-entry-snapshot-diagnostic \
-            --dir $WORK_DIR/snapshot
-          gh run download "$SOURCE_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name h700-spl-direct-audit \
-            --dir $WORK_DIR/production
+          curl -fL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$SNAPSHOT_ARTIFACT_ID/zip" \
+            -o $WORK_DIR/snapshot-artifact.zip
+          curl -fL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$PRODUCTION_ARTIFACT_ID/zip" \
+            -o $WORK_DIR/production-artifact.zip
+          unzip -q $WORK_DIR/snapshot-artifact.zip -d $WORK_DIR/snapshot
+          unzip -q $WORK_DIR/production-artifact.zip -d $WORK_DIR/production
           test -s $WORK_DIR/snapshot/spl.bin
           test -s $WORK_DIR/snapshot/entry-snapshot-diagnostic.json
           test -s $WORK_DIR/snapshot/build-inputs.json
