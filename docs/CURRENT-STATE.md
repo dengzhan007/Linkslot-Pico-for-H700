@@ -422,3 +422,11 @@ The matching Allwinner Linux source includes `CHECK_SOC_SECURE_ATTR=0x00` on mis
 The user executed the bounded `/dev/sunxi_soc_info` ioctl probe successfully: `SUNXI_SECURE_ATTR=0`, `SUNXI_SECURE_ATTR_ERRNO=0`, `SUNXI_SECURE_ATTR_ERRSTR=Success`, `exit=0`. The node and ioctl are present. Per the audited H700-family driver convention, this means the device reports **normal / not Secure Boot**. The earlier “secure status UNKNOWN” statements above are superseded for this one field only.
 
 This does not establish SPC/CCU/R_PRCM peripheral attribution, DMA/IOMMU permissions, DRAM security attribution, or secondary-core state. Direct-SPL peripheral access and P1 memory ownership/cacheability remain unqualified; no broad security writes or payload expansion are authorized by this observation. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
+
+
+## 2026-12-08 snapshot-halt 首测根因与 v2 镜像
+
+- 首测镜像 `5faee4af...` 只替换 LBA16，却漏掉 pinned `early-mmc.c` 必需的 p4+24 MiB 引导数据：LBA `0x56000` 的 BOSP 初始记录和 LBA `0x56001` 的 64 KiB stock Boot0。两处在首测镜像中均为全 `0xFF`。最终 ELF 在读取/校验 BOSP 后失败即进入永久 WFI，因此没有机会执行 DRAM 初始化、checkpoint 30/31 或 EL1 快照；这不是 DRAM 训练失败的证据。两条 SPL banner 间隔约 16.7 s 与 early watchdog + WFI 失败循环导致重复启动相符，但 reset cause 未直接采集。
+- 已修复 snapshot-halt packager：构造与上游 `verify-early-mmc.py` 相同的 BOSP v1/mode2/stage10 one-shot restore-primary 记录；从源镜像嵌入区域提取并验证 Boot0 SHA/FNV；写入范围明确为 LBA16、LBA `0x56000`、LBA `0x56001`，其余字节必须保持一致。运行时会在测试卡 LBA `0x56000` 写入 checkpoint，并在进入 vendor handoff 前将原厂 Boot0 恢复到 LBA16、逐扇区读回。这是有条件的一次性恢复路径，不是无写入诊断。
+- v2 CI [run 48075457659](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48075457659) 成功，artifact `16173912370`。镜像 SHA-256：`97b8c37baa8482a33ff2ed9ddf2b18161640df0cbc98e0805770d651c1cbcdeb`；压缩包 SHA-256：`2f745878e98b82263b00e9af2d09c2b695895527929fb3447ca59780fbf957c5`。已独立解包核对镜像哈希、BOSP 字段/FNV、Boot0 内容及三个写入区域。
+- v2 尚未写卡、未上电、未做硅片资格化。它是新镜像，必须单独授权后才能用于独立可替换 test TF；不要重启旧镜像。原系统 TF 保持 untouched。P1 内存/cache/MMU/CPU/secure-world/DMA 闸门继续关闭。详见 [snapshot-halt bootstrap root-cause report](journal/2026-12-08-snapshot-halt-bootstrap-root-cause.md)。
