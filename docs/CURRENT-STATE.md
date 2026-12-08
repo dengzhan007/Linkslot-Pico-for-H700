@@ -430,3 +430,18 @@ This does not establish SPC/CCU/R_PRCM peripheral attribution, DMA/IOMMU permiss
 - 已修复 snapshot-halt packager：构造与上游 `verify-early-mmc.py` 相同的 BOSP v1/mode2/stage10 one-shot restore-primary 记录；从源镜像嵌入区域提取并验证 Boot0 SHA/FNV；写入范围明确为 LBA16、LBA `0x56000`、LBA `0x56001`，其余字节必须保持一致。运行时会在测试卡 LBA `0x56000` 写入 checkpoint，并在进入 vendor handoff 前将原厂 Boot0 恢复到 LBA16、逐扇区读回。这是有条件的一次性恢复路径，不是无写入诊断。
 - v2 CI [run 48075457659](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48075457659) 成功，artifact `16173912370`。镜像 SHA-256：`97b8c37baa8482a33ff2ed9ddf2b18161640df0cbc98e0805770d651c1cbcdeb`；压缩包 SHA-256：`2f745878e98b82263b00e9af2d09c2b695895527929fb3447ca59780fbf957c5`。已独立解包核对镜像哈希、BOSP 字段/FNV、Boot0 内容及三个写入区域。
 - v2 尚未写卡、未上电、未做硅片资格化。它是新镜像，必须单独授权后才能用于独立可替换 test TF；不要重启旧镜像。原系统 TF 保持 untouched。P1 内存/cache/MMU/CPU/secure-world/DMA 闸门继续关闭。详见 [snapshot-halt bootstrap root-cause report](journal/2026-12-08-snapshot-halt-bootstrap-root-cause.md)。
+
+
+## 2026-12-08 v2 snapshot-halt 首次实机结果（后续更正）
+
+本节 supersedes 本文件中此前“v2 尚未写卡、未上电”的历史状态描述；历史记录保留，不回写抹除。
+
+- 用户报告已上传至 reports 分支：`reports/h700-v2-first-boot-uart-20261208-230108.md`。原始 UTF-16 capture 与 base64 raw capture 分别在 commits `fb0aa7462555b2725a2169209ef8c9408d380788`、`e43666f4a0a206bb7ff0f65bee85693dd17c1a4f)。
+- 独立 test TF：Disk 3；镜像长度 1,498,415,104 bytes；镜像 SHA-256 与同长度范围物理回读 SHA-256 均为 `97b8c37baa8482a33ff2ed9ddf2b18161640df0cbc98e0805770d651c1cbcdeb`。卡容量更大，故这是镜像覆盖范围校验，不是整盘哈希。报告称写入后立即设只读，未重现 Windows FAT32 元数据漂移；automount disabled、Disk 3 read-only。
+- 2026-12-08 23:01 起，COM3 115200 8N1 采集 120 秒。出现 `DRAM: 1024 MiB` 和完整 `EL1ENTRY`：`SCTLR=0x00c50838 TTBR0=0xce7c620741105278 TTBR1=0xe564038165a4c270 TCR=0 MAIR=0x44e048e000098aa4`。
+- 按 SCTLR_EL1 位定义，M(bit0)=0、C(bit2)=0、I(bit12)=0；该快照时 EL1 stage-1 MMU、D-cache、I-cache enable 位均为 clear。TCR=0；TTBR0/1 虽有原始数值，但在 M=0 时不能作为 active translation roots。MAIR 原始值不证明有活动映射使用它。
+- 后续日志出现 vendor BOOT0、DRAM DST training success / Memtest Pass、LPDDR4 1 GiB / 672 MHz、MMC、boot-package、BL3-1，最后出现 `Booting Linux on physical CPU 0x0`。这是进入 Linux kernel boot path 的证据，不代表 Linux userspace 完成启动。BL3-1 的 TSP fast runtime service 两条 ERROR 原样记录，不能仅凭本次采集归因。
+- snapshot line 后出现 stock BOOT0，顺序与 diagnostic WFI 后由 early watchdog reset、再由已恢复的 stock Boot0 fallback 相容；但 UART 没有 reset-cause 读数，因此 watchdog reset 仍是待验证解释，不能宣称已直接证明。Snapshot 执行与后续 stock boot 输出均已观察到。
+- 详细记录：[v2 first-boot journal](journal/2026-12-08-snapshot-halt-v2-first-boot.md)；用户原始报告与日志见 reports 分支链接。
+- **下一步仅做 host-only**：从 v2 成功构建 artifact 中检查最终 SPL ELF/source，确认 snapshot logger 的终止指令、WFI 与 watchdog 行为，并核实 BOOT0 是否为预期 fallback。无需为了可由 ELF 回答的问题要求用户再次上机。
+- **P1 仍未关闭**：本次只采 CPU0 的 EL1 控制/translation registers；不证明物理 DRAM ownership、cache coherency 的整体安全、CPU1–CPU3、TrustZone/SPC、IOMMU、DMA 或其他 bus masters。保持 allocator、DMA、payload、BL33 执行及安全寄存器写入闸门关闭。
