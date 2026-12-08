@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Build a host-only RG34XX test-card image with the EL3 snapshot-halt SPL.
+"""Build a host-only, one-shot RG34XX snapshot-halt test-card image.
 
-Only LBA 16 (the 128 KiB primary eGON boot region) is replaced. The diagnostic
-SPL is padded to the same 128 KiB eGON extent and its length/checksum are
-recomputed. The secondary Boot0, GPT, p4 firmware, BOL4, TOC area and every
-other source-image byte must remain unchanged.
+The image contains three host-written regions: diagnostic primary eGON at
+LBA 16, the BOSP bootstrap/checkpoint record at LBA 0x56000, and the pinned
+stock Boot0 restore source at LBA 0x56001. At runtime the SPL checkpoints
+LBA 0x56000 and restores stock Boot0 to LBA 16 before entering the
+post-DRAM snapshot halt. All other source-image bytes remain unchanged.
 
-This creates a file only. It never opens a block device and never writes a TF
-card. The image is unqualified and must only be used on a separate,
-replaceable test TF after explicit test authorization.
+This creates a file only. It never opens a block device or writes a TF card.
+The image is unqualified and must only be used on a separate, replaceable
+test TF after explicit authorization for this exact image hash and its
+runtime test-card writes.
 """
 from __future__ import annotations
 
@@ -30,6 +32,10 @@ RAW_SPL_BYTES = 49_152
 EGON_CHECKSUM_MAGIC = 0x5F0A6C39
 EXPECTED_TEXT_BASE = 0x20060
 EXPECTED_BRANCH_TARGET = 0x60
+RESULT_LBA = 0x56000
+SOURCE_LBA = RESULT_LBA + 1
+BOOT0_BYTES = 0x10000
+BOSP_MAGIC = 0x50534F42
 
 
 def load_module(name: str, path: pathlib.Path):
@@ -43,6 +49,24 @@ def load_module(name: str, path: pathlib.Path):
 
 def sha_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def fnv1a32(data: bytes) -> int:
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
+def make_bootstrap_journal() -> bytes:
+    """Match verify-early-mmc.py's one-shot restore-primary handoff fixture."""
+    journal = bytearray(SECTOR)
+    struct.pack_into("<4I", journal, 0, BOSP_MAGIC, 1, 2, 10)
+    struct.pack_into("<I", journal, 44 * 4, 0)  # no separate DRAM-control trial
+    struct.pack_into("<I", journal, 45 * 4, PRIMARY_LBA)  # restore stock Boot0 to LBA 16
+    struct.pack_into("<I", journal, 47 * 4, 1)  # enter vendor handoff after restore
+    struct.pack_into("<I", journal, 508, fnv1a32(journal[:508]))
+    return bytes(journal)
 
 
 def require_regular_file(path: pathlib.Path, label: str) -> None:
@@ -110,9 +134,20 @@ def validate_spl_inputs(raw: bytes, spl_elf: bytes, audit: dict,
     if not diagnostic_package or diagnostic_package != production_package:
         raise ValueError("production and diagnostic builds do not share the same package SHA")
     boot0_sha = diagnostic.get("boot0", {}).get("sha256")
-    embedded_boot0_sha = sha_bytes(source_primary[0x1000:0x11000])
+    embedded_boot0 = source_primary[0x1000:0x11000]
+    embedded_boot0_sha = sha_bytes(embedded_boot0)
     if boot0_sha != embedded_boot0_sha:
         raise ValueError("SPL DRAM-parameter Boot0 does not match the source image's embedded Boot0")
+    if len(embedded_boot0) != BOOT0_BYTES or embedded_boot0[4:12] != b"eGON.BT0":
+        raise ValueError("embedded stock Boot0 restore source has an invalid eGON header")
+    boot0_fnv = fnv1a32(embedded_boot0)
+    expected_boot0_fnv = next(
+        (int(flag.split("=", 1)[1].rstrip("u"), 0)
+         for flag in diagnostic.get("defines", [])
+         if flag.startswith("-DBASEOS_BOOT0_FNV=")),
+        None)
+    if expected_boot0_fnv is None or boot0_fnv != expected_boot0_fnv:
+        raise ValueError("embedded stock Boot0 FNV does not match the SPL build define")
     if raw[4:12] != b"eGON.BT0":
         raise ValueError("diagnostic SPL does not have an eGON.BT0 header")
     declared_size = struct.unpack_from("<I", raw, 0x10)[0]
@@ -137,6 +172,7 @@ def validate_spl_inputs(raw: bytes, spl_elf: bytes, audit: dict,
         "raw_sha256": sha_bytes(raw),
         "elf_sha256": sha_bytes(spl_elf),
         "embedded_boot0_sha256": embedded_boot0_sha,
+        "embedded_boot0_fnv1a32": f"0x{boot0_fnv:08x}",
         "package_sha256": diagnostic_package,
         "production_toc_fnv_match": True,
         "diagnostic_toc_read_performed": False,
@@ -179,25 +215,36 @@ def pad_egon_to_primary_extent(raw: bytes) -> bytes:
 
 
 def copy_with_primary_replacement(source: pathlib.Path, output: pathlib.Path,
-                                  primary: bytes) -> None:
+                                  primary: bytes, journal: bytes, boot0: bytes) -> None:
     if len(primary) != PRIMARY_BYTES:
         raise ValueError("primary replacement must be exactly 128 KiB")
+    if len(journal) != SECTOR or len(boot0) != BOOT0_BYTES:
+        raise ValueError("bootstrap journal/Boot0 extents have invalid lengths")
     if output.exists():
         raise FileExistsError(f"refusing to overwrite existing output: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, output)
     with output.open("r+b") as stream:
-        stream.seek(PRIMARY_LBA * SECTOR)
-        stream.write(primary)
+        for lba, payload in (
+            (PRIMARY_LBA, primary),
+            (RESULT_LBA, journal),
+            (SOURCE_LBA, boot0),
+        ):
+            stream.seek(lba * SECTOR)
+            stream.write(payload)
         stream.flush()
 
 
 def compare_outside_primary(source: pathlib.Path, output: pathlib.Path) -> bool:
+    """Compare every byte except the three explicitly authorized build regions."""
     size = source.stat().st_size
     if output.stat().st_size != size:
         return False
-    start = PRIMARY_LBA * SECTOR
-    end = start + PRIMARY_BYTES
+    allowed = sorted((
+        (PRIMARY_LBA * SECTOR, PRIMARY_BYTES),
+        (RESULT_LBA * SECTOR, SECTOR),
+        (SOURCE_LBA * SECTOR, BOOT0_BYTES),
+    ))
     chunk_size = 8 * 1024 * 1024
     with source.open("rb") as left, output.open("rb") as right:
         offset = 0
@@ -207,12 +254,16 @@ def compare_outside_primary(source: pathlib.Path, output: pathlib.Path) -> bool:
             b = right.read(amount)
             if len(a) != amount or len(b) != amount:
                 return False
-            lo = max(0, start - offset)
-            hi = min(amount, end - offset)
-            if lo >= hi:
-                if a != b:
+            cursor = 0
+            for start, length in allowed:
+                lo = max(0, start - offset)
+                hi = min(amount, start + length - offset)
+                if lo >= hi:
+                    continue
+                if cursor < lo and a[cursor:lo] != b[cursor:lo]:
                     return False
-            elif a[:lo] != b[:lo] or a[hi:] != b[hi:]:
+                cursor = max(cursor, hi)
+            if cursor < amount and a[cursor:] != b[cursor:]:
                 return False
             offset += amount
     return True
@@ -252,15 +303,28 @@ def build(args: argparse.Namespace) -> dict:
     # The SPL's native raw header describes 48 KiB. The BootROM primary slot is
     # 128 KiB in this pinned image generation; pad and re-seal that same eGON
     # image extent without changing code bytes or its 0x20060 entry.
+    # The pinned early-mmc path requires a valid initial BOSP record and a
+    # stock Boot0 source at p4+24 MiB. The latter is copied from the verified
+    # Boot0 embedded in the source image's primary eGON extent.
+    source_journal = assembler.read_at(args.source_disk, RESULT_LBA * SECTOR, SECTOR)
+    source_boot0_slot = assembler.read_at(args.source_disk, SOURCE_LBA * SECTOR, BOOT0_BYTES)
+    if source_journal != b"\\xff" * SECTOR or source_boot0_slot != b"\\xff" * BOOT0_BYTES:
+        raise ValueError("reserved p4+24 MiB bootstrap extents are not blank; refusing to overwrite")
+    embedded_boot0 = source_primary[0x1000:0x11000]
+    journal = make_bootstrap_journal()
     padded = pad_egon_to_primary_extent(raw)
     output = args.output_dir / "snapshot-halt-test.img"
-    copy_with_primary_replacement(args.source_disk, output, padded)
+    copy_with_primary_replacement(args.source_disk, output, padded, journal, embedded_boot0)
     if not compare_outside_primary(args.source_disk, output):
-        raise ValueError("output image differs from source outside the single LBA16 write range")
+        raise ValueError("output image differs from source outside the three declared build regions")
 
     output_primary = assembler.read_at(output, PRIMARY_LBA * SECTOR, PRIMARY_BYTES)
     if output_primary != padded:
         raise ValueError("output LBA16 bytes do not match the padded diagnostic eGON")
+    if assembler.read_at(output, RESULT_LBA * SECTOR, SECTOR) != journal:
+        raise ValueError("output BOSP bootstrap journal does not match its expected record")
+    if assembler.read_at(output, SOURCE_LBA * SECTOR, BOOT0_BYTES) != embedded_boot0:
+        raise ValueError("output Boot0 restore source does not match the pinned embedded Boot0")
     output_report = verifier.verify(output)
     if output_report["failures"] or not output_report["usable_as_source"]:
         raise ValueError("output image failed post-build GPT/Boot0/firmware/BOL4 verification")
@@ -285,21 +349,41 @@ def build(args: argparse.Namespace) -> dict:
             "primary_lba16_sha256": sha_bytes(padded),
             "primary_lba16_bytes": PRIMARY_BYTES,
             "primary_lba16_egon_valid": True,
+            "bootstrap_journal_sha256": sha_bytes(journal),
+            "bootstrap_boot0_sha256": sha_bytes(embedded_boot0),
+            "bootstrap_boot0_fnv1a32": f"0x{fnv1a32(embedded_boot0):08x}",
             "secondary_boot0_sha256": output_report["secondary_boot0_sha256"],
             "firmware_sha256": output_report["firmware_sha256"],
             "bol4_sha256": output_report["bol4_sha256"],
         },
         "diagnostic_spl": input_report,
         "write_scope": {
-            "start_lba": PRIMARY_LBA,
-            "sector_count": PRIMARY_BYTES // SECTOR,
-            "bytes": PRIMARY_BYTES,
-            "only_changed_region": "primary eGON at LBA 16",
-            "all_bytes_outside_range_unchanged": True,
+            "regions": [
+                {"name": "diagnostic primary eGON", "start_lba": PRIMARY_LBA,
+                 "sector_count": PRIMARY_BYTES // SECTOR, "bytes": PRIMARY_BYTES},
+                {"name": "BOSP bootstrap/checkpoint record", "start_lba": RESULT_LBA,
+                 "sector_count": 1, "bytes": SECTOR},
+                {"name": "stock Boot0 restore source", "start_lba": SOURCE_LBA,
+                 "sector_count": BOOT0_BYTES // SECTOR, "bytes": BOOT0_BYTES},
+            ],
+            "all_bytes_outside_declared_regions_unchanged": True,
+        },
+        "runtime_media_io": {
+            "reads": [
+                {"start_lba": RESULT_LBA, "sector_count": 1, "purpose": "validate BOSP bootstrap and update checkpoints"},
+                {"start_lba": SOURCE_LBA, "sector_count": BOOT0_BYTES // SECTOR, "purpose": "read pinned stock Boot0 restore source"},
+            ],
+            "writes": [
+                {"start_lba": RESULT_LBA, "sector_count": 1, "purpose": "persist/read back checkpoints 20, 21, 30 and 31"},
+                {"start_lba": PRIMARY_LBA, "sector_count": BOOT0_BYTES // SECTOR, "purpose": "restore stock Boot0 before post-DRAM snapshot halt; read back every sector"},
+            ],
+            "one_shot_restore": True,
+            "restore_is_conditional_on_all_prior_checks_passing": True,
         },
         "safety": {
             "device_io_performed": False,
             "original_card_modified": False,
+            "runtime_writes_to_test_tf": True,
             "payload_execution_authorized": False,
             "installable_release": False,
             "hardware_qualified": False,
