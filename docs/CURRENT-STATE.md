@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
-**最新代码基线：** `a43c0a4065d24a3d4d86ae25642dc9eaafed7bd5`（T9 O0/tree-dump diagnostics + P4 explained-drift checker/workflow wording；其后文档同步不改变代码结论）
+**最新代码基线：** `74e3a8c9106a61e0fad48874bd7e0572a552e2cb`（T9 reversed-CMP decoder + GCC tree-pass capture；其后文档同步不改变代码结论）
 **已完成定向 CI：** H700 P3 boot contract #33 / run `47969945253` success；H700 payload binding #28 / run `47969965324` success；H700 boot audit tools #2710 / run `47974768629` @ `8c447863` success；H700 generation lock #8 / run `47974789618` @ `059eac3b` success。
 **T9 未闭合：** direct SPL build audit #93 / run `47972966730` fail-closed，artifact `16129202258`。`-O0` assembly 与 original GIMPLE 保留正确值 `0x78a9522d`；`-Os` optimized GIMPLE 与最终 object 改成 `0x6cc4b53f`。已确认错误 immediate 在 GCC 优化阶段出现；下一步用 `-fdump-tree-all` 定位首次变化的 pass，并修正反向 `cmp` 的诊断 decoder。不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
@@ -17,9 +17,9 @@
 - **P2 manifest：** T2 manifest v2 对归档文件可独立复算；TOC1 replacement 已重算 Allwinner checksum 并通过 parser。direct-SPL builder 参数、package FNV 与编译宏已结构化记录；对象 compare 常量仍不匹配，最终 ELF 常量取证未闭合。
 - **P3 window：** T3 checker 已将 2 MiB window / 4 MiB payload mismatch 判为 blocked；未批准扩大窗口。
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
-- **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
-- **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #33 / run `47969945253` success；TOC1 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333` 与 direct patch #20 / run `47969697379` 均 success。T9 direct SPL build #91 / run `47972351353` 因预处理值 `0x78a9522d` 与同源 assembly compare `0x6cc4b53f` 不一致而 fail-closed；下一轮将导出 `-O0` assembly 与 GCC tree dumps。
+- **P4 generation：** T10 已确认 deployed `raw_capsule=True`、Linkslot rebuild `raw_capsule=False` 的模式差异；policy 多 2 个键、输入多 13 个源文件。Generation marker 保持不同，无重生成/部署。
+- **P5 MMC source：** 已确认 candidate `lineage-on-allwinner/android_kernel_allwinner_4.9` commit `c326b869` 的 `sunxi-mmc.h:45` 有逐字匹配版本串；GitHub Build ID 搜索 0 hits，且相同字符串出现在其他 Allwinner 设备日志。仍是 `candidate`，未与设备 Build ID 匹配；DMA disabled。
+- **P6 CI：** generation lock #9 / run `47975194130` success；T8 P3 contract #33 / run `47969945253`、payload binding #28 / run `47969965324`、boot audit tools #2710 / run `47974768629` 均 success。T9 direct SPL build audit #93 / run `47972966730` fail-closed，已定位 `-Os` optimized GIMPLE 改写 FNV 常量；最新诊断 run #101 / `47975801444` 正在收集 `-fdump-tree-all` pass 顺序。
 
 **仍未闭合的 A-blockers / A-risk**
 
@@ -27,7 +27,7 @@
 - **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
 - **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
 - **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
-- **A-risk：** generation drift 具体字段未定位；MMC source 仅 candidate，设备 Build ID 归属未证明。
+- **A-risk：** generation identity 两值仍不同，但根因已解释为 raw/non-raw mode mismatch；MMC source 仍是 candidate，设备 Build ID 归属未证明。
 
 **安全门（不变）**
 
