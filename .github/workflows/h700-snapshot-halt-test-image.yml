@@ -86,7 +86,7 @@ jobs:
           test -s $WORK_DIR/snapshot/build-inputs.json
           test -s $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl
           test -s $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl.map
-          test -s $WORK_DIR/production/build-inputs.json
+          test -s $WORK_DIR/production/spl-direct/build-inputs.json
 
       - name: Verify source image and build the LBA16-only diagnostic image
         run: |
@@ -101,7 +101,7 @@ jobs:
             --spl-map $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl.map \
             --spl-audit $WORK_DIR/snapshot/entry-snapshot-diagnostic.json \
             --spl-build-inputs $WORK_DIR/snapshot/build-inputs.json \
-            --production-build-inputs $WORK_DIR/production/build-inputs.json \
+            --production-build-inputs $WORK_DIR/production/spl-direct/build-inputs.json \
             --spl-config $WORK_DIR/snapshot/spl.config \
             --output-dir $WORK_DIR/output
 
