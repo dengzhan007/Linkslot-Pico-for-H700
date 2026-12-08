@@ -1,5 +1,5 @@
 {
-  "schema": "h700-stage-map/v6",
+  "schema": "h700-stage-map/v7",
   "comment": "Static aggregation only. Unknown ownership, writer/reader/executor, cacheability or permissions keep the map incomplete; nothing here approves memory. File offsets are never runtime addresses. Overlapping load/runtime ranges are allowed only when an explicit reuse_group, phase and source evidence document sequential or mutually-exclusive use. The BL33 runtime_layout is a hash-pinned host artifact footprint, not silicon ownership approval.",
   "payload_window": {
     "base": "0x50000000",
