@@ -366,3 +366,17 @@ DMA                         = disabled
 - 同一 Allwinner Boot0 source lineage 的 `update_uboot_info()` 仅在 `optee_base` 非零时设置 `boot_data.secureos_exist=1`，仅在 `monitor_base` 非零时设置 `monitor_exist=1`。因此现有 live FDT bootargs `androidboot.secure_os_exist=0` 与 package 中无 OP-TEE item 一致，表示没有加载 Trusted OS/BL32；它**不表示 BL31 不运行，也不表示 TrustZone、EL3 或 secure DRAM attribution 已关闭**。
 - sibling RG35XX H 日志的 `secure enable bit: 0` 目前没有匹配 H700 silicon register/field 语义，不能当作 TrustZone disable 证据。
 - 这进一步把两条路径分开：Boot0/U-Boot DRAM scan + FDT memory fixup 已有较强证据；BL31 secure-memory carveout 的 parser/base/limit 仍没有可用公开实现。
+
+
+## 2026-12-08 P1 第 6 部分续审：dram_region_mbytes 字段命名/单位不可靠
+
+- 新找到的 Allwinner 板级配置样例 [T113 sys_config.fex](https://github.com/wenyi0421/turing-pi/blob/643df40c747d58c51a630efc5683d6e15762eb93/br2t113pro/board/100ask/dragon/sys_config.fex) 在该字段前的注释写作 `dram_region_mbytes : 设置 drm 大小以 bytes 为单位`，随后配置 `dram_region_mbytes=80`、`drm_region_mbytes=0`、`drm_region_start_mbytes=0`。
+- H6 的公开板级配置也使用相同字段组合与数值（例如 [Tanix TX6 sys_config.fex](https://github.com/linux-sunxi/sunxi-boards/blob/d7e07d6dc68c01a7d33c58ceda8a497be004f10d/sys_config/h6/tanix_tx6.fex)）。
+- 这说明字段名、注释和单位存在历史命名/注释歧义；不能仅凭 `mbytes` 后缀认定其值按 MiB 解释，也不能将 80 直接换算成 80 MiB secure carveout。该证据不提供 H700 parser 或寄存器语义。
+- 目前最稳妥表述：Knulli DTS 包含一个值为 0x50 的 vendor secure 配置字段；字段的消费方、数值单位、base/limit、实际启用状态均未证实。此前任何以 DRAM base + 80 MiB 推算 carveout 的计算只能作为假设示例，不得进入地址规划。
+
+## 2026-12-08 路线状态澄清
+
+- 最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证和既有最小 LK 镜像构建/启动阶段工作保留为已完成证据；本轮没有撤销或重写这些结果。
+- 当前 `bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不等于此前测试失败。此前验证的范围仍限于当时的镜像、启动路径和观测项目。
+- 当前阻断集中在 P1 内存所有权、cache/MMU 属性、CPU/secure-world/master 状态，以及 2 MiB staging window 对 4 MiB payload 的容量不匹配。继续沿原有“最小可诊断 LK → 完整运行时 → Linkslot 集成”路线推进，但在内存安全门关闭前不扩大 payload、allocator 或 DMA 使用范围。
