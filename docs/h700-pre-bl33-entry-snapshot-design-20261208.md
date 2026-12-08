@@ -1,14 +1,14 @@
 # H700 pre-BL33 只读入口状态快照设计（2026-12-08）
 
-**状态：** 已有两个独立的 host-only 采样/输出候选及 ELF 证据；未接入 production SPL/P4 shim，未执行设备操作。
+**状态：** `--entry-snapshot-halt` 独立诊断变体已由 H700 direct SPL build audit #166 / run `48053836340` 构建并通过 ELF/raw/map/stack 审计；不进入 production SPL/P4 shim，未执行设备操作。它在 DRAM init 与 checkpoint31 后、TOC package read / BL33 item copy 前输出 CPU0 EL1 状态并停留在 EL3。
 
 ## 1. 要回答的问题
 
-当前 direct-SPL 的 EL3→AArch32 handoff 不设置 `SCTLR_EL1`、`TTBR0/1_EL1`、`TCR_EL1` 或 `MAIR_EL1`。P4 shim 的第一笔 UART0 MMIO 又早于它自己的 SCTLR M/C 清除。因此，要得到可信的入口状态，采样点必须在 EL3、紧邻 `ERET` 之前，而不能拿 Linux 启动后的 `/dev/mem` 读数代替。
+当前 direct-SPL 的 EL3→AArch32 handoff 不设置 `SCTLR_EL1`、`TTBR0/1_EL1`、`TCR_EL1` 或 `MAIR_EL1`。P4 shim 的第一笔 UART0 MMIO 又早于它自己的 SCTLR M/C 清除。为避免触碰尚未批准的 TOC package buffer / BL33 目标区，本轮安全诊断采样点设在 `sunxi_board_init()` 与 checkpoint31 之后、TOC package read 和 u-boot item copy 之前。它是 post-DRAM-init / pre-handoff 快照，不宣称是 ERET 指令前最后一个 cycle 的寄存器读数；不能拿 Linux 启动后的 `/dev/mem` 读数代替。
 
 ## 2. 只读采样寄存器
 
-在 EL3、设置既有 `SCR_EL3=0x31`（NS=1）之后，执行 `MRS` 读取五个将由 AArch32 EL1 使用的 64-bit system registers：
+在 EL3 执行 `MRS` 读取五个将由 AArch32 EL1 使用的 64-bit system registers。当前 halt logger 的实际调用点在 `baseos_vendor_handoff` 完成 `sunxi_board_init()` 与 checkpoint31 后；此时 `SCR_EL3` 尚未由 `h700_el3_enter_a32` 写为 `0x31`。
 
 | 寄存器 | 采集内容 | 目的 |
 |---|---|---|
@@ -18,7 +18,7 @@
 | `TCR_EL1` | 完整 64-bit 值 | translation regime / granule / address size |
 | `MAIR_EL1` | 完整 64-bit 值 | memory attribute encodings |
 
-AArch64 下，`TTBR0_EL1` / `TTBR1_EL1` / `TCR_EL1` 不会因 `SCR_EL3.NS` 翻转而自动选择 Secure/Non-secure 两个独立副本；EL3 monitor 负责世界切换时保存和恢复这一组 EL1 translation registers。因此，在现有 direct handoff 已将 `SCR_EL3.NS` 设为 1 后读取，可得到随后交给 NS AArch32 EL1 的同一组 EL1 状态。Arm 的 address-translation guide 明确说明 AArch64 EL1 translation registers 不按 security state bank，secure monitor 需软件维护；参考 [Armv8-A Address translation](https://documentation-service.arm.com/static/5efa1d23dbdee951c1ccdec5#page=21)。
+AArch64 下，这五个 EL1&0 translation/control registers 不会因 `SCR_EL3.NS` 翻转而自动选择 Secure/Non-secure 两个独立副本；secure monitor 需软件维护这一组状态。现有 `h700_el3_enter_a32` 后续写入 `VBAR_EL1`、`SCR_EL3`、`SPSR_EL3`、`ELR_EL3`，不写本次采样的五个寄存器。因此该快照可观察 DRAM 初始化后的当前 EL1 register bank；但由于采样早于 `SCR_EL3=0x31`，报告不把它描述成“NS 状态已设置后的采样”，也不将其夸大为对整条 handoff 后续路径的硬件证明。Arm 的 address-translation guide 说明 AArch64 EL1 translation registers 不按 security state bank；参考 [Armv8-A Address translation](https://documentation-service.arm.com/static/5efa1d23dbdee951c1ccdec5#page=21)。
 
 ## 3. 首选输出路线：在 SPL EL3 通过已初始化的串口 `printf`
 
@@ -63,18 +63,20 @@ helper 由五条 MRS、format address 形成及 tail branch 到 `printf` 组成�
 
 #141 的诊断 `.su` 审计纳入了命名调用帧：`board_init_f=32 B`、`baseos_early_mmc=64 B`、`baseos_vendor_handoff=112 B`、logger `=0 B`、`printf=176 B`、`_vprintf=144 B`、`putc=0 B`、`serial_putc=32 B`、`get_current=16 B`、`_serial_putc=32 B`、`ns16550_putc=0 B`，已知嵌套帧合计 **608 B**。SPL early stack top `0x508c0` 与已消费 Boot0 trampoline end `0x50044` 的地址间隔为 **2,172 B**；该已知帧合计低于此静态间隔，但这不是正式 stack allocation / guard，也不证明全局最大路径、间接 DM-serial callback 的全部深度或硅片 high-water。报告继续显式保留 `global_early_stack_maximum_proven=false`、`indirect_console_callback_paths_fully_accounted=false`、`silicon_early_stack_high_water_proven=false`。
 
+**当前安全 halt 诊断构建（#166 / run `48053836340`）：** raw `49,152 B`，logical image end `0x2b140` / file offset `0xb140`，fixed-window tail `3,776 B`；raw SHA-256 `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`，ELF SHA-256 `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`，map SHA-256 `48f874d4878c37d6f863a0989b8b26d91c20b556ca43ab35985bb3f87bb98955`。最终 ELF 在 `baseos_vendor_handoff @ 0x23c58` 调用 logger `@ 0x23cc8` 后仅执行 `nop; b .` 自旋；没有 direct-handoff stub、TOC `mmc_bread`、`memcpy` 或 ERET。审计 JSON：`verdict=checked`、`halt_after_snapshot=true`、`direct_handoff_called=false`、`toc_package_read_before_halt=false`、`bl33_copy_before_halt=false`、已知嵌套帧 528 B、静态地址间隔 2,172 B、尾部零填充 3,776 B。全局 early-stack maximum 与 silicon high-water 仍未证明。生产 baseline raw SHA 仍为 `808c15da...53c999`，完全匹配；production build 与 diagnostic halt build 使用同一 package SHA `d1f720cf...5286e0f`。生产构建的 TOC FNV 审计为 true；halt 变体在读取 TOC 前停止，因此其 FNV 审计明确标记 not-applicable，而不是 pass。
+
 ## 4. 备选路线：EL3 GPR → AArch32 r4-r12
 
 另一个独立样例 `platform/h700/boot/diag/h700_el3_entry_snapshot.S` 在 EL3 读取相同五个寄存器，将九个 32-bit word 放入 `x4-x12`，经 ERET 传递到 AArch32 SVC `r4-r12`。这是不依赖 DRAM scratch 的寄存器传输 ABI 证明，但需要 A32 侧保存并输出；当前 active P4 reset 路径在首次 C 调用前保留 `r4-r12`，并不意味着适合把 logger 塞进只有 120 B raw headroom 的 P4 shim。当前优先选择在 ERET 前用 SPL console 输出，GPR transport 保留为独立验证样例。
 
 ## 5. 目前尚未做的事
 
-- C logger 已通过 opt-in `--entry-snapshot-diagnostic` 编入独立 host diagnostic SPL；**没有进入默认生产 SPL**。#141 产物 raw/ELF SHA、map 和 `entry-snapshot-diagnostic.json` 已归档；baseline raw SHA 与 pinned production raw 精确匹配。
-- 未做实际系统寄存器读取；五个寄存器值在当前设备仍为 unknown。诊断 ELF 没有被写卡、启动或执行。
-- 已知命名 early-stack 嵌套帧合计 608 B，低于 2,172 B 静态地址间隔。此前发现 CRLF logger 会经 `ns16550_putc('\\n')` 进入 `schedule()`，运行已注册的 `mmc_cyclic_cd_poll`；现改为 CR-only，并由最终 ELF 审计证明 logger 不会触发 LF-gated scheduler，`snapshot_logger_console_path_fully_accounted=true`。全局最大调用深度、其它早期回调路径与硅片 high-water 仍未证明。
-- 诊断 SPL raw 保持 48 KiB fixed window，logical end 后有 3,248 B 零填充；这只闭合链接容量与文件尾布局，不替代 silicon owner / cache / permission / stack qualification。
-- 该快照只说明 CPU0 即将进入 EL1 的 translation/control state，不能证明 CPU1–CPU3 状态、secure-world、DMA/IOMMU、其他 bus master、物理 owner 或 cache clean/invalidate。
-- 没有修改现有 `h700_a32_entry.S`、`h700_spl_direct_handoff.c`、active P4 shim、TOC package 或 production boot flow。
+- 当前用于未来单次观测的候选为 opt-in `--entry-snapshot-halt`：**没有进入默认生产 SPL**。它在 DRAM init / checkpoint31 后输出五个寄存器，然后在 EL3 自旋；TOC package 尚未读取，u-boot item 尚未复制到 BL33，且没有 ERET / payload execution。旧 `--entry-snapshot-diagnostic`（found guard 后的 logger）可能先完成 BL33 copy，已被安全 halt 变体取代，禁止将旧 raw 用于实机读取。
+- 未做实际系统寄存器读取；五个寄存器值在当前设备仍为 unknown。新 halt ELF 没有被写卡、启动或执行。
+- 当前 halt 诊断的已知命名 early-stack 嵌套帧合计 528 B，低于 2,172 B 静态地址间隔。CR-only logger 不触发 LF-gated scheduler；`snapshot_logger_console_path_fully_accounted=true`。全局最大调用深度、其它早期回调路径与硅片 high-water 仍未证明。
+- 当前 halt 诊断 SPL raw 为 48 KiB fixed window，logical end 后有 3,776 B 零填充；这只闭合链接容量与文件尾布局，不替代 silicon owner / cache / permission / stack qualification。
+- 该快照只观察 CPU0 在 DRAM init 后的 EL1 translation/control state，不能证明 CPU1–CPU3 状态、secure-world、DMA/IOMMU、其他 bus master、物理 owner 或 cache clean/invalidate；也不等于 P1 已关闭。
+- 没有修改现有 `h700_a32_entry.S`、`h700_spl_direct_handoff.c`、active P4 shim、TOC package 或 production boot flow。halt 宏只作用于独立 diagnostic build。
 
 ## 6. host 验证
 
@@ -88,9 +90,9 @@ helper 由五条 MRS、format address 形成及 tail branch 到 `printf` 组成�
 
 ## 7. 结论与停止条件
 
-**结论：** pre-BL33 快照 logger 已成功链接到独立的 host diagnostic SPL，并由 final ELF / raw / map / `.su` 复核；默认生产 SPL raw 仍与固定 SHA 完全一致。诊断 variant 的 48 KiB 范围、调用顺序与已知栈帧审计均为 `checked`。**这只证明 host 构建可行，不代表设备实际读取了寄存器，也不证明 early-stack 全局上限或硬件安全。**
+**结论：** 安全 halt 快照 variant 已成功链接到独立 host diagnostic SPL，并由 final ELF / raw / map / `.su` 复核；它在 DRAM init / checkpoint31 后、TOC package read 与 BL33 copy 前输出寄存器并停在 EL3。默认生产 SPL raw 仍与固定 SHA 完全一致。诊断 variant 的 48 KiB 范围、无 TOC read / 无 BL33 copy / 无 ERET、调用顺序与已知栈帧审计均为 `checked`。**这只证明 host 构建可行，不代表设备实际读取了寄存器，也不证明 early-stack 全局上限或硬件安全。**
 
-下一步 host-only 工作应审查 diagnostic `printf` 路径的间接 DM-serial callback CFG，并确认 `get_current` / `_serial_putc` / `ns16550_putc` 的全部可达关系；直到能把这些间接分支完整覆盖，栈审计仍保持 incomplete。只有之后另行完成 preflight 并获得精确诊断 raw SHA 的单次硬件测试授权，才可以考虑采集实际 EL1 寄存器值。当前不执行设备读取、写卡、启动或 payload execution。
+下一步先制作独立、可替换 test-TF 的诊断启动介质并完成写盘前校验；不改动原系统卡。介质必须只包含本次 halt raw 和必要的启动封装，明确保持 no-TOC-read / no-BL33-copy / no-ERET。完成介质哈希、分区布局、回滚方式和单次启动预检后，再向用户请求这一个精确 raw SHA 的实机测试授权。当前不执行设备读取、写卡、启动或 payload execution。
 
 ```
 H700_MEMORY_LAYOUT_APPROVED = false
