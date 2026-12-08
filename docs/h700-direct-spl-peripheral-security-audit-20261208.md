@@ -79,3 +79,28 @@ By contrast, `drivers/soc/sunxi/sunxi-sid.c` defines the `CONFIG_ARCH_SUN50IW9` 
 - Existing `/sys/class/sunxi_info/sys_info` remains disallowed because it may emit identifying data and has unrelated side effects. Continue source-only investigation for a narrow, already-exported secure-status interface; request another device observation only if a safe, bounded method is established.
 
 No firmware, eFuse, MMIO, or device state was written. No image was flashed or executed.
+
+## Narrow SMC-backed status interface discovered (source audit)
+
+The same Allwinner Linux source tree provides a better observation path than the aggregate `/sys/class/sunxi_info/sys_info` attribute:
+
+- `drivers/char/sunxi-sysinfo/sunxi-sysinfo-user.h` defines `CHECK_SOC_SECURE_ATTR = 0x00`.
+- `drivers/char/sunxi-sysinfo/sunxi-sysinfo.c` dispatches that ioctl to `sunxi_soc_is_secure()` and returns its integer result directly. It does not copy chip ID, serial, FT-zone, or ROTPK data to userspace for this ioctl.
+- `sunxi_soc_is_secure()` reads the H700-family SID status field at SID base + 0xA0 (mask 0xF) using `sunxi_smc_readl()`.
+- On ARM64, `sunxi_smc_readl()` calls the read-secure-register SMC service (`ARM_SVC_READ_SEC_REG = 0xC000FF05`) with the address. The path is read-only in the audited source. It does not call the efuse write service.
+- The misc device name is `sunxi_soc_info`, expected node `/dev/sunxi_soc_info`.
+
+This is a **source-validated candidate interface**, not yet confirmed present in the exact stock RG34XX kernel. A narrow probe, only if the node exists and Python 3 is already installed, is:
+
+```sh
+python3 -c 'import os,fcntl; f=os.open("/dev/sunxi_soc_info",os.O_RDONLY); print("SUNXI_SECURE_ATTR="+str(fcntl.ioctl(f,0))); os.close(f)'
+```
+
+The expected return convention in this driver is 0 = normal / not secure, nonzero = secure. The command invokes only ioctl 0x00. Do not run the aggregate sys_info read, any other ioctl, raw SMC, devmem, or eFuse commands. If the device node or Python 3 is absent, stop; do not install packages or improvise another access route.
+
+Before requesting this observation, check whether the exact RG34XX report or running image confirms `/dev/sunxi_soc_info` and the driver build option. Until then, secure-status remains UNKNOWN and no direct-SPL peripheral-security gate is relaxed.
+
+Sources:
+- [sunxi-sysinfo-user.h](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/drivers/char/sunxi-sysinfo/sunxi-sysinfo-user.h)
+- [sunxi-sysinfo.c](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/drivers/char/sunxi-sysinfo/sunxi-sysinfo.c)
+- [sunxi-smc.c](https://github.com/CrealityTech/sonic_pad_os/blob/7f37a7fbf4ad59907034715e3d967b9177de1cd4/lichee/linux-4.9/drivers/char/sunxi-sysinfo/sunxi-smc.c)
