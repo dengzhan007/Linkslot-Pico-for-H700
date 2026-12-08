@@ -308,7 +308,7 @@ def build(args: argparse.Namespace) -> dict:
     # Boot0 embedded in the source image's primary eGON extent.
     source_journal = assembler.read_at(args.source_disk, RESULT_LBA * SECTOR, SECTOR)
     source_boot0_slot = assembler.read_at(args.source_disk, SOURCE_LBA * SECTOR, BOOT0_BYTES)
-    if source_journal != b"\\xff" * SECTOR or source_boot0_slot != b"\\xff" * BOOT0_BYTES:
+    if source_journal != b"\xff" * SECTOR or source_boot0_slot != b"\xff" * BOOT0_BYTES:
         raise ValueError("reserved p4+24 MiB bootstrap extents are not blank; refusing to overwrite")
     embedded_boot0 = source_primary[0x1000:0x11000]
     journal = make_bootstrap_journal()
