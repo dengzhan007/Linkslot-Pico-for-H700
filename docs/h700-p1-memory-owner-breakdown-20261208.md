@@ -192,7 +192,7 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 | Actor 类别 | 当前证据 | 对 TOC、BL33、second-stage 三个活动区间的结论 |
 |---|---|---|
 | CPU0 / SPL / BL33 / payload | 已有 source/ELF actor inventory | 已知软件访问路径已记录；cache/permission/lifetime 仍 blocked |
-| CPU1–CPU3 | SPL 不启动；Boot0 reset 线索条件性；无 live readback | 可能无访问，但不能证明；UNKNOWN |
+| CPU1–CPU3 | H616 manual 默认 CPU[3:1] reset asserted；候选 ELF 仅设 CPU0 RVBAR，`smp_kick_all_cpus` 为 `ret`，无释放路径 | 预期保持 reset；H700 等价性与 live status 未确认 |
 | Secure-world / EL3 firmware | direct handoff 目标 NS EL1；security register 未采样 | DRAM attribution / outstanding access UNKNOWN |
 | MMC DMA / IDMAC | 当前允许路径 PIO；DMA driver 未启用 | 当前 Linkslot MMC DMA 不启动；其他 master 不由此排除 |
 | Display / VE / 其他 AXI master | 没有完整运行态与 reset/clock 证据 | UNKNOWN |
@@ -204,7 +204,8 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 - [x] 区分 Non-secure EL1 handoff 与 DRAM TrustZone attribution。
 - [x] 区分当前 PIO MMC 路径、DMA guard/descriptor 契约与真正启动 IDMAC 的路径。
 - [x] 将 display/VE/其他 bus master 与 IOMMU 证据缺口明确列为 UNKNOWN。
-- [ ] 通过匹配芯片手册/实际只读寄存器快照证明 CPU1–CPU3 reset/power/park 状态及跨核 DRAM 可达性。
+- [x] 用 H616 User Manual Rev1.0 与候选 ELF 证明 CPU1–CPU3 的 source-level reset expectation（默认 reset asserted、候选无释放路径）。
+- [ ] 确认 H700 silicon 与 H616 CPU reset defaults 等价；若匹配 H700 TRM 已足够，不要求为此重复实机读取。
 - [ ] 获取与 direct-SPL profile 对应的 TZASC/TZPC/SPC/security attribution 和 master 状态证据。
 - [ ] 证明 SoC DMA/display/VE/USB/其他 master 的 reset/idle、outstanding transaction 与 IOMMU/stream 配置。
 
