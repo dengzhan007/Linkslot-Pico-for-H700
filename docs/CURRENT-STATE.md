@@ -476,3 +476,9 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - v2 诊断 SPL 的快照 M/C/I=0、TCR=0 是其 post-DRAM diagnostic snapshot point 的实测，不是当前 direct-SPL ERET 或 P4 第一条 UART 指令处的测量；不得跨不同代码路径套用。h700_el3_entry_snapshot.S 明确是 host-only ABI specimen，不是 production-linked code。
 - 结论：EL3_A32_CACHE_MMU_CONTRACT=INCOMPLETE。下一步仅 host-side：追踪 RG34XX primary Boot0 selector→SPL2→direct-SPL 最终 ELF，建立按指令顺序的寄存器/缓存状态 writer 表；不请求新实机测试，不加猜测性安全寄存器写入。
 - Secure-status ioctl=0 仅表示驱动报告未启用 Secure Boot；不改变 SPC/CCU/R_PRCM、DMA、DRAM attribution 或 cache/MMU 闸门。所有 owner/allocator/payload/DMA gate 维持 blocked。
+
+
+### SPL2 absolute-VM audit tool correction
+
+- 回查发现 legacy `tools/audit-h700-stock-spl2.py` 仍把 `COMPONENT_VMA` 设为 `0x50000`，与已确认的 outer-selector trampoline / selected SPL2 load base 区分相冲突。已修正为 `0x20000`，并增加 `tools/test_audit_h700_stock_spl2_vma.py` 防回归。
+- H700 stock SPL2 audit workflow run [48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) 在修正后的 VMA 代码上通过。完整 H700 boot audit tools run [48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) 正在执行，需等待最终结论。
