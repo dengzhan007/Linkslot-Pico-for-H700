@@ -368,9 +368,9 @@ def emit_build_inputs(package, boot0, out, argv, started):
               / "baseos_vendor_handoff.c")
     source_text = source.read_text(errors="replace") if source.exists() else ""
     source_fnv_proof = bool(
-        re.search(r"static\s+u32\s+fnv\s*\(", source_text)
-        and re.search(r"\\*\\s*16777619u?\\b", source_text)
-        and re.search(r"fnv\s*\(\s*package\s*,[^)]*\)\s*!=\s*BASEOS_TOC_FNV", source_text))
+        re.search(r"static\\s+u32\\s+fnv\\s*\\(", source_text)
+        and "16777619u" in source_text
+        and re.search(r"fnv\\s*\\(\\s*package\\s*,[^)]*\\)\\s*!=\\s*BASEOS_TOC_FNV", source_text))
     direct_match = fnv in compared_values
     inverse_match = preimage in compared_values
     match = direct_match or (
