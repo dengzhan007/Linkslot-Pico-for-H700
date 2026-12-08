@@ -2,9 +2,9 @@
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
-**最新代码基线：** `a4cf53403bb0cc2e9bd4dd30dfb57c1d255a710b`（stage-map v6 + BL33 runtime footprint + checksum-valid TOC1 extent binder；其后文档同步不改变代码结论）
+**最新代码基线：** `5b0d84c447ad37136fe88a05a766ebe096fe1c9d`（direct-SPL TOC traversal fix + T8 profile binding + T9 diagnostic/decoder corrections；其后文档同步不改变代码结论）
 **已完成定向 CI：** H700 P3 boot contract #29 / run `47968427549` @ `795050c7` success；H700 payload binding #24 / run `47968616412` @ `a4cf5340` success；H700 boot audit tools #2706 / run `47968616655` @ `a4cf5340` success。
-**T9 未闭合：** 最新 H700 direct SPL build audit #71 / run `47968616511` @ `a4cf5340` 仍 fail-closed。TOC1 checksum 修复后，本次 direct-SPL package FNV 与宏探针/`.cmd` 均为 `0x78a9522d`，对象内 FNV compare 却为 `0x6cc4b53f`；用同一 `.cmd` 重编对象可复现，不能归因于 stale object。另一个 `cmp x2,x4` 被旧 decoder 误报为常量 0。实际预处理表达式/汇编尚未进入 artifact，下一步修复诊断导出；不得放宽断言。
+**T9 未闭合：** 最新已完成 H700 direct SPL build audit #78 / run `47969965376` @ `10a36698` 仍 fail-closed：package FNV / macro probe / `.cmd` 均为 `0x78a9522d`，对象 FNV compare 为 `0x6cc4b53f`；同 `.cmd` 重编对象可复现。旧 decoder 的 64-bit pointer compare 误报已修复并加入回归测试；source/assembly/preprocessed diagnostic artifact 已扩充，最新 run #85 / `47970680142` 正在执行，尚未取得新证据。不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -19,7 +19,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #29 / run `47968427549` @ `795050c7` success；TOC1 payload binding #24 / run `47968616412` 与 boot audit tools #2706 / run `47968616655` 均在 `a4cf5340` success。T9 direct SPL build #71 / run `47968616511` @ `a4cf5340` 因对象 FNV compare mismatch fail-closed。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #33 / run `47969945253` success；TOC1 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333` 与 direct patch #20 / run `47969697379` 均 success。T9 direct SPL build #78 / run `47969965376` 因对象 FNV compare mismatch fail-closed；诊断改进后的 #85 / run `47970680142` 正在运行。
 
 **仍未闭合的 A-blockers / A-risk**
 
@@ -184,10 +184,11 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 验收：所有区间有可复核来源、无未声明 overlap、owner/lifetime/cacheability/permissions 完整；真实配置 checker complete 后才提交独立审查。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
 ### T9 — P2 manifest 最后两项
-- TOC1 package generator 已修复：真实 TOC1 输入/输出 checksum 均经 parser 验证，未使用的旧 u-boot item 尾部清零；因此 package FNV 已随内容变化，不能沿用旧值。
-- 最新 direct SPL audit #71 / run `47968616511` @ `a4cf5340` fail-closed：package FNV `0x78a9522d`；编译 `.cmd` 与 macro probe 均定义 `BASEOS_TOC_FNV=0x78a9522d`；对象 FNV compare 却为 `0x6cc4b53f`。使用同一 `.cmd` 重编译可复现，故不是 stale object。
-- 旧 decoder 还把 `cmp x2,x4` 的 64-bit pointer comparison 误当 32-bit 常量 0；真正 FNV compare 是 `cmp w0,w2`。对象分析需限定 W-register accumulator/operand。
-- 当前诊断导出没有把 `handoff.s`、preprocessed expression/source 片段放进 artifact；needle 仍偏向旧 FNV 值。下一步动态纳入 package/macro/object 的新旧值，保存 source、assembly、preprocessed relevant lines 与 repro 结果。不得改常量、重生成部署或放宽断言。
+- TOC1 package generator 已修复：真实 TOC1 输入/输出 checksum 均经 parser 验证，未使用的旧 u-boot item 尾部清零；package FNV 随包内容更新。
+- 最新已完成 direct SPL audit #78 / run `47969965376` @ `10a36698` fail-closed：package FNV `0x78a9522d`；编译 `.cmd` 与 macro probe 均定义 `BASEOS_TOC_FNV=0x78a9522d`；对象 FNV compare 为 `0x6cc4b53f`。使用同一 `.cmd` 重编译可复现，故不是 stale object。
+- 旧 decoder 把 `cmp x2,x4` 的 64-bit pointer comparison 误当 32-bit 常量 0；代码已改为只追踪 W-register FNV accumulator compare，并新增 pointer-vs-FNV 回归测试。#81 曾因测试调用误用 tuple/dict 接口失败，已修正；#85 正在验证。
+- builder 已加入动态 package/macro/object needles，并输出 `handoff-source.c`、`handoff.s`、`handoff-pre.txt`、`handoff-repro.o`、`handoff-repro.disasm.txt`，同时把 diagnostics 写入 `build-inputs.json`。run #85 / `47970680142` 尚未完成，不能提前判断实际预处理表达式。
+- 下一步：等待 #85 artifact，检查宏展开行与汇编 compare immediate；若预处理表达式为 `0x78a9522d` 而 assembly 为 `0x6cc4b53f`，继续追踪实际 compile source/command。不得改常量、重生成部署或放宽断言。
 ### T10 — P4 generation drift diff
 - 对两端 policy serialization 与 inputs 导出做逐字节 diff；已排除 image/Boot0/PIN hash 不重复扫描。
 - 定位具体字段；若任一侧缺原始输入，明确记录缺失来源，不修改 marker、不重生成、不部署。
