@@ -1,5 +1,7 @@
 # 仓库索引与 Agent 接手指南
 
+**P1 第 6 部分新增线索（2026-12-08）：** Knulli RG34XX boot-package monitor 与实机采集 monitor 逐字节相同；配套 DTS 含 80 MiB secure 参数和 IOMMU provider，但 stock TOC1 DTB 的 FDT 结构不同，当前不能认定 secure 参数已生效。详见 [P1 memory-owner breakdown 第 6 部分](h700-p1-memory-owner-breakdown-20261208.md)。下一步查字段解析、IOMMU provider 注入和 512 MiB→1 GiB FDT 修正路径；所有 gate 继续 blocked。
+
 **P1 memory-owner 五部分结论（2026-12-08）：** 静态拆解完成，但 P1 blocker 未关闭；22 个 stage 的 cacheability/permissions 全 unknown，无 owner approval。现有 snapshot 仅覆盖 CPU0 EL1 translation/cache state，不能证明副核、TrustZone、IOMMU 或其他 bus master。下一步只针对匹配 silicon revision 的可信 TRM/vendor source 做寄存器来源核对，不重复通用扫描、不猜 MMIO 地址。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
 
 **P1 memory-owner 当前进度（2026-12-08）：** 第 1–4 部分静态审计完成；第 4 部分确认副核 live 状态、direct-SPL TrustZone/DRAM attribution、IOMMU 与 display/VE/其他 master 均未资格化；当前 MMC DMA 未启用，PIO 是唯一允许路径。第 5 部分待做冲突审计与 gate 决议。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
