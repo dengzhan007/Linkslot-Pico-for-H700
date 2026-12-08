@@ -115,10 +115,10 @@ def main() -> int:
         run_patcher(halt_tree, "--snapshot-halt")
         halt_source = (halt_tree / "arch/arm/mach-sunxi/baseos_vendor_handoff.c").read_text()
         halt_block = (
-            "#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\\n"
-            "    for (;;)\\n"
-            "        __asm__ volatile (\\"nop\\");\\n"
-            "#else\\n"
+            "#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n"
+            "    for (;;)\n"
+            "        __asm__ volatile (\"nop\");\n"
+            "#else\n"
         )
         assert halt_source.count("h700_spl_print_el1_entry_snapshot();") == 1
         assert halt_source.count(halt_block) == 1
