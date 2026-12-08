@@ -325,6 +325,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
     # the flag was rewritten between the shell line and the compiler.
     obj_cmd = obj.with_name("." + obj.name + ".cmd")
     obj_cmd_record = None
+    obj_cmd_text = ""
     macro_probe = None
     if obj_cmd.exists():
         obj_cmd_text = obj_cmd.read_text(errors="replace")
@@ -428,6 +429,54 @@ def emit_build_inputs(package, boot0, out, argv, started):
                 if macro_probe.get("stderr"):
                     print("::error::macro probe stderr: %s"
                           % macro_probe["stderr"].replace("\n", " ")[-500:])
+        # Re-run the recorded compile into a side object. If the repro encodes
+        # the right value, the audited object was not produced by this exact
+        # command/source pair.
+        source = (out / "u-boot-2026.10/arch/arm/mach-sunxi"
+                  / "baseos_vendor_handoff.c")
+        repro_info = {}
+        if source.exists():
+            repro_info["toc_source_lines"] = [
+                "%d: %s" % (number, line.strip())
+                for number, line in enumerate(
+                    source.read_text(errors="replace").splitlines(), 1)
+                if "BASEOS_TOC_FNV" in line or "787689ec" in line]
+        if obj_cmd.exists() and source.exists() and ":=" in obj_cmd_text:
+            cmd_line = next((line for line in obj_cmd_text.splitlines()
+                             if line.startswith("cmd_")), "")
+            if cmd_line:
+                args = shlex.split(cmd_line.split(":=", 1)[1].strip())
+                repro = out / "handoff-repro.o"
+                if "-o" in args:
+                    args[args.index("-o") + 1] = str(repro)
+                try:
+                    built = subprocess.run(
+                        args, cwd=str(out / "u-boot-2026.10"),
+                        capture_output=True, text=True)
+                    if repro.exists():
+                        dis = subprocess.run(
+                            ["aarch64-linux-gnu-objdump", "-d", str(repro)],
+                            capture_output=True, text=True).stdout
+                        (out / "handoff-repro.disasm.txt").write_text(
+                            dis, encoding="utf-8")
+                        repro_info["repro_compared"] = [
+                            "0x%08x" % entry["value"]
+                            for entry in compared_constants(dis)]
+                        repro_info["repro_matches_object"] = (
+                            repro.read_bytes() == obj_blob)
+                    else:
+                        repro_info["repro_error"] = (built.stderr or "")[-800:]
+                except OSError as exc:
+                    repro_info["repro_error"] = str(exc)
+        for line in repro_info.get("toc_source_lines", []):
+            print("::error::source %s" % line)
+        if "repro_compared" in repro_info:
+            print("::error::recompiled constant %s (same object %s)"
+                  % (", ".join(repro_info["repro_compared"]) or "none",
+                     repro_info["repro_matches_object"]))
+        elif "repro_error" in repro_info:
+            print("::error::recompile failed: %s"
+                  % repro_info["repro_error"].replace("\n", " ")[-500:])
         # Show which instructions the decoder combined into each comparison.
         # This distinguishes "the object really encodes a different constant"
         # from "the decoder glued unrelated movz/movk into a false value".
