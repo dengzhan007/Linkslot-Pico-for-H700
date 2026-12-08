@@ -123,3 +123,19 @@ fi
 
 This performs no operation if the node or interpreter is absent. If invoked, ioctl 0x00 is the one read-only status operation described above; no other ioctl or sysfs aggregate is accessed. A nonzero ioctl error is not a status value and must be reported as an error, not interpreted as secure/normal.
 
+
+
+## 2026-12-08 exact-device secure-status result
+
+The user ran the bounded read-only ioctl probe against `/dev/sunxi_soc_info` and returned:
+
+```text
+SUNXI_SECURE_ATTR=0
+SUNXI_SECURE_ATTR_ERRNO=0
+SUNXI_SECURE_ATTR_ERRSTR=Success
+exit=0
+```
+
+The successful result confirms that the character-device node and ioctl path exist on this RG34XX image. In the source-audited driver, ioctl `CHECK_SOC_SECURE_ATTR=0x00` returns `sunxi_soc_is_secure()` directly; its convention is 0 = normal / not Secure Boot, nonzero = secure. Record the device's secure-status attribute as **0 (driver reports not Secure Boot)**, with errno 0 and successful process exit. This supersedes the previous UNKNOWN status for this specific field.
+
+Scope limits: this result does not prove SPC decode-port state, CCU/R_PRCM attribution, DMA/IOMMU permissions, DRAM security attribution, or CPU1–CPU3 state. It therefore does not qualify Non-secure UART0/SDMMC access in the direct-SPL path and does not relax P1 memory ownership/cacheability gates. Do not add speculative security-register writes. The earlier NVMEM offset 0xA0 result remains unrelated to this status and must not be cited as corroboration.
