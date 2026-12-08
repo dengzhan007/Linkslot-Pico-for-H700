@@ -270,6 +270,19 @@ def emit_build_inputs(package, boot0, out, argv, started):
                 break
     compared = compared_constants(disasm_text or "")
     compared_values = [entry["value"] for entry in compared]
+    # U-Boot's kbuild records the exact compiler invocation in a .cmd file.
+    # If that file names a different -DBASEOS_TOC_FNV than build-commands.txt,
+    # the flag was rewritten between the shell line and the compiler.
+    obj_cmd = obj.with_name("." + obj.name + ".cmd")
+    obj_cmd_record = None
+    if obj_cmd.exists():
+        obj_cmd_text = obj_cmd.read_text(errors="replace")
+        (out / "handoff.o.cmd").write_text(obj_cmd_text, encoding="utf-8")
+        obj_cmd_record = {
+            "path": str(obj_cmd),
+            "define_flags": sorted(set(re.findall(
+                r"-DBASEOS_[A-Z0-9_]+=[^ \t\\'\"]+", obj_cmd_text))),
+        }
     obj_mtime = obj.stat().st_mtime if obj.exists() else None
     stale = obj_mtime is not None and obj_mtime < started - 120.0
     match = fnv in compared_values
@@ -311,6 +324,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
         "object": {"path": str(obj), "bytes": len(obj_blob),
                    "constant_hits": obj_hits, "symbols": symbols,
                    "compared_constants": compared,
+                   "cmd": obj_cmd_record,
                    "disasm": disasm_note},
         "verification": verification,
         "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
@@ -344,6 +358,11 @@ def emit_build_inputs(package, boot0, out, argv, started):
               % ("missing" if staged_fnv is None else "0x%08x" % staged_fnv,
                  staged_blob == pkg, len(candidates)))
         print("::error::object %s" % obj)
+        if obj_cmd_record is None:
+            print("::error::kbuild .cmd file for the object was not found")
+        else:
+            print("::error::kbuild .cmd defines: %s"
+                  % (", ".join(obj_cmd_record["define_flags"]) or "none"))
         # Show which instructions the decoder combined into each comparison.
         # This distinguishes "the object really encodes a different constant"
         # from "the decoder glued unrelated movz/movk into a false value".

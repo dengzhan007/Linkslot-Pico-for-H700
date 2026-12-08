@@ -293,6 +293,7 @@ jobs:
             /work/spl-direct/spl.config
             /work/spl-direct/build-inputs.json
             /work/spl-direct/handoff.disasm.txt
+            /work/spl-direct/handoff.o.cmd
             /work/spl-direct/spl.config.missing
             /work/toc-project.bin
             /work/p2/toc-replace.json
