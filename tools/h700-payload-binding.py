@@ -21,6 +21,8 @@ import struct
 import sys
 from pathlib import Path
 
+from parse_h700_toc1 import TOC1_MAGIC, Toc1Error, parse_toc1
+
 ITEM_BYTES = 368
 NAME_BYTES = 64
 SHT_SYMTAB = 2
@@ -131,6 +133,17 @@ def main(argv):
     package = Path(args.package).read_bytes()
     raw_sha = hashlib.sha256(raw).hexdigest()
     package_sha = hashlib.sha256(package).hexdigest()
+    toc1_info = None
+    if package[:16] == TOC1_MAGIC:
+        try:
+            parsed_toc1 = parse_toc1(package)
+            toc1_info = {
+                "validated": True,
+                "stored_checksum": parsed_toc1["stored_checksum"],
+                "item_count": parsed_toc1["declared_item_count"],
+            }
+        except Toc1Error as exc:
+            errors.append("Allwinner TOC1 validation failed: %s" % exc)
 
     if len(raw) != slot_bytes:
         errors.append("raw is %d bytes, expected %d" % (len(raw), slot_bytes))
@@ -206,6 +219,7 @@ def main(argv):
             "entry": payload["entry"],
             "vbar": payload["vbar"],
         },
+        "toc1": toc1_info,
         "toc": {
             "item": item_name,
             "package_bytes": len(package),
