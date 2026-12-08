@@ -45,7 +45,7 @@ The following rows describe the v2 diagnostic candidate up to checkpoint31 and t
 
 The previous cache/MMU audit correctly stated that the v2 snapshot was not sampled at the ERET instruction itself. This review adds a narrower, useful correlation:
 
-- The v2 snapshot-halt image was built from the candidate `vendor-handoff.c` direct-SPL path, not the deployed `native-boot.c` path. Its logger is placed immediately after checkpoint 31, after DRAM initialisation and before the TOC package read.
+- The v2 snapshot-halt image was built from the candidate `vendor-handoff.c` direct-SPL path, not the deployed `native-boot.c` path. Its logger is placed immediately after checkpoint 31, after DRAM initialisation and before the TOC package read. After the logger, the diagnostic variant parks in an EL3 NOP loop; the later stock BOOT0 output is consistent with watchdog reset into the recovery chain, not continued execution of the candidate image. The reset-cause register was not sampled, so watchdog causation remains a strong correlation rather than a directly read reset reason.
 - The candidate direct-SPL production build uses the same BaseOS `vendor-handoff.c` source path and same pre-checkpoint-31 setup as the v2 diagnostic build.
 - The exact direct-SPL final ELF audit reports no reads or writes of `SCTLR`, `TTBR0/1`, `TCR`, or `MAIR`, and no `DC`, `IC`, `TLBI`, or CP15 c7 cache-maintenance instructions anywhere in that ELF.
 - The EL3→AArch32 stub itself only writes `VBAR_EL1`, `SCR_EL3`, `SPSR_EL3`, and `ELR_EL3`.
