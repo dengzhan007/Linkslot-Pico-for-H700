@@ -16,9 +16,9 @@ REQUIRED = ("name", "kind", "confidence", "source", "approved",
 KINDS = {"file", "load", "staging", "window", "anchor"}
 CONFIDENCE = {"observed-static", "observed-source",
               "observed-host-fixture", "unknown"}
-OWNERS = {"bl33-loader", "payload", "spl", "unknown"}
+OWNERS = {"bl33-loader", "boot0", "payload", "spl", "unknown"}
 LIFETIMES = {"boot", "payload", "persistent"}
-ACTORS = {"brom", "bl31", "spl", "bl33-loader", "payload", "none", "unknown"}
+ACTORS = {"brom", "bl31", "boot0", "spl", "bl33-loader", "payload", "none", "unknown"}
 CACHEABILITY = {"mmu-off", "cached", "device", "unknown"}
 PERMISSIONS = {"rwx", "rw", "rx", "r", "unknown"}
 REQUIRED += ("writer", "reader", "executor")
@@ -73,6 +73,16 @@ def check(manifest):
             elif value == "unknown":
                 unknown = True
 
+        reuse_fields = ("reuse_group", "phase", "reuse_evidence")
+        reuse_present = [field in stage for field in reuse_fields]
+        if any(reuse_present):
+            if not all(reuse_present):
+                errors.append("%s: reuse_group, phase and reuse_evidence must appear together" % name)
+            elif (stage.get("kind") != "load"
+                  or not all(isinstance(stage.get(field), str) and stage[field].strip()
+                             for field in reuse_fields)):
+                errors.append("%s: reuse metadata is valid only on loads and must be non-empty" % name)
+
         if stage.get("kind") == "anchor":
             if "base" not in stage:
                 errors.append("%s: anchor needs base" % name)
@@ -115,9 +125,26 @@ def check(manifest):
 
     loads = sorted((e for e in entries if e["kind"] == "load"),
                    key=lambda e: e["base"])
-    for earlier, later in zip(loads, loads[1:]):
-        if earlier["base"] + earlier["bytes"] > later["base"]:
-            errors.append("%s overlaps %s" % (earlier["name"], later["name"]))
+    for index, earlier in enumerate(loads):
+        earlier_end = earlier["base"] + earlier["bytes"]
+        for later in loads[index + 1:]:
+            if earlier_end <= later["base"]:
+                continue
+            a = next(
+                item for item in manifest.get("stages") or []
+                if item.get("name") == earlier["name"])
+            b = next(
+                item for item in manifest.get("stages") or []
+                if item.get("name") == later["name"])
+            declared_reuse = (
+                a.get("reuse_group")
+                and a.get("reuse_group") == b.get("reuse_group")
+                and a.get("phase") and b.get("phase")
+                and a.get("phase") != b.get("phase")
+                and a.get("reuse_evidence") and b.get("reuse_evidence"))
+            if not declared_reuse:
+                errors.append("%s overlaps %s without a proven reuse declaration"
+                              % (earlier["name"], later["name"]))
 
     window = manifest.get("payload_window")
     if not isinstance(window, dict):
