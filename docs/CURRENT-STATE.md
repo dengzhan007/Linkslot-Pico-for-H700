@@ -4,7 +4,7 @@
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
 **最新代码基线：** `5b0d84c447ad37136fe88a05a766ebe096fe1c9d`（direct-SPL TOC traversal fix + T8 profile binding + T9 diagnostic/decoder corrections；其后文档同步不改变代码结论）
 **已完成定向 CI：** H700 P3 boot contract #29 / run `47968427549` @ `795050c7` success；H700 payload binding #24 / run `47968616412` @ `a4cf5340` success；H700 boot audit tools #2706 / run `47968616655` @ `a4cf5340` success。
-**T9 未闭合：** 最新 H700 direct SPL build audit #90 / run `47971845763` fail-closed，且首次取得一致的源/预处理/对象证据：package FNV、`.cmd` 与 macro probe 均为 `0x78a9522d`；预处理后的 line 51 也为 `0x78a9522d`，但 `handoff.s` 的 `.loc 1 51` 指令比较 `0x6cc4b53f`。同 `.cmd` 重编对象 hash `1b1757...` 与原对象完全一致；`staged_matches_package=true`，decoder 只报一个 W-register compare。说明不是 stale object、不是 package staging 错误，也不是最终 macro 值不对；需要核对生成 assembly/preprocessor 的实际命令和宏定义时序。#91 / `47972351353` 的诊断增强正在排队。不得放宽断言。
+**T9 未闭合：** 最新 H700 direct SPL build audit #91 / run `47972351353` fail-closed。`.cmd`、macro probe final define、`-E -dD` 宏定义历史及预处理后的 source line 51 均为 `0x78a9522d`；记录的 `asm_command` 也含相同 `-DBASEOS_TOC_FNV=0x78a9522d`，同源 `.loc 1 51` 却生成 compare `0x6cc4b53f`。预处理历史只见一次宏定义，无后续重定义；同 `.cmd` 重编对象与原对象完全一致。已排除 stale object、package staging、宏重定义和命令行 define 不一致；下一步用 `-O0` 与 GCC tree dumps 定位优化/后端阶段。不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -19,7 +19,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #33 / run `47969945253` success；TOC1 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333` 与 direct patch #20 / run `47969697379` 均 success。T9 direct SPL build #90 / run `47971845763` 因预处理值 `0x78a9522d` 与 assembly compare `0x6cc4b53f` 不一致而 fail-closed；记录命令/宏定义时序的 #91 正在排队。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #33 / run `47969945253` success；TOC1 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333` 与 direct patch #20 / run `47969697379` 均 success。T9 direct SPL build #91 / run `47972351353` 因预处理值 `0x78a9522d` 与同源 assembly compare `0x6cc4b53f` 不一致而 fail-closed；下一轮将导出 `-O0` assembly 与 GCC tree dumps。
 
 **仍未闭合的 A-blockers / A-risk**
 
@@ -185,10 +185,10 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
 ### T9 — P2 manifest 最后两项
 - TOC1 package generator 已修复：真实 TOC1 输入/输出 checksum 均经 parser 验证，未使用的旧 u-boot item 尾部清零；package FNV 随包内容更新。
-- 最新 direct SPL audit #90 / run `47971845763` fail-closed：package SHA-256 `d1f720cff681f584a93f250e375089e64e98fbf43956af07aa87b861b5286e0f`，FNV `0x78a9522d`；`.cmd` define、macro probe final macro 与预处理后的 line 51 均为 `0x78a9522d`。
-- 对象 decoder 仅报告一个 `cmp w0,w2`：object offset `236`，由 `mov w2,#0xb53f` + `movk w2,#0x6cc4,lsl #16` 组成 `0x6cc4b53f`；`.s` 的 `.loc 1 51` 对应同一源代码行。重编对象 SHA `1b1757...` 与原对象逐字节相同；`staged_matches_package=true`。
-- 因此已排除 stale object、包 staging 不一致、64-bit pointer compare 假阳性；但预处理表达式与 GCC `-S` assembly 对同一行给出不同 immediate，根因尚未解释。当前 `handoff-pre.txt` 只保留表达式行，尚无宏定义时序；#91 将记录 `asm_command`/`preprocess_command` 并以 `-E -dD` 导出 `BASEOS_TOC_FNV` 定义历史。
-- #85–#89 的失败均是 decoder/diagnostic helper 缺失，非目标代码验证；这些 helper 已补齐。下一步只分析 #91 的命令与宏定义证据，不更改 expected constant，不重生成部署、不放宽断言。
+- 最新 direct SPL audit #91 / run `47972351353` fail-closed：package FNV `0x78a9522d`；`.cmd`、macro probe final define、`-E -dD` 定义历史、预处理 source line 51 均为 `0x78a9522d`，且历史中只有一次 `BASEOS_TOC_FNV` 定义。
+- `asm_command` 与 `preprocess_command` 使用相同 source、相同 `-DBASEOS_TOC_FNV=0x78a9522d` 和相同其余编译参数，仅 `-S` vs `-E -dD` 不同。assembly `.loc 1 51` 却以 `mov w2,#0xb53f; movk w2,#0x6cc4,lsl #16` 比较 `0x6cc4b53f`。重编对象与原 object byte-identical。
+- 已排除 stale object、package staging mismatch、宏重定义与命令行 define 不一致。仍未解释 GCC 从预处理正确值到 assembly 错误 immediate 的转换；不能把该矛盾归因于硬件或 Linkslot runtime。
+- 下一步：同一 source/flags 额外生成 `-O0` assembly 与 `-fdump-tree-original`/`-fdump-tree-optimized`，判断常量在哪个编译阶段变为 `0x6cc4b53f`。不改 expected constant，不重生成部署、不放宽断言。
 ### T10 — P4 generation drift diff
 - 对两端 policy serialization 与 inputs 导出做逐字节 diff；已排除 image/Boot0/PIN hash 不重复扫描。
 - 定位具体字段；若任一侧缺原始输入，明确记录缺失来源，不修改 marker、不重生成、不部署。
