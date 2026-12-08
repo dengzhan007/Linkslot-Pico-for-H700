@@ -162,6 +162,55 @@ def compared_constants(disasm):
     return out
 
 
+def preprocess_defines(cmd_text, cwd):
+    """Run the object's own compiler line with -E -dM to read final macros.
+
+    The .cmd file proves which -D reached the compiler; preprocessing proves
+    what the macro actually expands to after every forced include. If the two
+    disagree, a header redefines BASEOS_TOC_FNV.
+    """
+    line = next((l for l in cmd_text.splitlines() if l.startswith("cmd_")), "")
+    if ":=" not in line:
+        return None
+    try:
+        args = shlex.split(line.split(":=", 1)[1].strip())
+    except ValueError:
+        return None
+    kept = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "-c":
+            index += 1
+            continue
+        if arg == "-o":
+            index += 2
+            continue
+        if arg in ("-MMD", "-MP", "-MD"):
+            index += 1
+            continue
+        if arg == "-MF":
+            index += 2
+            continue
+        if arg.startswith("-Wp,-MMD"):
+            index += 1
+            continue
+        kept.append(arg)
+        index += 1
+    if not kept:
+        return None
+    command = kept[:-1] + ["-E", "-dM", kept[-1]]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True,
+                                cwd=str(cwd))
+    except OSError as exc:
+        return {"command": command, "error": str(exc)}
+    return {"command": command,
+            "macros": [l for l in result.stdout.splitlines()
+                       if l.startswith("#define BASEOS")],
+            "stderr": result.stderr[-1500:]}
+
+
 def emit_build_inputs(package, boot0, out, argv, started):
     """Record what this build actually consumed, in verifiable form.
 
