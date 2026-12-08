@@ -20,7 +20,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T10 已确认 deployed `raw_capsule=True`、Linkslot rebuild `raw_capsule=False` 的模式差异；policy 多 2 个键、输入多 13 个源文件。Generation marker 保持不同，无重生成/部署。
 - **P5 MMC source：** 已确认 candidate `lineage-on-allwinner/android_kernel_allwinner_4.9` commit `c326b869` 的 `sunxi-mmc.h:45` 有逐字匹配版本串；GitHub Build ID 搜索 0 hits，且相同字符串出现在其他 Allwinner 设备日志。仍是 `candidate`，未与设备 Build ID 匹配；DMA disabled。
-- **P6 CI：** T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success；T8 P4 shim layout artifact #115 / run `47983262190` 生成并验证 `SHA256SUMS.txt`；P3 boot contract #40 / run `47983757039` @ `3155647f`、direct SPL build audit #116 / run `47983714643` 与 payload binding #31 / run `47983714790` @ `acb3d4af` 均 success。active P4 shim `_end`、BSS、stack 与 120 B headroom 已由 map + ELF 记录并纳入 checker；生产 LTO ELF 已枚举 3,140 B 最大已知路径、保留 5,820 B 静态 reserve margin，但全局最大调用链与硅片 stack high-water 仍 unknown，物理 owner 仍 unknown。
+- **P6 CI：** T8 direct SPL build audit #120 / run `47986510065` @ `b46a7505` success，产出 production-LTO stack-path JSON、binding manifest 并通过 direct SPL ELF audit；此前 #115 / run `47983262190` 的 active P4 shim ELF/map SHA 与 #120 一致。T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success；P3 boot contract #40 / run `47983757039` @ `3155647f`、direct SPL build audit #116 / run `47983714643` 与 payload binding #31 / run `47983714790` @ `acb3d4af` 均 success。active P4 shim `_end`、BSS、stack 与 120 B headroom 已由 map + ELF 记录并纳入 checker；生产 LTO ELF 已枚举 3,140 B 最大已知路径、保留 5,820 B 静态 reserve margin，但全局最大调用链与硅片 stack high-water 仍 unknown，物理 owner 仍 unknown。
 
 **仍未闭合的 A-blockers / A-risk**
 
