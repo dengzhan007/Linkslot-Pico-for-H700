@@ -56,13 +56,13 @@ eret
 ## 5. 对 P2 / P1 状态的影响
 
 - 2026-12-03 的旧 P2 SCTLR/cache 诊断属于 vendor-BL31 入口 profile。当前 direct-SPL 路线绕过 vendor BL31，不能继承旧入口读数或映射窗口结论。
-- 当前 direct handoff 的 EL1 入口状态、首笔 UART0 MMIO 所依赖的状态、I-cache/dirty-line 状态、cacheability、权限与缓存一致性仍为 **UNKNOWN**。
+- 2026-12-09 同路径 checkpoint31 snapshot 将候选 EL1 状态收敛为 `SCTLR_EL1.M/C/I=0`、`TCR_EL1=0`；candidate A64 path 与 ERET stub 在首笔 UART0 MMIO 前没有写入这些寄存器，因此首笔 UART 的 EL1 translation/cache 状态预期关闭。仍未证明的是 Non-secure UART0 bus permission / SPC/CCU attribution，以及 A32 Boot0/FEL context 在 RMR reset-to-A64 前的 cache/dirty-line 可见性；DRAM cacheability、owner 与缓存一致性也未闭合。
 - shim 在首笔 UART 后清除 M/C，只表明后续路径尝试使用物理地址；不证明任何 DRAM 区间为 Normal-cacheable，也不证明该范围排他 owner 或其他 CPU / secure-world / DMA / bus master 已停止访问。
 - 2026-12-08 对 `platform/h700/boot/shim/h700_shim_start.S` 的修改只纠正了过时注释，commit `c6c4e8fe91f8eddb5b1018592eddf956c6459c34`；未改变汇编指令。AArch32/AArch64 compile check #1049 / run `47991602743` success。
 
 ## 6. 结论与停止条件
 
-本轮将 direct-SPL 的入口/MMU/cache 问题从旧 BL31 P2 结果中拆开，并确认当前代码在首笔 MMIO 之前没有显式建立 EL1 的 SCTLR/translation/cache contract。**此项仍是未闭合的 A-risk，不关闭 P1 memory-owner gate。**
+本轮将 direct-SPL 的入口/MMU/cache 问题从旧 BL31 P2 结果中拆开。v2 checkpoint31 实测与无写入路径共同支持首笔 UART 前 EL1 M/C/I 与 TCR 关闭；但 Non-secure peripheral permission 未证明，A32 Boot0/FEL→A64 RMR 边界的缓存可见性、DRAM owner/cacheability、CPU1–CPU3 与 DMA 仍未闭合。**首笔 UART 的 EL1 translation/cache 子问题已收敛，但整体 P1 memory-owner gate 不关闭。**
 
 下一步若要获取实际值，应单独设计可信 pre-BL33 只读观测点，先说明观测代码如何在不依赖未知 UART 映射的情况下记录 SCTLR/translation state；在独立审查与授权前不改活动 handoff、不启动 payload、不做 canary。现有 Linux-time `/dev/mem` 读数（即使之后获准采集）也不能代替 ERET 入口快照。
 
