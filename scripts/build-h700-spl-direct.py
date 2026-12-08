@@ -150,6 +150,14 @@ def compared_constants(text):
     return results
 
 
+def fnv1a32(data):
+    """Byte-wise FNV-1a 32; equals the C word-wise loop on little-endian."""
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
 def emit_build_inputs(package, boot0, out, argv, started):
     """Record what this build actually consumed, in verifiable form.
 
@@ -157,9 +165,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
     value must be reachable in the produced ELF, so it is searched there too.
     """
     pkg = package.read_bytes()
-    fnv = 2166136261
-    for byte in pkg:
-        fnv = ((fnv ^ byte) * 16777619) & 0xFFFFFFFF
+    fnv = fnv1a32(pkg)
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     blob = elf.read_bytes() if elf.exists() else b""
     needle = struct.pack("<I", fnv)
@@ -263,14 +269,23 @@ def emit_build_inputs(package, boot0, out, argv, started):
     obj_mtime = obj.stat().st_mtime if obj.exists() else None
     stale = obj_mtime is not None and obj_mtime < started - 120.0
     match = fnv in compared_values
+    # build-early-mmc copies the package it will hash into the build output.
+    # If that staged copy differs from the file this audit read, the build did
+    # not consume the package the manifest describes.
+    staged = out / "handoff-package.bin"
+    staged_blob = staged.read_bytes() if staged.exists() else b""
+    staged_fnv = fnv1a32(staged_blob) if staged_blob else None
     verification = {
         "package_fnv": fnv,
         "match": match,
         "object_compared": compared,
         "object_constant_count": len(compared),
+        "object_candidates": [str(path) for path in candidates],
         "stale_object": stale,
         "object_mtime": obj_mtime,
         "build_started": started,
+        "staged_package_fnv": staged_fnv,
+        "staged_matches_package": staged_blob == pkg,
     }
     record = {
         "schema": "h700-spl-build-inputs/v1",
@@ -320,6 +335,11 @@ def emit_build_inputs(package, boot0, out, argv, started):
         print("::error::object mtime %s, build started %.3f, stale %s"
               % ("missing" if obj_mtime is None else "%.3f" % obj_mtime,
                  started, stale))
+        print("::error::staged package fnv %s, staged==recorded %s, "
+              "object candidates %d"
+              % ("missing" if staged_fnv is None else "0x%08x" % staged_fnv,
+                 staged_blob == pkg, len(candidates)))
+        print("::error::object %s" % obj)
         if toc_define is not None and toc_define != fnv:
             print("::error::the recorded -DBASEOS_TOC_FNV=0x%08x differs from "
                   "the package fnv" % toc_define)
