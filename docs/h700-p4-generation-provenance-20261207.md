@@ -51,7 +51,7 @@ experiments/h700-boot-speed/native/capsule/include/string.h
 
 ## 4. Checker 语义
 
-`tools/check-h700-generation-provenance.py` 仍因两个身份值不同而 exit 3；现在会报告 `explained-mode-mismatch`，而不是把它继续标成 unexplained。Exit 3 仍是 fail-closed：它不授权新 generation、不授权部署，也不允许改写原 marker。
+`tools/check-h700-generation-provenance.py` 仍因两个身份值不同而 exit 3；现在会报告 `explained-mode-mismatch`，而不是把它继续标成 unexplained。Exit 3 仍是 fail-closed：它不授权新 generation、不授权部署，也不允许改写原 marker。Mutation tests 与 generation lock run #8 / `47974789618` @ `059eac3b` 已通过；workflow step 的旧“unexplained”标签已在后续 commit `a43c0a40` 更正为“mismatch remains fail-closed”。
 
 ## 5. 边界
 
