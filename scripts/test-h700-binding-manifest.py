@@ -53,12 +53,16 @@ def make_tree():
         "build_inputs": {
             "package": {"sha256": hashlib.sha256(open(toc, "rb").read()).hexdigest(),
                         "fnv1a32": toc_fnv},
-            "elf": {"sha256": None, "constant_offsets": [16]},
+            "elf": {"sha256": None, "constant_offsets": [16],
+                    "elf_compared_constants": [
+                        {"offset": 4096, "register": "w2", "value": toc_fnv}]},
             "verification": {
                 "match": True,
                 "stale_object": False,
                 "object_compared": [
                     {"offset": 232, "register": "w2", "value": toc_fnv}],
+                "elf_compared": [
+                    {"offset": 4096, "register": "w2", "value": toc_fnv}],
             },
         },
     }
@@ -119,15 +123,39 @@ def main():
 
     no_constant = json.loads(json.dumps(base))
     no_constant["build_inputs"]["elf"]["constant_offsets"] = []
+    no_constant["build_inputs"]["elf"]["elf_compared_constants"] = []
+    no_constant["build_inputs"]["verification"]["elf_compared"] = []
     check(run(no_constant, root).returncode == 5,
           "an ELF without the toc constant is reported unproven")
 
     wrong_constant = json.loads(json.dumps(base))
     wrong_constant["build_inputs"]["verification"]["object_compared"] = [
         {"offset": 232, "register": "w2", "value": 0x787689EC}]
+    wrong_constant["build_inputs"]["verification"]["elf_compared"] = [
+        {"offset": 4096, "register": "w2", "value": 0x787689EC}]
     wrong_constant["build_inputs"]["verification"]["match"] = False
     check(run(wrong_constant, root).returncode == 3,
           "an object comparing a different constant exits 3")
+
+    inverse = json.loads(json.dumps(base))
+    prime = 16777619
+    preimage = (inverse["toc_project_fnv"] * pow(prime, -1, 1 << 32)) & 0xffffffff
+    inverse["build_inputs"]["elf"]["elf_compared_constants"] = [
+        {"offset": 4096, "register": "w2", "value": preimage}]
+    inverse["build_inputs"]["verification"].update({
+        "match": True,
+        "comparison_mode": "pre-multiply-modular-inverse",
+        "fnv_prime": prime,
+        "preimage": preimage,
+        "preimage_roundtrip": (preimage * prime) & 0xffffffff,
+        "source_fnv_u32_multiply_proof": True,
+        "elf_compared": [
+            {"offset": 4096, "register": "w2", "value": preimage}],
+        "object_compared": [
+            {"offset": 232, "register": "w2", "value": preimage}],
+    })
+    check(run(inverse, root).returncode == 0,
+          "a mathematically equivalent modular-inverse compare passes")
 
     missing_verification = json.loads(json.dumps(base))
     del missing_verification["build_inputs"]["verification"]
