@@ -32,7 +32,7 @@
 
 ## A → B 过渡 — 从「能出字」到「能自举」
 
-A 仍需闭合内存 owner 与可重复交接。T1 的 MMC read-path 静态 trace 已覆盖 22 个 MMIO 点与 6 个出口；不再把整个 `send_cmd_common()` 静态路径列为待办，FIFO/timeout 硬件语义仅保留为有界 A-risk。T2 manifest v2 已可复算，剩余 `BASEOS_TOC_FNV` ELF 取证与 builder 参数结构化归档。T3 已将 2 MiB / 4 MiB 矛盾标为 blocked。T4 1,560 条 recovery host 序列已完成，但不证明持久化。T5 drift 已缩小到 policy/input 字节；T6 source 只有 candidate。首要 A-blocker 是 stage owner/lifetime/cacheability/permissions。
+A 仍需闭合内存 owner 与可重复交接。T1 的 MMC read-path 静态 trace 已覆盖 22 个 MMIO 点与 6 个出口；不再把整个 `send_cmd_common()` 静态路径列为待办，FIFO/timeout 硬件语义仅保留为有界 A-risk。T2 manifest v2 已可复算，剩余 `BASEOS_TOC_FNV` ELF 取证与 builder 参数结构化归档。T3 已将 2 MiB / 4 MiB 矛盾标为 blocked。T4 1,560 条 recovery host 序列已完成，但不证明持久化。T10 已确认 generation 漂移来自 raw-capsule/non-raw build-mode mismatch（policy + 13 input files），marker 不变且不重生成；T11 已确认 exact revision-string candidate，但 Build ID 未匹配，DMA 继续 disabled。首要 A-blocker 是 stage owner/lifetime/cacheability/permissions。
 
 P0 → P1 → P2 → P3 → P4 → P5 仍是历史验证编号的依赖顺序；P1 是路线相关的内存 owner 门，不得把 scratch 补充判据或 BL31 静态扫描结果当成 owner 批准。SPL direct candidate 通过 host tests 也不等于 A 闭合或 B 开始。
 
