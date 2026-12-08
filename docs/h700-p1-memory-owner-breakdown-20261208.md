@@ -445,3 +445,10 @@ Latest direct-SPL ELF (`357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88
 ## 2026-12-08 correction — SID NVMEM result does not identify secure-boot status
 
 The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-family `drivers/nvmem/sun50i_sid.c` config uses `value_offset=0x200`, so file offset 0xA0 maps to SID data window +0x2A0. User returned 00000000 for those four bytes; this is not the secure-status field. `drivers/soc/sunxi/sunxi-sid.c` defines secure status at SID base +0xA0, mask 0xF, but reads it via `sunxi_smc_readl()` through SMC. Secure-status remains UNKNOWN. Do not infer fuse state from the NVMEM result or read SID MMIO directly from NS EL1. Continue source-only search for a narrow safe interface; no further device read requested yet. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
+
+
+## 2026-12-08 实机 secure-status 结果对 P1 的影响
+
+用户通过当前设备的 `/dev/sunxi_soc_info` 成功执行只读 ioctl 0x00，结果为 `SUNXI_SECURE_ATTR=0`、`errno=0`、`exit=0`。按已审计的 H700 系 Allwinner 驱动实现，该字段返回 `sunxi_soc_is_secure()`：0 表示 normal / not Secure Boot，非零表示 secure。由此，P1 第 4 部分中“secure-boot fuse/status UNKNOWN”的表述仅对该状态字段更新为**实机报告 0（未启用 Secure Boot）**。
+
+此结果不提供 SPC decode-port、CCU/R_PRCM、DMA/IOMMU、TZASC/DRAM attribution 或 CPU1–CPU3 状态；不能据此推导外设端口已对 Non-secure EL1 开放，也不能批准 TOC/BL33/second-stage 的排他 owner、cacheability、allocator 或 DMA。所有 P1 gate 维持 blocked。此前 NVMEM file offset 0xA0 的读数不是本结论的来源。
