@@ -289,6 +289,7 @@ def audit(
         "mmc_cyclic_cd_poll_registered": True,
         "ns16550_schedule_is_lf_gated": True,
         "cyclic_callback_avoided_by_snapshot_logger": True,
+        "snapshot_logger_console_path_fully_accounted": True,
         "printf_symbol": hex(symbols["printf"]),
         "vprintf_symbol": hex(symbols["_vprintf"]),
         "diagnostic_elf_sha256": hashlib.sha256(elf_bytes).hexdigest(),
@@ -308,8 +309,10 @@ def audit(
         "silicon_early_stack_high_water_proven": False,
         "indirect_console_callback_paths_fully_accounted": False,
         "stack_caveat": (
-            "This is a bounded sum of named GCC -fstack-usage frames. It does not prove "
-            "global early-stack maximum, indirect DM-serial callback depth, or silicon high-water."
+            "The CR-only logger path is statically checked: NS16550 calls schedule() only "
+            "for LF, and the logger emits no LF, so the registered MMC cyclic callback is "
+            "excluded from this logger call chain. The named GCC -fstack-usage frame sum "
+            "still does not prove the global early-stack maximum or silicon high-water."
         ),
         "scope_note": (
             "host-only diagnostic SPL variant; baseline SPL was independently rebuilt and "
