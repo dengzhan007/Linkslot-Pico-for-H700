@@ -1,6 +1,6 @@
 # T8：内存所有权收敛（2026-12-07；2026-12-08 地址口径更正）
 
-**结论：** pinned SPL 源码已给出 TOC staging、BL33、monitor、DTBO、DTB 的写入目标。2026-12-08 已校正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned 最小 LK ELF/map 闭合 32 KiB BL33 候选 footprint；checksum-valid TOC1 包及 stage-map binder 闭合 monitor/DTBO/DTB 的包内 offset 与 load size。stage map v7 已记录这些证据，并纳入 SPL early/relocated runtime allocations 与 stack-top anchors。**静态地址/extent 子项已收敛；各区间排他 owner、lifetime、cacheability/permissions 与硬件内存所有权仍未闭合。**
+**结论：** pinned SPL 源码已给出 TOC staging、BL33、monitor、DTBO、DTB 的写入目标。2026-12-08 已校正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned active P4 shim ELF/map 闭合当前 BL33 内部布局（仅余 120 B）；旧 minimal-LK ELF/map 仅保留为 reference profile；checksum-valid TOC1 包及 stage-map binder 闭合 monitor/DTBO/DTB 的包内 offset 与 load size。stage map v7 已记录这些证据，并纳入 SPL early/relocated runtime allocations 与 stack-top anchors。**静态地址/extent 子项已收敛；各区间排他 owner、lifetime、cacheability/permissions 与硬件内存所有权仍未闭合。**
 
 ## 1. pinned SPL 源码证据（`spl/vendor-handoff.c`）
 
@@ -25,7 +25,7 @@
 | DTBO | vendor-handoff only | `0x4a100000` | `0x920`（TOC offset `0x11ac00`） | SPL | 未知 | 无 |
 | DTB | vendor-handoff only | `0x4a200000` | `0x23400`（TOC offset `0x11b800`） | SPL（含 `stamp_fdt`） | BL31（指针传递） | 无 |
 
-monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v6 交叉校验；它们是 vendor-handoff profile 的目的区间，不是当前 direct-SPL profile 的活动 load。direct patch 保留 item 识别，在复制前对非 u-boot 项 `continue`，并在 `(found & 1)` 后直接 handoff，早于 vendor `found == 15`、header 参数写入与 `stamp_fdt` 路径。因此 direct-SPL BL33 writer 只有 TOC item copy；vendor header writes 不属于当前 direct profile。BL33 的 32 KiB 是 TOC item extent，不等于天然、排他的 32 KiB RAM 分配。
+monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v7 交叉校验；它们是 vendor-handoff profile 的目的区间，不是当前 direct-SPL profile 的活动 load。direct patch 保留 item 识别，在复制前对非 u-boot 项 `continue`，并在 `(found & 1)` 后直接 handoff，早于 vendor `found == 15`、header 参数写入与 `stamp_fdt` 路径。因此 direct-SPL BL33 writer 只有 TOC item copy；vendor header writes 不属于当前 direct profile。BL33 的 32 KiB 是 TOC item extent，不等于天然、排他的 32 KiB RAM 分配。
 
 ## 2. 2026-12-08 更正：Boot0 file offset 与 runtime VMA 分离
 
@@ -84,7 +84,7 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 
 同一 artifact 中的 `h700-early-led-layout` 是另一个 host-only early-MMU/PIO diagnostic profile，不是上述候选：`_end=0x4a00c024`；stack 为 `[0x4a004000,0x4a006000)`；16 KiB translation table 为 `[0x4a008000,0x4a00c000)`，从 32 KiB slot 末端开始并超出 slot。它必须保持 `deployable=false`，不能当作 32 KiB BL33 image。
 
-stage map v7 的 `runtime_layout` 固定 artifact provenance 与这些边界；checker 验证几何关系、SHA 元数据格式/存在性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。artifact 的实际 SHA256SUMS 已在本轮下载后独立校验通过；CI checker 本身不下载 artifact。
+stage map v7 的 `runtime_layout` 固定旧 minimal-LK reference provenance，`p4_shim_layout` 固定当前 active shim provenance；checker 验证几何关系、SHA 元数据格式/存在性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。artifact 的实际 SHA256SUMS 已在本轮下载后独立校验通过；CI checker 本身不下载 artifact。
 
 ### 4.1 当前 direct-SPL 实际 BL33：P4 shim（与 minimal-LK reference 分开）
 
@@ -146,7 +146,7 @@ stage map v7 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 
 - 初始 T8 host contract：H700 P3 boot contract #18 / run `47830920575` @ `bd7d41ef`，success。
 - stage-map v5 checker：H700 boot audit tools #2694 / run `47965876449` @ `61024fad`，success。
-- stage-map v6 runtime layout：H700 P3 boot contract #26 / run `47966623021` @ `74ffea65`，success。
+- 历史 stage-map v6 runtime layout：H700 P3 boot contract #26 / run `47966623021` @ `74ffea65`，success。
 - second-stage loader/runtime phase split：H700 P3 boot contract #34 / run `47981690244` @ `9c361391`、direct SPL build audit #112 / run `47981690176` @ `9c361391`、payload binding #29 / run `47981690144` @ `9c361391` 均 success；新增 mutation tests 拒绝相同 phase overlap 与缺少 reuse evidence。随后 H700 P3 boot contract #35 / run `47981723376` @ `50ba5a4a`、#36 / run `47981759250` @ `7f7c0f1b`、meter and memory contract #4 / run `47981766940` @ `5829c606` success，验证 fixture / future-4MiB contract 注释更新。
 - TOC item extents + package-offset/profile fields：H700 P3 boot contract #31/#32/#33 / runs `47969905286`、`47969925950`、`47969945253`，均 success；#30 的 actor 字段取值错误已修正。
 - TOC1 checksum/replacement + stage-map/profile binder：H700 payload binding #22 / run `47968527257`、#24 / run `47968616412`、#28 / run `47969965324`，均 success；boot audit tools #2705 / #2706 / #2709 success（latest #2709 / run `47969965333`）。
