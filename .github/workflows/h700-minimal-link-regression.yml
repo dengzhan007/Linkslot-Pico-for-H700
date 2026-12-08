@@ -8,6 +8,7 @@ on:
       - "scripts/apply-h700-lk-overlay.py"
       - "scripts/test-h700-lk-overlay.py"
       - "scripts/test-h700-minimal-entry-unicorn.py"
+      - "scripts/test-h700-service.py"
       - "platform/h700/debug.c"
       - "platform/h700/rules.mk"
       - "platform/h700/power/h700_rg34xx_power_led.c"
@@ -59,6 +60,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang llvm lld
           python3 -m pip install --break-system-packages unicorn==2.1.4
+
+      - name: Run payload service host regressions (no MMIO)
+        run: python3 scripts/test-h700-service.py
 
       - name: Generate H700 BL33 source overlay
         run: |
