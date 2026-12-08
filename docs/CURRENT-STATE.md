@@ -4,7 +4,7 @@
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
 **最新代码基线：** `5b0d84c447ad37136fe88a05a766ebe096fe1c9d`（direct-SPL TOC traversal fix + T8 profile binding + T9 diagnostic/decoder corrections；其后文档同步不改变代码结论）
 **已完成定向 CI：** H700 P3 boot contract #29 / run `47968427549` @ `795050c7` success；H700 payload binding #24 / run `47968616412` @ `a4cf5340` success；H700 boot audit tools #2706 / run `47968616655` @ `a4cf5340` success。
-**T9 未闭合：** 最新 H700 direct SPL build audit #90 / run `47971845763` fail-closed，且首次取得一致的源/预处理/对象证据：package FNV、`.cmd` 与 macro probe 均为 `0x78a9522d`；预处理后的 line 51 也为 `0x78a9522d`，但 `handoff.s` 的 `.loc 1 51` 指令比较 `0x6cc4b53f`。同 `.cmd` 重编对象 hash `1b1757...` 与原对象完全一致；`staged_matches_package=true`，decoder 只报一个 W-register compare。说明不是 stale object、不是 package staging 错误，也不是最终 macro 值不对；需要核对生成 assembly/preprocessor 的实际命令和宏定义时序。#91 / `479721...` 的诊断增强正在排队。不得放宽断言。
+**T9 未闭合：** 最新 H700 direct SPL build audit #90 / run `47971845763` fail-closed，且首次取得一致的源/预处理/对象证据：package FNV、`.cmd` 与 macro probe 均为 `0x78a9522d`；预处理后的 line 51 也为 `0x78a9522d`，但 `handoff.s` 的 `.loc 1 51` 指令比较 `0x6cc4b53f`。同 `.cmd` 重编对象 hash `1b1757...` 与原对象完全一致；`staged_matches_package=true`，decoder 只报一个 W-register compare。说明不是 stale object、不是 package staging 错误，也不是最终 macro 值不对；需要核对生成 assembly/preprocessor 的实际命令和宏定义时序。#91 / `47972351353` 的诊断增强正在排队。不得放宽断言。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
