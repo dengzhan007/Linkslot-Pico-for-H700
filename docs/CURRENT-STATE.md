@@ -4,6 +4,9 @@
 
 最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证及此前最小 LK 镜像构建/启动工作仍是有效的阶段性证据；`bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不代表此前测试失败。继续按“最小可诊断 LK → 完整运行时 → Linkslot 集成”推进。当前暂停的是扩大 payload/allocator/DMA 使用范围，直到 P1 内存所有权与 cache/MMU 属性安全门关闭。另：T113/H6 配置对 `dram_region_mbytes` 的注释/单位存在命名歧义，不能仅凭字段名把 0x50 换算成 80 MiB carveout；详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。 RG34XX monitor 内含 `SEC mem [n] addr/size` 日志格式串（source path `plat/sun50iw9p1/bl31_sunxi_setup.c`），但 H700 parser 源码和本机运行输出仍未取得；A733/sun60iw2 日志只验证格式，不可借用地址。
 
+## direct-SPL 路线范围修正（2026-12-08）
+
+stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot item；monitor/DTBO/DTB 均为 vendor-handoff-only，不在 direct-SPL 活动路径。因此 Knulli DTB 的 dram_region_mbytes=0x50 和 BL31 SEC mem parser/log 是 stock/vendor 路径证据，不是当前 direct-SPL 首要阻断；stock memblock 的 16 MiB BL31 reservation 也不自动适用于 direct-SPL，更不因此变成可分配内存。后续优先审计 Boot0→SPL2 安全状态、ERET 入口 MMU/cache、CPU1–CPU3 状态及活动 DRAM 区间的其他访问者。详见 P1 breakdown 与 T8 ownership。
 ## stock Linux TEE / memblock 证据更新（2026-12-08）
 
 已复核 reports 分支 2026-11-27 RG34XX 只读采集：FDT 有 OP-TEE SMC 节点，但内核报 `api uid mismatch`，无 `/dev/tee0`/`teepriv0`；secure ION heap base/size 为 0 且无分配。故 stock Linux 本次没有可用 OP-TEE device/secure ION 分配证据，不代表 EL3/TrustZone 未运行。stock/live FDT 无 `/reserved-memory` node；post-boot memblock 的 `0x48000000–0x49000000` 16 MiB 与 sun50iw9p1 DTS 的 BL31 reservation 相符；另有 `0x7ec00000–0x7fc00000` 16 MiB reservation 无名称，owner/purpose UNKNOWN。Knulli/MustardOS H700 DTS 重复使用 `dram_region_mbytes=<0x50>`，MiB 是高置信度配置意图，但 H700 parser、base/limit、direct-SPL 下是否生效仍未知。详见 [P1 breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
