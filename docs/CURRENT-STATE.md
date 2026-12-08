@@ -8,6 +8,16 @@
 
 stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot item；monitor/DTBO/DTB 均为 vendor-handoff-only，不在 direct-SPL 活动路径。因此 Knulli DTB 的 dram_region_mbytes=0x50 和 BL31 SEC mem parser/log 是 stock/vendor 路径证据，不是当前 direct-SPL 首要阻断；stock memblock 的 16 MiB BL31 reservation 也不自动适用于 direct-SPL，更不因此变成可分配内存。P1 五部分静态审计已完成，剩余硬件归属/translation/cache/CPU1–CPU3 仍未知。详见 P1 breakdown 与 T8 ownership。
 
+## 2026-12-08 snapshot-halt 实机测试授权已取得
+
+- 用户已明确授权：将本节精确 SHA 的诊断镜像写入**独立、可替换 test TF**，进行首次 RG34XX snapshot-halt 观测。授权仅覆盖这一次受限诊断；原系统卡不得写入、修改或用作测试卡。
+- 镜像 SHA-256：`5faee4af48e3273df32a2b56d67c110892385592d6c3117652b55184e1dbf46b`；压缩镜像 SHA-256：`76aeec598872725a739f816637a0ad76977ede5b6bfe97ebd5e6246fe9aaaa8a`。文件大小 1,498,415,104 bytes；仅 primary eGON LBA 16–271（128 KiB）与 pinned source image 不同。
+- 授权不包含：写入原系统卡、扩大 SPL/payload、TOC read、BL33 copy、启动 Linkslot、固件升级、MMIO/security-register 写入、allocator/DMA 启用或宣称 P1 资格通过。
+- 首测目标仅为采集 pre-TOC CPU0 snapshot（SCTLR/TTBCR/TTBR0/TTBR1/DACR 等已定义字段）并验证诊断 SPL 在 TOC package read 前停止。该镜像有效 primary 可能挂起且**不保证自动 fallback**；用户必须确认有独立测试卡、原卡已取出并妥善保存，且能手动断电后恢复原卡。
+- Host CI run `48058668981` 成功；artifact `16166441613` 已下载并在当前工作环境重新校验压缩镜像 SHA。preflight `device_io_performed=false`、`original_card_modified=false`、`payload_execution_authorized=false`、`hardware_qualified=false`。授权后仍需用户实际写卡并提供 UART/屏幕现象；本次对话没有对物理设备写卡。
+- 首测执行边界：写入前核对下载文件 SHA；只向独立 test TF 写入完整 raw image；确认写盘工具目标盘容量/盘符无误；首次上电捕获 UART 115200 日志和现象，等待约 30 秒即可结束观察；若无输出/挂起，手动断电，取出测试卡，恢复原系统卡。不要反复重启或尝试其他镜像。
+- 观察结果回传后只分析快照字段和 halt 位置；P1 memory owner/cacheability/permissions、secondary cores、TrustZone、IOMMU 与其他 bus master 仍需独立证据。
+
 ## 2026-12-08 snapshot-halt test-TF image 已完成 host-side packaging
 
 - H700 snapshot-halt test image workflow #12 / run `48058668981` @ `0d05dc68` **success**；artifact `16166441613`（`h700-snapshot-halt-test-image`，约 107.3 MB zip）。
