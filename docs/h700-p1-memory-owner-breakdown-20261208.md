@@ -39,6 +39,12 @@
 - 这是**条件式读取**：只有 second-stage demo 收到有效 MEM_READ 命令才执行，不是后台扫描；接口无通用 DRAM 写命令。`payload_write()` 仅用于 watchdog reload 的 `H700_WDT_CTRL` 写入，不写候选 DRAM 区间。该 aperture 是 raw 32-bit read 且包含 MMIO；某些寄存器读取本身可能有硬件副作用，因此“只读”不等于“无副作用”，也不是安全的任意地址 dump API。
 - 该读取 aperture 覆盖 TOC package、BL33 slot、second-stage window，以及 SPL relocated GD / simple-malloc；也覆盖若干 vendor-handoff-only 地址。对后者的可读性不等于该 profile 实际加载或初始化它们。
 
+### 补充：A32 Boot0/FEL stash 不属于活动 DRAM 区间
+
+- direct-SPL ELF 的 `fel_stash` 是 32-byte `.data` 对象，VMA `0x2b110`，位于 SPL 的低地址 SRAM 映像内（低于 `CONFIG_SYS_SDRAM_BASE=0x40000000`），不与本报告的 TOC / BL33 / second-stage / relocated GD / malloc DRAM 区间重叠。
+- A32 Boot0/FEL hook 在 DRAM 初始化前将 SP/LR/CPSR/SP_irq/SCTLR/VBAR context 保存到该 stash，选择 RVBAR 并写 `RMR_EL3=3`；`return_to_fel` 可在后续通过 `RMR_EL3=2` 读取 stash 并恢复 A32 context。
+- 因此该 hook 对 `fel_stash` 的访问是一个低 SRAM actor，不是 DRAM writer/reader；它不关闭其他 DRAM actor、cache visibility 或 CPU1–CPU3 闸门。hook 在 RMR 前未显式 clean cache，A32 Boot0/FEL 的缓存状态仍依赖 BootROM entry contract。
+
 ### 各活动区间的 source-level actor/lifetime
 
 | 区间 | 当前可证明访问者 | 阶段交接 | 仍未知 / 不能推出 |
