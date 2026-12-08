@@ -478,7 +478,7 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - 部署链与候选链的 cache 差异：[pinned `native-boot.c`](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/native-boot.c) 在 DRAM 后调用 `baseos_native_cache_on()` 建立 EL3 页表并开启 SCTLR_EL3.M/C/I；RMR 前调用 `baseos_native_cache_off()` 清理数据缓存、关闭 SCTLR_EL3.M/C/I、执行 TLBI/IC IALLU。候选 `vendor-handoff.c` 路径不调用这套函数，v2 快照也未读取 `SCTLR_EL3`，所以候选 SPL 执行期间的 EL3 cache/MMU 状态和 dirty-line 契约仍 unknown。部署链的处理不能替候选链背书。
 - 结论：EL3_A32_CACHE_MMU_CONTRACT=INCOMPLETE。first UART 安全、cache coherence/dirty-line、DRAM ownership、CPU1–CPU3、secure attribution、IOMMU/DMA 仍为独立未闭合项。
 - Secure-status ioctl=0 仅表示驱动报告未启用 Secure Boot；不改变 SPC/CCU/R_PRCM、DMA、DRAM attribution 或 cache/MMU 闸门。所有 owner/allocator/payload/DMA gate 维持 blocked。
-- 下一步：先从 BootROM/outer-loader 与 candidate SPL ELF 继续追候选 `SCTLR_EL3` 继承来源及 cache ownership，再审计候选 peripheral security / bus-master 和活动 DRAM actor 生命周期；部署链 `native-boot.c` 的 cache/安全状态单独维护证据链。不重复刷卡，不做猜测性安全寄存器写入。
+- 下一步：先从候选诊断镜像的 BootROM 直接 eGON 入口（LBA16；绕过 deployed outer selector）与 candidate SPL ELF 追 `SCTLR_EL3` 继承来源及 cache ownership，再审计候选 peripheral security / bus-master 和活动 DRAM actor 生命周期；部署链 `native-boot.c` 的 cache/安全状态单独维护证据链。不重复刷卡，不做猜测性安全寄存器写入。
 
 ### SPL2 absolute-VM audit tool correction
 
