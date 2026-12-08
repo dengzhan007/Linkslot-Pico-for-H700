@@ -51,9 +51,32 @@ def main():
         for field in ("writer", "reader", "executor"):
             if stage.get(field) in (None, "unknown"):
                 stage[field] = "spl" if field != "executor" else "none"
+    bl33_known = next(s for s in known["stages"] if s["name"] == "bl33-slot")
+    bl33_known["runtime_layout"]["cacheability"] = "cached"
+    bl33_known["runtime_layout"]["permissions"] = "rx"
     result = run(known)
     expect("fully observed map with declared stage reuse passes",
            result.returncode == 0, result.stderr)
+
+    bad_stack = json.loads(json.dumps(base))
+    next(s for s in bad_stack["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["stack"]["top"] = "0x4a008001"
+    expect("BL33 stack outside BSS is rejected", run(bad_stack).returncode == 3)
+
+    bad_raw_end = json.loads(json.dumps(base))
+    next(s for s in bad_raw_end["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["raw_end"] = "0x4a001ed9"
+    expect("BL33 raw end must match the hash-pinned raw length", run(bad_raw_end).returncode == 3)
+
+    bad_runtime_end = json.loads(json.dumps(base))
+    next(s for s in bad_runtime_end["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["end"] = "0x4a008001"
+    expect("BL33 runtime end beyond 32 KiB is rejected", run(bad_runtime_end).returncode == 3)
+
+    promoted_diagnostic = json.loads(json.dumps(base))
+    next(s for s in promoted_diagnostic["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["diagnostic_profile"]["deployable"] = True
+    expect("expanded diagnostic profile cannot be promoted", run(promoted_diagnostic).returncode == 3)
+
+    approved_runtime = json.loads(json.dumps(base))
+    next(s for s in approved_runtime["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["owner_approved"] = True
+    expect("host artifact cannot approve silicon memory ownership", run(approved_runtime).returncode == 3)
 
     same_phase = json.loads(json.dumps(base))
     for stage in same_phase["stages"]:
