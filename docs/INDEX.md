@@ -1,10 +1,12 @@
 # 仓库索引与 Agent 接手指南
 
-**P1 第 6 部分（2026-12-08）：** Knulli RG34XX boot-package monitor 与实机采集 monitor 逐字节相同；Knulli DTS 含 secure 参数和 IOMMU provider，但 stock TOC1 DTB 不同，不能认定参数已生效。实机 secure-status ioctl 返回 0（驱动报告 not Secure Boot），但不证明 SPC/DRAM attribution 或其他 master 权限。当前继续查 monitor secure-map 交叉引用与 Boot0/U-Boot FDT 修正；没有匹配 H700 revision 的公开寄存器手册，不从 H616/H5/T527 资料推导 MMIO。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
+**P1 第 6 部分已完成来源交叉取证（2026-12-08）：** Knulli monitor 与实机采集 monitor 一致，配套 DTS 的 secure 参数 / IOMMU provider 不能证明 stock TOC1 DTB 已生效。实机 secure-status ioctl=0 只表示驱动报告 not Secure Boot，不证明 SPC/DRAM attribution 或其他 master 权限。未找到匹配 H700 revision 的公开 TRM；不从相邻 SoC 推导 MMIO。该来源调查不再是当前主任务。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
+
+**Snapshot-halt 诊断变体（2026-12-08）：** H700 direct SPL build audit #166 / run `48053836340` success，artifact `16163179915`。raw SHA `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`；ELF SHA `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`。在 DRAM init / checkpoint31 后、TOC read / BL33 copy 前打印五个 EL1 registers 并停在 EL3；无 handoff、无 payload。审计 `verdict=checked`，528 B known stack frames / 2,172 B static gap；P1 gate 仍 blocked。下一步只做 test-TF image packaging 与 preflight，原系统卡不动。详见 [snapshot design](h700-pre-bl33-entry-snapshot-design-20261208.md)。
 
 **P1 memory-owner 五部分结论（2026-12-08）：** 静态拆解完成，但 P1 blocker 未关闭；22 个 stage 的 cacheability/permissions 全 unknown，无 owner approval。现有 snapshot 仅覆盖 CPU0 EL1 translation/cache state，不能证明副核、TrustZone、IOMMU 或其他 bus master。下一步只针对匹配 silicon revision 的可信 TRM/vendor source 做寄存器来源核对，不重复通用扫描、不猜 MMIO 地址。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
 
-**P1 memory-owner 当前进度（2026-12-08）：** 第 1–5 部分静态审计与冲突决议已完成，P1 仍 blocked；实机 secure-status ioctl=0 只关闭 Secure Boot 状态字段的 UNKNOWN，不关闭外围安全归属、DRAM owner/cacheability 或 CPU1–CPU3 状态。第 6 部分 boot-package / stock DTB 交叉取证进行中。当前 MMC DMA 未启用，PIO 是唯一允许路径。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
+**P1 memory-owner 当前进度（2026-12-08）：** 第 1–6 部分静态审计、冲突决议与来源交叉取证已完成，P1 仍 blocked；secure-status ioctl=0 不关闭外围安全归属、DRAM owner/cacheability 或 CPU1–CPU3 状态。当前 MMC DMA 未启用，PIO 是唯一允许路径。下一步准备安全 snapshot-halt test-TF image。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
 
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
