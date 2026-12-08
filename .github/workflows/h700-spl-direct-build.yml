@@ -305,6 +305,11 @@ jobs:
             /work/spl-direct/build-inputs.json
             /work/spl-direct/handoff.disasm.txt
             /work/spl-direct/handoff.o.cmd
+            /work/spl-direct/handoff-source.c
+            /work/spl-direct/handoff.s
+            /work/spl-direct/handoff-pre.txt
+            /work/spl-direct/handoff-repro.o
+            /work/spl-direct/handoff-repro.disasm.txt
             /work/spl-direct/build.log
             /work/spl-direct/spl.config.missing
             /work/toc-project.bin
