@@ -10,6 +10,7 @@ This script edits a checkout; it does not build, flash or execute anything.
 """
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -138,7 +139,9 @@ def main(argv):
                   and SNAPSHOT_MARK in text
                   and text.count(SNAPSHOT_CALL.strip()) == 1
                   and SNAPSHOT_EXTERN.strip() in text
-                  and text.count(direct_call) == 1
+                  and len(re.findall(
+                      r"(?m)^\s*baseos_direct_handoff\(0x4a000000ul,\s*0x4a001000ul\);\s*$",
+                      text)) == 1
                   and "h700_entry_snapshot_printf.o" in makefile_text
                   and helper.is_file())
         else:
@@ -215,19 +218,23 @@ def main(argv):
             source.write_text(text, encoding="utf-8")
 
     if args.snapshot_diagnostic:
-        direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul)\\n"
-        if text.count(direct_call) != 1:
-            print("error: cannot uniquely locate direct ERET call for snapshot logger", file=sys.stderr)
+        matches = list(re.finditer(
+            r"(?m)^\s*baseos_direct_handoff\(0x4a000000ul,\s*0x4a001000ul\);\s*$",
+            text))
+        if len(matches) != 1:
+            print("error: expected one direct ERET call for snapshot logger, found %d" %
+                  len(matches), file=sys.stderr)
             return 6
         if SNAPSHOT_MARK not in text:
-            text = "#define %s 1\\n" % SNAPSHOT_MARK + text
+            text = "#define %s 1\n" % SNAPSHOT_MARK + text
         if SNAPSHOT_EXTERN.strip() not in text:
             if text.count(FUNC_ANCHOR) != 1:
                 print("error: snapshot declaration anchor is not unique", file=sys.stderr)
                 return 6
             text = text.replace(FUNC_ANCHOR, SNAPSHOT_EXTERN + FUNC_ANCHOR, 1)
         if SNAPSHOT_CALL.strip() not in text:
-            text = text.replace(direct_call, SNAPSHOT_CALL + direct_call, 1)
+            match = matches[0]
+            text = text[:match.start()] + SNAPSHOT_CALL + text[match.start():]
         source.write_text(text, encoding="utf-8")
         shutil.copyfile(repo / SNAPSHOT_SOURCE, arch / "h700_entry_snapshot_printf.c")
 
