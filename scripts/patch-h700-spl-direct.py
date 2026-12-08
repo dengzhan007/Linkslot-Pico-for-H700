@@ -39,12 +39,6 @@ COPY_DIRECT_OLD = """\
 #endif
 """
 
-COPY_DIRECT_OLD = """\\
-#ifdef BASEOS_DIRECT_HANDOFF
-        if ((unsigned long)destination != 0x4a000000ul)
-            continue;
-#endif
-"""
 ANCHOR_VENDOR = "    if (found != 15) return -1;\n"
 MONITOR_BRANCH = (
     '        else if (!strcmp((char *)item, "monitor")) '
