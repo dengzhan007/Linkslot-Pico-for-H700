@@ -484,3 +484,13 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - H700 stock SPL2 audit workflow run [48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) 在修正后的 VMA 代码上通过。完整 H700 boot audit tools run [48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) 正在执行，需等待最终结论。
 
 - 最终 CI 结果：H700 boot audit tools [run 48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) **success**（Linux host-tools 与 Windows PowerShell jobs 均通过）；SPL2 VMA 专项 [run 48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) **success**。修正只影响 host audit 工具的绝对地址注释，不改任何镜像、启动代码或设备状态。
+
+
+## 2026-12-09 direct-SPL state-transfer timeline refinement
+
+- 新增 [direct-SPL state-transfer timeline](h700-p1-direct-spl-state-transfer-20261209.md)，把 BROM/outer capsule、当前 direct-SPL、EL3 ERET 和 P4 第一笔 UART MMIO 分开记录。
+- 路线纠偏：当前 direct-SPL CI 从 pinned BaseOS `vendor-handoff.c` 构建并 patch；不是独立的 `native-boot.c` / native-loader cache integration，也不是内嵌 stock Boot0/SPL2 fallback。SPL2 VMA 修正仍有效，但不能替代当前活动 direct-SPL 状态审计。
+- 新的证据关联：v2 snapshot logger 位于 `checkpoint31`（DRAM init 后、TOC package read 前）；direct-SPL 生产 ELF #125 与同一 handoff source path 对应，且最终 ELF 未发现 SCTLR/TTBR/TCR/MAIR 写入或 DC/IC/TLBI/CP15 c7 cache-maintenance 指令。ERET stub 只写 VBAR_EL1、SCR_EL3、SPSR_EL3、ELR_EL3。
+- 因此 v2 的 `SCTLR_EL1=0x00c50838`（M/C/I=0）与 `TCR_EL1=0` 可作为 direct-SPL checkpoint31 的高置信同路径基线；静态未发现后续修改这些 EL1 状态的指令。限定：不是 ERET 边界的直接硅片采样，仍受构建路径一致、无异步异常/固件 actor 改写等条件约束；TTBR 数值不代表有效活动页表。
+- 这项关联不关闭 first UART MMIO 安全、Non-secure UART0/SDMMC permission、cache coherency/dirty-line、DRAM owner、CPU1–CPU3、secure attribution、IOMMU/DMA 等 gate。没有新硬件操作，也不需要为该静态问题重复刷卡。
+- 下一步转为直接审计当前 direct-SPL SPL ELF 的 peripheral security / bus-master 初始状态证据，以及四个活动 DRAM 区间的 writer-reader-lifetime 交集；原厂 fallback SPL2 只在 fallback 资格问题上单独使用。
