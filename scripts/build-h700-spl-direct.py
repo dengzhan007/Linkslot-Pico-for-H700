@@ -784,7 +784,11 @@ def main(argv):
     parser.add_argument("--out", required=True)
     parser.add_argument("--entry-snapshot-diagnostic", action="store_true",
                         help="build a separate non-installable SPL with the pre-ERET EL1 snapshot logger")
+    parser.add_argument("--entry-snapshot-halt", action="store_true",
+                        help="build a diagnostic SPL that logs EL1 state then parks in EL3 without handoff")
     args = parser.parse_args(argv)
+    if args.entry_snapshot_halt:
+        args.entry_snapshot_diagnostic = True
 
     baseos = Path(args.baseos).resolve()
     spl_dir = baseos / "experiments/h700-boot-speed/spl"
@@ -806,6 +810,8 @@ def main(argv):
                      "--uboot", str(work), "--repo", str(REPO)]
     if args.entry_snapshot_diagnostic:
         patch_command.append("--snapshot-diagnostic")
+    if args.entry_snapshot_halt:
+        patch_command.append("--snapshot-halt")
     subprocess.run(patch_command, check=True)
     patched = source.read_text(encoding="utf-8")
     if ("(found & 1) != 1" not in patched
@@ -882,7 +888,9 @@ def main(argv):
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
     print("elf=%s map=%s" % (elf, mapping))
-    if args.entry_snapshot_diagnostic:
+    if args.entry_snapshot_halt:
+        print("mode=read-only-snapshot-halt (non-installable; parks in EL3; no payload handoff)")
+    elif args.entry_snapshot_diagnostic:
         print("mode=diagnostic-only (non-installable; no hardware execution)")
     return 0
 
