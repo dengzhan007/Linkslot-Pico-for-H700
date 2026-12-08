@@ -453,3 +453,8 @@ This does not establish SPC/CCU/R_PRCM peripheral attribution, DMA/IOMMU permiss
 - 静态审计明确：`halt_after_snapshot=true`、`parks_in_el3_after_snapshot=true`、`toc_package_read_before_halt=false`、`bl33_copy_before_halt=false`、`direct_handoff_called=false`；snapshot logger call PC `0x23cc8`。
 - 因此，UART 中 EL1ENTRY 后出现 stock BOOT0 与“诊断 SPL 在 EL3 park 后发生 reset，再由已恢复的 stock Boot0 fallback”高度相容；watchdog reset 是当前领先解释，但没有 reset-cause 读数，仍不标为已直接证明。诊断 SPL 不会直接调用 vendor handoff、读取 TOC package 或复制 BL33。
 - 无需再次上机。下一步继续 host-only 审计 watchdog 配置/超时和 WFI terminal path；P1 owner/cache/MMU/CPU/security/DMA gates 不变。
+
+
+### Snapshot terminal-loop detail
+
+The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the halt block as logger call followed by an infinite `for (;;){ __asm__ volatile ("nop"); }` loop. It is **not WFI**. The static audit correctly classifies this as parking in EL3. The later stock BOOT0 banner therefore implies a reset/restart or independent start after the park; early-watchdog reset is the leading explanation, but the UART report has no reset-cause evidence. The linked config has `CONFIG_WATCHDOG_TIMEOUT_MSECS=16000`, `CONFIG_SYSRESET_WATCHDOG_AUTO=y`, `CONFIG_WDT_SUNXI=y`, while `CONFIG_SPL_WATCHDOG` is disabled; these settings alone do not identify which stage armed the active watchdog or prove the reset cause. Source-level audit of inherited early watchdog state is the remaining host-only task.
