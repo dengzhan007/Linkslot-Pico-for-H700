@@ -559,6 +559,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                         optimized_dump = out / "handoff.optimized"
                         dump_object = out / "handoff-dump.o"
                         dump_command = cleaned[:-1] + [
+                            "-fdump-tree-all",
                             "-fdump-tree-original=" + str(original_dump),
                             "-fdump-tree-optimized=" + str(optimized_dump),
                             "-c", "-o", str(dump_object), cleaned[-1]
@@ -574,6 +575,9 @@ def emit_build_inputs(package, boot0, out, argv, started):
                             "baseos_toc_fnv", "fnv(package",
                             "0x%08x" % fnv, str(fnv),
                         }
+                        for entry in compared:
+                            dump_needles.add("0x%08x" % entry["value"])
+                            dump_needles.add(str(entry["value"]))
                         for dump_name, dump_path in (
                                 ("original", original_dump),
                                 ("optimized", optimized_dump)):
@@ -586,6 +590,40 @@ def emit_build_inputs(package, boot0, out, argv, started):
                                     if any(needle in line.lower()
                                            for needle in dump_needles)][:60]
 
+                        pass_dump_dir = out / "tree-passes"
+                        pass_dump_summary = []
+                        for pass_path in sorted(out.rglob("*.t.*")):
+                            if pass_dump_dir in pass_path.parents:
+                                continue
+                            pass_text = pass_path.read_text(errors="replace")
+                            matching = [
+                                "%d: %s" % (number, line.strip())
+                                for number, line in enumerate(pass_text.splitlines(), 1)
+                                if any(needle in line.lower() for needle in dump_needles)
+                            ]
+                            if not matching:
+                                continue
+                            pass_dump_dir.mkdir(parents=True, exist_ok=True)
+                            destination = pass_dump_dir / pass_path.name
+                            destination.write_bytes(pass_path.read_bytes())
+                            has_expected = any(
+                                str(fnv) in line or ("0x%08x" % fnv) in line.lower()
+                                for line in matching)
+                            has_wrong = any(
+                                str(entry["value"]) in line
+                                or ("0x%08x" % entry["value"]) in line.lower()
+                                for entry in compared for line in matching
+                                if entry["value"] != fnv)
+                            pass_dump_summary.append({
+                                "file": str(pass_path.relative_to(out)),
+                                "expected_constant": has_expected,
+                                "object_compare_constant": has_wrong,
+                                "matching_lines": matching[:8],
+                            })
+                        repro_info["tree_pass_summary"] = pass_dump_summary
+                        repro_info["first_pass_with_object_constant"] = next(
+                            (entry["file"] for entry in pass_dump_summary
+                             if entry["object_compare_constant"]), None)
                         pre = out / "handoff.i"
                         pre_command = cleaned[:-1] + ["-E", "-dD", "-o", str(pre), cleaned[-1]]
                         repro_info["preprocess_command"] = pre_command
