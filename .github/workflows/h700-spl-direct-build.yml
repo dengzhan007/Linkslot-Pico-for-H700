@@ -364,7 +364,7 @@ jobs:
             --boot0 /work/after-dram-boot0.bin \
             --package /work/toc-project.bin \
             --out /work/spl-direct-snapshot \
-            --entry-snapshot-diagnostic
+            --entry-snapshot-halt
 
       - name: Capture diagnostic SPL config before audits
         run: |
@@ -386,11 +386,6 @@ jobs:
             --elf "$elf" --config "$dst/spl.config" \
             --objdump llvm-objdump \
             --json-out "$dst/cpu-startup-audit.json"
-          python3 tools/audit-h700-spl-entry-console-path.py \
-            --elf "$elf" --raw "$dst/spl.bin" \
-            --objdump llvm-objdump --nm llvm-nm \
-            --snapshot-logger-linked \
-            --json-out "$dst/entry-console-audit.json"
           python3 tools/audit-h700-spl-entry-snapshot-diagnostic.py \
             --elf "$elf" \
             --raw "$dst/spl.bin" \
@@ -398,6 +393,7 @@ jobs:
             --stack-usage-root "$dst/u-boot-2026.10" \
             --config "$dst/spl.config" \
             --objdump llvm-objdump --nm llvm-nm \
+            --halt-after-snapshot \
             --json-out "$dst/entry-snapshot-diagnostic.json"
 
       - name: Record diagnostic build inputs and hashes
