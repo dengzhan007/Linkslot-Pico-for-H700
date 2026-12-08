@@ -94,3 +94,42 @@ The exact vendor BL31 sequence has the same broad shape, but the R_PRCM value (`
 - [TF-A H616 CCU security-switch definitions](https://github.com/ARM-software/arm-trusted-firmware/blob/master/plat/allwinner/sun50i_h616/include/sunxi_ccu.h)
 
 **No hardware operation performed. No firmware/security register write, payload execution, DMA, or allocator was enabled.**
+
+
+## 4. Follow-up: SPC special register clue and SMC aperture classification
+
+### 4.1 Additional write at SPC +0xe0
+
+A cross-family TF-A A133 suspend patch names:
+
+- `0x030080e0` as `A133_SPC_SPECIAL0_REG`
+- `0x030080e4` as `A133_SPC_SPECIAL1_REG`
+
+Its restore routine writes SPECIAL0=`0x3` and SPECIAL1=`0x1`, in addition to the 14 decode-port SET registers. This is a useful naming clue because the matched RG34XX BL31's extra write is exactly SPC base +`0xe0`, but **A133 is not the RG34XX H700/H616 target**. It does not establish H700 register semantics or prove that the vendor write `0x030080e0=1` enables a particular UART, bus, or security mode. The H616 TF-A header defines the 14 decode-port registers but does not define SPECIAL0/1. Keep the extra write classified as an SPC special-register write with semantics unresolved.
+
+### 4.2 SMC aperture accesses
+
+The H616 manual identifies `0x03007000–0x03007fff` as the SMC aperture and describes SMC at a functional level as controlling secure DRAM regions, master access properties, and DRM regions. It does not provide a usable register description for offsets `+0xa0/+0xa4/+0xa8` in the material located.
+
+The matched BL31 full-image scanner reports candidate accesses at:
+
+- `0x030070a0`: PCs `0x48002760`, `0x4800292c`, `0x4800740c`
+- `0x030070a4`: PCs `0x48002938`, `0x48007414`
+- `0x030070a8`: PC `0x480073f4`
+
+These are outside the previously traced primary-entry security routine. The scanner's full-image decode is not a proof that every candidate is a real instruction or reachable path; overlapping decode and incomplete indirect-flow tracking remain possible. Therefore this evidence supports only **unclassified SMC-aperture references**, not confirmed register semantics, active DRAM-region programming, or absence/presence of effective SMC policy.
+
+### 4.3 UART0 SPC mapping remains unresolved
+
+The H616 manual maps UART0 at `0x05000000` and SPC at `0x03008000`; the H616 TF-A header defines 14 decode-port SET registers at base +`0x4 + 0x10*n`. Neither source located maps UART0 to a specific decode-port output. The A133 SPECIAL0 naming clue is cross-family only and cannot fill that gap.
+
+The TF-A security setup source also warns that SPC writes may not take effect unless a fuse is burned (erratum). The device's prior `SUNXI_SECURE_ATTR=0` ioctl result reports normal / non-Secure-Boot status; it is not evidence of the SPC erratum fuse bit. No inference about fuse applicability is permitted from that ioctl.
+
+## Updated conclusion
+
+- `0x030080e0`: identified only as a likely SPC SPECIAL0 counterpart by A133 cross-family source; H700/H616 semantics remain unverified.
+- `0x030070a0/a4/a8`: located within the H616 SMC aperture; register semantics and runtime reachability remain unverified.
+- UART0 decode-port mapping and SPC fuse erratum applicability: unresolved.
+- Direct-SPL still bypasses vendor BL31 and has no equivalent security setup; NS UART0 permission and DRAM/master attribution remain **BLOCKED**.
+
+No hardware operation, register read/write, payload execution, DMA, or allocator enablement was performed.
