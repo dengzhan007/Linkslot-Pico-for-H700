@@ -137,22 +137,38 @@ def main(argv):
             compared = [entry.get("value") for entry in
                         (verification.get("object_compared") or [])
                         if isinstance(entry, dict)]
+            elf_compared = [entry.get("value") for entry in
+                            (verification.get("elf_compared") or [])
+                            if isinstance(entry, dict)]
             expected_fnv = manifest["toc_project_fnv"]
-            if verification.get("match") is not True \
-                    or expected_fnv not in compared:
-                print("MISMATCH object compares %s, package fnv is %s"
+            prime = verification.get("fnv_prime")
+            preimage = verification.get("preimage")
+            inverse_valid = False
+            if isinstance(expected_fnv, int) and isinstance(prime, int) and prime == FNV_PRIME:
+                expected_preimage = (expected_fnv * pow(prime, -1, 1 << 32)) & 0xffffffff
+                inverse_valid = (
+                    preimage == expected_preimage
+                    and verification.get("preimage_roundtrip") == expected_fnv
+                    and verification.get("source_fnv_u32_multiply_proof") is True
+                    and preimage in compared and preimage in elf_compared
+                )
+            direct_valid = expected_fnv in compared and expected_fnv in elf_compared
+            if verification.get("match") is not True or not (direct_valid or inverse_valid):
+                print("MISMATCH object compares %s, final ELF compares %s, package fnv is %s"
                       % (", ".join("0x%08x" % value for value in compared
+                                   if isinstance(value, int)) or "none",
+                         ", ".join("0x%08x" % value for value in elf_compared
                                    if isinstance(value, int)) or "none",
                          "0x%08x" % expected_fnv
                          if isinstance(expected_fnv, int) else expected_fnv))
-                errors.append("the object's compared toc fnv differs")
+                errors.append("object/final ELF TOC FNV comparison is not proven equivalent")
             if verification.get("stale_object") is True:
                 print("MISMATCH build reused baseos_vendor_handoff.o "
                       "from before the build")
                 errors.append("the object predates the build; stale reuse differs")
-        if not elf.get("constant_offsets"):
+        if not elf.get("constant_offsets") and not elf.get("elf_compared_constants"):
             unproven = True
-            print("UNPROVEN: the built ELF does not expose the toc fnv constant")
+            print("UNPROVEN: the built ELF does not expose the toc fnv comparison")
     item = manifest["u_boot_item"] or {}
     for key in ("offset", "size", "entry", "vector"):
         if key not in item:
