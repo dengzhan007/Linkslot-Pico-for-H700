@@ -1,6 +1,6 @@
 {
   "schema": "h700-memory-ranges/v1",
-  "comment": "Declared ranges for the second stage. Owners marked unknown are NOT approved DRAM; the checker lists them and never flips memory_layout_approved.",
+  "comment": "Example fixture used by h700-memory-contract tests. The staging and descriptor ranges are placeholders, not current source-backed active allocations. Owners marked unknown are NOT approved DRAM.",
   "ranges": [
     {
       "name": "bl33",
