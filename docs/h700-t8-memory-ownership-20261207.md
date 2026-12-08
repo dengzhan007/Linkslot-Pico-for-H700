@@ -119,6 +119,6 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 - TOC1 checksum/replacement + stage-map/profile binder：H700 payload binding #22 / run `47968527257`、#24 / run `47968616412`、#28 / run `47969965324`，均 success；boot audit tools #2705 / #2706 / #2709 success（latest #2709 / run `47969965333`）。
 - Direct-SPL patch control flow：H700 SPL direct patch #20 / run `47969697379` success；验证 monitor item 分支保留、非 u-boot item 在 memcpy 前跳过、patcher 幂等。
 - rollout 中间 #24 / run `47966596771` 因 checker 已要求 runtime_layout 而配置尚未提交而失败；#25 / run `47966603841` 因测试 fixture 尚未填入 nested cacheability/permissions 而失败；修正后 #26 通过。早前 v5 rollout 的 #20 亦因测试先于配置提交而失败，后续 #21/#22 通过。
-- direct SPL build audit #78 / run `47969965376` @ `10a36698` 仍因 T9 object FNV compare `0x6cc4b53f` 与 package/macro FNV `0x78a9522d` 不一致而 fail-closed；direct-SPL audit #93 / `47972966730` fail-closed：`-O0` assembly 与 original GIMPLE 保留 `0x78a9522d`，optimized GIMPLE 改成 `0x6cc4b53f`，确认常量在 GCC 优化阶段改变；下一轮定位首次变化的 optimization pass，不改变本节 TOC1 checksum 与 item extent 的通过结论。
+- T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success：`0x6cc4b53f` 是 package FNV `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 乘法逆元变换。`forwprop3` 将乘法后的比较等价改写为乘法前 preimage 比较；object 与最终 SPL ELF 均验证该值，roundtrip 还原 package FNV，manifest recompute 与 artifact hash 均通过。此前 #106–#110 的 preimage 初始化、checker 和 fixture 缺陷已修复。此项仅闭合 T9 host/ELF manifest gate，不改变本节 T8 内存 owner 未闭合结论。
 - 纯 host / 静态来源审计；未上机、未写卡、未执行 payload。没有 canary，没有改变安全门。
 - `H700_MEMORY_LAYOUT_APPROVED=false`；owner、cacheability、permissions 与硬件资格仍未闭合。
