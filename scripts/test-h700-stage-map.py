@@ -131,6 +131,26 @@ def main():
            and bool(runtime.get("reuse_evidence"))
            and run(payload_phase).returncode == 5)
 
+    payload_reader = json.loads(json.dumps(base))
+    toc = next(s for s in payload_reader["stages"] if s["name"] == "toc-package")
+    toc["additional_readers"] = ["payload"]
+    toc["additional_reader_condition"] = "Only when the optional UART MEM_READ command is received."
+    expect("conditional payload readers are represented without replacing the SPL reader",
+           toc["reader"] == "spl" and run(payload_reader).returncode == 5)
+
+    bad_additional_reader = json.loads(json.dumps(base))
+    toc = next(s for s in bad_additional_reader["stages"] if s["name"] == "toc-package")
+    toc["additional_readers"] = ["invented-actor"]
+    toc["additional_reader_condition"] = "test"
+    expect("unknown additional reader actor is rejected",
+           run(bad_additional_reader).returncode == 3)
+
+    missing_reader_condition = json.loads(json.dumps(base))
+    toc = next(s for s in missing_reader_condition["stages"] if s["name"] == "toc-package")
+    toc["additional_readers"] = ["payload"]
+    expect("conditional additional reader needs an explicit condition",
+           run(missing_reader_condition).returncode == 3)
+
     payload_same_phase = json.loads(json.dumps(base))
     loader = next(s for s in payload_same_phase["stages"] if s["name"] == "second-stage")
     runtime = next(s for s in payload_same_phase["stages"] if s["name"] == "second-stage-runtime")
