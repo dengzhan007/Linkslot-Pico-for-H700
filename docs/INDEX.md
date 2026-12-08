@@ -2,7 +2,7 @@
 
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最新代码基线：** `48c57cf4ab11d9ec9a6d6ec5ad011c261c47dfeb`（direct-SPL TOC traversal fix + T8 profile binding + T9 diagnostic/decoder corrections；其后为文档同步）  
+**最新代码基线：** `7df95dc9d01de4571eecfa6c34d80dc653677247`（direct-SPL TOC traversal fix + T8 profile binding + T9 command/diagnostic capture；其后为文档同步）  
 **最近定向 CI：** H700 P3 boot contract #33 / run `47969945253` success；H700 payload binding #28 / run `47969965324`、boot audit tools #2709 / run `47969965333`、direct patch #20 / run `47969697379` 均 success。T9 direct SPL build audit #78 / run `47969965376` fail-closed，package FNV `0x78a9522d` 与对象 compare `0x6cc4b53f` 不一致；诊断更新后的 #90 / run `47971845763` 正在运行；#85–#89 为辅助诊断脚本修正迭代，不能作为目标代码验证结果。
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
