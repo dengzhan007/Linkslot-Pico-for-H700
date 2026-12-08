@@ -11,7 +11,7 @@ class StockSpl2VmaTests(unittest.TestCase):
         source = Path(__file__).with_name("audit-h700-stock-spl2.py").read_text(
             encoding="utf-8"
         )
-        match = re.search(r"^COMPONENT_VMA\\s*=\\s*(0x[0-9a-fA-F]+)\\s*$",
+        match = re.search(r"^COMPONENT_VMA\s*=\s*(0x[0-9a-fA-F]+)\s*$",
                           source, re.MULTILINE)
         self.assertIsNotNone(match)
         self.assertEqual(int(match.group(1), 16), 0x20000)
