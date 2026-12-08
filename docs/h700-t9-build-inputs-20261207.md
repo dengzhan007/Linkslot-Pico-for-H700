@@ -48,12 +48,14 @@ _72 != 0x6cc4b53f
 - O0 诊断 decoder 另行支持反向 cmp wN, w0，并有对应 fixture。
 - fnv_preimage_constant() 计算 expected * inverse(16777619) mod 2^32。
 - 只有 observed object compare 等于原始值，或等于该 preimage 且源文件确认 static u32 fnv、乘数 16777619u 和 package guard 时，才接受。
-- build-inputs.json 记录 comparison_mode、prime、modular inverse、preimage roundtrip 和 source proof；ELF 常量扫描同时检查原始值与 preimage。
-- 单元测试验证 0x6cc4b53f 与 0x78a9522d 的模运算等价。
+- build-inputs.json 记录 comparison_mode、prime、modular inverse、preimage roundtrip 和 source proof；builder 分别反汇编 object 与最终 SPL ELF，要求两者都包含等价比较。最终 ELF 的 compare 地址/寄存器/常量也写入 manifest，不再依赖可选 Capstone 对 ELF 原始字节扫描。
+- `check-h700-binding-manifest.py` 独立复算模逆与 roundtrip，校验 object + final ELF compare；mutation tests 覆盖 direct compare、inverse compare、final ELF proof 缺失与错误常量。
 
-## 5. 当前状态与下一步
+## 5. 当前状态（2026-12-08：已闭合 host/ELF manifest gate）
 
-- Run #101 的 fail-closed 是 literal-only audit failure，不是已证明的 GCC miscompile，也不是设备启动失败证据。
-- Semantic checker 和 regression tests 已更新；最新 direct SPL audit run #102 待验证。通过后继续检查 SPL 其余链接/manifest 约束，不把单一 compare 通过等同于硬件资格。
-- 旧报告中“最终 SPL 会在 TOC 校验处必然返回 -1”的结论撤回。
-- 未上机、未写卡、未执行 payload、未启用 DMA；所有硬件/内存安全门保持关闭。
+- H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success；artifact `16131179175`。
+- artifact 中 object compare 与最终 SPL ELF compare 均为 `0x6cc4b53f`，comparison mode 为 `pre-multiply-modular-inverse`；`preimage_roundtrip=2024362541` 与 package FNV 完全一致。
+- binding manifest recompute、TOC1 binding、ELF audit、artifact hashes 均通过；manifest 为 `reproducible-host`，`installable=false`、`produces_image=false`。
+- 旧报告中“最终 SPL 会在 TOC 校验处必然返回 -1”的结论已撤回；这是假阳性的 literal-only compare checker。
+- T9 不再需要重复扫描。后续优先回到 T8：direct-SPL memory owner/lifetime、cacheability/permissions 与 2 MiB/4 MiB window blocker。
+- 边界：这是 host/ELF 构建证据，不是硅片 handoff、可安装镜像、部署或 payload execution 证明；未上机、未写卡、未执行 payload。
