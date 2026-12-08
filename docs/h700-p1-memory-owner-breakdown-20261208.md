@@ -108,7 +108,7 @@ DMA                         = disabled
 ### 入口状态与首笔访问
 
 - 当前 direct-SPL 的 EL3→A32 stub 仅设置 VBAR_EL1、SCR_EL3、SPSR_EL3、ELR_EL3，执行 DSB/ISB/ERET；没有建立 EL1 的 SCTLR、TTBR0/1、TCR、MAIR，也没有 cache/TLB maintenance。
-- 当前 P4 BL33 shim 的第一笔 UART0 访问位于 `0x4a001024`（`ldr r2,[r1,#0x7c]`），写 E 标记也发生在 `0x4a00103c` 读取 SCTLR、`0x4a001040` 清除 M/C、`0x4a001044` 写回之前。v2 候选诊断镜像在 DRAM 后 checkpoint31 实测 `SCTLR_EL1=0x00c50838`（M/C/I=0）、`TCR_EL1=0`；候选 A64 path 与 ERET stub 在首笔 UART 前没有写入这些寄存器，因此首笔 UART 时 EL1 translation/cache 预期仍关闭（不是 ERET 边界直接采样）。UART0 Non-secure bus permission / SPC/CCU attribution 仍未知。
+- 当前 P4 BL33 shim 的第一笔 UART0 访问位于 `0x4a001024`（`ldr r2,[r1,#0x7c]`），写 E 标记也发生在 `0x4a00103c` 读取 SCTLR、`0x4a001040` 清除 M/C、`0x4a001044` 写回之前。v2 候选诊断镜像在 DRAM 后 checkpoint31 实测 `SCTLR_EL1=0x00c50838`（M/C/I=0）、`TCR_EL1=0`；候选 A64 path 与 ERET stub 在首笔 UART 前没有写入这些寄存器，因此首笔 UART 时 EL1 translation/cache 预期仍关闭（不是 ERET 边界直接采样）。UART0 Non-secure bus permission / SPC/CCU attribution 仍未知；v2 诊断串口输出发生在 Secure EL3，不是 P4 shim 的 Non-secure AArch32 EL1 首笔 UART 实测。
 - shim 清除 SCTLR.M/C 后执行 ISB，但不清除 SCTLR.I；源码/ELF 没有建立 I-cache、branch predictor、TLB 或 D-cache clean/invalidate 的明确策略。当前仅能证明控制位写入顺序，不能证明缓存内容状态。
 - h700_uart0_putc_inherited() 对 UART 读写加 DMB；DMB 是 MMIO helper 的访问顺序屏障，不是 DRAM cache clean/invalidate，也不建立 Device memory translation。
 
@@ -218,7 +218,7 @@ DMA                         = disabled
 
 ### 3. 观测能力与是否可进入实机阶段
 
-v2 独立 test-TF diagnostic image 已在 DRAM 后 checkpoint31 实测读取并输出 CPU0 的 `SCTLR_EL1`、`TTBR0/1_EL1`、`TCR_EL1`、`MAIR_EL1`；它不读取任意内存或 MMIO（UART 输出除外），也不采集 `SCTLR_EL3`、CPU1–CPU3、TZASC/TZPC/SPC、DMA/IOMMU 或 display/VE master 状态。该快照不是 ERET 指令边界采样，可结合 no-write 路径约束首笔 UART 的 EL1 translation/cache 状态，但**不能单独关闭 P1**。
+v2 独立 test-TF diagnostic image 已在 DRAM 后 checkpoint31 实测读取并输出 CPU0 的 `SCTLR_EL1`、`TTBR0/1_EL1`、`TCR_EL1`、`MAIR_EL1`；它不读取任意内存或 MMIO（UART 输出除外），也不采集 `SCTLR_EL3`、CPU1–CPU3、TZASC/TZPC/SPC、DMA/IOMMU 或 display/VE master 状态。该快照不是 ERET 指令边界采样，可结合 no-write 路径约束首笔 UART 的 EL1 translation/cache 状态；其 UART 输出本身发生在 Secure EL3，不能证明 Non-secure EL1 对 UART0 有访问权限，也**不能单独关闭 P1**。
 
 现有 v2 checkpoint31 EL1 snapshot 不需要重复采集；它已足以结合 no-write path 收敛首笔 UART 的 EL1 translation/cache 状态。剩余副核/安全归属/其他 master 与 A32 Boot0/FEL cache 可见性问题，尚不足以安全设计新的完整快照；不得猜测寄存器地址或直接增加 MMIO 读取。下一步先从与 RG34XX silicon revision 匹配的可信 TRM / vendor source 中确定 UART0 permission、SPC/CCU、reset/cache 与其他 master 的只读寄存器及访问前提。只有某个具体 P1 决策确实需要额外硅片观测，且记录通道不依赖未知 UART/DRAM 假设、无副作用和恢复路径均经审查后，才另行申请实机只读观察授权。本轮不刷写、不启动、不调用 PSCI/SMC、不执行 payload。
 
