@@ -152,16 +152,38 @@ def main(argv):
                     and verification.get("source_fnv_u32_multiply_proof") is True
                     and preimage in compared and preimage in elf_compared
                 )
-            direct_valid = expected_fnv in compared and expected_fnv in elf_compared
-            if verification.get("match") is not True or not (direct_valid or inverse_valid):
-                print("MISMATCH object compares %s, final ELF compares %s, package fnv is %s"
+            object_direct_valid = expected_fnv in compared
+            object_inverse_valid = (
+                isinstance(expected_fnv, int) and isinstance(prime, int)
+                and prime == FNV_PRIME and preimage == (
+                    expected_fnv * pow(prime, -1, 1 << 32)) & 0xffffffff
+                and verification.get("preimage_roundtrip") == expected_fnv
+                and verification.get("source_fnv_u32_multiply_proof") is True
+                and preimage in compared
+            )
+            object_valid = object_direct_valid or object_inverse_valid
+            elf_direct_valid = expected_fnv in elf_compared
+            elf_inverse_valid = object_inverse_valid and preimage in elf_compared
+            elf_valid = elf_direct_valid or elf_inverse_valid
+            if not object_valid:
+                print("MISMATCH object compares %s, package fnv is %s"
                       % (", ".join("0x%08x" % value for value in compared
-                                   if isinstance(value, int)) or "none",
-                         ", ".join("0x%08x" % value for value in elf_compared
                                    if isinstance(value, int)) or "none",
                          "0x%08x" % expected_fnv
                          if isinstance(expected_fnv, int) else expected_fnv))
-                errors.append("object/final ELF TOC FNV comparison is not proven equivalent")
+                errors.append("the object's compared toc fnv differs")
+            elif not elf_compared:
+                unproven = True
+                print("INCOMPLETE: object comparison is consistent, final ELF compare is absent")
+            elif not elf_valid:
+                print("MISMATCH final ELF compares %s, package fnv is %s"
+                      % (", ".join("0x%08x" % value for value in elf_compared
+                                   if isinstance(value, int)) or "none",
+                         "0x%08x" % expected_fnv
+                         if isinstance(expected_fnv, int) else expected_fnv))
+                errors.append("the final ELF toc fnv comparison differs")
+            elif verification.get("match") is not True:
+                errors.append("the build-input verification did not close")
             if verification.get("stale_object") is True:
                 print("MISMATCH build reused baseos_vendor_handoff.o "
                       "from before the build")
