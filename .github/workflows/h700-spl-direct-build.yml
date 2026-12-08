@@ -395,6 +395,7 @@ jobs:
             --raw "$dst/spl.bin" \
             --baseline-raw /work/spl-direct/spl.bin \
             --stack-usage-root "$dst/u-boot-2026.10" \
+            --config "$dst/spl.config" \
             --objdump llvm-objdump --nm llvm-nm \
             --json-out "$dst/entry-snapshot-diagnostic.json"
 
