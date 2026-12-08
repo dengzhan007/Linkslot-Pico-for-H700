@@ -1,6 +1,6 @@
 # T8：内存所有权收敛（2026-12-07；2026-12-08 地址口径更正）
 
-**结论：** pinned SPL 源码已给出 TOC staging、BL33、monitor、DTBO、DTB 的写入目标。2026-12-08 已校正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned 最小 LK ELF/map 闭合 32 KiB BL33 候选 footprint；checksum-valid TOC1 包及 stage-map binder 闭合 monitor/DTBO/DTB 的包内 offset 与 load size。stage map v6 已记录这些证据。**静态地址/extent 子项已收敛；各区间排他 owner、lifetime、cacheability/permissions 与硬件内存所有权仍未闭合。**
+**结论：** pinned SPL 源码已给出 TOC staging、BL33、monitor、DTBO、DTB 的写入目标。2026-12-08 已校正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned 最小 LK ELF/map 闭合 32 KiB BL33 候选 footprint；checksum-valid TOC1 包及 stage-map binder 闭合 monitor/DTBO/DTB 的包内 offset 与 load size。stage map v7 已记录这些证据，并纳入 SPL early/relocated runtime allocations 与 stack-top anchors。**静态地址/extent 子项已收敛；各区间排他 owner、lifetime、cacheability/permissions 与硬件内存所有权仍未闭合。**
 
 ## 1. pinned SPL 源码证据（`spl/vendor-handoff.c`）
 
@@ -42,9 +42,9 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 因此：
 - `0x50000` 是临时 trampoline 地址，**不是 SPL2 的执行基址**；SPL2 运行基址是 `0x20000`。
 - `0x21300` 是 inner Boot0 的 runtime VMA，不是 file offset。对主 capture，entry 对应 file offset 为 `0x2300`；SPL2 entry 对应 file offset 为 `0x11060`。
-- outer Boot0、inner Boot0、SPL2 与项目 direct-SPL profile 会复用低地址 stage window，但不是同一时刻同时驻留。stage map v6 用 `reuse_group`、不同 `phase` 与 `reuse_evidence` 显式表达；没有这三项的重叠 load 仍然 fail。
+- outer Boot0、inner Boot0、SPL2 与项目 direct-SPL profile 会复用低地址 stage window，但不是同一时刻同时驻留。stage map v7 用 `reuse_group`、不同 `phase` 与 `reuse_evidence` 显式表达；没有这三项的重叠 load 仍然 fail。
 
-## 3. stage map v6 与 checker
+## 3. stage map v7 与 checker
 
 `config/h700-stage-map.json` 已更新到 v6：
 - 分列 outer Boot0 / inner Boot0 / SPL2 的文件偏移条目，不把 VMA 填进 `file_offset`。
@@ -84,7 +84,7 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 
 同一 artifact 中的 `h700-early-led-layout` 是另一个 host-only early-MMU/PIO diagnostic profile，不是上述候选：`_end=0x4a00c024`；stack 为 `[0x4a004000,0x4a006000)`；16 KiB translation table 为 `[0x4a008000,0x4a00c000)`，从 32 KiB slot 末端开始并超出 slot。它必须保持 `deployable=false`，不能当作 32 KiB BL33 image。
 
-stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；checker 验证几何关系、SHA 元数据格式/存在性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。artifact 的实际 SHA256SUMS 已在本轮下载后独立校验通过；CI checker 本身不下载 artifact。
+stage map v7 的 `runtime_layout` 固定 artifact provenance 与这些边界；checker 验证几何关系、SHA 元数据格式/存在性，并强制 `owner_approved=false`、`silicon_qualified=false`、cacheability/permissions 默认 unknown。artifact 的实际 SHA256SUMS 已在本轮下载后独立校验通过；CI checker 本身不下载 artifact。
 
 ### 4.1 当前 direct-SPL 实际 BL33：P4 shim（与 minimal-LK reference 分开）
 
@@ -112,7 +112,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 
 ## 5. TOC1 checksum 与 item extent 交叉验证
 
-真实 stock TOC1 的替换流程已修复：替换工具先验证输入 TOC1，再替换 `u-boot` item、清零旧分配中未使用的尾部、更新 item size、重算 Allwinner additive checksum，最后再次解析验证输出。payload binder 对真实 TOC1 增加 checksum 验证，并可用 `--stage-map` 将四个 item 的 package offset、size 与运行时目的地址逐项对照 stage map v6。
+真实 stock TOC1 的替换流程已修复：替换工具先验证输入 TOC1，再替换 `u-boot` item、清零旧分配中未使用的尾部、更新 item size、重算 Allwinner additive checksum，最后再次解析验证输出。payload binder 对真实 TOC1 增加 checksum 验证，并可用 `--stage-map` 将四个 item 的 package offset、size 与运行时目的地址逐项对照 stage map v7。
 
 [H700 payload binding #22 / run 47968527257](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47968527257) 成功；artifact `h700-payload-binding` ID `16126658679`。输出包 `toc-project.bin` SHA-256 `019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79`，stored checksum `0x05de9cfc`（原值 `0x5923eb81`），旧 1 MiB u-boot item 尾部清零 `0xF8000` B。binder manifest 标记 `toc1.validated=true`、`stage_map_checked=true`，并对四个 item 返回 offset/size/hash：
 
@@ -136,6 +136,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 | BL33 32 KiB extent | 当前 P4 shim 的 code/BSS/stack 已由 hash-pinned ELF/map 精确闭合，`_end=0x4a007f88`、仅余 120 B；minimal-LK host reference 不是当前活动 image。排他 owner、完整生命周期、异步访问与 P4 stack 硅片高水位仍未闭合；production-LTO ELF 已枚举 3,140 B 最大已知调用路径（8,960 B reserve，静态余 5,820 B），不等于全局最大路径或实机 high-water，详见 [P4 shim stack report](h700-p4-shim-stack-usage-20261208.md) |
 | monitor / DTBO / DTB | TOC offsets、size 与 vendor-handoff 目标地址已确认；direct-SPL profile 不加载它们。若保留 vendor fallback，仍需补 owner/lifetime/部分 reader 证据 |
 | cacheability / permissions | 未有覆盖这些范围的页表/MPU/硬件属性证据，保持 unknown |
+| SPL runtime stack / malloc | pre-DRAM early GD `[0x508c0,0x50a00)`、early malloc `[0x50a00,0x52a00)`；post-DRAM GD `[0x4fcffec0,0x4fd00000)`、1 MiB simple malloc `[0x4fd00000,0x4fe00000)` 已由 run #122 config + final ELF/source 追踪。Boot0 saved-state 与 early malloc 重叠但已在 trampoline transfer 前消费，stage map v7 显式建模顺序复用。stack top `0x508c0` / `0x4fcffec0` 已知，stack extent/guard unknown；post-DRAM allocator 与 second-stage 之间有 2 MiB gap，不闭合 BL33/TOC owner |
 | second-stage | 当前活动窗口为 `[0x50000000,0x50200000)`（2 MiB）；stage map 已分成 BL33 loader 写入与 payload 执行两个顺序阶段，owner 与 payload 后续 reader/writer 仍 unknown。4 MiB 目标 blocked；descriptor/staging 目前只是 fixture/未来布局，不是活动范围 |
 | 其他 owner | CPU1–CPU3、secure-world、DMA/IOMMU 与其他 bus master 仍需按所选路线保留为 unknown |
 
@@ -152,6 +153,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 - Direct-SPL patch control flow：H700 SPL direct patch #20 / run `47969697379` success；验证 monitor item 分支保留、非 u-boot item 在 memcpy 前跳过、patcher 幂等。
 - rollout 中间 #24 / run `47966596771` 因 checker 已要求 runtime_layout 而配置尚未提交而失败；#25 / run `47966603841` 因测试 fixture 尚未填入 nested cacheability/permissions 而失败；修正后 #26 通过。早前 v5 rollout 的 #20 亦因测试先于配置提交而失败，后续 #21/#22 通过。
 - T8 P4 stack analysis：H700 direct SPL build audit #120 / run `47986510065` @ `b46a7505` success，artifact `16135526398`；119 条 no-LTO `.su` frame 记录，production LTO ELF 已枚举 root FAT open/directory read 与 PIO recovery 各 3,140 B、payload partial-sector read 2,116 B。保留 0x2300 stack reserve，不据此宣称全局最大或硅片 high-water。
+- T8 SPL runtime memory：H700 P3 boot contract #44 / run `47989330254` @ `68fa64b0` success（runtime range overlap + phase reuse mutation tests）；H700 direct SPL build audit #122 / run `47989330259` success，artifact `16136086717`；payload binding #33 / run `47989330272` success。详细布局见 [SPL runtime memory report](h700-spl-runtime-memory-20261208.md)。
 - T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success：`0x6cc4b53f` 是 package FNV `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 乘法逆元变换。`forwprop3` 将乘法后的比较等价改写为乘法前 preimage 比较；object 与最终 SPL ELF 均验证该值，roundtrip 还原 package FNV，manifest recompute 与 artifact hash 均通过。此前 #106–#110 的 preimage 初始化、checker 和 fixture 缺陷已修复。此项仅闭合 T9 host/ELF manifest gate，不改变本节 T8 内存 owner 未闭合结论。
 - 纯 host / 静态来源审计；未上机、未写卡、未执行 payload。没有 canary，没有改变安全门。
 - `H700_MEMORY_LAYOUT_APPROVED=false`；owner、cacheability、permissions 与硬件资格仍未闭合。
@@ -169,4 +171,10 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 三个区间都位于 post-boot Linux `memblock.memory=[0x40000000,0x80000000)`（1 GiB）内。captured reserved list 中存在 secure/TEE 候选 `[0x48000000,0x49000000)`，但与 BL33 slot / second-stage 不重叠；CMA 为 `[0x77c00000,0x7bc00000)`（64 MiB），同样不重叠。 [tee-ion-runtime.txt](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261202/tee-ion-runtime.txt) 记录 ION secure heap 当前 total 0、`/dev/tee0` / `/dev/teepriv0` 不存在，且 kernel log 有 OP-TEE API UID mismatch。
 
 **解释边界：** 这只说明该次 Linux post-boot snapshot 的 memblock/CMA/ION view 没有把三个活动范围标成 reserved；它不是 pre-BL33 的 ownership map，也不能排除 BL31/secure-world 私有内存、CPU1–CPU3、DMA/IOMMU、其他 bus master、启动阶段临时使用或 kernel 未保留的 memblock 记录。尤其不能据此把三个区间 owner 改为 free/BL33 或批准复用。T8 owner、lifetime、cacheability 与 permissions 全部保持 unknown/incomplete。
+
+
+
+## 9. SPL runtime stack / allocator source map（2026-12-08）
+
+Run #122 + pinned U-Boot v2026.10 source 已闭合 early GD/malloc 与 relocated GD/malloc 的精确区间；Boot0 saved-state 与 early malloc-f 的 0x48-byte overlap 是 transfer 前后顺序复用；post-DRAM malloc pool结束于 0x4fe00000，与 0x50000000 second-stage 之间有 2 MiB gap。两个 stack-top anchor 的 extent 仍 unknown，尤其 relocated stack 向下增长朝向 BL33 / TOC package，因此不批准这些区间的排他 owner。见 [H700 SPL runtime memory map](h700-spl-runtime-memory-20261208.md)。
 
