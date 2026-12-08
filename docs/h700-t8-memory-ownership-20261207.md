@@ -71,7 +71,7 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 ## 5. CI 与边界
 
 - 初始 T8 host contract：H700 P3 boot contract #18 / run `47830920575` @ `bd7d41ef`，success。
-- v5 checker：H700 boot audit tools #2693 / run `47965673372` @ `a50e42e3`，success。
-- T8 config + mutation tests：H700 P3 boot contract #21 / run `47965707433` @ `a98d7a96`，success。中间 #20 / run `47965679046` @ `40c96352` 因测试先于新配置提交而失败；随后配置提交后 #21 通过。
+- v5 checker：H700 boot audit tools #2694 / run `47965876449` @ `61024fad`，success（#2693 / run `47965673372` @ `a50e42e3` 亦 success）。
+- T8 config + mutation tests：H700 P3 boot contract #22 / run `47965876387` @ `61024fad`，success（#21 / run `47965707433` @ `a98d7a96` 亦 success）。中间 #20 / run `47965679046` @ `40c96352` 因测试先于新配置提交而失败；随后配置提交后 #21/#22 通过。
 - 纯 host / 静态来源审计；未上机、未写卡、未执行 payload。没有 canary，没有改变安全门。
 - `H700_MEMORY_LAYOUT_APPROVED=false`；owner、cacheability、permissions 与硬件资格仍未闭合。
