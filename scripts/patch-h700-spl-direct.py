@@ -233,11 +233,15 @@ def main(argv):
 
     if args.snapshot_diagnostic:
         found_guard = "    if ((found & 1) != 1) return -1;\n"
-        if SNAPSHOT_CALL.strip() not in text:
-            if text.count(found_guard) != 1:
-                print("error: cannot uniquely locate successful u-boot item guard for snapshot logger", file=sys.stderr)
-                return 6
-            text = text.replace(found_guard, found_guard + SNAPSHOT_CALL, 1)
+        if text.count(SNAPSHOT_CALL.strip()) > 1:
+            print("error: duplicate snapshot logger call in source", file=sys.stderr)
+            return 6
+        if SNAPSHOT_CALL.strip() in text:
+            text = text.replace(SNAPSHOT_CALL, "", 1)
+        if text.count(found_guard) != 1:
+            print("error: cannot uniquely locate successful u-boot item guard for snapshot logger", file=sys.stderr)
+            return 6
+        text = text.replace(found_guard, found_guard + SNAPSHOT_CALL, 1)
         checkpoint = "    baseos_checkpoint(card, 34);"
         direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
         if not (text.index(found_guard) < text.index(SNAPSHOT_CALL.strip())
