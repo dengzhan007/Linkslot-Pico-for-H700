@@ -345,6 +345,21 @@ def emit_build_inputs(package, boot0, out, argv, started):
                 break
     compared = compared_constants(disasm_text or "")
     compared_values = [entry["value"] for entry in compared]
+    elf_disasm_text = None
+    elf_compared = []
+    if elf.exists():
+        for tool in ("aarch64-linux-gnu-objdump", "llvm-objdump"):
+            try:
+                elf_text = subprocess.run(
+                    [tool, "-d", str(elf)], capture_output=True,
+                    text=True).stdout
+            except OSError:
+                continue
+            if elf_text:
+                elf_disasm_text = elf_text
+                elf_compared = compared_constants(elf_text)
+                break
+    elf_compared_values = [entry["value"] for entry in elf_compared]
     # U-Boot's kbuild records the exact compiler invocation in a .cmd file.
     # If that file names a different -DBASEOS_TOC_FNV than build-commands.txt,
     # the flag was rewritten between the shell line and the compiler.
@@ -374,12 +389,18 @@ def emit_build_inputs(package, boot0, out, argv, started):
         and "!= BASEOS_TOC_FNV" in source_text)
     direct_match = fnv in compared_values
     inverse_match = preimage in compared_values
-    match = direct_match or (
+    object_match = direct_match or (
         inverse_match and source_fnv_proof
         and ((preimage * fnv_prime) & 0xFFFFFFFF) == fnv)
+    elf_direct_match = fnv in elf_compared_values
+    elf_inverse_match = preimage in elf_compared_values
+    elf_match = elf_direct_match or (
+        elf_inverse_match and source_fnv_proof
+        and ((preimage * fnv_prime) & 0xFFFFFFFF) == fnv)
+    match = object_match and elf_match
     comparison_mode = (
         "direct-post-multiply" if direct_match else
-        "pre-multiply-modular-inverse" if match else "unmatched")
+        "pre-multiply-modular-inverse" if object_match else "unmatched")
     # build-early-mmc copies the package it will hash into the build output.
     # If that staged copy differs from the file this audit read, the build did
     # not consume the package the manifest describes.
@@ -394,10 +415,15 @@ def emit_build_inputs(package, boot0, out, argv, started):
             "0x%08x" % fnv, "0x%08x" % preimage],
         "fnv_prime": fnv_prime,
         "fnv_prime_inverse_mod_2_32": pow(fnv_prime, -1, 1 << 32),
+        "preimage": preimage,
         "preimage_roundtrip": (preimage * fnv_prime) & 0xFFFFFFFF,
         "source_fnv_u32_multiply_proof": source_fnv_proof,
+        "object_match": object_match,
+        "elf_match": elf_match,
+        "elf_compared": elf_compared,
         "object_compared": compared,
         "object_constant_count": len(compared),
+        "elf_constant_count": len(elf_compared),
         "object_candidates": [str(path) for path in candidates],
         "stale_object": stale,
         "object_mtime": obj_mtime,
@@ -425,6 +451,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
         "object": {"path": str(obj), "bytes": len(obj_blob),
                    "constant_hits": obj_hits, "symbols": symbols,
                    "compared_constants": compared,
+                   "elf_compared_constants": elf_compared,
                    "cmd": obj_cmd_record,
                    "macro_probe": macro_probe,
                    "disasm": disasm_note},
