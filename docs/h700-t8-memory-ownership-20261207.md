@@ -138,9 +138,9 @@ stage map v7 的 `runtime_layout` 固定旧 minimal-LK reference provenance，`p
 | cacheability / permissions | 未有覆盖这些范围的页表/MPU/硬件属性证据，保持 unknown |
 | SPL runtime stack / malloc | pre-DRAM early GD `[0x508c0,0x50a00)`、early malloc `[0x50a00,0x52a00)`；post-DRAM GD `[0x4fcffec0,0x4fd00000)`、1 MiB simple malloc `[0x4fd00000,0x4fe00000)` 已由 run #122 config + final ELF/source 追踪。Boot0 saved-state 与 early malloc 重叠但已在 trampoline transfer 前消费，stage map v7 显式建模顺序复用。stack top `0x508c0` / `0x4fcffec0` 已知，stack extent/guard unknown；post-DRAM allocator 与 second-stage 之间有 2 MiB gap，不闭合 BL33/TOC owner |
 | second-stage | 当前活动窗口为 `[0x50000000,0x50200000)`（2 MiB）；stage map 已分成 BL33 loader 写入与 payload 执行两个顺序阶段，owner 与 payload 后续 reader/writer 仍 unknown。4 MiB 目标 blocked；descriptor/staging 目前只是 fixture/未来布局，不是活动范围 |
-| 其他 owner | CPU1–CPU3、secure-world、DMA/IOMMU 与其他 bus master 仍需按所选路线保留为 unknown |
+| 其他 owner | direct-SPL final ELF 的有界启动 profile 未发现 SPL 主动启动 CPU1–CPU3 的路径；但 CPU1–CPU3 在 BL33 入口的 live reset/power/parking 状态仍 unknown，Boot0/secure-world/DMA/IOMMU/其他 bus master 访问也未排除 |
 
-下一步继续 T8：优先闭合 direct-SPL 活动路径中 P4 BL33 shim slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime，以及 CPU1–CPU3、secure-world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
+下一步继续 T8：优先闭合 P4 BL33 shim slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime，以及 secure-world、DMA/IOMMU/其他 bus master 的访问关系；补齐 cacheability/permissions。CPU1–CPU3 这条线已完成有界 SPL ELF 检查：当前 direct-SPL build 不启用 multi-entry、spin-table、PSCI server 或 SMP kick，RMR hook 仅写选定的 primary RVBAR；但 CPU live state 仍 unknown，不能把“没有主动启动代码”解释为“副核必然处于复位”。需要在可信 pre-BL33 观测点取得只读 CPUCFG/reset/RVBAR 状态；Linux 接管后的 CPU online 状态不能代替。详细结果见 [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
 
 ## 7. CI 与边界
 
