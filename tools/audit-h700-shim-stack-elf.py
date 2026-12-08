@@ -15,7 +15,8 @@ from pathlib import Path
 FUNCTION = re.compile(r"^([0-9a-fA-F]+) <([^>]+)>:$")
 INSTRUCTION = re.compile(r"^\s*[0-9a-fA-F]+:\s+([a-z][a-z0-9.]*)\s*(.*)$")
 SUB_SP = re.compile(r"^sub\s+sp,\s*sp,\s*#(0x[0-9a-f]+|[0-9]+)", re.I)
-PUSH = re.compile(r"^(?:push|stmdb)\s+sp!?[,]?\s*\{([^}]+)\}", re.I)
+PUSH = re.compile(r"^push\s+\{([^}]+)\}", re.I)
+STMDB = re.compile(r"^stmdb\s+sp!,\s*\{([^}]+)\}", re.I)
 
 PATHS = {
     "root-fat-open-and-directory-read": [
@@ -74,8 +75,12 @@ def parse_frames(disassembly):
             continue
         seen += 1
         mnemonic, operands = insn.group(1).lower(), insn.group(2).strip()
-        if mnemonic in ("push", "stmdb"):
+        if mnemonic == "push":
             push = PUSH.match(mnemonic + " " + operands)
+            if push:
+                functions[current] += register_count(push.group(1)) * 4
+        elif mnemonic == "stmdb":
+            push = STMDB.match(mnemonic + " " + operands)
             if push:
                 functions[current] += register_count(push.group(1)) * 4
         sub = SUB_SP.match(mnemonic + " " + operands)
