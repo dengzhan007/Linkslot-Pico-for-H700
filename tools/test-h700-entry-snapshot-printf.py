@@ -83,7 +83,7 @@ def audit(cc: str, objdump: str, out_dir: Path) -> dict:
         raise AssertionError("ELF object has no relocation to the SPL printf symbol")
     source_text = SOURCE.read_text(encoding="utf-8")
     match = re.search(r'"(EL1ENTRY SCTLR=.*?MAIR=%016lx.*?)"', source_text)
-    if not match or not match.group(1).endswith("\\\\r") or "\\\\n" in match.group(1):
+    if not match or not match.group(1).endswith("\\r") or "\\n" in match.group(1):
         raise AssertionError("snapshot output must end with CR and contain no LF")
 
     sizes = section_sizes(headers)
