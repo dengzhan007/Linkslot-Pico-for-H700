@@ -2,8 +2,8 @@
 
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最新代码基线：** `f15b48e7b7876c5b5e1bfe4757c8ace7073fb701`（T9 object + final SPL ELF modular-inverse FNV verification）  
-**最近定向 CI：** H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success；H700 boot audit tools #2712 / run `47980006237` @ `f15b48e7` success；H700 generation lock #9 / run `47975194130` @ `a43c0a40` success。T9 已闭合：`0x6cc4b53f` 是 `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 逆元变换，object 与最终 SPL ELF 均验证该比较，manifest recompute 与 artifact hash 步骤通过。P3 boot contract #33、payload binding #28、direct patch #20 仍为 success。
+**最新代码基线：** `b46a750570031681fa337cd5a9b9578d0a797775`（T8 production-LTO P4 shim stack-path analyzer）  
+**最近定向 CI：** H700 direct SPL build audit #120 / run `47986510065` @ `b46a7505` success；#120 production-LTO ELF 栈路径最大已枚举 3,140 B，stack reserve 8,960 B，剩余 5,820 B；no-LTO `.su` 记录 119 项。全局最大调用链与硅片 high-water 仍未证明。前序 #118/#119 因把 LTO 内联的 FAT mount helper 当独立符号而 fail，#120 修正路径模型并覆盖 PIO recovery 后通过。T9 已闭合：`0x6cc4b53f` 是 `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 逆元变换，object 与最终 SPL ELF 均验证该比较，manifest recompute 与 artifact hash 步骤通过。
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -14,7 +14,7 @@
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** Milestone A 进行中；B/C 未开始。4 MiB FAT32 loader 集成目前有 host fixture 证据，不代表当前 direct-BL31-bypass 候选已通过实机验证。
 - **首要硬阻断：** T8 已纠正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned active P4 shim ELF/map 证明 `_end=0x4a007f88` 在 32 KiB slot 内、仅余 120 B；minimal-LK `_end=0x4a003efc` 是 reference-only；checksum-valid TOC1 + binder 已确认 monitor/DTBO/DTB 的 offset/size/destination。direct-SPL 活动路径中的 BL33 slot、TOC package buffer 与 2 MiB second-stage window 排他 owner/lifetime、cacheability/permissions 与其他访问者仍未证明，A 未闭合；second-stage 已按源码拆为 loader-write / payload-execution 两个顺序阶段。memory-contract 的 staging/descriptor 是 fixture/未来 4 MiB 目标，不是当前活动范围；monitor/DTBO/DTB 是 vendor-handoff-only，direct-SPL 会跳过。
-- **当前工程状态：** T1–T7 保持各自范围结论；T8 stage map v6 已确定 outer Boot0、inner Boot0、SPL2、trampoline 与 helper 的地址/阶段复用；最小 BL33 host footprint `_end=0x4a003efc` 落在 32 KiB slot 内；checksum-valid TOC1 + stage-map binder 确认 monitor `0x1a2d0`、DTBO `0x920`、DTB `0x23400`。active P4 BL33 slot、TOC package buffer 与 second-stage window 的物理 owner/lifetime/readers/executors 与属性仍 incomplete；P4 shim stack 高水位未实测，代码尺寸冻结；monitor/DTBO/DTB 已标记 vendor-handoff-only，direct-SPL patch 在 memcpy 前跳过；early-led diagnostic layout 超出 32 KiB，不作为 BL33 候选；T3 的 2 MiB/4 MiB 矛盾仍 blocked。T9 已闭合 host/ELF FNV manifest gate：`forwprop3` 的 `0x6cc4b53f` 比较是 `0x78a9522d` 的模逆 preimage，object 与 final SPL ELF 双侧验证通过。T8 stage map 已拆分 second-stage loader-write 与 payload-execution 顺序阶段；两者排他物理 owner 仍 unknown。active P4 shim layout 已加入 hash-pinned ELF/map：32 KiB slot 只余 120 B；旧 minimal-LK footprint 仅作 reference。T10 generation drift 已解释为 raw-capsule/non-raw build-mode mismatch，marker 与 approvals 不变；DMA disabled。
+- **当前工程状态：** T1–T7 保持各自范围结论；T8 stage map v6 已确定 outer Boot0、inner Boot0、SPL2、trampoline 与 helper 的地址/阶段复用；最小 BL33 host footprint `_end=0x4a003efc` 落在 32 KiB slot 内；checksum-valid TOC1 + stage-map binder 确认 monitor `0x1a2d0`、DTBO `0x920`、DTB `0x23400`。active P4 BL33 slot、TOC package buffer 与 second-stage window 的物理 owner/lifetime/readers/executors 与属性仍 incomplete；P4 shim production-LTO 已枚举最大 stack path 3,140 B / reserve 8,960 B（余 5,820 B），但全局最大路径和硅片 high-water 未证明，代码尺寸冻结；monitor/DTBO/DTB 已标记 vendor-handoff-only，direct-SPL patch 在 memcpy 前跳过；early-led diagnostic layout 超出 32 KiB，不作为 BL33 候选；T3 的 2 MiB/4 MiB 矛盾仍 blocked。T9 已闭合 host/ELF FNV manifest gate：`forwprop3` 的 `0x6cc4b53f` 比较是 `0x78a9522d` 的模逆 preimage，object 与 final SPL ELF 双侧验证通过。T8 stage map 已拆分 second-stage loader-write 与 payload-execution 顺序阶段；两者排他物理 owner 仍 unknown。active P4 shim layout 已加入 hash-pinned ELF/map：32 KiB slot 只余 120 B；旧 minimal-LK footprint 仅作 reference。T10 generation drift 已解释为 raw-capsule/non-raw build-mode mismatch，marker 与 approvals 不变；DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -93,6 +93,7 @@ payload_execution_authorized = false   (全局门)
 **Milestone A：启动与安全**
 - [最小 LK 首测计划](h700-minimal-lk-first-boot-plan.md)
 - [BL33 内存所有权](h700-bl33-memory-ownership.md)
+- [P4 shim stack usage：production LTO ELF](h700-p4-shim-stack-usage-20261208.md)
 - [BL33 镜像格式](h700-bl33-image-format.md)
 - [H700 最新直启审计与实施方案](h700-latest-audit-implementation-plan-20261207.md)
 - [RG34XX 启动交接审计](rg34xx-boot-handoff-audit.md)
