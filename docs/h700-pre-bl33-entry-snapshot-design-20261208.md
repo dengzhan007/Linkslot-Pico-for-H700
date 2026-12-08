@@ -77,7 +77,7 @@ helper 由五条 MRS、format address 形成及 tail branch 到 `printf` 组成�
 - EL3 汇编 ABI：`tools/test-h700-entry-snapshot-abi.py`；19 条指令逐项匹配，64-bit 高低 word 拆分测试通过。
 - SPL `printf` logger 候选：`tools/test-h700-entry-snapshot-printf.py`；检查 5 条 MRS 顺序、`printf` relocation、`%016lx` 格式串、32 B `.text`、73 B `.rodata`、helper 自身 0 B stack frame、无数据 store / system-register writes。
 - H700 pre-BL33 entry snapshot ABI [#4 / run `47994511431`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994511431) @ `3ad36973` success；logger JSON `verdict=checked`。H700 boot audit tools [#2724 / run `47994511360`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994511360) 的 Linux / Windows job 均 success。
-- final SPL console-path 与 48 KiB capacity checker 已接入 `h700-spl-direct-build.yml`；当前 build run [#126 / `47994862860`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994862860) 尚待最终结果，不预先计为通过。
+- final SPL console-path 与 48 KiB capacity checker 已接入 `h700-spl-direct-build.yml`；direct SPL build audit [#127 / run `47994893298`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994893298) @ `c06614b3` success，artifact `16138389234` 的 JSON 为 `verdict=checked`、`serial_console_initialized_before_early_mmc=true`、`vendor_handoff_reaches_direct_eret=true`、`fixed_window_tail_capacity_bytes=3360`。
 
 ## 7. 结论与停止条件
 
