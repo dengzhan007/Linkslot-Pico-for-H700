@@ -1,0 +1,141 @@
+name: H700 snapshot-halt test image
+
+on:
+  push:
+    branches:
+      - porting/linkslot-1.0.45-feasibility
+    paths:
+      - scripts/build-h700-snapshot-halt-test-image.py
+      - scripts/test-h700-snapshot-halt-test-image.py
+      - scripts/build-h700-test-tf-image.py
+      - scripts/verify-h700-source-image.py
+      - .github/workflows/h700-snapshot-halt-test-image.yml
+  workflow_run:
+    workflows:
+      - H700 direct SPL build audit
+    types:
+      - completed
+    branches:
+      - porting/linkslot-1.0.45-feasibility
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build-test-image:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SOURCE_RUN_ID: ${{ github.event.workflow_run.id || '48053836340' }}
+      BASEOS_ARTIFACT_ID: "14609459432"
+      BASEOS_READ_TOKEN: ${{ secrets.BASEOS_READ_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run image-packager unit tests
+        run: python3 scripts/test-h700-snapshot-halt-test-image.py
+
+      - name: Download pinned BaseOS source-image artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$BASEOS_READ_TOKEN"
+          mkdir -p /work/source-archive /work/source
+          curl -fL \
+            -H "Authorization: Bearer $BASEOS_READ_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/dengzhan007/BaseOS-MultiFrontend/actions/artifacts/$BASEOS_ARTIFACT_ID/zip" \
+            -o /work/baseos-source-artifact.zip
+          unzip -q /work/baseos-source-artifact.zip -d /work/source-archive
+          nested="$(find /work/source-archive -maxdepth 1 -name '*.img.zip' -print -quit)"
+          test -n "$nested"
+          unzip -q "$nested" -d /work/source
+          image="$(find /work/source -maxdepth 1 -name '*.img' -print -quit)"
+          test -n "$image"
+          mv "$image" /work/source/baseos-rg34xx.img
+          sha256sum /work/source/baseos-rg34xx.img
+
+      - name: Download the exact diagnostic and production build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /work/snapshot /work/production
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name h700-spl-entry-snapshot-diagnostic \
+            --dir /work/snapshot
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name h700-spl-direct-audit \
+            --dir /work/production
+          test -s /work/snapshot/spl.bin
+          test -s /work/snapshot/entry-snapshot-diagnostic.json
+          test -s /work/snapshot/build-inputs.json
+          test -s /work/snapshot/u-boot-2026.10/spl/u-boot-spl
+          test -s /work/snapshot/u-boot-2026.10/spl/u-boot-spl.map
+          test -s /work/production/build-inputs.json
+
+      - name: Verify source image and build the LBA16-only diagnostic image
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-h700-source-image.py \
+            --source-disk /work/source/baseos-rg34xx.img \
+            --report /work/source/source-report.json
+          python3 scripts/build-h700-snapshot-halt-test-image.py \
+            --source-disk /work/source/baseos-rg34xx.img \
+            --spl-raw /work/snapshot/spl.bin \
+            --spl-elf /work/snapshot/u-boot-2026.10/spl/u-boot-spl \
+            --spl-map /work/snapshot/u-boot-2026.10/spl/u-boot-spl.map \
+            --spl-audit /work/snapshot/entry-snapshot-diagnostic.json \
+            --spl-build-inputs /work/snapshot/build-inputs.json \
+            --production-build-inputs /work/production/build-inputs.json \
+            --spl-config /work/snapshot/spl.config \
+            --output-dir /work/output
+
+      - name: Compress image and record hashes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, zipfile
+          root = pathlib.Path("/work/output")
+          image = root / "snapshot-halt-test.img"
+          archive = root / "snapshot-halt-test.img.zip"
+          with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+              zf.write(image, arcname=image.name)
+          lines = []
+          for path in (image, archive, root / "preflight.json",
+                       root / "source-report.json", root / "output-report.json"):
+              digest = hashlib.sha256()
+              with path.open("rb") as f:
+                  for chunk in iter(lambda: f.read(8*1024*1024), b""):
+                      digest.update(chunk)
+              lines.append(f"{digest.hexdigest()}  {path.name}")
+          (root / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n")
+          report = json.loads((root / "preflight.json").read_text())
+          print(json.dumps({
+              "image_bytes": report["output_image"]["bytes"],
+              "image_sha256": report["output_image"]["sha256"],
+              "primary_lba16_sha256": report["output_image"]["primary_lba16_sha256"],
+              "zip_bytes": archive.stat().st_size,
+              "device_io_performed": report["safety"]["device_io_performed"],
+              "hardware_qualified": report["safety"]["hardware_qualified"],
+          }, indent=2))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h700-snapshot-halt-test-image
+          path: |
+            /work/output/snapshot-halt-test.img.zip
+            /work/output/preflight.json
+            /work/output/source-report.json
+            /work/output/output-report.json
+            /work/output/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
