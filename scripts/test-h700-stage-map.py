@@ -54,6 +54,8 @@ def main():
     bl33_known = next(s for s in known["stages"] if s["name"] == "bl33-slot")
     bl33_known["runtime_layout"]["cacheability"] = "cached"
     bl33_known["runtime_layout"]["permissions"] = "rx"
+    bl33_known["p4_shim_layout"]["cacheability"] = "mmu-off"
+    bl33_known["p4_shim_layout"]["permissions"] = "rx"
     result = run(known)
     expect("fully observed map with declared stage reuse passes",
            result.returncode == 0, result.stderr)
@@ -65,6 +67,26 @@ def main():
     bad_raw_end = json.loads(json.dumps(base))
     next(s for s in bad_raw_end["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["raw_end"] = "0x4a001ed9"
     expect("BL33 raw end must match the hash-pinned raw length", run(bad_raw_end).returncode == 3)
+
+    bad_p4_end = json.loads(json.dumps(base))
+    next(s for s in bad_p4_end["stages"] if s["name"] == "bl33-slot")["p4_shim_layout"]["end"] = "0x4a008001"
+    expect("active P4 shim _end beyond 32 KiB is rejected", run(bad_p4_end).returncode == 3)
+
+    bad_p4_headroom = json.loads(json.dumps(base))
+    next(s for s in bad_p4_headroom["stages"] if s["name"] == "bl33-slot")["p4_shim_layout"]["headroom"] = "0x79"
+    expect("active P4 shim headroom must match its _end", run(bad_p4_headroom).returncode == 3)
+
+    bad_p4_header = json.loads(json.dumps(base))
+    next(s for s in bad_p4_header["stages"] if s["name"] == "bl33-slot")["p4_shim_layout"]["header_window"]["zero_in_file"] = False
+    expect("active P4 shim reserved vendor header window must be zero", run(bad_p4_header).returncode == 3)
+
+    bad_p4_raw = json.loads(json.dumps(base))
+    next(s for s in bad_p4_raw["stages"] if s["name"] == "bl33-slot")["p4_shim_layout"]["artifact"]["unpadded_raw"]["bytes"] = 21755
+    expect("active P4 shim raw_end must match unpadded ELF image", run(bad_p4_raw).returncode == 3)
+
+    approved_p4 = json.loads(json.dumps(base))
+    next(s for s in approved_p4["stages"] if s["name"] == "bl33-slot")["p4_shim_layout"]["silicon_qualified"] = True
+    expect("host P4 shim layout cannot claim silicon qualification", run(approved_p4).returncode == 3)
 
     bad_runtime_end = json.loads(json.dumps(base))
     next(s for s in bad_runtime_end["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["end"] = "0x4a008001"
