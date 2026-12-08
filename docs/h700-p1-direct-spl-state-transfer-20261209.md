@@ -58,7 +58,7 @@ This refinement applies only to the candidate direct-SPL path. It does not descr
 
 The latest direct-SPL audit artifact #167 / run `48177444100` @ `48d45789eb1b11812455deccda2e96138d19d6eb` contains the exact candidate ELF and raw SPL:
 - Final SPL ELF SHA-256: `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`.
-- Raw SPL SHA-256: `808c15f6a99a` (the complete digest is in the artifact manifest; this abbreviated prefix is only a locator).
+- Raw SPL SHA-256: `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`.
 - ELF entry: `0x20060`, AArch64. The first A64 instructions are `tst x0,x0` then branch to `reset` at `0x20188`; `reset` reads `CurrentEL` at `0x2018c`. Its EL3 branch reads/updates `SCR_EL3` (OR `0xf`) and clears `CPTR_EL3`; it does not read or write `SCTLR_EL3`.
 - Build config has `CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK=y`. Upstream U-Boot `arch/arm/cpu/armv8/start.S` documents its entry assumption as little-endian with MMU and I/D caches disabled, and includes the SoC-specific `asm/arch/boot0.h` hook. This is an expected entry contract, not a runtime measurement.
 - ELF mapping symbols mark `0x20060` as A64 code, `0x20068–0x20164` as data, and A64 code resumes at `0x20164`. Inside that data region, the image contains a 32-bit A32 boot0 hook at `0x200e4`. It saves the A32 boot context (including its CP15 SCTLR and VBAR reads) to `0x230f0`, reads the SoC variant register at `0x03000024`, selects the Allwinner RVBAR MMIO backing address `0x08100040` or `0x09010040`, writes the A64 entry address `0x20060`, and parks in WFI. The two RVBAR addresses and their variant selection match the U-Boot sunxi Kconfig description for the H616/H6 variants.
