@@ -241,9 +241,10 @@ def emit_build_inputs(package, boot0, out, argv, started):
                     out_text, encoding="utf-8")
                 disasm_text = out_text
                 disasm_note = "handoff.disasm.txt (%d bytes)" % len(out_text)
-                low = out_text.lower().count("1e84")
-                high = out_text.lower().count("8e9b")
-                print("disasm halves: 1e84=%d 8e9b=%d" % (low, high))
+                halves = (fnv & 0xFFFF, (fnv >> 16) & 0xFFFF)
+                counts = ["%04x=%d" % (half, out_text.lower().count("%04x" % half))
+                          for half in halves]
+                print("disasm package FNV halves: %s" % ", ".join(counts))
                 break
         for tool in ("aarch64-linux-gnu-nm", "llvm-nm"):
             try:
