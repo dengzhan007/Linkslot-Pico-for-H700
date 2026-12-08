@@ -201,7 +201,7 @@
       "additional_readers": [
         "payload"
       ],
-      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
+      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects."
     },
     {
       "name": "bl33-slot",
@@ -358,7 +358,7 @@
       "additional_readers": [
         "payload"
       ],
-      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
+      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects."
     },
     {
       "name": "monitor-slot",
@@ -532,7 +532,7 @@
       "additional_readers": [
         "payload"
       ],
-      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
+      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects."
     },
     {
       "name": "spl-relocated-malloc-simple",
@@ -553,7 +553,7 @@
       "additional_readers": [
         "payload"
       ],
-      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
+      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects."
     },
     {
       "name": "spl-relocated-stack-top",
