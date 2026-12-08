@@ -310,6 +310,10 @@ jobs:
             /work/spl-direct/handoff-pre.txt
             /work/spl-direct/handoff-repro.o
             /work/spl-direct/handoff-repro.disasm.txt
+            /work/spl-direct/handoff-O0.s
+            /work/spl-direct/handoff.original
+            /work/spl-direct/handoff.optimized
+            /work/spl-direct/handoff-dump.o
             /work/spl-direct/build.log
             /work/spl-direct/spl.config.missing
             /work/toc-project.bin
