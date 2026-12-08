@@ -8,6 +8,15 @@
 
 stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot item；monitor/DTBO/DTB 均为 vendor-handoff-only，不在 direct-SPL 活动路径。因此 Knulli DTB 的 dram_region_mbytes=0x50 和 BL31 SEC mem parser/log 是 stock/vendor 路径证据，不是当前 direct-SPL 首要阻断；stock memblock 的 16 MiB BL31 reservation 也不自动适用于 direct-SPL，更不因此变成可分配内存。P1 五部分静态审计已完成，剩余硬件归属/translation/cache/CPU1–CPU3 仍未知。详见 P1 breakdown 与 T8 ownership。
 
+## 2026-12-08 snapshot-halt test-TF image 已完成 host-side packaging
+
+- H700 snapshot-halt test image workflow #12 / run `48058668981` @ `0d05dc68` **success**；artifact `16166441613`（`h700-snapshot-halt-test-image`，约 107.3 MB zip）。
+- Packager unit tests、pinned BaseOS source artifact SHA、两个 SPL artifact 下载、源镜像结构验证、诊断 SPL 输入绑定、镜像生成、LBA16-only byte comparison、输出 GPT/secondary Boot0/p4 firmware/BOL4 完整性检查、压缩与 SHA256SUMS 生成均通过。
+- pinned source image SHA-256：`6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a8f0b9385a5626f0`。输出 image：1,498,415,104 bytes，SHA-256 `5faee4af48e3273df32a2b56d67c110892385592d6c3117652b55184e1dbf46b`；压缩 image SHA-256 `76aeec598872725a739f816637a0ad76977ede5b6bfe97ebd5e6246fe9aaaa8a`；primary LBA16 128 KiB SHA-256 `3041586eeff4e2f05458d99600f8c401ebea2c354e1f2c9cff82d0648af03878`。
+- preflight 明确确认：仅 LBA16 起 256 sectors / 131,072 bytes 改变；其余镜像字节完全一致；secondary Boot0、p4 firmware、BOL4 与源镜像匹配；输出 primary eGON length/checksum 有效。
+- **资格边界不变：** `device_io_performed=false`、`original_card_modified=false`、`payload_execution_authorized=false`、`hardware_qualified=false`、`bootability=not-tested-on-silicon`。该镜像不是安装包或发布镜像；有效 primary 若在硅片上挂起，不保证自动 fallback，可能需要手动断电/取出测试卡。
+- 下一步进入一次明确的硬件观测授权门：向用户提供精确 image SHA 与 preflight 摘要，请用户确认使用**独立、可替换 test TF**；原系统卡保持原样。首次测试只观察 pre-TOC snapshot/halt 行为，不执行 TOC package read、BL33 copy 或 payload；不以本次 host CI 通过宣称 P1 memory/cache/MMU gate 已关闭。
+
 ## 2026-12-08 snapshot-halt test-TF image packaging 实施进度
 
 - 已新增 host-only packager `scripts/build-h700-snapshot-halt-test-image.py` 与单元测试 `scripts/test-h700-snapshot-halt-test-image.py`。设计约束：只替换 pinned source image 的 primary eGON 区域 LBA 16 起 256 sectors（128 KiB）；将 48 KiB diagnostic SPL 补零并重封 eGON length/checksum；验证 ELF/map/raw/audit/build-inputs 的 SHA 绑定、Boot0 内嵌参数匹配、production 与 diagnostic package SHA 一致、production TOC FNV 通过且 diagnostic 在 TOC read 前停止；构建后逐字节比较 LBA16 以外的整张镜像，并复核 GPT、secondary Boot0、p4 firmware、BOL4 均未变化。
