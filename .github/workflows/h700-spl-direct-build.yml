@@ -18,6 +18,9 @@ on:
       - "tools/audit-h700-spl-elf.py"
       - "tools/audit-h700-spl-cpu-startup.py"
       - "tools/audit-h700-spl-entry-console-path.py"
+      - "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
+      - "scripts/test-h700-spl-entry-snapshot-patch.py"
+      - "tools/audit-h700-spl-entry-snapshot-diagnostic.py"
       - "tools/check-h700-binding-manifest.py"
       - "tools/h700-toc-replace-item.py"
       - "tools/h700-payload-binding.py"
@@ -55,6 +58,16 @@ jobs:
           git -C .ci/baseos fetch --depth 1 origin \
             cbe253a43f46cf551cc9a6c79a84015bde3686cf
           git -C .ci/baseos checkout FETCH_HEAD
+
+      - name: Clone a clean BaseOS tree for the diagnostic-only SPL
+        run: |
+          set -euo pipefail
+          git init .ci/baseos-snapshot
+          git -C .ci/baseos-snapshot remote add origin \
+            https://github.com/dengzhan007/BaseOS-MultiFrontend.git
+          git -C .ci/baseos-snapshot fetch --depth 1 origin \
+            cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          git -C .ci/baseos-snapshot checkout FETCH_HEAD
 
       - name: Provide the pinned U-Boot archive
         run: |
@@ -149,6 +162,9 @@ jobs:
           python3 scripts/test-h700-payload-binding.py
           python3 tools/test_parse_h700_toc1.py
           python3 tools/test_h700_toc_replace_item.py
+
+      - name: Test the opt-in entry snapshot patch
+        run: python3 scripts/test-h700-spl-entry-snapshot-patch.py
       - name: Build the direct-handoff SPL
         run: |
           python3 scripts/build-h700-spl-direct.py \
@@ -336,6 +352,59 @@ jobs:
             exit 0
           fi
           test "$code" -eq 0
+
+      - name: Build a separate pre-BL33 snapshot diagnostic SPL
+        run: |
+          set -euo pipefail
+          python3 scripts/build-h700-spl-direct.py \
+            --baseos .ci/baseos-snapshot \
+            --archive /work/u-boot-v2026.10.tar.gz \
+            --boot0 /work/after-dram-boot0.bin \
+            --package /work/toc-project.bin \
+            --out /work/spl-direct-snapshot \
+            --entry-snapshot-diagnostic
+
+      - name: Audit diagnostic SPL layout, snapshot call and early-stack frames
+        run: |
+          set -euo pipefail
+          dst=/work/spl-direct-snapshot
+          elf="$dst/u-boot-2026.10/spl/u-boot-spl"
+          map="$dst/u-boot-2026.10/spl/u-boot-spl.map"
+          python3 tools/audit-h700-spl-elf.py \
+            --elf "$elf" --map "$map" --mode direct \
+            --json-out "$dst/audit.json"
+          python3 tools/audit-h700-spl-cpu-startup.py \
+            --elf "$elf" --config "$dst/spl.config" \
+            --objdump llvm-objdump \
+            --json-out "$dst/cpu-startup-audit.json"
+          python3 tools/audit-h700-spl-entry-console-path.py \
+            --elf "$elf" --raw "$dst/spl.bin" \
+            --objdump llvm-objdump --nm llvm-nm \
+            --json-out "$dst/entry-console-audit.json"
+          python3 tools/audit-h700-spl-entry-snapshot-diagnostic.py \
+            --elf "$elf" \
+            --raw "$dst/spl.bin" \
+            --baseline-raw /work/spl-direct/spl.bin \
+            --stack-usage-root "$dst/u-boot-2026.10" \
+            --objdump llvm-objdump --nm llvm-nm \
+            --json-out "$dst/entry-snapshot-diagnostic.json"
+
+      - name: Record diagnostic build inputs and hashes
+        if: always()
+        run: |
+          set -euo pipefail
+          dst=/work/spl-direct-snapshot
+          mkdir -p "$dst"
+          if [ -f "$dst/u-boot-2026.10/.config" ]; then
+            cp "$dst/u-boot-2026.10/.config" "$dst/spl.config"
+          fi
+          {
+            sha256sum "$dst/spl.bin" "$dst/u-boot-2026.10/spl/u-boot-spl" \
+              "$dst/u-boot-2026.10/spl/u-boot-spl.map" 2>&1
+            find "$dst/u-boot-2026.10" -name '*.su' -type f -print | sort
+          } > "$dst/evidence.txt"
+          cat "$dst/evidence.txt"
+
       - name: Record the artifact hashes
         if: always()
         run: |
@@ -390,5 +459,27 @@ jobs:
             /work/spl-direct/spl.bin
             /work/spl-direct/u-boot-2026.10/spl/u-boot-spl
             /work/spl-direct/u-boot-2026.10/spl/u-boot-spl.map
+          if-no-files-found: warn
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h700-spl-entry-snapshot-diagnostic
+          path: |
+            /work/spl-direct-snapshot/audit.json
+            /work/spl-direct-snapshot/cpu-startup-audit.json
+            /work/spl-direct-snapshot/entry-console-audit.json
+            /work/spl-direct-snapshot/entry-snapshot-diagnostic.json
+            /work/spl-direct-snapshot/build-inputs.json
+            /work/spl-direct-snapshot/binding-manifest.json
+            /work/spl-direct-snapshot/build.sh
+            /work/spl-direct-snapshot/build.log
+            /work/spl-direct-snapshot/spl.config
+            /work/spl-direct-snapshot/spl.bin
+            /work/spl-direct-snapshot/evidence.txt
+            /work/spl-direct-snapshot/u-boot-2026.10/spl/u-boot-spl
+            /work/spl-direct-snapshot/u-boot-2026.10/spl/u-boot-spl.map
+            /work/spl-direct-snapshot/u-boot-2026.10/**/*.su
           if-no-files-found: warn
           retention-days: 14
