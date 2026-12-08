@@ -142,6 +142,11 @@ def main(argv):
                   and len(re.findall(
                       r"(?m)^\s*baseos_direct_handoff\(0x4a000000ul,\s*0x4a001000ul\);\s*$",
                       text)) == 1
+                  and text.count("h700_spl_print_el1_entry_snapshot();") == 1
+                  and text.index("if ((found & 1) != 1) return -1;") <
+                      text.index("h700_spl_print_el1_entry_snapshot();") <
+                      text.index("baseos_checkpoint(card, 34);") <
+                      text.index("baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);")
                   and "h700_entry_snapshot_printf.o" in makefile_text
                   and helper.is_file())
         else:
@@ -154,6 +159,15 @@ def main(argv):
         return 0 if ok else 5
 
     text = source.read_text(encoding="utf-8")
+    if args.snapshot_diagnostic:
+        if SNAPSHOT_MARK not in text:
+            text = "#define %s 1\n" % SNAPSHOT_MARK + text
+        if SNAPSHOT_EXTERN.strip() not in text:
+            if text.count(FUNC_ANCHOR) != 1:
+                print("error: snapshot declaration anchor is not unique", file=sys.stderr)
+                return 6
+            text = text.replace(FUNC_ANCHOR, SNAPSHOT_EXTERN + FUNC_ANCHOR, 1)
+        source.write_text(text, encoding="utf-8")
     wrapped_monitor = "#ifndef BASEOS_DIRECT_HANDOFF\n" + MONITOR_BRANCH + "#endif\n"
     if wrapped_monitor in text:
         text = text.replace(wrapped_monitor, MONITOR_BRANCH, 1)
@@ -218,23 +232,18 @@ def main(argv):
             source.write_text(text, encoding="utf-8")
 
     if args.snapshot_diagnostic:
-        matches = list(re.finditer(
-            r"(?m)^\s*baseos_direct_handoff\(0x4a000000ul,\s*0x4a001000ul\);\s*$",
-            text))
-        if len(matches) != 1:
-            print("error: expected one direct ERET call for snapshot logger, found %d" %
-                  len(matches), file=sys.stderr)
-            return 6
-        if SNAPSHOT_MARK not in text:
-            text = "#define %s 1\n" % SNAPSHOT_MARK + text
-        if SNAPSHOT_EXTERN.strip() not in text:
-            if text.count(FUNC_ANCHOR) != 1:
-                print("error: snapshot declaration anchor is not unique", file=sys.stderr)
-                return 6
-            text = text.replace(FUNC_ANCHOR, SNAPSHOT_EXTERN + FUNC_ANCHOR, 1)
+        found_guard = "    if ((found & 1) != 1) return -1;\n"
         if SNAPSHOT_CALL.strip() not in text:
-            match = matches[0]
-            text = text[:match.start()] + SNAPSHOT_CALL + text[match.start():]
+            if text.count(found_guard) != 1:
+                print("error: cannot uniquely locate successful u-boot item guard for snapshot logger", file=sys.stderr)
+                return 6
+            text = text.replace(found_guard, found_guard + SNAPSHOT_CALL, 1)
+        checkpoint = "    baseos_checkpoint(card, 34);"
+        direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
+        if not (text.index(found_guard) < text.index(SNAPSHOT_CALL.strip())
+                < text.index(checkpoint) < text.index(direct_call)):
+            print("error: snapshot logger is not inside the checked direct-handoff block", file=sys.stderr)
+            return 6
         source.write_text(text, encoding="utf-8")
         shutil.copyfile(repo / SNAPSHOT_SOURCE, arch / "h700_entry_snapshot_printf.c")
 
