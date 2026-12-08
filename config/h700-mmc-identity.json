@@ -18,22 +18,36 @@
   "source": {
     "status": "candidate",
     "commit": null,
-    "reason": "a public tree carries the exact driver revision string; it is not yet proven to be the build that produced the device kernel",
+    "reason": "The exact driver revision literal is confirmed in a public candidate tree, but the candidate is not tied to the device kernel Build ID a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68. The same revision string appears in unrelated Allwinner device logs, so it is not a unique source fingerprint.",
     "candidate": {
       "repo": "lineage-on-allwinner/android_kernel_allwinner_4.9",
       "commit": "c326b8698bdb2a2620de539f57ffecc5488b5925",
       "blob": "022810ef7f0974c5cf39fe60bbb5f27fa5d8ba5a",
       "path": "drivers/mmc/host/sunxi-mmc.h",
+      "line_number": 45,
       "line": "#define DRIVER_RIVISION \"v3.35 2019-12-11 14:29\"",
       "literal": "v3.35 2019-12-11 14:29",
+      "build_id_match": false,
       "note": "vendor driver family: IDMAC uses SDXC_IDMAC_*/SUNXI_DES_SIZE_SDMMC*, not the mainline sun50i_a64_cfg contract"
     },
     "search_attempts": [
       {
-        "date": "2026-12-07",
-        "query": "\"sunxi-mmc\" \"v3.35\" \"2019-12-11\" allwinner driver source",
-        "results": 8,
-        "outcome": "no exact match; only generic sunxi naming and tooling pages, none carrying the driver version string"
+        "date": "2026-12-08",
+        "query": "GitHub code search exact device Build ID a1d211f847a5fb69fe9898e15fbccdd3ea8d7b68",
+        "results": 0,
+        "outcome": "no public code-search hit; absence is not proof of no private/vendor source"
+      },
+      {
+        "date": "2026-12-08",
+        "query": "GitHub code search exact DRIVER_RIVISION \"v3.35 2019-12-11 14:29\"",
+        "results": 1,
+        "outcome": "confirmed exact candidate file at lineage-on-allwinner/android_kernel_allwinner_4.9 commit c326b869, drivers/mmc/host/sunxi-mmc.h line 45; candidate only"
+      },
+      {
+        "date": "2026-12-08",
+        "query": "web search exact \"v3.35 2019-12-11 14:29\"",
+        "results": 3,
+        "outcome": "same revision string appears in unrelated Allwinner T527 and RG34XX boot logs; literal is not a unique device/source fingerprint"
       }
     ]
   },
