@@ -320,6 +320,9 @@ jobs:
             /work/toc-project.bin
             /work/p2/toc-replace.json
             /work/p2/binding.json
+            /work/p2/bl33/shim.bin
+            /work/p2/bl33/shim.elf
+            /work/p2/bl33/shim.map
             /work/spl-direct/toolchain.txt
             /work/spl-direct/evidence.txt
             /work/spl-direct/spl.bin
