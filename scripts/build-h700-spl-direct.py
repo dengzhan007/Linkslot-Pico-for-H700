@@ -37,8 +37,8 @@ def load(name, path):
 def a64_const_hits(blob, target):
     """Find where a 32-bit constant is materialised by movz/movk pairs.
 
-    AArch64 cannot encode 0x8e9b1e84 as an immediate, so the compiler emits
-    movz/movk; a raw byte scan therefore cannot see it.
+    AArch64 cannot encode an arbitrary 32-bit FNV value as one immediate;
+    reconstruct MOVZ/MOVK pairs and inspect the W-register compare operand.
     """
     hits = []
     state = {}
