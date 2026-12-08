@@ -2,7 +2,7 @@
 
 ## P1 新增高优先级线索（2026-12-08）
 
-Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monitor.bin 完全一致（107,216 bytes）。Knulli DTS 明确声明 `iommu@030f0000` provider/phandle 0x28，并被 DTC 编译、打包；stock TOC1 DTB 缺 provider 是两个 DTB 内容差异。DTS 的 `dram_region_mbytes=0x50` 同样沿用在 H6/H616 等其他 Allwinner BSP 配置，不能证明 H700 实际 secure carveout 的 base/limit；secure ION heap base/size 也为 0。stock DTB 与 live FDT 的 memory 分别为 512 MiB / 1 GiB。parser、secure-region 运行时设置与 FDT 修正仍未闭合。另找到同版 BL31 的 RG35XX H UART 日志：TSP entry 为空且 tspd_fast 初始化失败，未打印 secure-memory 地址；仅作同版旁证，不替代 RG34XX 读数。不猜地址、不探测 MMIO。详见 [P1 memory-owner breakdown 第 6 部分](h700-p1-memory-owner-breakdown-20261208.md)。所有 gate 继续 blocked。
+Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monitor.bin 完全一致（107,216 bytes）。Knulli DTS 明确声明 `iommu@030f0000` provider/phandle 0x28，并被 DTC 编译、打包；stock TOC1 DTB 缺 provider 是两个 DTB 内容差异。DTS 的 `dram_region_mbytes=0x50` 同样沿用在 H6/H616 等其他 Allwinner BSP 配置，不能证明 H700 实际 secure carveout 的 base/limit；secure ION heap base/size 也为 0。stock DTB 与 live FDT 的 memory 分别为 512 MiB / 1 GiB；RG34XX Boot0/U-Boot 二进制字符串与 Allwinner vendor source lineage 表明，Boot0 实测 DRAM size 可经 handoff 由 U-Boot FDT fixup 更新 /memory，公开同版 BL31 sibling log 也报告 1 GiB。该差异已有高置信度解释，但精确调用链仍待确认。parser、secure-region 运行时设置与 FDT 修正仍未闭合。另找到同版 BL31 的 RG35XX H UART 日志：TSP entry 为空且 tspd_fast 初始化失败，未打印 secure-memory 地址；仅作同版旁证，不替代 RG34XX 读数。不猜地址、不探测 MMIO。详见 [P1 memory-owner breakdown 第 6 部分](h700-p1-memory-owner-breakdown-20261208.md)。所有 gate 继续 blocked。
 
 ## 2026-12-08 P1 memory-owner 五部分静态审计结论
 
