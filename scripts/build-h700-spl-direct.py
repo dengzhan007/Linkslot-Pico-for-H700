@@ -113,7 +113,7 @@ def compared_constants(disasm):
     state = {}
     out = []
     for offset, mnemonic, operands, raw in instruction_lines(disasm):
-        parts = split_operands(operands)
+        parts = [part.strip() for part in operands.split(",")]
         if mnemonic in ("mov", "movz", "movk") and len(parts) >= 2:
             register = parts[0].lower()
             # X-register comparisons are 64-bit address/range checks, not the
@@ -121,7 +121,13 @@ def compared_constants(disasm):
             if not register.startswith("w"):
                 state.pop(register, None)
                 continue
-            immediate = immediate_value(parts[1])
+            immediate_text = parts[1].strip()
+            if immediate_text.startswith("#"):
+                immediate_text = immediate_text[1:]
+            try:
+                immediate = int(immediate_text, 0)
+            except ValueError:
+                immediate = None
             if immediate is None:
                 state.pop(register, None)
                 continue
