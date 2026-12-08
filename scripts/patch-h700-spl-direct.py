@@ -155,14 +155,14 @@ def main(argv):
                   and "h700_entry_snapshot_printf.o" in makefile_text
                   and helper.is_file())
             if args.snapshot_halt:
-                halt_block = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\\n"
-                              "    for (;;)\\n"
-                              "        __asm__ volatile (\\"nop\\");\\n"
-                              "#else\\n"
-                              "    baseos_checkpoint(card, 34);\\n"
-                              "    writel(0x14af, (void *)0x030090b0);\\n"
-                              "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\\n"
-                              "    for (;;)\\n        ;\\n"
+                halt_block = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n"
+                              "    for (;;)\n"
+                              "        __asm__ volatile (\"nop\");\n"
+                              "#else\n"
+                              "    baseos_checkpoint(card, 34);\n"
+                              "    writel(0x14af, (void *)0x030090b0);\n"
+                              "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
+                              "    for (;;)\n        ;\n"
                               "#endif")
                 ok = (ok and SNAPSHOT_HALT_MARK in text and halt_block in text)
             else:
@@ -178,7 +178,7 @@ def main(argv):
 
     text = source.read_text(encoding="utf-8")
     if args.snapshot_halt and SNAPSHOT_HALT_MARK not in text:
-        text = "#define %s 1\\n" % SNAPSHOT_HALT_MARK + text
+        text = "#define %s 1\n" % SNAPSHOT_HALT_MARK + text
     if args.snapshot_diagnostic:
         if SNAPSHOT_MARK not in text:
             text = "#define %s 1\n" % SNAPSHOT_MARK + text
@@ -269,15 +269,15 @@ def main(argv):
             print("error: snapshot logger is not inside the checked direct-handoff block", file=sys.stderr)
             return 6
         if args.snapshot_halt:
-            original_handoff = ("    baseos_checkpoint(card, 34);\\n"
-                                "    writel(0x14af, (void *)0x030090b0);\\n"
-                                "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\\n"
-                                "    for (;;)\\n        ;\\n")
-            halt_handoff = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\\n"
-                            "    for (;;)\\n"
-                            "        __asm__ volatile (\\"nop\\");\\n"
-                            "#else\\n"
-                            + original_handoff + "#endif\\n")
+            original_handoff = ("    baseos_checkpoint(card, 34);\n"
+                                "    writel(0x14af, (void *)0x030090b0);\n"
+                                "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
+                                "    for (;;)\n        ;\n")
+            halt_handoff = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n"
+                            "    for (;;)\n"
+                            "        __asm__ volatile (\"nop\");\n"
+                            "#else\n"
+                            + original_handoff + "#endif\n")
             if text.count(original_handoff) != 1:
                 print("error: cannot uniquely locate direct handoff block for snapshot halt", file=sys.stderr)
                 return 6
