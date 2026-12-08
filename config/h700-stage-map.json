@@ -288,7 +288,66 @@
       },
       "package_offset": "0x800",
       "profile": "shared",
-      "active_in_direct_spl": true
+      "active_in_direct_spl": true,
+      "runtime_layout_role": "separate-minimal-lk-reference-not-active-direct-spl-image",
+      "p4_shim_layout": {
+        "profile": "p4-bl33-shim",
+        "artifact": {
+          "run_id": 47983262190,
+          "artifact_id": 16133333817,
+          "linkslot_commit": "c548257e8ed092da811e69ae9ebae41caaba0d6d",
+          "upstream_linkslot_commit": "6122c8f2357ecae43295fdb1a158ff5ef7488325",
+          "sha256sums_verified": true,
+          "raw": {
+            "bytes": 32768,
+            "sha256": "09005266af05bd83dba083cafe72f58f53c289ac051c593dc3e1b644a1dbc5c1"
+          },
+          "unpadded_raw": {
+            "bytes": 21756,
+            "sha256": "f9720621f3f37f6334ecd886c50cee8ac60e0046308db21476a4ca9ce4f19ca0"
+          },
+          "elf": {
+            "bytes": 93092,
+            "sha256": "9f14b38642637cd05e3076fd0279c63f37ae7be6a4fbfb56026a84ea130b1b97"
+          },
+          "map": {
+            "bytes": 17386,
+            "sha256": "3221185ac6e6f194151d2618562f92ce6f2e8124e7b2ba4c6c2146d3a0b688b0"
+          }
+        },
+        "base": "0x4a000000",
+        "slot_bytes": "0x8000",
+        "slot_end": "0x4a008000",
+        "entry": "0x4a000000",
+        "header_window": {
+          "base": "0x4a000004",
+          "bytes": "0xffc",
+          "zero_in_file": true
+        },
+        "vectors": {
+          "base": "0x4a001000",
+          "bytes": "0x20"
+        },
+        "raw_end": "0x4a0054fc",
+        "bss": {
+          "base": "0x4a0054fc",
+          "bytes": "0x78c",
+          "section_base": "0x4a005500",
+          "section_bytes": "0x788"
+        },
+        "stack": {
+          "base": "0x4a005c88",
+          "bytes": "0x2300",
+          "top": "0x4a007f88"
+        },
+        "end": "0x4a007f88",
+        "headroom": "0x78",
+        "cacheability": "unknown",
+        "permissions": "unknown",
+        "owner_approved": false,
+        "silicon_qualified": false,
+        "stack_note": "Linker reserves 0x2300 (8.75 KiB); stack_low_water instrumentation is present, but no P4 shim device capture proves peak stack use."
+      }
     },
     {
       "name": "monitor-slot",
