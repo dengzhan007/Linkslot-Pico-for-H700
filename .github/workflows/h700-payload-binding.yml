@@ -12,6 +12,9 @@ on:
       - "tools/h700-payload-binding.py"
       - "tools/h700-payload-package.py"
       - "tools/h700-toc-replace-item.py"
+      - "tools/parse_h700_toc1.py"
+      - "tools/test_parse_h700_toc1.py"
+      - "tools/test_h700_toc_replace_item.py"
       - "scripts/test-h700-payload-binding.py"
       - "scripts/build-h700-second-stage.sh"
       - "scripts/build-h700-shim-image.sh"
@@ -24,8 +27,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Binding mutation tests
-        run: python3 scripts/test-h700-payload-binding.py
+      - name: Binding and TOC1 mutation tests
+        run: |
+          python3 scripts/test-h700-payload-binding.py
+          python3 tools/test_parse_h700_toc1.py
+          python3 tools/test_h700_toc_replace_item.py
 
   bind-real-payload:
     runs-on: ubuntu-latest
