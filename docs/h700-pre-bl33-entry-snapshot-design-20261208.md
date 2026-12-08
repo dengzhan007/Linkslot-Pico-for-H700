@@ -57,7 +57,11 @@ helper 由五条 MRS、format address 形成及 tail branch 到 `printf` 组成�
 
 同一 #125 artifact 的 `spl.bin` 为 `49,152 B (0xc000)`。final ELF/map 的 `_image_binary_end=0x2b2e0`，按 SPL raw 起始 VMA `0x20000` 换算为 file offset `0xb2e0`，固定 `0xc000` 窗口在 logical image end 后还剩 `0xd20 = 3,360 B` 零填充空间。host logger object 的 `.text + format` 为 105 B；从容量数字看有空间容纳该候选，但**这不是实际链接后的尺寸证明**。仍需把候选 object 临时纳入 SPL 诊断构建，重新检查 `_image_binary_end`、raw SHA、stage-map extent 和所有 section overlap；默认生产构建不纳入。
 
+**独立 diagnostic-only 链接结果（不进入默认生产构建）：** H700 direct SPL build audit [#141 / run `47997933090`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47997933090) @ `54e6a15489f2f3b20eea14a135973efbbdac0a75` success，artifact `16140186366`。诊断 raw 仍为 `49,152 B (0xc000)`，`_image_binary_end=0x2b350` / file offset `0xb350`，尾部零填充 `0xcb0 = 3,248 B`；与独立重建的默认生产 SPL raw 相比，生产 baseline SHA-256 仍精确匹配 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`。诊断 SPL raw SHA-256 `3889d5b63187b519c06fec1bc0f1426fb039cb6e4edd3ff1325a2656602bb242`，ELF SHA-256 `cb3f88221754788f6fa4a46b8edda433e845fb4464bbf22d3c8564034efb2378`。快照调用位于 PC `0x23dc4`，direct handoff call 位于 `0x23df4`；最终 ELF CFG 审计确认调用在成功找到 `u-boot` item 后、checkpoint 与 direct ERET 前。
+
 特别注意：`baseos_early_mmc` / `baseos_vendor_handoff` 位于 `board_init_f` 路径，使用的是 early SPL stack，而不是 P4 shim 的 8,960 B stack reserve。logger helper 自身 stack frame 为 0，但已有 `printf` / `_vprintf` / `serial_putc` 的反汇编 frame 分别为 `0xb0` / `0x90` / `0x20`；`get_current` 还有条件路径。early SPL stack top `0x508c0` 已知，extent / high-water 仍 unknown。不能把“helper 自身 0 B stack”误解成“新增整条日志调用链不增加栈深”。
+
+#141 的诊断 `.su` 审计纳入了命名调用帧：`board_init_f=32 B`、`baseos_early_mmc=64 B`、`baseos_vendor_handoff=112 B`、logger `=0 B`、`printf=176 B`、`_vprintf=144 B`、`putc=0 B`、`serial_putc=32 B`、`get_current=16 B`、`_serial_putc=32 B`、`ns16550_putc=0 B`，已知嵌套帧合计 **608 B**。SPL early stack top `0x508c0` 与已消费 Boot0 trampoline end `0x50044` 的地址间隔为 **2,172 B**；该已知帧合计低于此静态间隔，但这不是正式 stack allocation / guard，也不证明全局最大路径、间接 DM-serial callback 的全部深度或硅片 high-water。报告继续显式保留 `global_early_stack_maximum_proven=false`、`indirect_console_callback_paths_fully_accounted=false`、`silicon_early_stack_high_water_proven=false`。
 
 ## 4. 备选路线：EL3 GPR → AArch32 r4-r12
 
@@ -65,10 +69,10 @@ helper 由五条 MRS、format address 形成及 tail branch 到 `printf` 组成�
 
 ## 5. 目前尚未做的事
 
-- C logger 仍是独立 host-only object，**未接入** `spl/vendor-handoff.c` 或 `baseos_vendor_handoff`，没有运行时调用。
-- 未做实际系统寄存器读取；所有寄存器值在当前设备仍为 unknown。
-- 未证明 early SPL stack 的全局最大调用深度 / 硅片 high-water；必须在临时诊断 SPL 链接后测量并做静态 frame/CFG 对照。
-- 未将候选 logger 编入最终 48 KiB SPL raw；3,360 B 只是基于 #125 当前 logical image end 的容量余量，不替代新镜像 linker/map/readback 检查。
+- C logger 已通过 opt-in `--entry-snapshot-diagnostic` 编入独立 host diagnostic SPL；**没有进入默认生产 SPL**。#141 产物 raw/ELF SHA、map 和 `entry-snapshot-diagnostic.json` 已归档；baseline raw SHA 与 pinned production raw 精确匹配。
+- 未做实际系统寄存器读取；五个寄存器值在当前设备仍为 unknown。诊断 ELF 没有被写卡、启动或执行。
+- 已知命名 early-stack 嵌套帧合计 608 B，低于 2,172 B 静态地址间隔；全局最大调用深度、间接 DM-serial callback 的全部路径与硅片 high-water 仍未证明。
+- 诊断 SPL raw 保持 48 KiB fixed window，logical end 后有 3,248 B 零填充；这只闭合链接容量与文件尾布局，不替代 silicon owner / cache / permission / stack qualification。
 - 该快照只说明 CPU0 即将进入 EL1 的 translation/control state，不能证明 CPU1–CPU3 状态、secure-world、DMA/IOMMU、其他 bus master、物理 owner 或 cache clean/invalidate。
 - 没有修改现有 `h700_a32_entry.S`、`h700_spl_direct_handoff.c`、active P4 shim、TOC package 或 production boot flow。
 
@@ -78,12 +82,14 @@ helper 由五条 MRS、format address 形成及 tail branch 到 `printf` 组成�
 - SPL `printf` logger 候选：`tools/test-h700-entry-snapshot-printf.py`；检查 5 条 MRS 顺序、`printf` relocation、`%016lx` 格式串、32 B `.text`、73 B `.rodata`、helper 自身 0 B stack frame、无数据 store / system-register writes。
 - H700 pre-BL33 entry snapshot ABI [#4 / run `47994511431`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994511431) @ `3ad36973` success；logger JSON `verdict=checked`。H700 boot audit tools [#2724 / run `47994511360`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994511360) 的 Linux / Windows job 均 success。
 - final SPL console-path 与 48 KiB capacity checker 已接入 `h700-spl-direct-build.yml`；direct SPL build audit [#127 / run `47994893298`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47994893298) @ `c06614b3` success，artifact `16138389234` 的 JSON 为 `verdict=checked`、`serial_console_initialized_before_early_mmc=true`、`vendor_handoff_reaches_direct_eret=true`、`fixed_window_tail_capacity_bytes=3360`。
+- 诊断 patcher 默认关闭 / 开启 / 重复执行测试：direct SPL build audit #138 / run `47997783359` @ `e5727bf6` success；SPL direct patch #25 / run `47997783319` success。#132 / run `47996470571` 因重复 BaseOS clone step 产生 `remote origin already exists`；#133 / run `47996515516` 因 direct-call patch 锚点匹配失败；#134 / run `47996973403` 与 #135 / run `47996992309` 的诊断审计因 logger 最初被放在 TOC loop copy body，且旧审计错误地用指令地址大小推断 CFG 顺序而失败。修正后，logger 固定插入 `found & 1` 成功分支后、checkpoint/direct ERET 前。
+- H700 direct SPL build audit [#140 / run `47997856746`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47997856746) @ `71d35377` success，console JSON 正确标记 logger-linked。扩展串口 callback `.su` 帧后的 H700 direct SPL build audit [#141 / run `47997933090`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47997933090) @ `54e6a154` success，artifact `16140186366` 的 `entry-snapshot-diagnostic.json` 为 `verdict=checked`，嵌套命名帧合计 608 B、静态间隔 2,172 B、诊断 raw tail 3,248 B；全局 early-stack max、callback 完整性和 silicon high-water 仍 false。
 
 ## 7. 结论与停止条件
 
-**结论：** 已有一条基于已初始化 SPL console 的 EL3 日志路径候选；host logger object 很小、无自身栈帧，能只读采样五个 EL1 system registers 并通过已有 `printf` 输出。final SPL ELF 还表明 serial console init 先于 direct handoff，48 KiB raw 的当前 logical image end 后有 3,360 B capacity。**当前没有 logger 实际接入或运行，内存/栈/系统寄存器真实值仍未知，Milestone A 与所有安全门均不变。**
+**结论：** pre-BL33 快照 logger 已成功链接到独立的 host diagnostic SPL，并由 final ELF / raw / map / `.su` 复核；默认生产 SPL raw 仍与固定 SHA 完全一致。诊断 variant 的 48 KiB 范围、调用顺序与已知栈帧审计均为 `checked`。**这只证明 host 构建可行，不代表设备实际读取了寄存器，也不证明 early-stack 全局上限或硬件安全。**
 
-下一步只做临时 host build：在独立诊断配置中把 helper 接入 `baseos_vendor_handoff` 的 direct ERET 前，重建 SPL，核对实际 raw/ELF/map 仍在 `0xc000` stage window 内、新增字符串没有越界、early stack 调用链可接受且 stock production default 不受影响。该镜像不刷卡、不启动、不执行；只有这项静态构建与安全审查通过后，再单独评估是否需要一条只读实机观察授权。
+下一步 host-only 工作应审查 diagnostic `printf` 路径的间接 DM-serial callback CFG，并确认 `get_current` / `_serial_putc` / `ns16550_putc` 的全部可达关系；直到能把这些间接分支完整覆盖，栈审计仍保持 incomplete。只有之后另行完成 preflight 并获得精确诊断 raw SHA 的单次硬件测试授权，才可以考虑采集实际 EL1 寄存器值。当前不执行设备读取、写卡、启动或 payload execution。
 
 ```
 H700_MEMORY_LAYOUT_APPROVED = false
