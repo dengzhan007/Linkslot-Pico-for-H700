@@ -78,6 +78,26 @@ MAKEFILE_LINE = (
     "endif\n"
 )
 
+SNAPSHOT_MARK = "BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC"
+SNAPSHOT_FUNC = "h700_spl_print_el1_entry_snapshot"
+SNAPSHOT_EXTERN = """\\
+#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
+extern void h700_spl_print_el1_entry_snapshot(void);
+#endif
+
+"""
+SNAPSHOT_CALL = """\\
+#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
+    h700_spl_print_el1_entry_snapshot();
+#endif
+"""
+SNAPSHOT_MAKEFILE_LINE = (
+    "\\nifdef CONFIG_XPL_BUILD\\n"
+    "obj-y += h700_entry_snapshot_printf.o\\n"
+    "endif\\n"
+)
+SNAPSHOT_SOURCE = "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
+
 
 def main(argv):
     parser = argparse.ArgumentParser()
@@ -86,6 +106,8 @@ def main(argv):
     parser.add_argument("--entry", default="0x4a000000")
     parser.add_argument("--vbar", default="0x4a001000")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--snapshot-diagnostic", action="store_true",
+                        help="add the opt-in pre-ERET EL1 register logger to a diagnostic-only SPL build")
     args = parser.parse_args(argv)
 
     root = Path(args.uboot).resolve()
@@ -110,7 +132,24 @@ def main(argv):
               and skip_guard in text
               and wrapped_monitor not in text
               and COPY_DIRECT_OLD not in text)
-        print("direct patch present and TOC traversal safe: %s" % ok)
+        if args.snapshot_diagnostic:
+            direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
+            makefile_text = (arch / "Makefile").read_text(encoding="utf-8")
+            helper = arch / "h700_entry_snapshot_printf.c"
+            ok = (ok
+                  and SNAPSHOT_MARK in text
+                  and text.count(SNAPSHOT_CALL.strip()) == 1
+                  and SNAPSHOT_EXTERN.strip() in text
+                  and text.count(direct_call) == 1
+                  and "h700_entry_snapshot_printf.o" in makefile_text
+                  and helper.is_file())
+        else:
+            ok = (ok
+                  and SNAPSHOT_MARK not in text
+                  and SNAPSHOT_FUNC not in text
+                  and "h700_entry_snapshot_printf.o" not in (arch / "Makefile").read_text(encoding="utf-8"))
+        print("direct patch present; snapshot diagnostic=%s; TOC traversal safe: %s" %
+              (args.snapshot_diagnostic, ok))
         return 0 if ok else 5
 
     text = source.read_text(encoding="utf-8")
@@ -177,6 +216,23 @@ def main(argv):
             text = text.replace(ANCHOR_NATIVE, ANCHOR_NATIVE + block, 1)
             source.write_text(text, encoding="utf-8")
 
+    if args.snapshot_diagnostic:
+        direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul)\\n"
+        if text.count(direct_call) != 1:
+            print("error: cannot uniquely locate direct ERET call for snapshot logger", file=sys.stderr)
+            return 6
+        if SNAPSHOT_MARK not in text:
+            text = "#define %s 1\\n" % SNAPSHOT_MARK + text
+        if SNAPSHOT_EXTERN.strip() not in text:
+            if text.count(FUNC_ANCHOR) != 1:
+                print("error: snapshot declaration anchor is not unique", file=sys.stderr)
+                return 6
+            text = text.replace(FUNC_ANCHOR, SNAPSHOT_EXTERN + FUNC_ANCHOR, 1)
+        if SNAPSHOT_CALL.strip() not in text:
+            text = text.replace(direct_call, SNAPSHOT_CALL + direct_call, 1)
+        source.write_text(text, encoding="utf-8")
+        shutil.copyfile(repo / SNAPSHOT_SOURCE, arch / "h700_entry_snapshot_printf.c")
+
     shutil.copyfile(repo / "platform/h700/boot/shim/h700_a32_entry.S",
                     arch / "h700_direct_entry.S")
     shutil.copyfile(repo / "platform/h700/boot/shim/h700_spl_direct_handoff.c",
@@ -185,7 +241,10 @@ def main(argv):
     makefile = arch / "Makefile"
     body = makefile.read_text(encoding="utf-8")
     if "h700_direct_handoff.o" not in body:
-        makefile.write_text(body + MAKEFILE_LINE, encoding="utf-8")
+        body += MAKEFILE_LINE
+    if args.snapshot_diagnostic and "h700_entry_snapshot_printf.o" not in body:
+        body += SNAPSHOT_MAKEFILE_LINE
+    makefile.write_text(body, encoding="utf-8")
 
     print("patched %s (entry=%s vbar=%s)" % (source, args.entry, args.vbar))
     return 0
