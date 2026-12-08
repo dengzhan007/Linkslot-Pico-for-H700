@@ -9,6 +9,7 @@ on:
     paths:
       - "config/h700-stage-map.json"
       - "scripts/build-h700-spl-direct.py"
+      - "scripts/audit-h700-shim-stack-usage.sh"
       - "scripts/patch-h700-spl-direct.py"
       - "scripts/test-h700-binding-manifest.py"
       - "scripts/test-h700-payload-binding.py"
@@ -85,6 +86,11 @@ jobs:
           H700_CC=clang H700_NM=llvm-nm H700_READELF=llvm-readelf \
           H700_OBJCOPY=llvm-objcopy H700_PYTHON=python3 \
             scripts/build-h700-second-stage.sh --out /work/p2
+
+      - name: Inventory P4 BL33 per-function stack frames (diagnostic only)
+        run: |
+          set -euo pipefail
+          H700_CC=clang sh scripts/audit-h700-shim-stack-usage.sh --out /work/p4-stack-usage
 
       - name: Verify and record exact BL33 shim layout inputs
         run: |
@@ -344,6 +350,8 @@ jobs:
             /work/p2/bl33/shim.map
             /work/p2/bl33/shim-unpadded.bin
             /work/p2/bl33/SHA256SUMS.txt
+            /work/p4-stack-usage/stack-usage.json
+            /work/p4-stack-usage/objects/*.su
             /work/spl-direct/toolchain.txt
             /work/spl-direct/evidence.txt
             /work/spl-direct/spl.bin
