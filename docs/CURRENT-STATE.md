@@ -21,7 +21,7 @@ Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monito
 
 ## 2026-12-08 P1 memory-owner 第 4 部分最新结论
 
-副核/secure-world/DMA/其他 bus master 静态审计已完成，详见 [P1 memory-owner breakdown 第 4 部分](h700-p1-memory-owner-breakdown-20261208.md)。direct-SPL 不启动 CPU1–CPU3，但其 live reset/power/parking 仍 UNKNOWN；目标态为 Non-secure AArch32 EL1，但 direct-SPL 的 DRAM TrustZone attribution 未证明；当前 MMC 仅允许 PIO，IDMAC guard/descriptor 不是 DMA driver，DMA 保持 disabled；IOMMU、display/VE/其他 master 的 idle/outstanding transaction 状态 UNKNOWN。**不批准 DRAM owner，不开放单核 allocator，不改变任何硬件安全门。** 下一步：P1 第 5 部分冲突审计与 gate 决议。
+副核/secure-world/DMA/其他 bus master 静态审计已完成，详见 [P1 memory-owner breakdown 第 4 部分](h700-p1-memory-owner-breakdown-20261208.md)。direct-SPL 不启动 CPU1–CPU3，但其 live reset/power/parking 仍 UNKNOWN；目标态为 Non-secure AArch32 EL1，但 direct-SPL 的 DRAM TrustZone attribution 未证明；当前 MMC 仅允许 PIO，DMA 保持 disabled；IOMMU、display/VE/其他 master 的 idle/outstanding transaction 状态 UNKNOWN。实机 `/dev/sunxi_soc_info` ioctl 0x00 返回 `SUNXI_SECURE_ATTR=0`（errno=0），仅表示驱动报告未启用 Secure Boot，不证明 SPC/CCU/R_PRCM、DRAM attribution 或其他 master 权限。**不批准 DRAM owner，不开放单核 allocator，不改变任何硬件安全门。** P1 第 5 部分冲突审计已完成，P1 仍 blocked；当前转入第 6 部分有限的 boot-package / stock DTB 来源交叉取证。
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
@@ -105,7 +105,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 **Generation / MMC source：** T5 已把 generation drift 缩小到 policy serialization 或 input bytes；T6 找到公开版本串精确匹配的 MMC source candidate，但尚未与设备 Build ID 建立归属关系。DMA disabled。
 
-**当前阶段边界：** Milestone A 进行中，B/C 未开始。P1 memory-owner 已拆成五部分；第 1 部分（活动区间与阶段边界）已完成 host/source/ELF 静态归类；第 2 部分（软件访问者与阶段生命周期）已完成 source-level inventory，发现 payload 可经 UART MEM_READ 条件式读取多个旧阶段区间，但物理排他 owner、secure-world/副核/DMA 等仍 unknown；第 3 部分（translation/cacheability/permissions 静态缺口审计）已完成，确认 direct-SPL 未建立 EL1 属性契约，首笔 UART MMIO 依赖继承状态，payload 跳转前无可见 cache maintenance；实际寄存器/映射/权限仍 unknown。第 4–5 部分继续审查。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。A 的首要阻断仍是内存 owner/lifetime/cacheability/permissions；不得把 host CI 结果写成硅片验证，也不得因静态检查完整而打开硬件门。
+**当前阶段边界：** Milestone A 进行中，B/C 未开始。P1 memory-owner 五部分静态审计及冲突决议已完成，但 P1 blocker 未关闭；stage-map v7 的 22 个 stage 均未获 owner approval，cacheability/permissions 仍 unknown。实机 secure-status ioctl 报告 0（未启用 Secure Boot），不证明 SPC/DRAM attribution 或 CPU1–CPU3 状态。第 6 部分继续限定在 boot-package / stock DTB 的来源交叉取证；H700 官方 brief 仅证明模块存在，不提供寄存器级契约。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。不得把 host CI 写成硅片验证，也不得因 secure-status=0 或静态审计完整而打开硬件门。
 
 ## 4. 未闭合阻断项
 
@@ -358,12 +358,12 @@ preflight：源镜像 SHA-256 `6edf7e987363ee1fd446745e4f0062a70f254df322fe0f38a
 
 ## 2026-12-08 direct-SPL peripheral security finding
 
-Latest direct-SPL ELF (`357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`) calls `clock_init_sec()` and `gtbus_init()`, but both are single `ret` stubs; it has no SPC/CCU/R_PRCM/DMA security setup. Its EL3 handoff sets `SCR_EL3=0x31` and ERETs to Non-secure AArch32 EL1. The exact vendor monitor, by contrast, attempts 14 SPC DEC_PORT_SET writes plus CCU, R_PRCM and DMA security writes before BL33. H700-family `sun50iw9p1` Linux source maps `sunxi_soc_secure` to SID offset `0xA0`, mask `0xF`; this word is absent from existing read-only reports. Therefore direct-SPL's Non-secure UART0 and SD/MMC access depends on the target secure-status/fuse condition and any earlier Boot0 configuration. Do not copy the vendor's broad writes yet. One bounded read-only 4-byte SID NVMEM read at offset `0xA0` is now the next hardware observation; details and command are pending user execution. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
+Latest direct-SPL ELF (`357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`) calls `clock_init_sec()` and `gtbus_init()`, but both are single `ret` stubs; it has no SPC/CCU/R_PRCM/DMA security setup. Its EL3 handoff sets `SCR_EL3=0x31` and ERETs to Non-secure AArch32 EL1. The exact vendor monitor attempts 14 SPC DEC_PORT_SET writes plus CCU, R_PRCM and DMA security writes before BL33. The exact-device read-only `/dev/sunxi_soc_info` ioctl 0x00 has returned `SUNXI_SECURE_ATTR=0` with errno 0; per the audited H700-family driver this means the device reports not Secure Boot. This does not identify SPC decode-port state, CCU/R_PRCM attribution, DRAM security attribution, DMA/IOMMU permissions, or earlier Boot0 configuration. Do not copy the vendor's broad writes. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
 
 
 ## 2026-12-08 correction — SID NVMEM result does not identify secure-boot status
 
-The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-family `drivers/nvmem/sun50i_sid.c` config uses `value_offset=0x200`, so file offset 0xA0 maps to SID data window +0x2A0. User returned 00000000 for those four bytes; this is not the secure-status field. `drivers/soc/sunxi/sunxi-sid.c` defines secure status at SID base +0xA0, mask 0xF, but reads it via `sunxi_smc_readl()` through SMC. Secure-status remains UNKNOWN. Do not infer fuse state from the NVMEM result or read SID MMIO directly from NS EL1. Continue source-only search for a narrow safe interface; no further device read requested yet. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
+The prior NVMEM instruction was incorrect: file offset 0xA0 maps to SID data-window offset 0x2A0 because `value_offset=0x200`; the returned `00000000` is unrelated to secure-status. The historical statement that secure-status remained UNKNOWN is superseded by the exact-device ioctl result below. Do not infer fuse state from the NVMEM bytes or read SID MMIO directly from NS EL1. See [direct-SPL peripheral security audit](h700-direct-spl-peripheral-security-audit-20261208.md).
 
 
 ## 2026-12-08 source-only follow-up: narrow secure-status ioctl identified
@@ -371,7 +371,7 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 The matching Allwinner Linux source includes `CHECK_SOC_SECURE_ATTR=0x00` on misc device `/dev/sunxi_soc_info`; that ioctl calls `sunxi_soc_is_secure()` and returns only its integer status. On ARM64 the function reaches SID+0xA0 via the read-only `ARM_SVC_READ_SEC_REG` SMC (`0xC000FF05`), avoiding the NVMEM window-offset mismatch and aggregate sys_info output. This is only source-validated; presence in the exact stock RG34XX kernel is unconfirmed. Before asking for a device read, confirm `/dev/sunxi_soc_info` exists and the interface is present. No other ioctl, sys_info, raw SMC, or devmem is approved. Secure status remains UNKNOWN.
 
 
-Exact stock RG34XX report confirms `CONFIG_NVMEM_SUN50I_SID=y` but does not confirm `CONFIG_SUNXI_SYS_INFO` or `/dev/sunxi_soc_info`. A narrow source-validated ioctl (`CHECK_SOC_SECURE_ATTR=0x00`) exists in Allwinner H700-family Linux source and returns only `sunxi_soc_is_secure()` via SMC read; it is not yet confirmed present on the device. If node and Python 3 exist, one bounded read can check it; otherwise stop. The NVMEM offset read result must not be used as secure-status evidence. Secure status remains UNKNOWN.
+历史 preflight 阶段无法从 2026-11-27 inventory 确认 `CONFIG_SUNXI_SYS_INFO` 或 `/dev/sunxi_soc_info`；这一可用性未知已由下方 exact-device 结果解决。ioctl 0x00 只返回 `sunxi_soc_is_secure()`，不读取聚合 sys_info 或芯片标识数据。
 
 
 ## 2026-12-08 exact-device secure-status ioctl result
