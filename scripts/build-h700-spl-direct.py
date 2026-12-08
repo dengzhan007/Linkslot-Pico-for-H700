@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -56,7 +57,92 @@ def a64_const_hits(blob, target):
         if state.get(rd) == target:
             hits.append(offset)
     return hits
-def emit_build_inputs(package, boot0, out, argv):
+
+
+DEFINE_FNV = re.compile(r"-DBASEOS_TOC_FNV=(0x[0-9a-fA-F]+)")
+FALLBACK_INSN = re.compile(
+    r"^\s*([0-9a-fA-F]+):\s+(?:[0-9a-fA-F]{8}\s+)?([a-z][a-z0-9.]*)\s*(.*)$")
+
+
+def command_blocks(text):
+    """Split build-commands.txt into the commands that were actually run."""
+    blocks = []
+    current = []
+    for line in text.splitlines():
+        if line.strip() == "---":
+            blocks.append("\n".join(current))
+            current = []
+        else:
+            current.append(line)
+    if current and any(current):
+        blocks.append("\n".join(current))
+    return blocks
+
+
+def instruction_lines(text):
+    """Yield (offset, mnemonic, operands) from GNU or LLVM objdump output."""
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if len(fields) >= 3 and fields[0].strip().endswith(":"):
+            try:
+                offset = int(fields[0].strip()[:-1], 16)
+            except ValueError:
+                pass
+            else:
+                mnemonic = fields[2].strip().split()[0] if fields[2].strip() else ""
+                operands = "\t".join(fields[3:]).strip()
+                if not operands and len(fields[2].split()) > 1:
+                    operands = " ".join(fields[2].split()[1:])
+                yield offset, mnemonic, operands
+                continue
+        match = FALLBACK_INSN.match(line)
+        if match:
+            yield int(match.group(1), 16), match.group(2), match.group(3).strip()
+
+
+def compared_constants(text):
+    """Decode the 32-bit constant a `cmp` compares against a materialised register.
+
+    The TOC check compiles to `mov/movk wN, #halves` followed by `cmp w0, wN`.
+    AArch64 cannot encode the FNV as a 32-bit immediate, so parsing the
+    disassembly is the only way to see the value the SPL really compares.
+    """
+    state = {}
+    results = []
+    for offset, mnemonic, operands in instruction_lines(text):
+        if not operands:
+            continue
+        parts = [part.strip() for part in operands.split(",")]
+        if mnemonic in ("mov", "movz", "movk") and len(parts) >= 2:
+            register = parts[0]
+            immediate = parts[1].lstrip("#")
+            if not immediate.lower().startswith("0x"):
+                continue
+            try:
+                value = int(immediate, 0)
+            except ValueError:
+                continue
+            shift = 0
+            if len(parts) >= 3 and "lsl" in parts[2]:
+                try:
+                    shift = int(parts[2].split("#")[1], 0)
+                except (IndexError, ValueError):
+                    shift = 0
+            value = (value & 0xFFFF) << shift
+            if mnemonic == "movk":
+                state[register] = (state.get(register, 0)
+                                   & ~(0xFFFF << shift)) | value
+            else:
+                state[register] = value
+        elif mnemonic == "cmp" and len(parts) == 2:
+            register = parts[1]
+            if register in state:
+                results.append({"offset": offset, "register": register,
+                                "value": state[register]})
+    return results
+
+
+def emit_build_inputs(package, boot0, out, argv, started):
     """Record what this build actually consumed, in verifiable form.
 
     BASEOS_TOC_FNV is a -D flag computed as fnv1a32(package bytes); the same
@@ -114,11 +200,18 @@ def emit_build_inputs(package, boot0, out, argv):
     cmd_file = out.parent / "build-commands.txt"
     if cmd_file.exists():
         commands = cmd_file.read_text(errors="replace")
-    defines = sorted(set(re.findall(r"-DBASEOS_[A-Z0-9_]+=0x[0-9a-fA-F]+", commands)))
-    toc_define = None
-    for item in defines:
-        if item.startswith("-DBASEOS_TOC_FNV="):
-            toc_define = int(item.split("=", 1)[1], 16)
+    defines = sorted(set(re.findall(
+        r"-DBASEOS_[A-Z0-9_]+=0x[0-9a-fA-F]+", commands)))
+    define_values = []
+    seen = set()
+    for index, block in enumerate(command_blocks(commands), 1):
+        for match in DEFINE_FNV.finditer(block):
+            value = int(match.group(1), 16)
+            if (index, value) in seen:
+                continue
+            seen.add((index, value))
+            define_values.append({"value": value, "command_index": index})
+    toc_define = define_values[-1]["value"] if define_values else None
     candidates = sorted(out.glob("**/baseos_vendor_handoff.o"))
     obj = candidates[0] if candidates else out / "missing-baseos_vendor_handoff.o"
     obj_blob = obj.read_bytes() if obj.exists() else b""
@@ -128,6 +221,7 @@ def emit_build_inputs(package, boot0, out, argv):
     if elf_word_hits:
         offsets.extend(elf_word_hits)
     disasm_note = None
+    disasm_text = None
     symbols = []
     if obj.exists():
         for tool, extra in (("aarch64-linux-gnu-objdump", ["-d"]),
@@ -140,6 +234,7 @@ def emit_build_inputs(package, boot0, out, argv):
             if out_text:
                 (out / "handoff.disasm.txt").write_text(
                     out_text, encoding="utf-8")
+                disasm_text = out_text
                 disasm_note = "handoff.disasm.txt (%d bytes)" % len(out_text)
                 low = out_text.lower().count("1e84")
                 high = out_text.lower().count("8e9b")
@@ -155,6 +250,20 @@ def emit_build_inputs(package, boot0, out, argv):
                 symbols = [line.split()[-1] for line in sym.splitlines()
                            if line.strip()]
                 break
+    compared = compared_constants(disasm_text or "")
+    compared_values = [entry["value"] for entry in compared]
+    obj_mtime = obj.stat().st_mtime if obj.exists() else None
+    stale = obj_mtime is not None and obj_mtime < started - 120.0
+    match = fnv in compared_values
+    verification = {
+        "package_fnv": fnv,
+        "match": match,
+        "object_compared": compared,
+        "object_constant_count": len(compared),
+        "stale_object": stale,
+        "object_mtime": obj_mtime,
+        "build_started": started,
+    }
     record = {
         "schema": "h700-spl-build-inputs/v1",
         "argv": list(argv),
@@ -171,9 +280,12 @@ def emit_build_inputs(package, boot0, out, argv):
         },
         "defines": defines,
         "toc_fnv_define": toc_define,
+        "toc_define_values": define_values,
         "object": {"path": str(obj), "bytes": len(obj_blob),
                    "constant_hits": obj_hits, "symbols": symbols,
+                   "compared_constants": compared,
                    "disasm": disasm_note},
+        "verification": verification,
         "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
         "elf": {
             "path": str(elf),
@@ -183,7 +295,25 @@ def emit_build_inputs(package, boot0, out, argv):
     }
     (out / "build-inputs.json").write_text(
         json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
-    print("build-inputs: package fnv 0x%08x, elf hits %d, obj hits %d, symbols %d" % (fnv, len(offsets), obj_hits, len(symbols)))
+    print("build-inputs: package fnv 0x%08x, compared %s, elf hits %d, "
+          "obj hits %d, symbols %d"
+          % (fnv,
+             ",".join("0x%08x" % value for value in compared_values) or "none",
+             len(offsets), obj_hits, len(symbols)))
+    if not match:
+        observed = (", ".join("0x%08x" % value for value in compared_values)
+                    or "none")
+        print("::error::TOC FNV constant mismatch: the package is 0x%08x but "
+              "the object compares %s" % (fnv, observed))
+        if toc_define is not None and toc_define != fnv:
+            print("::error::the recorded -DBASEOS_TOC_FNV=0x%08x differs from "
+                  "the package fnv" % toc_define)
+        raise SystemExit(3)
+    if stale:
+        print("::error::baseos_vendor_handoff.o predates this build "
+              "(mtime %.3f < start %.3f); a stale object was reused"
+              % (obj_mtime, started))
+        raise SystemExit(3)
 
 def main(argv):
     parser = argparse.ArgumentParser()
@@ -255,9 +385,11 @@ def main(argv):
 
     builder.subprocess.run = run
     builder.shutil.copyfile = copy
+    started = time.time()
     builder.main(out, Path(args.boot0), True, Path(args.package), False, None)
 
-    emit_build_inputs(Path(args.package), Path(args.boot0), out, sys.argv[1:])
+    emit_build_inputs(Path(args.package), Path(args.boot0), out,
+                      sys.argv[1:], started)
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
     print("elf=%s map=%s" % (elf, mapping))

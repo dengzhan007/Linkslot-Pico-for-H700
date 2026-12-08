@@ -5,7 +5,7 @@
 **当前 HEAD：** `78a601bc`（T9 续查结束；local == origin）  
 **最新代码/契约证据：** T1 `47821641452` @ `1c3e0de9`；T2 `47822337377` @ `70f0f9f1`；T3 `47823346990` @ `cb1a7244`；T4 `47824669578` @ `637997b3`；T5 `47826297546` @ `0ed5720`；T6 `47827054740` @ `98a78e6f`；T8 `47830920575` @ `bd7d41ef`；T9 `47841436019` @ `f67f267a`  
 **HEAD-close CI：** 各 workflow 最近一次均 success；docs-only 提交不产生固件 CI 运行  
-**⚠ 未闭合缺陷（下一位优先）：** SPL 的 `baseos_vendor_handoff.o` 里比较常量是 `0x787689ec`，而包 `toc-project.bin` 的 FNV 是 `0x8e9b1e84` —— 真机上会走到 `b.ne fail`，直启必然失败。证据与三步修法见 [handoff-2026-12-07-t9.md](handoff-2026-12-07-t9.md)。  
+**⚠ 未闭合缺陷（下一位优先）：** SPL 的 `baseos_vendor_handoff.o` 实际比较常量是 `0x787689ec`，而包 `toc-project.bin` 的 FNV 是 `0x8e9b1e84`。builder 已于 2026-12-08 加入 fail-closed 断言：从对象反汇编取出实际比较常量，与包 FNV 不等即构建失败，不再以 warning 放行；因此这条缺陷现在会显式中断构建，而不是带进硅片。根因（多条 `-D` 或陈旧 `.o`）仍未定位，CI 预期变红。证据见 [handoff-2026-12-07-t9.md](handoff-2026-12-07-t9.md)。  
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -73,7 +73,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 **当前候选目标：** pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。P0/P0a 的共享 stub 与 caller CFG 有真实 SPL ELF/host 证据；T1 将 MMC TOC read path 静态追踪到 22 个 MMIO 点、6 个出口，无 IDMAC 访问。T1 不证明 FIFO/timeout 硅片行为。
 
-**统一构建链：** P2 shim→TOC replacement→direct SPL 已在同一 workflow 合流。T2 manifest v2 可从归档文件独立复算，`toc-project.bin` 已归档；仍缺构建时 `BASEOS_TOC_FNV` 的 ELF 取证与 builder 参数结构化记录。
+**统一构建链：** P2 shim→TOC replacement→direct SPL 已在同一 workflow 合流。T2 manifest v2 可从归档文件独立复算，`toc-project.bin` 已归档；builder 现已结构化记录全部 `-DBASEOS_TOC_FNV` 值与对象实际比较常量，并在不等时 fail-closed；仍缺该常量在最终 ELF 中的独立取证。
 
 **Recovery / payload window：** T4 对 recovery policy 做 1,560 条 host 序列故障注入；真实持久化与掉电行为未验证。T3 已将 2 MiB staging window 对 4 MiB payload 目标的矛盾强制标为 blocked；窗口策略尚未设计。
 
@@ -184,8 +184,9 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
 
 ### T9 — P2 manifest 最后两项
-- 从最终 SPL ELF/map/link command 取证构建时 `BASEOS_TOC_FNV`；结构化归档 builder 参数。
-- checker 从归档与 ELF 独立重算；验证 builder 实际 package 输入与 binding manifest 一致。
+- 已加入（2026-12-08）对象级 `BASEOS_TOC_FNV` 断言：builder 记录全部 `-DBASEOS_TOC_FNV` 值及命令序号，从 `baseos_vendor_handoff.o` 反汇编提取 `cmp` 前的 `mov/movk` 常量，与包 FNV 不等或对象早于构建开始时直接退出 3。`build-inputs.json` 新增 `toc_define_values`、`object.compared_constants`、`verification`；checker 对缺失/不匹配/陈旧对象返回 3。
+- 仍未闭合：实际 ELF 中该常量的独立取证（当前仍以 `constant_offsets` 空判 5），以及常量不一致的根因（多条 `-D` 或陈旧 `.o`）。
+- 由于断言已生效，当前构建应显式失败；在根因定位并修正前，不得放宽或删除该断言以便 CI 变绿。
 
 ### T10 — P4 generation drift diff
 - 对两端 policy serialization 与 inputs 导出做逐字节 diff；已排除 image/Boot0/PIN hash 不重复扫描。

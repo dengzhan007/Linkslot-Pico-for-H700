@@ -36,6 +36,7 @@ def make_tree():
         handle.write(b"\x01\x02\x03\x04" * 64)
     with open(boot0, "wb") as handle:
         handle.write(b"\x00" * 128)
+    toc_fnv = fnv1a32(open(toc, "rb").read())
     manifest = {
         "schema": "h700-spl-build-manifest/v2",
         "status": "reproducible-host",
@@ -46,13 +47,19 @@ def make_tree():
             "toc_project": {"path": toc, "sha256": hashlib.sha256(open(toc, "rb").read()).hexdigest()},
             "boot0_primary": {"path": boot0, "sha256": hashlib.sha256(open(boot0, "rb").read()).hexdigest()},
         },
-        "toc_project_fnv": fnv1a32(open(toc, "rb").read()),
+        "toc_project_fnv": toc_fnv,
         "u_boot_item": {"offset": 2048, "size": 32768, "entry": "0x4a000000", "vector": "0x4a001000"},
         "toc_replace": {"offset": 2048, "new_size": 32768},
         "build_inputs": {
             "package": {"sha256": hashlib.sha256(open(toc, "rb").read()).hexdigest(),
-                        "fnv1a32": fnv1a32(open(toc, "rb").read())},
+                        "fnv1a32": toc_fnv},
             "elf": {"sha256": None, "constant_offsets": [16]},
+            "verification": {
+                "match": True,
+                "stale_object": False,
+                "object_compared": [
+                    {"offset": 232, "register": "w2", "value": toc_fnv}],
+            },
         },
     }
     return root, manifest
@@ -114,6 +121,24 @@ def main():
     no_constant["build_inputs"]["elf"]["constant_offsets"] = []
     check(run(no_constant, root).returncode == 5,
           "an ELF without the toc constant is reported unproven")
+
+    wrong_constant = json.loads(json.dumps(base))
+    wrong_constant["build_inputs"]["verification"]["object_compared"] = [
+        {"offset": 232, "register": "w2", "value": 0x787689EC}]
+    wrong_constant["build_inputs"]["verification"]["match"] = False
+    check(run(wrong_constant, root).returncode == 3,
+          "an object comparing a different constant exits 3")
+
+    missing_verification = json.loads(json.dumps(base))
+    del missing_verification["build_inputs"]["verification"]
+    check(run(missing_verification, root).returncode == 3,
+          "a missing toc fnv verification exits 3")
+
+    stale_object = json.loads(json.dumps(base))
+    stale_object["build_inputs"]["verification"]["stale_object"] = True
+    check(run(stale_object, root).returncode == 3,
+          "a stale handoff object exits 3")
+
     if failures:
         print("%d failure(s)" % len(failures))
         return 1

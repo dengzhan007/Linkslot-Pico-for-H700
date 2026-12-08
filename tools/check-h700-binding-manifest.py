@@ -129,6 +129,27 @@ def main(argv):
         if elf.get("sha256") != (files.get("spl_elf") or {}).get("sha256"):
             print("MISMATCH build_inputs elf sha vs spl_elf")
             errors.append("build_inputs elf sha256 differs")
+        verification = inputs.get("verification")
+        if not isinstance(verification, dict):
+            print("MISMATCH build_inputs has no toc fnv verification record")
+            errors.append("build_inputs verification is missing or differs")
+        else:
+            compared = [entry.get("value") for entry in
+                        (verification.get("object_compared") or [])
+                        if isinstance(entry, dict)]
+            expected_fnv = manifest["toc_project_fnv"]
+            if verification.get("match") is not True \
+                    or expected_fnv not in compared:
+                print("MISMATCH object compares %s, package fnv is %s"
+                      % (", ".join("0x%08x" % value for value in compared
+                                   if isinstance(value, int)) or "none",
+                         "0x%08x" % expected_fnv
+                         if isinstance(expected_fnv, int) else expected_fnv))
+                errors.append("the object's compared toc fnv differs")
+            if verification.get("stale_object") is True:
+                print("MISMATCH build reused baseos_vendor_handoff.o "
+                      "from before the build")
+                errors.append("the object predates the build; stale reuse differs")
         if not elf.get("constant_offsets"):
             unproven = True
             print("UNPROVEN: the built ELF does not expose the toc fnv constant")
