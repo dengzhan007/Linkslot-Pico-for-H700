@@ -24,8 +24,8 @@ def check(condition, message):
         print("FAIL: %s" % message)
 
 
-def decode(text):
-    return [entry["value"] for entry in builder.compared_constants(text)]
+def decode(text, both_sides=False):
+    return [entry["value"] for entry in builder.compared_constants(text, both_sides=both_sides)]
 
 
 GNU = "\n".join([
@@ -81,8 +81,13 @@ check(decode(POINTER_COMPARE) == [],
       "64-bit pointer comparisons must not be truncated to 32-bit constants")
 check(decode(FNV_AFTER_POINTER_COMPARE) == [0x6CC4B53F],
       "the W-register FNV compare must survive a preceding X-register compare")
-check(decode(REVERSED_FNV_COMPARE) == [0x78A9522D],
+check(decode(REVERSED_FNV_COMPARE, both_sides=True) == [0x78A9522D],
       "the reversed CMP operand order must retain the O0 FNV constant")
+preimage = builder.fnv_preimage_constant(0x78A9522D)
+check(preimage == 0x6CC4B53F,
+      "FNV prime inverse must derive the optimized pre-multiply compare")
+check(((preimage * 16777619) & 0xFFFFFFFF) == 0x78A9522D,
+      "optimized pre-multiply compare must be equivalent modulo 2^32")
 
 if failures:
     print("h700-spl-disasm: %d failure(s)" % len(failures))
