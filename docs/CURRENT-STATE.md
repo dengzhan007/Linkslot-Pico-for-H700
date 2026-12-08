@@ -82,7 +82,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 **Generation / MMC source：** T5 已把 generation drift 缩小到 policy serialization 或 input bytes；T6 找到公开版本串精确匹配的 MMC source candidate，但尚未与设备 Build ID 建立归属关系。DMA disabled。
 
-**当前阶段边界：** Milestone A 进行中，B/C 未开始。A 的首要阻断是内存 owner/lifetime/cacheability/permissions；不得把 host CI 结果写成硅片验证，也不得因静态检查完整而打开硬件门。
+**当前阶段边界：** Milestone A 进行中，B/C 未开始。P1 memory-owner 已拆成五部分；第 1 部分（活动区间与阶段边界）已完成 host/source/ELF 静态归类，TOC package、BL33 slot、2 MiB second-stage 的物理排他 owner 仍 unknown；第 2–5 部分继续审查。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。A 的首要阻断仍是内存 owner/lifetime/cacheability/permissions；不得把 host CI 结果写成硅片验证，也不得因静态检查完整而打开硬件门。
 
 ## 4. 未闭合阻断项
 
