@@ -69,20 +69,37 @@ jobs:
           printf '# synthetic makefile\n' > "$arch/Makefile"
           python3 scripts/patch-h700-spl-direct.py \
             --uboot .ci/vendor-tree --repo .
+          python3 scripts/patch-h700-spl-direct.py \
+            --uboot .ci/vendor-tree --repo . --check
           python3 - <<'PY'
-          import pathlib, sys
-          text = pathlib.Path(
+          import pathlib, subprocess, sys
+          source = pathlib.Path(
               ".ci/vendor-tree/arch/arm/mach-sunxi/baseos_vendor_handoff.c"
-          ).read_text()
-          if text.count("#ifndef BASEOS_DIRECT_HANDOFF") != 1:
-              sys.exit("monitor copy is not excluded from the direct path")
+          )
+          text = source.read_text()
+          skip = 'if (strcmp((char *)item, "u-boot"))\\n            continue;'
+          monitor = 'else if (!strcmp((char *)item, "monitor"))'
+          copy = "memcpy(destination, package + offset, size);"
+          if "#ifndef BASEOS_DIRECT_HANDOFF" in text:
+              sys.exit("monitor item branch must remain available for TOC traversal")
+          if text.count(monitor) != 1:
+              sys.exit("monitor item classification was removed or duplicated")
+          if text.count(skip) != 1 or text.index(skip) > text.index(copy):
+              sys.exit("direct path must continue past every non-u-boot item before memcpy")
           if text.count("if ((found & 1) != 1)") != 1:
               sys.exit("direct item mask still requires the u-boot item only")
           direct = text.index("baseos_direct_handoff(0x4a000000ul")
           uboot = text.index("u8 *uboot = (void *)0x4a000000")
           if direct > uboot:
               sys.exit("direct call is not before the header writes")
-          print("vendor patch checks passed")
+          before = text
+          subprocess.run([
+              sys.executable, "scripts/patch-h700-spl-direct.py",
+              "--uboot", ".ci/vendor-tree", "--repo", "."
+          ], check=True)
+          if source.read_text() != before:
+              sys.exit("patcher is not idempotent")
+          print("vendor patch checks passed: TOC traversal preserved; only u-boot copied")
           PY
 
       - uses: actions/upload-artifact@v4
