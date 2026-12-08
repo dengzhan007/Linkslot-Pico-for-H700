@@ -80,8 +80,9 @@ def command_blocks(text):
 
 
 def instruction_lines(text):
-    """Yield (offset, mnemonic, operands) from GNU or LLVM objdump output."""
+    """Yield (offset, mnemonic, operands, raw) from GNU or LLVM objdump output."""
     for line in text.splitlines():
+        raw = line.rstrip()
         # objdump appends the decoded value or symbol as a comment. Strip it
         # before splitting operands, otherwise `mov w2, #0x89ec // #35212`
         # yields an immediate of "0x89ec // #35212" and the low half of the
@@ -98,11 +99,12 @@ def instruction_lines(text):
                 operands = "\t".join(fields[3:]).strip()
                 if not operands and len(fields[2].split()) > 1:
                     operands = " ".join(fields[2].split()[1:])
-                yield offset, mnemonic, operands
+                yield offset, mnemonic, operands, raw
                 continue
         match = FALLBACK_INSN.match(line)
         if match:
-            yield int(match.group(1), 16), match.group(2), match.group(3).strip()
+            yield (int(match.group(1), 16), match.group(2),
+                   match.group(3).strip(), raw)
 
 
 def compared_constants(text):
@@ -114,7 +116,7 @@ def compared_constants(text):
     """
     state = {}
     results = []
-    for offset, mnemonic, operands in instruction_lines(text):
+    for offset, mnemonic, operands, raw in instruction_lines(text):
         if not operands:
             continue
         parts = [part.strip() for part in operands.split(",")]
@@ -138,15 +140,17 @@ def compared_constants(text):
                     shift = 0
             value = (value & 0xFFFF) << shift
             if mnemonic == "movk":
-                state[register] = (state.get(register, 0)
-                                   & ~(0xFFFF << shift)) | value
+                previous, sources = state.get(register, (0, []))
+                state[register] = ((previous & ~(0xFFFF << shift)) | value,
+                                   sources + [raw])
             else:
-                state[register] = value
+                state[register] = (value, [raw])
         elif mnemonic == "cmp" and len(parts) == 2:
             register = parts[1]
             if register in state:
+                value, sources = state[register]
                 results.append({"offset": offset, "register": register,
-                                "value": state[register]})
+                                "value": value, "sources": sources})
     return results
 
 
@@ -340,6 +344,25 @@ def emit_build_inputs(package, boot0, out, argv, started):
               % ("missing" if staged_fnv is None else "0x%08x" % staged_fnv,
                  staged_blob == pkg, len(candidates)))
         print("::error::object %s" % obj)
+        # Show which instructions the decoder combined into each comparison.
+        # This distinguishes "the object really encodes a different constant"
+        # from "the decoder glued unrelated movz/movk into a false value".
+        for entry in compared:
+            print("::error::cmp %s at +0x%x decoded 0x%08x"
+                  % (entry["register"], entry["offset"], entry["value"]))
+            for source in entry["sources"]:
+                print("::error::  from: %s" % source)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary and disasm_text:
+            related = []
+            for offset, mnemonic, operands, raw in instruction_lines(disasm_text):
+                if mnemonic in ("mov", "movz", "movk", "cmp"):
+                    related.append(raw.strip())
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write("### TOC FNV decode (package 0x%08x)\n" % fnv)
+                handle.write("```\n")
+                handle.write("\n".join(related[:400]))
+                handle.write("\n```\n")
         if toc_define is not None and toc_define != fnv:
             print("::error::the recorded -DBASEOS_TOC_FNV=0x%08x differs from "
                   "the package fnv" % toc_define)
