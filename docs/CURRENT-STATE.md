@@ -496,3 +496,11 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - H700 stock SPL2 audit workflow run [48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) 在修正后的 VMA 代码上通过。完整 H700 boot audit tools run [48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) 正在执行，需等待最终结论。
 
 - 最终 CI 结果：H700 boot audit tools [run 48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) **success**（Linux host-tools 与 Windows PowerShell jobs 均通过）；SPL2 VMA 专项 [run 48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) **success**。修正只影响 host audit 工具的绝对地址注释，不改任何镜像、启动代码或设备状态。
+
+
+## 2026-12-09 P1 follow-up: SPC special register / SMC aperture
+
+- Exact matched vendor BL31 extra write `0x030080e0=1` remains semantically unresolved. A separate TF-A A133 source names `0x030080e0` as `A133_SPC_SPECIAL0_REG` (and `0x030080e4` as SPECIAL1), but A133 is not the H700/H616 target; this is only a cross-family naming clue. The H616 TF-A header defines the 14 decode-port registers but not SPECIAL0/1. Do not infer that the H700 write configures UART0 or any specific permission.
+- H616 manual identifies `0x03007000–0x03007fff` as SMC and describes its function (secure DRAM regions/master properties), but no usable register semantics were found for offsets `+0xa0/+0xa4/+0xa8`. Matched BL31 full-image scanner candidates remain outside the primary security routine and are not proof of true instructions or runtime reachability; keep them unclassified.
+- UART0 is mapped at `0x05000000`; H616 SPC has 14 decode-port SET registers, but no source found maps UART0 to a particular port. The TF-A SPC fuse erratum remains unresolved; `SUNXI_SECURE_ATTR=0` reports non-Secure-Boot status only and does not identify that fuse.
+- Updated [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Direct-SPL bypasses vendor BL31 and has no equivalent security setup. NS UART0 permission, SMC DRAM/master attribution, owner/cache/MMU, CPU1–CPU3 and DMA remain blocked. Host-only; no hardware I/O or register writes.
