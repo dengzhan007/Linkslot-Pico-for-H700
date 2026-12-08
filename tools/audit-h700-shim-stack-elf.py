@@ -39,6 +39,12 @@ PATHS = {
         "read_blocks_common", "wait_interrupt", "sd_time_ms",
         "__aeabi_uldivmod",
     ],
+    "pio-error-recovery": [
+        "h700_shim_main", "h700_shim_platform_open", "fat_open",
+        "fat_readdir", "read_sec", "h700_sunxi_mmc_fat_read",
+        "sunxi_mmc_read_sector", "read_blocks_common", "recover_controller",
+        "sd_time_ms", "__aeabi_uldivmod",
+    ],
 }
 
 
