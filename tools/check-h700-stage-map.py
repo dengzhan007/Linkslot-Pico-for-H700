@@ -356,6 +356,19 @@ def check(manifest):
                 errors.append("%s: bad %s %r" % (name, field, value))
             elif value == "unknown":
                 unknown = True
+        additional_readers = stage.get("additional_readers", [])
+        if (not isinstance(additional_readers, list)
+                or any(actor not in ACTORS - {"none"} for actor in additional_readers)
+                or len(set(additional_readers)) != len(additional_readers)):
+            errors.append("%s: additional_readers must be a unique list of real actors" % name)
+        if additional_readers and not (
+                isinstance(stage.get("additional_reader_condition"), str)
+                and stage["additional_reader_condition"].strip()):
+            errors.append("%s: conditional additional_readers need an explicit condition" % name)
+        if "additional_reader_condition" in stage and not additional_readers:
+            errors.append("%s: additional_reader_condition without additional_readers" % name)
+        if "unknown" in additional_readers:
+            unknown = True
 
         if name == "bl33-slot":
             if "runtime_layout" not in stage:
