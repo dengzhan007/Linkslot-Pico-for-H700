@@ -188,7 +188,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-mmc-identity.yml`：设备观测的 kernel/sunxi-mmc 身份契约；源码未匹配时保持 `INCOMPLETE` 且 DMA 禁用。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
 - `h700-second-stage-build-split.yml`：32 KiB loader 与第二级构建分离检查。
-- `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型。
+- `h700-minimal-link-regression.yml`：最小 BL33 链接布局与 Unicorn 控制流回归；P0 WDT 默认关闭/合法 opt-in/非法配置 Make dry-run、A32/A64 writer 编译、32 KiB opt-in link、host 单写和 Unicorn heartbeat/WDT 合成模型；另运行 second-stage payload UART service 的 MEM_READ 地址溢出、窗口边界、对齐/整字长度回归（host mock，无 MMIO）。
 - `h700-uart-native-reproduction.yml`：native / SPL / capsule 配对和候选镜像 host artifact。
 - `linkslot-lk-rust-feasibility.yml`：Linkslot / LK / mGBA 的 host 与交叉编译可行性；Linkslot 上游按集中 SHA 固定检出。
 - `h700-linkslot-runtime.yml`：H700 no_std 业务层、渲染 overlay、完整 Frontend 编译、三平台可见性与 C input ABI host 回归。
