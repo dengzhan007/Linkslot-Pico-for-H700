@@ -11,6 +11,7 @@ baseos_direct_handoff() is called after the payload has been copied.
 """
 
 import argparse
+import shlex
 import struct
 import hashlib
 import json
@@ -162,6 +163,55 @@ def fnv1a32(data):
     return value
 
 
+def preprocess_defines(cmd_text, cwd):
+    """Run the object's own compiler line with -E -dM to read final macros.
+
+    The .cmd file proves which -D reached the compiler; preprocessing proves
+    what the macro actually expands to after every forced include. If the two
+    disagree, a header redefines BASEOS_TOC_FNV.
+    """
+    line = next((l for l in cmd_text.splitlines() if l.startswith("cmd_")), "")
+    if ":=" not in line:
+        return None
+    try:
+        args = shlex.split(line.split(":=", 1)[1].strip())
+    except ValueError:
+        return None
+    kept = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "-c":
+            index += 1
+            continue
+        if arg == "-o":
+            index += 2
+            continue
+        if arg in ("-MMD", "-MP", "-MD"):
+            index += 1
+            continue
+        if arg == "-MF":
+            index += 2
+            continue
+        if arg.startswith("-Wp,-MMD"):
+            index += 1
+            continue
+        kept.append(arg)
+        index += 1
+    if not kept:
+        return None
+    command = kept[:-1] + ["-E", "-dM", kept[-1]]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True,
+                                cwd=str(cwd))
+    except OSError as exc:
+        return {"command": command, "error": str(exc)}
+    return {"command": command,
+            "macros": [l for l in result.stdout.splitlines()
+                       if l.startswith("#define BASEOS")],
+            "stderr": result.stderr[-1500:]}
+
+
 def emit_build_inputs(package, boot0, out, argv, started):
     """Record what this build actually consumed, in verifiable form.
 
@@ -275,6 +325,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
     # the flag was rewritten between the shell line and the compiler.
     obj_cmd = obj.with_name("." + obj.name + ".cmd")
     obj_cmd_record = None
+    macro_probe = None
     if obj_cmd.exists():
         obj_cmd_text = obj_cmd.read_text(errors="replace")
         (out / "handoff.o.cmd").write_text(obj_cmd_text, encoding="utf-8")
@@ -283,6 +334,8 @@ def emit_build_inputs(package, boot0, out, argv, started):
             "define_flags": sorted(set(re.findall(
                 r"-DBASEOS_[A-Z0-9_]+=[^ \t\\'\"]+", obj_cmd_text))),
         }
+        macro_probe = preprocess_defines(
+            obj_cmd_text, out / "u-boot-2026.10")
     obj_mtime = obj.stat().st_mtime if obj.exists() else None
     stale = obj_mtime is not None and obj_mtime < started - 120.0
     match = fnv in compared_values
@@ -325,6 +378,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                    "constant_hits": obj_hits, "symbols": symbols,
                    "compared_constants": compared,
                    "cmd": obj_cmd_record,
+                   "macro_probe": macro_probe,
                    "disasm": disasm_note},
         "verification": verification,
         "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
@@ -363,6 +417,17 @@ def emit_build_inputs(package, boot0, out, argv, started):
         else:
             print("::error::kbuild .cmd defines: %s"
                   % (", ".join(obj_cmd_record["define_flags"]) or "none"))
+        if macro_probe is not None:
+            if macro_probe.get("error"):
+                print("::error::macro probe failed: %s"
+                      % macro_probe["error"])
+            else:
+                print("::error::final BASEOS macros: %s"
+                      % ("; ".join(macro_probe.get("macros") or [])
+                         or "none"))
+                if macro_probe.get("stderr"):
+                    print("::error::macro probe stderr: %s"
+                          % macro_probe["stderr"].replace("\n", " ")[-500:])
         # Show which instructions the decoder combined into each comparison.
         # This distinguishes "the object really encodes a different constant"
         # from "the decoder glued unrelated movz/movk into a false value".
