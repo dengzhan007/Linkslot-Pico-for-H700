@@ -232,7 +232,7 @@ def preprocess_defines(cmd_text, cwd):
             "stderr": result.stderr[-1500:]}
 
 
-def emit_build_inputs(package, boot0, out, argv, started):
+def emit_build_inputs(package, boot0, out, argv, started, both_sides=False):
     """Record what this build actually consumed, in verifiable form.
 
     BASEOS_TOC_FNV is a -D flag computed as fnv1a32(package bytes); the same
@@ -343,7 +343,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                 symbols = [line.split()[-1] for line in sym.splitlines()
                            if line.strip()]
                 break
-    compared = compared_constants(disasm_text or "")
+    compared = compared_constants(disasm_text or "", both_sides=both_sides)
     compared_values = [entry["value"] for entry in compared]
     elf_disasm_text = None
     elf_compared = []
@@ -357,7 +357,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                 continue
             if elf_text:
                 elf_disasm_text = elf_text
-                elf_compared = compared_constants(elf_text)
+                elf_compared = compared_constants(elf_text, both_sides=both_sides)
                 break
     elf_compared_values = [entry["value"] for entry in elf_compared]
     # U-Boot's kbuild records the exact compiler invocation in a .cmd file.
@@ -884,7 +884,7 @@ def main(argv):
     builder.main(out, Path(args.boot0), True, Path(args.package), False, None)
 
     emit_build_inputs(Path(args.package), Path(args.boot0), out,
-                      sys.argv[1:], started)
+                      sys.argv[1:], started, both_sides=args.entry_snapshot_halt)
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
     print("elf=%s map=%s" % (elf, mapping))
