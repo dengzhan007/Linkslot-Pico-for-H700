@@ -1,5 +1,9 @@
 # 当前状态（唯一事实源）
 
+## 2026-12-08 P1 memory-owner 五部分静态审计结论
+
+五部分交叉审计已完成，P1 **仍未关闭**。stage-map v7 有 22 个 stage，owner unknown 9 / writer unknown 5 / reader unknown 4；22/22 cacheability 与 permissions unknown；无 approved stage。checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU、display/VE/其他 bus master。现有 pre-BL33 snapshot 仅能观测 CPU0 EL1 translation/cache registers，不能单独关闭 P1。下一步先匹配硅片版本可信 TRM/vendor source，确定只读寄存器及访问前提；不猜寄存器、不新增 MMIO 探测。所有硬件 gate 保持 false，single-core allocator disabled，DMA disabled。详见 [P1 五部分审计与 gate 决议](h700-p1-memory-owner-breakdown-20261208.md)。
+
 ## 2026-12-08 P1 memory-owner 第 4 部分最新结论
 
 副核/secure-world/DMA/其他 bus master 静态审计已完成，详见 [P1 memory-owner breakdown 第 4 部分](h700-p1-memory-owner-breakdown-20261208.md)。direct-SPL 不启动 CPU1–CPU3，但其 live reset/power/parking 仍 UNKNOWN；目标态为 Non-secure AArch32 EL1，但 direct-SPL 的 DRAM TrustZone attribution 未证明；当前 MMC 仅允许 PIO，IDMAC guard/descriptor 不是 DMA driver，DMA 保持 disabled；IOMMU、display/VE/其他 master 的 idle/outstanding transaction 状态 UNKNOWN。**不批准 DRAM owner，不开放单核 allocator，不改变任何硬件安全门。** 下一步：P1 第 5 部分冲突审计与 gate 决议。
