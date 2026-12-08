@@ -69,6 +69,11 @@ def fnv1a32(data):
     for byte in data:
         value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
     return value
+
+def fnv_preimage_constant(value, prime=16777619):
+    """Return x such that (x * prime) mod 2^32 == value."""
+    modulus = 1 << 32
+    return (value * pow(prime, -1, modulus)) & 0xFFFFFFFF
 FALLBACK_INSN = re.compile(
     r"^\s*([0-9a-fA-F]+):\s+(?:[0-9a-fA-F]{8}\s+)?([a-z][a-z0-9.]*)\s*(.*)$")
 
@@ -116,8 +121,8 @@ def instruction_lines(text):
                    match.group(3).strip(), raw)
 
 
-def compared_constants(disasm):
-    """Decode 32-bit register-register comparisons with one materialized constant."""
+def compared_constants(disasm, both_sides=False):
+    """Decode a 32-bit compare constant; object mode keeps the original W0-left shape."""
     state = {}
     out = []
     for offset, mnemonic, operands, raw in instruction_lines(disasm):
@@ -153,7 +158,11 @@ def compared_constants(disasm):
             left, right = parts[0].lower(), parts[1].lower()
             if not (left.startswith("w") and right.startswith("w")):
                 continue
-            if left in state and right not in state:
+            if not both_sides:
+                if left != "w0" or right not in state:
+                    continue
+                constant_register, compared_register = right, left
+            elif left in state and right not in state:
                 constant_register, compared_register = left, right
             elif right in state and left not in state:
                 constant_register, compared_register = right, left
@@ -233,15 +242,17 @@ def emit_build_inputs(package, boot0, out, argv, started):
     fnv = fnv1a32(pkg)
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     blob = elf.read_bytes() if elf.exists() else b""
-    needle = struct.pack("<I", fnv)
+    compare_constants = sorted({fnv, preimage})
     offsets = []
-    cursor = 0
-    while len(offsets) < 8:
-        index = blob.find(needle, cursor)
-        if index < 0:
-            break
-        offsets.append(index)
-        cursor = index + 4
+    for compare_constant in compare_constants:
+        needle = struct.pack("<I", compare_constant)
+        cursor = 0
+        while len(offsets) < 16:
+            index = blob.find(needle, cursor)
+            if index < 0:
+                break
+            offsets.append(index)
+            cursor = index + 4
     # AArch64 materialises 32-bit constants as movz/movk pairs, so a byte scan
     # alone can miss the value; rebuild immediates when capstone is present.
     try:
@@ -270,7 +281,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                 pending[reg] = (imm & 0xFFFF) << shift
             else:
                 pending[reg] = pending.get(reg, 0) | ((imm & 0xFFFF) << shift)
-            if pending.get(reg) == fnv:
+            if pending.get(reg) in compare_constants:
                 offsets.append(-insn.address)
     except ImportError:
         pass
@@ -351,7 +362,23 @@ def emit_build_inputs(package, boot0, out, argv, started):
             obj_cmd_text, out / "u-boot-2026.10")
     obj_mtime = obj.stat().st_mtime if obj.exists() else None
     stale = obj_mtime is not None and obj_mtime < started - 120.0
-    match = fnv in compared_values
+    fnv_prime = 16777619
+    preimage = fnv_preimage_constant(fnv, fnv_prime)
+    source = (out / "u-boot-2026.10/arch/arm/mach-sunxi"
+              / "baseos_vendor_handoff.c")
+    source_text = source.read_text(errors="replace") if source.exists() else ""
+    source_fnv_proof = bool(
+        re.search(r"static\\s+u32\\s+fnv\\s*\\(", source_text)
+        and re.search(r"\\*\\s*16777619u?\\b", source_text)
+        and re.search(r"fnv\\s*\\(\\s*package\\s*,[^)]*\\)\\s*!=\\s*BASEOS_TOC_FNV", source_text))
+    direct_match = fnv in compared_values
+    inverse_match = preimage in compared_values
+    match = direct_match or (
+        inverse_match and source_fnv_proof
+        and ((preimage * fnv_prime) & 0xFFFFFFFF) == fnv)
+    comparison_mode = (
+        "direct-post-multiply" if direct_match else
+        "pre-multiply-modular-inverse" if match else "unmatched")
     # build-early-mmc copies the package it will hash into the build output.
     # If that staged copy differs from the file this audit read, the build did
     # not consume the package the manifest describes.
@@ -361,6 +388,13 @@ def emit_build_inputs(package, boot0, out, argv, started):
     verification = {
         "package_fnv": fnv,
         "match": match,
+        "comparison_mode": comparison_mode,
+        "expected_object_compare_constants": [
+            "0x%08x" % fnv, "0x%08x" % preimage],
+        "fnv_prime": fnv_prime,
+        "fnv_prime_inverse_mod_2_32": pow(fnv_prime, -1, 1 << 32),
+        "preimage_roundtrip": (preimage * fnv_prime) & 0xFFFFFFFF,
+        "source_fnv_u32_multiply_proof": source_fnv_proof,
         "object_compared": compared,
         "object_constant_count": len(compared),
         "object_candidates": [str(path) for path in candidates],
@@ -394,7 +428,7 @@ def emit_build_inputs(package, boot0, out, argv, started):
                    "macro_probe": macro_probe,
                    "disasm": disasm_note},
         "verification": verification,
-        "fnv_note": "byte-wise fnv1a32; equals the C word-wise loop on little-endian when size % 4 == 0",
+        "fnv_note": "byte-wise fnv1a32; the optimized object may compare the pre-multiply value against the modular-inverse preimage of the expected post-multiply FNV constant",
         "elf": {
             "path": str(elf),
             "sha256": hashlib.sha256(blob).hexdigest() if blob else None,
@@ -551,7 +585,8 @@ def emit_build_inputs(package, boot0, out, argv, started):
                             o0_text = o0_asm.read_text(errors="replace")
                             repro_info["o0_compared"] = [
                                 "0x%08x" % entry["value"]
-                                for entry in compared_constants(o0_text)]
+                                for entry in compared_constants(o0_text, both_sides=True)
+                                if entry["value"] in (fnv, preimage)]
                             repro_info["o0_assembly_sha256"] = hashlib.sha256(
                                 o0_asm.read_bytes()).hexdigest()
 
