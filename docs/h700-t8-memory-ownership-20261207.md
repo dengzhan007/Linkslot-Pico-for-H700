@@ -133,7 +133,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 |---|---|
 | inner Boot0 / SPL2 的实际选择 | selector 条件已静态解码；inventory 当时的 RTC/GP live values 未捕获，实际走哪条路径未知 |
 | 项目 direct-SPL writer | build profile 与 VMA 有 host/ELF 证据；实际设备加载者/运行路径仍未知 |
-| BL33 32 KiB extent | 当前 P4 shim 的 code/BSS/stack 已由 hash-pinned ELF/map 精确闭合，`_end=0x4a007f88`、仅余 120 B；minimal-LK host reference 不是当前活动 image。排他 owner、完整生命周期、异步访问与 P4 stack 高水位仍未闭合 |
+| BL33 32 KiB extent | 当前 P4 shim 的 code/BSS/stack 已由 hash-pinned ELF/map 精确闭合，`_end=0x4a007f88`、仅余 120 B；minimal-LK host reference 不是当前活动 image。排他 owner、完整生命周期、异步访问与 P4 stack 硅片高水位仍未闭合；production-LTO ELF 已枚举 3,140 B 最大已知调用路径（8,960 B reserve，静态余 5,820 B），不等于全局最大路径或实机 high-water，详见 [P4 shim stack report](h700-p4-shim-stack-usage-20261208.md) |
 | monitor / DTBO / DTB | TOC offsets、size 与 vendor-handoff 目标地址已确认；direct-SPL profile 不加载它们。若保留 vendor fallback，仍需补 owner/lifetime/部分 reader 证据 |
 | cacheability / permissions | 未有覆盖这些范围的页表/MPU/硬件属性证据，保持 unknown |
 | second-stage | 当前活动窗口为 `[0x50000000,0x50200000)`（2 MiB）；stage map 已分成 BL33 loader 写入与 payload 执行两个顺序阶段，owner 与 payload 后续 reader/writer 仍 unknown。4 MiB 目标 blocked；descriptor/staging 目前只是 fixture/未来布局，不是活动范围 |
@@ -151,6 +151,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 - TOC1 checksum/replacement + stage-map/profile binder：H700 payload binding #22 / run `47968527257`、#24 / run `47968616412`、#28 / run `47969965324`，均 success；boot audit tools #2705 / #2706 / #2709 success（latest #2709 / run `47969965333`）。
 - Direct-SPL patch control flow：H700 SPL direct patch #20 / run `47969697379` success；验证 monitor item 分支保留、非 u-boot item 在 memcpy 前跳过、patcher 幂等。
 - rollout 中间 #24 / run `47966596771` 因 checker 已要求 runtime_layout 而配置尚未提交而失败；#25 / run `47966603841` 因测试 fixture 尚未填入 nested cacheability/permissions 而失败；修正后 #26 通过。早前 v5 rollout 的 #20 亦因测试先于配置提交而失败，后续 #21/#22 通过。
+- T8 P4 stack analysis：H700 direct SPL build audit #120 / run `47986510065` @ `b46a7505` success，artifact `16135526398`；119 条 no-LTO `.su` frame 记录，production LTO ELF 已枚举 root FAT open/directory read 与 PIO recovery 各 3,140 B、payload partial-sector read 2,116 B。保留 0x2300 stack reserve，不据此宣称全局最大或硅片 high-water。
 - T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success：`0x6cc4b53f` 是 package FNV `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 乘法逆元变换。`forwprop3` 将乘法后的比较等价改写为乘法前 preimage 比较；object 与最终 SPL ELF 均验证该值，roundtrip 还原 package FNV，manifest recompute 与 artifact hash 均通过。此前 #106–#110 的 preimage 初始化、checker 和 fixture 缺陷已修复。此项仅闭合 T9 host/ELF manifest gate，不改变本节 T8 内存 owner 未闭合结论。
 - 纯 host / 静态来源审计；未上机、未写卡、未执行 payload。没有 canary，没有改变安全门。
 - `H700_MEMORY_LAYOUT_APPROVED=false`；owner、cacheability、permissions 与硬件资格仍未闭合。
