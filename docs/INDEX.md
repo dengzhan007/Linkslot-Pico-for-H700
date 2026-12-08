@@ -1,5 +1,7 @@
 # 仓库索引与 Agent 接手指南
 
+**P1 memory-owner 当前进度（2026-12-08）：** 第 1–4 部分静态审计完成；第 4 部分确认副核 live 状态、direct-SPL TrustZone/DRAM attribution、IOMMU 与 display/VE/其他 master 均未资格化；当前 MMC DMA 未启用，PIO 是唯一允许路径。第 5 部分待做冲突审计与 gate 决议。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
+
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
 **最新代码基线：** `10ad044eb1d9ddadb357a6dec63f756946044e21`（快照 logger CR-only，审计确认 LF 才触发 schedule，避免 SPL MMC cyclic callback）  
