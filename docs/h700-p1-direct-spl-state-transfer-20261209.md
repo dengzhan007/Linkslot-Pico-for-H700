@@ -38,7 +38,7 @@ The following rows describe the v2 diagnostic candidate up to checkpoint31 and t
 | TOC package / shim staging | Direct branch reads the package and copies only the `u-boot` item to `0x4a000000`; non-`u-boot` items are skipped before memcpy | `patch-h700-spl-direct.py`; final SPL audit and binding manifest | Exact direct branch is host-audited. The vendor monitor copy and vendor monitor handoff are bypassed. |
 | Direct handoff preparation | Writes watchdog strobe `0x14af` to `0x030090b0`, then calls `baseos_direct_handoff(0x4a000000, 0x4a001000)` | Direct patcher insertion in the `found & 1` success branch | Watchdog operation is independent of cache/MMU state; it does not establish reset cause or memory ownership. |
 | EL3 → AArch32 ERET | `VBAR_EL1=x1`; `SCR_EL3=0x31`; `SPSR_EL3=0x1d3`; `ELR_EL3=x0`; `DSB SY; ISB; ERET` | Exact `h700_a32_entry.S` and final SPL ELF | Explicitly sets vector base, Non-secure AArch32 return state and entry. Does not program `SCTLR_EL1`, TTBR, TCR, MAIR, or perform cache/TLB maintenance. |
-| First P4 instruction / UART | At `0x4a001024`, reads UART0 status `0x0500007c`; at `0x4a001034`, writes marker `E` | Bound P4 shim ELF | These MMIO operations precede the shim's SCTLR read/normalisation. UART access therefore still depends on inherited state and Non-secure peripheral permission. |
+| First P4 instruction / UART | At `0x4a001024`, reads UART0 status `0x0500007c`; at `0x4a001034`, writes marker `E` | Bound P4 shim ELF plus checkpoint31 snapshot | Checkpoint31 measured `SCTLR_EL1.M/C/I=0`, `TCR_EL1=0`; no candidate A64 path or ERET-stub write changes them before this UART access. Thus EL1 translation/cache are expected off at first UART (absent an asynchronous writer). Non-secure UART0 permission remains unproven. |
 | P4 SCTLR normalisation | Reads SCTLR, clears M/C with mask `#5`, writes it back, executes ISB | Bound P4 shim ELF, PCs `0x4a00103c–0x4a001048` | Happens after first UART access. Does not clean/invalidate caches, clear I, install mappings, or establish memory ownership. |
 
 ## Important refinement from the v2 snapshot
@@ -52,7 +52,7 @@ The previous cache/MMU audit correctly stated that the v2 snapshot was not sampl
 
 Therefore, **there is no statically identified candidate direct-SPL instruction between checkpoint 31 and ERET that changes the sampled EL1 translation/cache control registers or performs cache maintenance**. The v2 values are consequently a high-confidence same-path baseline for the direct-SPL candidate, conditional on the two builds sharing the audited source/configuration and no asynchronous exception/firmware actor changing the state. This is stronger than treating the snapshot as unrelated, but it is still not an instruction-boundary silicon measurement immediately before ERET or at the first AArch32 instruction.
 
-This refinement applies only to the candidate direct-SPL path. It does not describe the deployed `native-boot.c` path, and does not prove that the candidate's first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`.
+This refinement applies only to the candidate direct-SPL path. It does not describe the deployed `native-boot.c` path, and does not prove that the candidate's first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`. The checkpoint31 EL1 snapshot plus the no-write path through ERET closes one sub-question: at the candidate P4 shim's first UART instruction, EL1 M/C/I and TCR are expected to remain disabled. This is not proof of UART bus permission or of the A32 Boot0/FEL cache state before RMR.
 
 ## Candidate BootROM/eGON entry and mixed-mode boot0 hook
 
@@ -97,7 +97,7 @@ The candidate direct-SPL handoff sets `SCR_EL3.NS=1` and returns to Non-secure A
 ## Updated assessment
 
 - **Candidate direct-SPL EL1 control baseline:** observed at post-DRAM checkpoint 31; statically no later EL1 control-register writes found through the candidate handoff. Confidence: high for this candidate path, not an exact ERET-boundary sample.
-- **First UART safety:** still unknown because the first MMIO occurs before P4 normalisation and Non-secure peripheral permission is not proven.
+- **First UART safety:** EL1 MMU/cache state is source/snapshot-supported as disabled at the first MMIO; Non-secure UART0 peripheral permission and SPC/CCU attribution remain unknown, so the access is not yet qualified.
 - **Cache coherence / dirty lines / memory attributes:** still incomplete; no cache maintenance is present in the direct-SPL path, and no physical DRAM owner contract follows from the register snapshot.
 - **CPU1–CPU3, secure attribution, IOMMU/DMA and other bus masters:** independent unknowns; unchanged.
 - **P1 / memory approval:** remains blocked. No payload, allocator, 4 MiB expansion, DMA, firmware write, or additional hardware test is approved by this analysis.
