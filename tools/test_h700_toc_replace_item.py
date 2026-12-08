@@ -47,7 +47,7 @@ def make_stock_toc1(path):
     ]
     for index, (name, offset, size, fill) in enumerate(specs):
         header = 64 + index * 368
-        data[header:header + 64] = name.encode("ascii").ljust(64, b"\\x00")
+        data[header:header + 64] = name.encode("ascii").ljust(64, b"\x00")
         struct.pack_into("<4I", data, header + 64, offset, size, 0, 3)
         data[header + 364:header + 368] = b"IIE;"
         data[offset:offset + size] = bytes([fill]) * size
@@ -134,7 +134,7 @@ def main():
                bad_result.returncode == 2 and not (work / "should-not-exist.bin").exists())
 
         huge = work / "oversized.bin"
-        huge.write_bytes(b"\\x00" * (0x100000 + 1))
+        huge.write_bytes(b"\x00" * (0x100000 + 1))
         oversized = run_replace(stock, huge, work / "oversized-out.bin")
         expect("replacement larger than old item allocation is rejected",
                oversized.returncode == 4)
