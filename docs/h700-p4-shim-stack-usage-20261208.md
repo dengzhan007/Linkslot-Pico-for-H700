@@ -1,5 +1,7 @@
 # P4 BL33 shim stack usage：production LTO ELF 分析（2026-12-08）
 
+**范围说明：** 本文测量的是 BL33 P4 shim stack，不是 U-Boot SPL 自身的 stack；SPL early/relocated stack 与 malloc 布局见 [SPL runtime memory map](h700-spl-runtime-memory-20261208.md)。
+
 **结论：** 当前 P4 shim 的生产 LTO ELF 中，已枚举的 FAT 根目录打开/目录读取路径与 PIO 错误恢复路径均为 **3,140 B**；payload header/partial-sector read 路径为 **2,116 B**。当前 SVC stack reserve 为 **8,960 B（0x2300）**，相对最大已枚举路径余 **5,820 B**。这不是全程序最大调用链证明，也不是硅片 stack-paint 高水位；stack reserve 不缩小，BL33 代码尺寸继续冻结。
 
 ## 1. 固定 artifact
