@@ -21,6 +21,7 @@ on:
       - "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
       - "scripts/test-h700-spl-entry-snapshot-patch.py"
       - "tools/audit-h700-spl-entry-snapshot-diagnostic.py"
+      - "tools/test-h700-entry-snapshot-printf.py"
       - "tools/check-h700-binding-manifest.py"
       - "tools/h700-toc-replace-item.py"
       - "tools/h700-payload-binding.py"
