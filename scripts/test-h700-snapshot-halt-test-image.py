@@ -42,7 +42,6 @@ def test_egon_padding() -> None:
 def test_input_binding() -> None:
     raw = make_egon(module.RAW_SPL_BYTES)
     elf = b"synthetic diagnostic ELF"
-    map_data = b"synthetic linker map"
     embedded_boot0 = b"B" * 0x10000
     primary = bytearray(module.PRIMARY_BYTES)
     primary[0x1000:0x11000] = embedded_boot0
@@ -55,12 +54,13 @@ def test_input_binding() -> None:
         "toc_package_read_before_halt": False,
         "bl33_copy_before_halt": False,
         "direct_handoff_call_pc": None,
-        "raw_sha256": hashlib.sha256(raw).hexdigest(),
-        "elf_sha256": hashlib.sha256(elf).hexdigest(),
-        "map_sha256": hashlib.sha256(map_data).hexdigest(),
+        "diagnostic_raw_bytes": len(raw),
+        "diagnostic_raw_sha256": hashlib.sha256(raw).hexdigest(),
+        "diagnostic_elf_sha256": hashlib.sha256(elf).hexdigest(),
     }
     diagnostic = {
         "diagnostic_mode": "halt-before-toc-read",
+        "elf": {"sha256": hashlib.sha256(elf).hexdigest()},
         "boot0": {"sha256": hashlib.sha256(embedded_boot0).hexdigest()},
         "package": {"sha256": package_sha},
         "verification": {
