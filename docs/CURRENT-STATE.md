@@ -458,3 +458,11 @@ This does not establish SPC/CCU/R_PRCM peripheral attribution, DMA/IOMMU permiss
 ### Snapshot terminal-loop detail
 
 The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the halt block as logger call followed by an infinite `for (;;){ __asm__ volatile ("nop"); }` loop. It is **not WFI**. The static audit correctly classifies this as parking in EL3. The later stock BOOT0 banner therefore implies a reset/restart or independent start after the park; early-watchdog reset is the leading explanation, but the UART report has no reset-cause evidence. The linked config has `CONFIG_WATCHDOG_TIMEOUT_MSECS=16000`, `CONFIG_SYSRESET_WATCHDOG_AUTO=y`, `CONFIG_WDT_SUNXI=y`, while `CONFIG_SPL_WATCHDOG` is disabled; these settings alone do not identify which stage armed the active watchdog or prove the reset cause. Source-level audit of inherited early watchdog state is the remaining host-only task.
+
+
+### Early-watchdog fallback path source correlation
+
+- 已检查诊断工作流固定的 BaseOS 源码 `dengzhan007/BaseOS-MultiFrontend@cbe253a43f46cf551cc9a6c79a84015bde3686cf`。其 `experiments/h700-boot-speed/spl/build-early-mmc.py` 在普通诊断路径的 `board_init_f()` 开始处、BSS clear / SPL init / serial init 之前注入三条早期控制写入（`0x030090b4=1`、`0x030090b8=0xb1`、`0x030090b0=0x14af`），并在构建报告标记 `early_watchdog=true`。
+- 同一启动路径先恢复 stock Boot0 到 LBA16，再执行 DRAM init/checkpoint31。snapshot-halt patch 随后打印寄存器并进入 EL3 NOP 无限循环，不服务 watchdog。因而本次 snapshot 后的 stock BOOT0 / BL3-1 / Linux kernel 输出与预期 watchdog fallback 高度吻合；不是 diagnostic logger 返回或直接 BL33 handoff 的证据。
+- 实际 reset-cause / watchdog 当前计数未读取；不把 Kconfig 的 16,000 ms timeout 当作硬件实测 timeout。保留“reset cause not directly sampled”限定。
+- 本次授权目标（采集 pre-TOC snapshot 并确认 park/fallback）已由一次实机测试达到；无需为同一问题再次写卡/启动。转入 P1 证据解释与后续 host-only 工作，所有 P1 内存所有权、cache/MMU 安全、CPU1–CPU3、TrustZone/SPC、IOMMU、DMA 与 payload gates 继续关闭。
