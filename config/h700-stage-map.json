@@ -177,7 +177,7 @@
       "base": "0x42e00000",
       "bytes": "0x140000",
       "confidence": "observed-source",
-      "source": "pinned spl/vendor-handoff.c:41-42 (blk_dread card 32800 0xa00)",
+      "source": "spl/vendor-handoff.c:41-42; validated TOC1 project package from payload-binding run 47967672516; package SHA-256 019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79; stored checksum 0x05de9cfc",
       "owner": "spl",
       "writer": "spl",
       "reader": "spl",
@@ -185,7 +185,14 @@
       "lifetime": "boot",
       "cacheability": "unknown",
       "permissions": "unknown",
-      "approved": false
+      "approved": false,
+      "package_evidence": {
+        "run_id": 47967672516,
+        "artifact_id": 16126029657,
+        "package_sha256": "019add5274704c3faff7197ccc6643ef05c4a2f41a0902a58b6e23c59be24a79",
+        "stored_checksum": "0x05de9cfc",
+        "checksum_validated": true
+      }
     },
     {
       "name": "bl33-slot",
@@ -276,7 +283,8 @@
           "deployable": false,
           "note": "Separate host-only early-MMU/PIO layout diagnostic, not the active minimal-LK candidate."
         }
-      }
+      },
+      "package_offset": "0x800"
     },
     {
       "name": "monitor-slot",
@@ -292,7 +300,8 @@
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
-      "bytes": "0x1a2d0"
+      "bytes": "0x1a2d0",
+      "package_offset": "0x100800"
     },
     {
       "name": "dtbo-slot",
@@ -308,7 +317,8 @@
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
-      "bytes": "0x920"
+      "bytes": "0x920",
+      "package_offset": "0x11ac00"
     },
     {
       "name": "dtb-slot",
@@ -324,7 +334,8 @@
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
-      "bytes": "0x23400"
+      "bytes": "0x23400",
+      "package_offset": "0x11b800"
     },
     {
       "name": "second-stage",
