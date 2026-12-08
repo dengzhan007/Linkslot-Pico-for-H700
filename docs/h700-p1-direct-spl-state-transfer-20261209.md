@@ -54,6 +54,20 @@ Therefore, **there is no statically identified candidate direct-SPL instruction 
 
 This refinement applies only to the candidate direct-SPL path. It does not describe the deployed `native-boot.c` path, and does not prove that the candidate's first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`.
 
+## Candidate BootROM/eGON entry and mixed-mode boot0 hook
+
+The latest direct-SPL audit artifact #167 / run `48177444100` @ `48d45789eb1b11812455deccda2e96138d19d6eb` contains the exact candidate ELF and raw SPL:
+- Final SPL ELF SHA-256: `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`.
+- Raw SPL SHA-256: `808c15f6a99a` (the complete digest is in the artifact manifest; this abbreviated prefix is only a locator).
+- ELF entry: `0x20060`, AArch64. The first A64 instructions are `tst x0,x0` then branch to `reset` at `0x20188`; `reset` reads `CurrentEL` at `0x2018c`. Its EL3 branch reads/updates `SCR_EL3` (OR `0xf`) and clears `CPTR_EL3`; it does not read or write `SCTLR_EL3`.
+- Build config has `CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK=y`. Upstream U-Boot `arch/arm/cpu/armv8/start.S` documents its entry assumption as little-endian with MMU and I/D caches disabled, and includes the SoC-specific `asm/arch/boot0.h` hook. This is an expected entry contract, not a runtime measurement.
+- ELF mapping symbols mark `0x20060` as A64 code, `0x20068–0x20164` as data, and A64 code resumes at `0x20164`. Inside that data region, the image contains a 32-bit A32 boot0 hook at `0x200e4`. It saves the A32 boot context (including its CP15 SCTLR and VBAR reads) to `0x230f0`, reads the SoC variant register at `0x03000024`, selects the Allwinner RVBAR MMIO backing address `0x08100040` or `0x09010040`, writes the A64 entry address `0x20060`, and parks in WFI. The two RVBAR addresses and their variant selection match the U-Boot sunxi Kconfig description for the H616/H6 variants.
+- This A32 blob is not on the primary A64 `_start → reset → _main` control-flow path. Its CP15 SCTLR read belongs to the A32 boot0 context; it is **not** a measurement of the A64 core's `SCTLR_EL3`. Its precise invocation/reset timing is not yet proven from source.
+
+**Refined conclusion:** the candidate image's A64 entry is arranged through a SoC boot0/RVBAR hook, and upstream U-Boot expects MMU/I/D cache disabled at that reset entry. This makes `SCTLR_EL3.M/C/I=0` the expected initial state if the target core is freshly reset as intended, but the candidate A64 path does not verify or explicitly program it. The v2 snapshot still did not read `SCTLR_EL3`. The A32 hook's saved SCTLR value cannot close that gap.
+
+**Audit limitation:** previous “no SCTLR access in the final SPL ELF” wording was too broad. It is true for the primary A64 CPU0 reachable path; the ELF also embeds the separate A32 boot0 hook containing a CP15 SCTLR read. CPU1–CPU3/reset-vector ownership and the A32 hook's exact runtime context remain open.
+
 ## Deployed native-boot cache lifecycle vs candidate direct-SPL
 
 The deployed path and the Linkslot direct-SPL candidate have materially different cache contracts. These source files are from the pinned BaseOS-MultiFrontend revision `cbe253a43f46cf551cc9a6c79a84015bde3686cf`, which is the repository HEAD used by the active-loader provenance report.
@@ -71,10 +85,10 @@ This is an explicit cache/MMU lifecycle for the deployed Linux boot chain. It is
 ### Candidate path: `vendor-handoff.c` → direct EL3→AArch32 ERET
 
 - The candidate build patches `vendor-handoff.c`; it does not link or call `baseos_native_cache_on()` / `baseos_native_cache_off()` from the separate deployed `native-boot.c` path.
-- The candidate production ELF audit finds no SCTLR/TTBR/TCR/MAIR writes and no DC/IC/TLBI/cache-maintenance instructions.
+- The candidate production ELF's primary A64 CPU0 path finds no SCTLR_EL3/TTBR/TCR/MAIR writes and no DC/IC/TLBI/cache-maintenance instructions; the separate embedded A32 boot0 hook is described above and must not be treated as part of the A64 CPU0 path.
 - The v2 candidate diagnostic snapshot reads `SCTLR_EL1`, `TTBR0/1_EL1`, `TCR_EL1`, and `MAIR_EL1`, but **does not read `SCTLR_EL3`**. Its `SCTLR_EL1.M/C/I=0` sample therefore does not establish the EL3 cache/MMU state while the candidate SPL is executing at EL3.
 
-**New P1 gap:** candidate direct-SPL EL3 cache/MMU state and dirty-line/coherency contract remain unknown. The deployed path's cache-off sequence before RMR is evidence about the deployed path only; it is not evidence that the candidate path performs equivalent clean/disable work. No new device observation is requested yet: first exhaust source/ELF and BootROM/outer-loader evidence. Any later EL3 snapshot would require a separately reviewed diagnostic change and authorization.
+**P1 status:** candidate direct-SPL EL3 cache/MMU state is expected to start with M/C/I disabled under the U-Boot reset-entry assumption, but this is not directly measured or verified by the candidate A64 code. The candidate has no explicit cache clean/disable sequence, so the dirty-line/PoC and DRAM ownership contract remains open. The deployed path's cache-off sequence before RMR is evidence about the deployed path only. No new device observation is requested yet: first resolve the boot0/RVBAR hook and reset semantics from source/TRM evidence. Any later EL3 snapshot would require a separately reviewed diagnostic change and authorization.
 
 ## Security and permission boundary
 
