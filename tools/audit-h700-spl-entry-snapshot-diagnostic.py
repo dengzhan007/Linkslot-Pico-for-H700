@@ -109,6 +109,7 @@ def audit(
     config: Path,
     objdump: str,
     nm: str,
+    halt_after_snapshot: bool = False,
 ) -> dict:
     if not all(path.is_file() for path in (elf, raw, baseline_raw)):
         raise FileNotFoundError("diagnostic ELF, diagnostic raw and baseline raw are required")
@@ -148,13 +149,30 @@ def audit(
                     if target == symbols["h700_spl_print_el1_entry_snapshot"]]
     direct_sites = [pc for pc, _mn, target in handoff_calls
                     if target == symbols["baseos_direct_handoff"]]
-    if len(logger_sites) != 1 or len(direct_sites) != 1:
-        raise AssertionError(
-            "expected exactly one logger call and one direct-handoff call "
-            "inside baseos_vendor_handoff"
-        )
-    if logger_sites[0] >= direct_sites[0]:
-        raise AssertionError("snapshot logger is not called before direct ERET")
+    if len(logger_sites) != 1:
+        raise AssertionError("expected exactly one snapshot logger call inside baseos_vendor_handoff")
+    if halt_after_snapshot:
+        if direct_sites:
+            raise AssertionError("halt diagnostic unexpectedly calls direct handoff")
+        handoff_ins = handoff["instructions"]
+        assert isinstance(handoff_ins, list)
+        after_logger = [ins for ins in handoff_ins if int(ins["address"]) > logger_sites[0]]
+        if any(str(ins["mnemonic"]) in ("bl", "blr") for ins in after_logger):
+            raise AssertionError("halt diagnostic has a call after the snapshot logger")
+        loop_branches = []
+        for ins in after_logger:
+            if str(ins["mnemonic"]) != "b":
+                continue
+            targets = direct_targets({"instructions": [ins]})
+            if targets and targets[0][2] <= int(ins["address"]):
+                loop_branches.append(targets[0][2])
+        if not loop_branches:
+            raise AssertionError("halt diagnostic has no bounded self/backward branch after snapshot")
+    else:
+        if len(direct_sites) != 1:
+            raise AssertionError("expected exactly one direct-handoff call inside baseos_vendor_handoff")
+        if logger_sites[0] >= direct_sites[0]:
+            raise AssertionError("snapshot logger is not called before direct ERET")
 
     logger = functions["h700_spl_print_el1_entry_snapshot"]
     logger_instructions = logger["instructions"]
@@ -280,7 +298,10 @@ def audit(
         "payload_execution_authorized": False,
         "snapshot_logger_call_pc": hex(logger_sites[0]),
         "direct_handoff_call_pc": hex(direct_sites[0]),
-        "snapshot_logger_precedes_direct_handoff": True,
+        "snapshot_logger_precedes_direct_handoff": not halt_after_snapshot,
+        "halt_after_snapshot": halt_after_snapshot,
+        "direct_handoff_called": not halt_after_snapshot,
+        "parks_in_el3_after_snapshot": halt_after_snapshot,
         "mrs_registers": mrs,
         "printf_format": EXPECTED_FORMAT.decode("ascii"),
         "snapshot_output_contains_lf": False,
@@ -330,12 +351,14 @@ def main() -> int:
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("--halt-after-snapshot", action="store_true",
+                        help="require the diagnostic ELF to park in EL3 after logging, with no AArch32 handoff")
     parser.add_argument("--json-out", type=Path)
     args = parser.parse_args()
 
     report = audit(
         args.elf, args.raw, args.baseline_raw, args.stack_usage_root,
-        args.config, args.objdump, args.nm,
+        args.config, args.objdump, args.nm, args.halt_after_snapshot,
     )
     payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.json_out:
