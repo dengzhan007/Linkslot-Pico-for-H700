@@ -116,10 +116,12 @@ static void dispatch(struct h700_service *service, const struct h700_service_io 
         }
         address = read_le32(service->payload);
         length = service->payload[4];
-        if (length == 0u || length > 32u ||
+        /* read32 accesses whole words: reject partial words and avoid
+         * uint32_t wrap in the exclusive-end range check. */
+        if (length == 0u || length > 32u || (length & 3u) != 0u ||
             (address % H700_SERVICE_MEM_ALIGN) != 0u ||
             address < H700_SERVICE_MEM_MIN ||
-            address + length > H700_SERVICE_MEM_MAX) {
+            address > H700_SERVICE_MEM_MAX - length) {
             send_error(io, service->cmd, H700_ERR_BAD_ARG);
             return;
         }
