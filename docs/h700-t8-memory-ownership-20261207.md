@@ -155,3 +155,18 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 - T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success：`0x6cc4b53f` 是 package FNV `0x78a9522d` 经 FNV prime `16777619` 的模 `2^32` 乘法逆元变换。`forwprop3` 将乘法后的比较等价改写为乘法前 preimage 比较；object 与最终 SPL ELF 均验证该值，roundtrip 还原 package FNV，manifest recompute 与 artifact hash 均通过。此前 #106–#110 的 preimage 初始化、checker 和 fixture 缺陷已修复。此项仅闭合 T9 host/ELF manifest gate，不改变本节 T8 内存 owner 未闭合结论。
 - 纯 host / 静态来源审计；未上机、未写卡、未执行 payload。没有 canary，没有改变安全门。
 - `H700_MEMORY_LAYOUT_APPROVED=false`；owner、cacheability、permissions 与硬件资格仍未闭合。
+
+## 8. Post-boot Linux reserved-memory cross-check（2026-12-08）
+
+依据 reports 分支的 [memory-map-report.json](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261202/memory-map-report.json)（FDT SHA-256 `43976bc8a9971b4ffe755c34b3fc04cb9777a5f93442dc2bffa6b275915872f8) 对三个 direct-SPL 活动区间与 captured `memblock.reserved` 做半开区间相交检查：
+
+| 活动区间 | 地址范围 | captured memblock reserved overlap |
+|---|---|---|
+| TOC package | `[0x42e00000,0x43040000)` | none |
+| BL33 slot | `[0x4a000000,0x4a008000)` | none |
+| second-stage | `[0x50000000,0x50200000)` | none |
+
+三个区间都位于 post-boot Linux `memblock.memory=[0x40000000,0x80000000)`（1 GiB）内。captured reserved list 中存在 secure/TEE 候选 `[0x48000000,0x49000000)`，但与 BL33 slot / second-stage 不重叠；CMA 为 `[0x77c00000,0x7bc00000)`（64 MiB），同样不重叠。 [tee-ion-runtime.txt](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/rg34xx-inventory-20261202/tee-ion-runtime.txt) 记录 ION secure heap 当前 total 0、`/dev/tee0` / `/dev/teepriv0` 不存在，且 kernel log 有 OP-TEE API UID mismatch。
+
+**解释边界：** 这只说明该次 Linux post-boot snapshot 的 memblock/CMA/ION view 没有把三个活动范围标成 reserved；它不是 pre-BL33 的 ownership map，也不能排除 BL31/secure-world 私有内存、CPU1–CPU3、DMA/IOMMU、其他 bus master、启动阶段临时使用或 kernel 未保留的 memblock 记录。尤其不能据此把三个区间 owner 改为 free/BL33 或批准复用。T8 owner、lifetime、cacheability 与 permissions 全部保持 unknown/incomplete。
+
