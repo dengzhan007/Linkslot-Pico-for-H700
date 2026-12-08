@@ -1,15 +1,20 @@
-name: H700 RTC attempt-pair tool
+name: H700 read-only device helper tools
 
-# Builds tools/rtc-gp-clear.c into a static aarch64 binary. The tool is READ ONLY
-# by default; writing the RTC attempt pair requires an explicit --commit at run
-# time and a separate authorization record. This workflow only compiles it and
-# publishes the artifact plus its hash. It performs no device I/O.
+# Builds two static aarch64 helpers. Neither performs device I/O in CI.
+#   tools/rtc-gp-clear.c    READ ONLY by default; writing the RTC attempt pair
+#                           requires an explicit --commit at run time and a
+#                           separate authorization record.
+#   tools/sunxi-secure-attr.c  READ ONLY; issues ioctl(fd, 0, 0) on
+#                           /dev/sunxi_soc_info, the on-device equivalent of
+#                           the Python fcntl.ioctl one-liner (no python3 on
+#                           the target).
 
 on:
   workflow_dispatch:
   push:
     paths:
       - tools/rtc-gp-clear.c
+      - tools/sunxi-secure-attr.c
       - .github/workflows/h700-rtc-gp-tool.yml
 
 permissions:
@@ -29,22 +34,27 @@ jobs:
       - name: Build
         run: |
           mkdir -p out
-          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror \
-            -o out/rtc-gp-clear tools/rtc-gp-clear.c
-          file out/rtc-gp-clear
-          sha256sum out/rtc-gp-clear | tee out/SHA256SUMS.txt
+          for tool in rtc-gp-clear sunxi-secure-attr; do
+            aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror \
+              -o "out/$tool" "tools/$tool.c"
+            file "out/$tool"
+          done
+          (cd out && sha256sum rtc-gp-clear sunxi-secure-attr > SHA256SUMS.txt)
+          cat out/SHA256SUMS.txt
 
-      - name: Confirm it is aarch64 static
+      - name: Confirm both are aarch64 static
         run: |
-          aarch64-linux-gnu-readelf -h out/rtc-gp-clear | grep -E 'Class|Machine|Type'
-          if aarch64-linux-gnu-readelf -d out/rtc-gp-clear 2>/dev/null | grep -q NEEDED; then
-            echo "ERROR: binary is dynamically linked" >&2
-            exit 1
-          fi
+          for tool in rtc-gp-clear sunxi-secure-attr; do
+            aarch64-linux-gnu-readelf -h "out/$tool" | grep -E 'Class|Machine|Type'
+            if aarch64-linux-gnu-readelf -d "out/$tool" 2>/dev/null | grep -q NEEDED; then
+              echo "ERROR: $tool is dynamically linked" >&2
+              exit 1
+            fi
+          done
           echo "static linkage confirmed"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rtc-gp-clear
+          name: h700-readonly-device-helpers
           path: out/
           if-no-files-found: error
