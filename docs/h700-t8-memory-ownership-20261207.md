@@ -51,7 +51,7 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 - 登记 outer Boot0 runtime、`0x50000/0x44` trampoline、`0x52000/0x48` helper，以及在 `0x20000` 复用的 inner Boot0、SPL2 和 project direct-SPL profile。
 - checker 仅在相同 `reuse_group`、不同 `phase` 且两侧都有非空证据时允许重叠；同 phase 或缺证据仍报错。
 - 新增 `boot0` owner/actor；second-stage 的 writer/reader 改为 BL33 loader，executor 为 payload。
-- BL33 slot owner 改为 `unknown`；将最小 LK 候选的 raw/ELF/map SHA、runtime `_end`、BSS 与 stack 边界作为 `runtime_layout` 记录，并由 checker 校验。
+- BL33 slot owner 保持 `unknown`；`runtime_layout` 明确标记为 minimal-LK reference-only，另加 `p4_shim_layout` 记录当前 direct-SPL 实际 TOC image 的 raw/ELF/map SHA、BSS clear range、stack 与 `_end`，checker 分别校验两个 profile。
 - monitor/DTBO/DTB 从无长度 anchor 改为有确切 `bytes` 与 `package_offset` 的 load range；`h700-payload-binding.py --stage-map` 对四个 TOC item 的 offset、size、runtime destination 做逐项比对。
 
 第二级窗口现进一步拆成两个**顺序阶段**，而不是一个含糊的“payload owner”：
