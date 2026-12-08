@@ -54,6 +54,13 @@ outer selector 将 `0x44` 字节 trampoline 从 VMA `0x20840` 复制到 `0x50000
 - BL33 slot owner 改为 `unknown`；将最小 LK 候选的 raw/ELF/map SHA、runtime `_end`、BSS 与 stack 边界作为 `runtime_layout` 记录，并由 checker 校验。
 - monitor/DTBO/DTB 从无长度 anchor 改为有确切 `bytes` 与 `package_offset` 的 load range；`h700-payload-binding.py --stage-map` 对四个 TOC item 的 offset、size、runtime destination 做逐项比对。
 
+第二级窗口现进一步拆成两个**顺序阶段**，而不是一个含糊的“payload owner”：
+- `second-stage` / phase `loader-write`：BL33 loader 从 FAT source 分块读取并写入 `window.destination=0x50000000`，长度上限 `0x200000`；在 CRC 验证与跳转前，writer/reader 为 BL33 loader，executor 为 none。
+- `second-stage-runtime` / phase `payload-execution`：只有 payload CRC 通过后才调用 `target->jump(entry)`；executor 为 payload。payload 执行期间的 writer/reader 和物理排他 owner 未知。
+- 两个条目同属 `second-stage-window` reuse group，靠 `h700_shim_payload.c` 的 copy→CRC→jump 顺序与 `h700_shim_main.c` 的跳转回调证明非并发阶段；两侧 owner/cacheability/permissions 仍保持 unknown、approved=false。
+
+`config/h700-memory-ranges.json` 的 `staging` / `descriptor` 是 memory-contract 测试 fixture；`config/h700-boot-memory.json` 是未来 4 MiB 目标契约。当前 shim 实际只使用 `[0x50000000,0x50200000)` 的 2 MiB window；`0x50200000` staging 与 `0x50300000` descriptor 不属于当前源代码已证明的活动区间，不再作为当前 T8 活动 owner 项，未来窗口方案引用它们时必须重新建证据。
+
 这只是静态地址与阶段关系图，不批准任何 DRAM 地址，也不自动证明所有权排他。
 
 ## 4. BL33 32 KiB runtime footprint：hash-pinned host artifact
@@ -105,10 +112,10 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 | BL33 32 KiB extent | item size 与最小候选 code/BSS/stack footprint 已知；排他 owner、完整生命周期及异步访问仍未闭合 |
 | monitor / DTBO / DTB | TOC offsets、size 与 vendor-handoff 目标地址已确认；direct-SPL profile 不加载它们。若保留 vendor fallback，仍需补 owner/lifetime/部分 reader 证据 |
 | cacheability / permissions | 未有覆盖这些范围的页表/MPU/硬件属性证据，保持 unknown |
-| second-stage | 当前契约为 2 MiB；4 MiB payload 仍 blocked。owner、descriptor/staging 生命周期、缓存同步与失败回滚未闭合 |
+| second-stage | 当前活动窗口为 `[0x50000000,0x50200000)`（2 MiB）；stage map 已分成 BL33 loader 写入与 payload 执行两个顺序阶段，owner 与 payload 后续 reader/writer 仍 unknown。4 MiB 目标 blocked；descriptor/staging 目前只是 fixture/未来布局，不是活动范围 |
 | 其他 owner | CPU1–CPU3、secure-world、DMA/IOMMU 与其他 bus master 仍需按所选路线保留为 unknown |
 
-下一步继续 T8：优先闭合 direct-SPL 活动路径中的 BL33、TOC staging、second-stage 与 descriptor 的排他 owner/lifetime，以及 CPU1–CPU3、BL31/secure world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
+下一步继续 T8：优先闭合 direct-SPL 活动路径中 BL33 slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime，以及 CPU1–CPU3、secure-world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
 
 ## 7. CI 与边界
 
