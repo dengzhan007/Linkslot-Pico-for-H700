@@ -1,0 +1,78 @@
+# H700 direct-SPL EL1 entry / MMU / cache audit（2026-12-08）
+
+**范围：** 当前 direct-SPL handoff 与实际装入 TOC 的 P4 shim；仅审查 hash-pinned host ELF / binding manifest，不访问设备。
+
+## 1. 精确构建身份
+
+- Direct SPL build audit #125 / run [47990149265](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47990149265) @ `65252e93563577a2706b84fb4a2cba3386191d59` success；artifact `16136422188`。Final SPL ELF SHA-256：`357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`。
+- P4 shim build audit #115 / run [47983262190](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47983262190) @ `c548257e8ed092da811e69ae9ebae41caaba0d6d` success；artifact `16133333817`。Shim ELF SHA-256：`9f14b38642637cd05e3076fd0279c63f37ae7be6a4fbfb56026a84ea130b1b97`；32 KiB raw SHA-256：`09005266af05bd83dba083cafe72f58f53c289ac051c593dc3e1b644a1dbc5c1`。
+- #125 的 `binding-manifest.json` 将 `shim_elf` / `shim_raw` 绑定到上述 P4 shim SHA；因此本审计查看的是同一份被当前 direct-SPL 包装并装入 TOC 的 shim，不是另一份未绑定的工作区文件。
+
+## 2. EL3 → AArch32 handoff 做了什么
+
+`h700_el3_enter_a32` 位于 final SPL ELF `0x23c3c`。反汇编顺序为：
+
+```asm
+msr VBAR_EL1, x1
+mov x2, #0x31
+msr SCR_EL3, x2
+mov x2, #0x1d3
+msr SPSR_EL3, x2
+msr ELR_EL3, x0
+dsb sy
+isb
+eret
+```
+
+该 stub 设置 exception vector base、Non-secure AArch32 返回状态与入口地址；**不设置 `SCTLR_EL1`、`TTBR0/1`、`TCR` 或 `MAIR`，不安装 EL1 translation tables，也不执行 cache/TLB maintenance。** 因而 direct ERET 进入 AArch32 EL1 时的 MMU/cache/内存属性状态不是由该 handoff 明确建立的。
+
+## 3. Active P4 shim 的首批指令顺序
+
+`h700_shim_reset` 位于 `0x4a001020`。来自绑定 ELF 的完整关键序列：
+
+| PC | 指令 / 操作 | 含义 |
+|---:|---|---|
+| `0x4a001020` | `mov r1, #0x05000000` | UART0 基址 |
+| `0x4a001024` | `ldr r2, [r1, #0x7c]` | 首次 UART0 LSR 读取 / polling |
+| `0x4a001028` | `tst r2, #2` | 等待 TX FIFO 可写 |
+| `0x4a001030` | `mov r0, #69` | ASCII `E` |
+| `0x4a001034` | `str r0, [r1]` | 首次 UART0 数据写入 |
+| `0x4a00103c` | `mrc p15, 0, r0, c1, c0, 0` | 读取 AArch32 SCTLR |
+| `0x4a001040` | `bic r0, r0, #5` | 清 `SCTLR.M` bit 0 与 `SCTLR.C` bit 2 |
+| `0x4a001044` | `mcr p15, 0, r0, c1, c0, 0` | 写回 SCTLR |
+| `0x4a001048` | `isb sy` | 指令同步屏障 |
+| `0x4a001058` | `mcr p15, 0, r3, c12, c0, 0` | 设置本 shim 的 VBAR |
+
+关键事实：**第一笔 UART0 读取/写入发生在 shim 读取并清除 SCTLR.M/C 之前。** 所以 `E` 标记的成功与否依赖 ERET 时继承的地址转换/访问权限/设备映射状态；后续清除 M/C 不能追溯性地证明这笔 MMIO 安全。
+
+## 4. Cache/TLB 指令检查
+
+- Active P4 shim ELF 的完整 `llvm-objdump -d --no-show-raw-insn` 反汇编共 4,029 条指令；SCTLR 仅有上述一条 MRC 与一条 MCR，另有一条 VBAR MCR。
+- 整份 P4 shim 未检出 CP15 `c7` MRC/MCR 编码，也未检出 `DC` / `IC` / `TLBI` 指令；没有 clean、invalidate 或 TLB maintenance 序列。SCTLR 清位掩码 `#5` 不触及 I-cache enable bit。
+- 对同一 run #125 的 final SPL ELF，未检出 `SCTLR` / `TTBR` / `TCR` / `MAIR` system-register read/write，也未检出 `DC` / `IC` / `TLBI` 或 CP15 `c7` maintenance 指令。
+- 以上是精确 ELF 的静态指令结论，不是 live register snapshot；不能由“没有维护指令”反推缓存已经关闭或为空。
+
+## 5. 对 P2 / P1 状态的影响
+
+- 2026-12-03 的旧 P2 SCTLR/cache 诊断属于 vendor-BL31 入口 profile。当前 direct-SPL 路线绕过 vendor BL31，不能继承旧入口读数或映射窗口结论。
+- 当前 direct handoff 的 EL1 入口状态、首笔 UART0 MMIO 所依赖的状态、I-cache/dirty-line 状态、cacheability、权限与缓存一致性仍为 **UNKNOWN**。
+- shim 在首笔 UART 后清除 M/C，只表明后续路径尝试使用物理地址；不证明任何 DRAM 区间为 Normal-cacheable，也不证明该范围排他 owner 或其他 CPU / secure-world / DMA / bus master 已停止访问。
+- 2026-12-08 对 `platform/h700/boot/shim/h700_shim_start.S` 的修改只纠正了过时注释，commit `c6c4e8fe91f8eddb5b1018592eddf956c6459c34`；未改变汇编指令。AArch32/AArch64 compile check #1049 / run `47991602743` success。
+
+## 6. 结论与停止条件
+
+本轮将 direct-SPL 的入口/MMU/cache 问题从旧 BL31 P2 结果中拆开，并确认当前代码在首笔 MMIO 之前没有显式建立 EL1 的 SCTLR/translation/cache contract。**此项仍是未闭合的 A-risk，不关闭 P1 memory-owner gate。**
+
+下一步若要获取实际值，应单独设计可信 pre-BL33 只读观测点，先说明观测代码如何在不依赖未知 UART 映射的情况下记录 SCTLR/translation state；在独立审查与授权前不改活动 handoff、不启动 payload、不做 canary。现有 Linux-time `/dev/mem` 读数（即使之后获准采集）也不能代替 ERET 入口快照。
+
+```
+H700_MEMORY_LAYOUT_APPROVED = false
+candidate_eligible          = false
+hardware_qualified          = false
+bootable                    = false
+installable                 = false
+payload_execution_authorized = false
+DMA                         = disabled
+```
+
+未执行设备寄存器读取、MMIO 写入、实机启动、写卡或 payload execution。
