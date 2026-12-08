@@ -78,6 +78,29 @@ def main():
     next(s for s in approved_runtime["stages"] if s["name"] == "bl33-slot")["runtime_layout"]["owner_approved"] = True
     expect("host artifact cannot approve silicon memory ownership", run(approved_runtime).returncode == 3)
 
+    payload_phase = json.loads(json.dumps(base))
+    loader = next(s for s in payload_phase["stages"] if s["name"] == "second-stage")
+    runtime = next(s for s in payload_phase["stages"] if s["name"] == "second-stage-runtime")
+    expect("second-stage loader and payload have explicit sequential phases",
+           loader["reuse_group"] == runtime["reuse_group"]
+           and loader["phase"] != runtime["phase"]
+           and bool(loader.get("reuse_evidence"))
+           and bool(runtime.get("reuse_evidence"))
+           and run(payload_phase).returncode == 5)
+
+    payload_same_phase = json.loads(json.dumps(base))
+    loader = next(s for s in payload_same_phase["stages"] if s["name"] == "second-stage")
+    runtime = next(s for s in payload_same_phase["stages"] if s["name"] == "second-stage-runtime")
+    runtime["phase"] = loader["phase"]
+    expect("second-stage phases cannot overlap concurrently",
+           run(payload_same_phase).returncode == 3)
+
+    payload_missing_evidence = json.loads(json.dumps(base))
+    runtime = next(s for s in payload_missing_evidence["stages"] if s["name"] == "second-stage-runtime")
+    runtime.pop("reuse_evidence")
+    expect("second-stage phase reuse requires source evidence",
+           run(payload_missing_evidence).returncode == 3)
+
     same_phase = json.loads(json.dumps(base))
     for stage in same_phase["stages"]:
         if stage["name"] == "spl":
