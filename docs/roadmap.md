@@ -65,7 +65,7 @@ P4 的 host 优化、第二级 overlay 编译和 P1 owner 审查可以并行推�
 T1–T6 已按各自范围完成，T7 已同步单一事实源。不要重复执行 MMC read-path 静态 trace、manifest v2 独立复算、recovery 1,560 序列或 generation 已排除项；除非输入源码/配置发生变化。
 
 1. **T8 — P1 memory owner（首要 A-blocker）：** stage map v6 已固定 Boot0/SPL2 阶段复用、BL33 最小候选 runtime footprint，以及 checksum-valid TOC1 的 monitor/DTBO/DTB item extents；继续闭合 direct-SPL 活动路径中 BL33/TOC buffer/second-stage staging/descriptor 的排他 owner、其他访问者与 lifetime；monitor/DTBO/DTB 只在保留 vendor fallback 时纳入该 profile 的 owner 审查。2 MiB/4 MiB 窗口仍 blocked；未知保持 incomplete，不做 canary。
-2. **T9 — manifest 收尾：** TOC1 checksum 生成已修复；最新 direct SPL audit #90 / run `47971845763` 取得关键矛盾：`.cmd`、macro probe 与预处理 line 51 为 `0x78a9522d`，但同一 source line 的 assembly compare immediate 为 `0x6cc4b53f`；重编对象与原对象一致。#91 / run `47972351353` 正在记录精确 `-S`/`-E -dD` 命令及宏定义历史。不得改常量或放宽断言。
+2. **T9 — manifest 收尾：** TOC1 checksum 生成已修复；最新 direct SPL audit #91 / run `47972351353` 确认：`.cmd`、宏定义历史、预处理 line 51 均为 `0x78a9522d`，但相同 source line 的 assembly compare immediate 为 `0x6cc4b53f`；两条命令使用相同 source/flags，重编对象与原对象一致。宏重定义与命令行差异已排除；下一步导出 `-O0` assembly 与 GCC tree dumps，定位常量改变阶段。不得改常量或放宽断言。
 3. **T10 — generation drift：** 对 policy serialization / input bytes 做逐字节 diff；image/Boot0/PIN hash 已排除，不重复扫描，不重生成、不部署。
 4. **T11 — MMC source attribution：** 从 candidate 追踪设备 Build ID 的 SDK/source/config；未匹配前 DMA disabled。
 5. **T12 — 首测 preflight：** 只在 T8 经独立审查后准备精确 artifact、介质、观测与恢复文档；不在此步骤执行设备操作。
