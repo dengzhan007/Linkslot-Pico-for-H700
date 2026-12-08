@@ -83,6 +83,7 @@ jobs:
             --raw build/p2/bl33/shim.bin \
             --elf build/p2/bl33/shim.elf \
             --package build/p2/toc-project.bin \
+            --stage-map config/h700-stage-map.json \
             --json-out build/p2/binding-stock.json
           cat build/p2/binding-stock.json
       - uses: actions/upload-artifact@v4
