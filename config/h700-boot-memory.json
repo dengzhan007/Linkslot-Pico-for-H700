@@ -1,6 +1,6 @@
 {
   "schema": "h700-boot-memory/v2",
-  "comment": "Single manifest for the direct-boot handoff. 'unresolved' or unknown owners are reported, never approved. This file cannot approve any DRAM address.",
+  "comment": "Planned 4 MiB direct-boot payload-target contract, not the current active shim layout. Current shim/source and h700-stage-map use a 2 MiB window [0x50000000,0x50200000). The staging and descriptor ranges below are placeholders for a future window design, not current source-backed active allocations. Unresolved owners/attributes are never approved.",
   "window": {
     "name": "second-stage-window",
     "base": "0x50000000",
