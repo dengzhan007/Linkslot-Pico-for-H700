@@ -482,3 +482,5 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 
 - 回查发现 legacy `tools/audit-h700-stock-spl2.py` 仍把 `COMPONENT_VMA` 设为 `0x50000`，与已确认的 outer-selector trampoline / selected SPL2 load base 区分相冲突。已修正为 `0x20000`，并增加 `tools/test_audit_h700_stock_spl2_vma.py` 防回归。
 - H700 stock SPL2 audit workflow run [48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) 在修正后的 VMA 代码上通过。完整 H700 boot audit tools run [48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) 正在执行，需等待最终结论。
+
+- 最终 CI 结果：H700 boot audit tools [run 48091604556](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091604556) **success**（Linux host-tools 与 Windows PowerShell jobs 均通过）；SPL2 VMA 专项 [run 48091529248](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48091529248) **success**。修正只影响 host audit 工具的绝对地址注释，不改任何镜像、启动代码或设备状态。
