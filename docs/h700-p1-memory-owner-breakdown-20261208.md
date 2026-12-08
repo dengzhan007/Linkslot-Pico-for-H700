@@ -41,7 +41,7 @@
 
 ### 补充：A32 Boot0/FEL stash 不属于活动 DRAM 区间
 
-- direct-SPL ELF 的 `fel_stash` 是 32-byte `.data` 对象，VMA `0x2b110`，位于 SPL 的低地址 SRAM 映像内（低于 `CONFIG_SYS_SDRAM_BASE=0x40000000`），不与本报告的 TOC / BL33 / second-stage / relocated GD / malloc DRAM 区间重叠。
+- direct-SPL ELF 的 `fel_stash` 是 32-byte `.data` 对象，VMA `0x2b110`，位于 SPL 的低地址 SRAM/low-memory 映像区，低于 H700 DRAM base `0x40000000`，不与本报告的 TOC / BL33 / second-stage / relocated GD / malloc DRAM 区间重叠。
 - A32 Boot0/FEL hook 在 DRAM 初始化前将 SP/LR/CPSR/SP_irq/SCTLR/VBAR context 保存到该 stash，选择 RVBAR 并写 `RMR_EL3=3`；`return_to_fel` 可在后续通过 `RMR_EL3=2` 读取 stash 并恢复 A32 context。
 - 因此该 hook 对 `fel_stash` 的访问是一个低 SRAM actor，不是 DRAM writer/reader；它不关闭其他 DRAM actor、cache visibility 或 CPU1–CPU3 闸门。hook 在 RMR 前未显式 clean cache，A32 Boot0/FEL 的缓存状态仍依赖 BootROM entry contract。
 
