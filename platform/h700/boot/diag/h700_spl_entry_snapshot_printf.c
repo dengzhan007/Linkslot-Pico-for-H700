@@ -35,7 +35,7 @@ __attribute__((noinline, used)) void h700_spl_print_el1_entry_snapshot(void)
     );
 
     (void)printf(
-        "EL1ENTRY SCTLR=%016lx TTBR0=%016lx TTBR1=%016lx TCR=%016lx MAIR=%016lx\r\n",
+        "EL1ENTRY SCTLR=%016lx TTBR0=%016lx TTBR1=%016lx TCR=%016lx MAIR=%016lx\r",
         sctlr, ttbr0, ttbr1, tcr, mair
     );
 }
