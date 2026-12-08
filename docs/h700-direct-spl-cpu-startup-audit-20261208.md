@@ -94,7 +94,7 @@ The CPU startup result narrows one T8 unknown; it does not approve any memory ra
 
 ## 6. 2026-12-09 H616 reset-default cross-check
 
-Reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf), printed pages 34–37. The candidate build uses `CONFIG_MACH_SUN50I_H616=y`; this is a close reference, not an H700-specific TRM.
+Reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf), printed pages 34–37. The candidate build uses `CONFIG_MACH_SUN50I_H616=y`, and RG34XX boot-package [DTS](https://github.com/knulli-cfw/knulli-linux/blob/knulli-main/package/boot/uboot-h700/rg34xx/boot_package/rg34xx.dts) declares `compatible = "allwinner,h616", "arm,sun50iw9p1"`; this is strong H616-family evidence but not an H700-specific TRM.
 
 - The manual states CPU0 core reset is deasserted and CPU[3:1] core reset is asserted by default; `C0_RST_CTRL` default is `0x13ff0101`.
 - Candidate ELF #167 writes only the CPU0 RVBAR alternative (`0x08100040` / `0x09010040`); it has no C0_RST_CTRL or RVBAR1–3 reference in allocated sections. `smp_kick_all_cpus` remains a one-instruction `ret`. The A32 RMR hook resets the current primary CPU into AArch64; it does not release CPU1–CPU3.
