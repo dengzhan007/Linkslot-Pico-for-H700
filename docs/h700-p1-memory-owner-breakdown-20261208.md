@@ -1,4 +1,4 @@
-# T8 P1 内存所有权问题拆解与第 1 部分：活动区间与阶段边界（2026-12-08）
+# T8 P1 内存所有权问题拆解与分阶段审计报告（2026-12-08）
 
 **状态：** 第 1 部分完成（host/source/ELF 静态证据）；后续部分未完成。本文不批准任何 DRAM 区间，不代表设备验证。
 
@@ -80,7 +80,7 @@
 - [x] vendor-only 与 fixture/future 区间排除在当前活动集之外。
 - [x] 未知物理 owner、属性、权限继续标记 unknown。
 - [x] 软件访问者与阶段交接清单（第 2 部分 source audit）；物理排他 owner 与完整硬件 lifetime 仍 blocked。
-- [ ] cacheability / translation / permissions（第 3 部分）。
+- [x] translation / cacheability / permissions 静态缺口审计（第 3 部分）；实际属性契约仍 blocked。
 - [ ] 副核、secure-world、DMA/IOMMU 与其他 bus master（第 4 部分）。
 - [ ] 总体冲突审计与 gate 决议（第 5 部分）。
 
