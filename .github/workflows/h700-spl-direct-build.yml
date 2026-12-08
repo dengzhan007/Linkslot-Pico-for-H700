@@ -380,7 +380,7 @@ jobs:
           elf="$dst/u-boot-2026.10/spl/u-boot-spl"
           map="$dst/u-boot-2026.10/spl/u-boot-spl.map"
           python3 tools/audit-h700-spl-elf.py \
-            --elf "$elf" --map "$map" --mode direct \
+            --elf "$elf" --map "$map" --mode baseline \
             --json-out "$dst/audit.json"
           python3 tools/audit-h700-spl-cpu-startup.py \
             --elf "$elf" --config "$dst/spl.config" \
