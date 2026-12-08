@@ -13,7 +13,7 @@ from pathlib import Path
 EXPECTED_BASELINE_RAW_SHA256 = "808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999"
 EXPECTED_FORMAT = (
     b"EL1ENTRY SCTLR=%016lx TTBR0=%016lx TTBR1=%016lx "
-    b"TCR=%016lx MAIR=%016lx"
+    b"TCR=%016lx MAIR=%016lx\r"
 )
 EXPECTED_MRS = ["sctlr_el1", "ttbr0_el1", "ttbr1_el1", "tcr_el1", "mair_el1"]
 REQUIRED_STACK_FUNCTIONS = [
@@ -106,6 +106,7 @@ def audit(
     raw: Path,
     baseline_raw: Path,
     stack_usage_root: Path,
+    config: Path,
     objdump: str,
     nm: str,
 ) -> dict:
@@ -168,11 +169,15 @@ def audit(
     if not any(target == symbols["printf"] for _pc, _mn, target in logger_calls):
         raise AssertionError("snapshot logger does not call/tail-branch to SPL printf")
 
+    if b"\n" in EXPECTED_FORMAT or not EXPECTED_FORMAT.endswith(b"\r"):
+        raise AssertionError("snapshot output must end in CR and contain no LF")
     elf_bytes = elf.read_bytes()
     if EXPECTED_FORMAT not in elf_bytes:
-        raise AssertionError("ELF does not contain the audited %016lx snapshot format")
+        raise AssertionError("ELF does not contain the audited CR-terminated %016lx snapshot format")
 
     raw_bytes = raw.read_bytes()
+    if EXPECTED_FORMAT not in raw_bytes:
+        raise AssertionError("snapshot format string is missing from raw SPL image")
     baseline_bytes = baseline_raw.read_bytes()
     if len(raw_bytes) != 0xC000:
         raise AssertionError("diagnostic raw image is not the fixed 48 KiB SPL window")
@@ -197,6 +202,68 @@ def audit(
     if raw_bytes.find(EXPECTED_FORMAT) < 0:
         raise AssertionError("snapshot format string is missing from raw SPL image")
 
+    config_text = config.read_text(encoding="utf-8")
+    if "CONFIG_CYCLIC=y" not in config_text or "CONFIG_SPL_CYCLIC=y" not in config_text:
+        raise AssertionError("expected SPL cyclic scheduling is not enabled in this diagnostic config")
+    if "CONFIG_SPL_DM_MMC=y" in config_text:
+        raise AssertionError("SPL DM_MMC path changed; re-audit the MMC callback chain")
+
+    required_functions = [
+        "baseos_early_mmc", "mmc_init", "cyclic_register",
+        "mmc_cyclic_cd_poll", "mmc_getcd", "board_mmc_getcd",
+        "ns16550_putc", "schedule",
+    ]
+    missing_functions = [name for name in required_functions if name not in functions]
+    if missing_functions:
+        raise AssertionError("missing cyclic/serial audit functions: " + ", ".join(missing_functions))
+
+    if not any(target == symbols.get("mmc_init") for _pc, _mn, target in direct_targets(functions["baseos_early_mmc"])):
+        raise AssertionError("early MMC path no longer calls mmc_init")
+    if not any(target == symbols.get("cyclic_register") for _pc, _mn, target in direct_targets(functions["mmc_init"])):
+        raise AssertionError("mmc_init no longer registers its card-detect cyclic callback")
+    if not any(target == symbols.get("mmc_getcd") for _pc, _mn, target in direct_targets(functions["mmc_cyclic_cd_poll"])):
+        raise AssertionError("MMC cyclic callback no longer calls mmc_getcd")
+
+    mmc_instructions = functions["mmc_init"]["instructions"]
+    assert isinstance(mmc_instructions, list)
+    callback_arg_ok = False
+    for i, ins in enumerate(mmc_instructions):
+        if ins["mnemonic"] != "adrp":
+            continue
+        page_match = re.match(r"x1, (0x[0-9a-f]+|[0-9a-f]+)", str(ins["operands"]))
+        if not page_match:
+            continue
+        page = int(page_match.group(1), 16)
+        for later in mmc_instructions[i + 1:i + 8]:
+            if later["mnemonic"] != "add":
+                continue
+            add_match = re.match(r"x1, x1, #(0x[0-9a-f]+|[0-9]+)$", str(later["operands"]))
+            if add_match and page + int(add_match.group(1), 0) == symbols["mmc_cyclic_cd_poll"]:
+                callback_arg_ok = True
+                break
+    if not callback_arg_ok:
+        raise AssertionError("mmc_init no longer passes mmc_cyclic_cd_poll to cyclic_register")
+
+    ns_instructions = functions["ns16550_putc"]["instructions"]
+    assert isinstance(ns_instructions, list)
+    newline_gate_ok = False
+    for i, ins in enumerate(ns_instructions[:-2]):
+        if ins["mnemonic"] != "cmp" or not re.search(r"w[0-9]+, #0xa$", str(ins["operands"])):
+            continue
+        branch = ns_instructions[i + 1]
+        sched = ns_instructions[i + 2]
+        sched_targets = direct_targets({"instructions": [sched]})
+        if (
+            branch["mnemonic"] == "b.ne"
+            and sched["mnemonic"] in ("b", "bl")
+            and sched_targets
+            and sched_targets[0][2] == symbols["schedule"]
+        ):
+            newline_gate_ok = True
+            break
+    if not newline_gate_ok:
+        raise AssertionError("NS16550 schedule call is no longer guarded by LF (0x0a)")
+
     stack_records = parse_stack_usage(stack_usage_root)
     missing_stack = [name for name in REQUIRED_STACK_FUNCTIONS if name not in stack_records]
     if missing_stack:
@@ -216,6 +283,12 @@ def audit(
         "snapshot_logger_precedes_direct_handoff": True,
         "mrs_registers": mrs,
         "printf_format": EXPECTED_FORMAT.decode("ascii"),
+        "snapshot_output_contains_lf": False,
+        "snapshot_output_ends_with_cr": True,
+        "spl_cyclic_enabled": True,
+        "mmc_cyclic_cd_poll_registered": True,
+        "ns16550_schedule_is_lf_gated": True,
+        "cyclic_callback_avoided_by_snapshot_logger": True,
         "printf_symbol": hex(symbols["printf"]),
         "vprintf_symbol": hex(symbols["_vprintf"]),
         "diagnostic_elf_sha256": hashlib.sha256(elf_bytes).hexdigest(),
@@ -251,6 +324,7 @@ def main() -> int:
     parser.add_argument("--raw", required=True, type=Path)
     parser.add_argument("--baseline-raw", required=True, type=Path)
     parser.add_argument("--stack-usage-root", required=True, type=Path)
+    parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--nm", default="llvm-nm")
     parser.add_argument("--json-out", type=Path)
@@ -258,7 +332,7 @@ def main() -> int:
 
     report = audit(
         args.elf, args.raw, args.baseline_raw, args.stack_usage_root,
-        args.objdump, args.nm,
+        args.config, args.objdump, args.nm,
     )
     payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.json_out:
