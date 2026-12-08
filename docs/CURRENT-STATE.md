@@ -23,7 +23,7 @@
 
 **仍未闭合的 A-blockers / A-risk**
 
-- **A-blocker：** T8 已确定 outer Boot0 `[0x20000,0x40000)`、trampoline `[0x50000,0x50044)`、saved-state `[0x52000,0x52048)` 与 inner Boot0/SPL2 阶段复用；hash-pinned minimal-LK artifact 证明 BL33 最小候选 `_end=0x4a003efc` 落在 32 KiB slot 内；checksum-valid TOC1 与 stage-map binder 已确认 monitor `0x1a2d0`、DTBO `0x920`、DTB `0x23400` 的包内 offset/size/目的地址。仍未闭合：BL33/TOC staging/second-stage/descriptor 的排他 owner、完整 lifetime、其他访问者及 cacheability/permissions；monitor/DTBO/DTB 是 vendor-handoff-only，direct-SPL profile 会跳过，除非保留 vendor fallback，否则不作为 direct path 活动区间。
+- **A-blocker：** T8 已确定 outer Boot0 `[0x20000,0x40000)`、trampoline `[0x50000,0x50044)`、saved-state `[0x52000,0x52048)` 与 inner Boot0/SPL2 阶段复用；hash-pinned minimal-LK artifact 证明 BL33 最小候选 `_end=0x4a003efc` 落在 32 KiB slot 内；checksum-valid TOC1 与 stage-map binder 已确认 monitor `0x1a2d0`、DTBO `0x920`、DTB `0x23400` 的包内 offset/size/目的地址。仍未闭合：BL33 slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner、完整 lifetime、其他访问者及 cacheability/permissions。stage map 已把 second-stage 分成 BL33 loader 写入与 payload 执行两个顺序阶段；`config/h700-memory-ranges.json` 的 staging/descriptor 是测试 fixture，`h700-boot-memory.json` 是未来 4 MiB 目标契约，不属于当前活动区间。monitor/DTBO/DTB 是 vendor-handoff-only，direct-SPL profile 会跳过，除非保留 vendor fallback，否则不作为 direct path 活动区间。
 - **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
 - **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
 - **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
@@ -179,7 +179,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - **Boot0/SPL2 地址图与阶段复用已更正：** stage map v6 分离 file offset/runtime VMA；outer Boot0 `[0x20000,0x40000)`，trampoline `0x50000/0x44`，saved-state `0x52000/0x48`，inner Boot0 与 SPL2 在 `0x20000` 按 selector phase 复用。
 - **BL33 最小候选 footprint 已闭合：** latest minimal-link artifact #223 raw 7,896 B；BSS `[0x4a001ed8,0x4a003efc)`；8 KiB stack `[0x4a001ed8,0x4a003ed8)`；`_end=0x4a003efc`，32 KiB slot end `0x4a008000`，余量 `0x4104`。仅证明 host link footprint，不证明物理 owner。
 - **TOC1 item extents 已闭合：** checksum-valid package 与 stage-map binder 确认 u-boot offset/size `0x800/0x8000`；monitor `0x100800/0x1a2d0` → `0x48000000`；DTBO `0x11ac00/0x920` → `0x4a100000`；DTB `0x11b800/0x23400` → `0x4a200000`。四项由 binder 与 stage map v6 逐项比对；monitor/DTBO/DTB 标记为 vendor-handoff-only，direct-SPL 路径在复制前跳过非 u-boot item。
-- **下一步：** 闭合 direct-SPL 活动路径中的 BL33、TOC staging、second-stage 与 descriptor 的排他 owner/lifetime；追踪 CPU1–CPU3、BL31/secure world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。monitor/DTBO/DTB 仅在保留 vendor fallback 时再纳入该 profile 的 owner 审查。
+- **下一步：** 闭合 direct-SPL 活动路径中的 BL33 slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime；追踪 CPU1–CPU3、secure-world、DMA/其他 bus master 的访问关系；补齐 cacheability/permissions。stage map 已 source-grounded 地分开 loader-write 与 payload-execution 阶段，但两个阶段的物理排他 owner 仍 unknown。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 仅在保留 vendor fallback 时再纳入该 profile 的 owner 审查。
 - 2 MiB 当前窗口仍不能承载 4 MiB payload；连续 4 MiB 或安全分块方案需证明不覆盖活动代码、缓存同步与失败回滚。
 - 验收：所有区间有可复核来源、无未声明 overlap、owner/lifetime/cacheability/permissions 完整；真实配置 checker complete 后才提交独立审查。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
