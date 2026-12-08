@@ -167,7 +167,7 @@ payload_execution_authorized = false   (全局门)
 - `h700-boot-audit-tools.yml`：只读采集工具、解析器与主机回归（Linux / Windows）；包含 firstboot P0 心跳序列、窗口跨度、跨串口读取块的字节偏移时间戳和 legacy capture fixture。
 - `h700-bl31-memory-audit.yml`：匹配 BL31 / Boot0 的静态内存审计。
 - `h700-a32-entry.yml`：EL3→AArch32 候选入口契约、stub 机器码与候选范围门。
-- `h700-spl-direct-build.yml`：同 workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 entry/vector/SHA，再以同一 `toc-project.bin` 构建 direct SPL；归档 binding manifest、`.config`、toolchain、ELF/map/raw；不产可安装镜像。
+- `h700-spl-direct-build.yml`：同 workflow 构建 32 KiB shim、替换 TOC1 `u-boot` item、验证 entry/vector/SHA，再以同一 `toc-project.bin` 构建 direct SPL；另编译独立 no-LTO `-fstack-usage` 诊断对象，归档 P4 shim 每函数栈帧清单（不等于调用链峰值或硅片 high-water）；归档 binding manifest、`.config`、toolchain、ELF/map/raw；不产可安装镜像。
 - `h700-payload-binding.yml`：项目 32 KiB BL33 raw 与 TOC `u-boot` item 的 entry/vector/offset/size/SHA 绑定检查，含变异测试。
 - `h700-mmc-identity.yml`：设备观测的 kernel/sunxi-mmc 身份契约；源码未匹配时保持 `INCOMPLETE` 且 DMA 禁用。
 - `h700-fat32-4mib-host.yml`：生产 shim loader 的 4 MiB FAT32 host fixture。
