@@ -475,9 +475,10 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - 候选 direct-SPL ERET stub 只设置 VBAR_EL1、SCR_EL3=0x31、SPSR_EL3=0x1d3、ELR_EL3，然后 DSB/ISB/ERET；不设置 SCTLR_EL1、TTBR0/1、TCR、MAIR，不安装 EL1 页表，也不执行 cache/TLB maintenance。该结论不描述已部署的 `native-boot.c` / vendor-BL31 路径。
 - 候选 P4 shim 首个 UART0 MMIO 在设置 SP、读取/清除 SCTLR.M/C 之前发生；之后只清 M/C，不显式清 I、不做 cache maintenance，也不建立映射/权限策略。因此候选路径的 first UART access 仍依赖继承态与 Non-secure peripheral permission。
 - v2 诊断 SPL 属于候选 `vendor-handoff.c` direct-SPL 路径，不是设备当前部署的 `native-boot.c` 路径。它在 DRAM init 后的 checkpoint31、TOC package read 前采样：`SCTLR_EL1=0x00c50838`（M/C/I=0）、`TCR_EL1=0`。候选 direct-SPL 生产 ELF #125 未发现后续 SCTLR/TTBR/TCR/MAIR 写入或 DC/IC/TLBI/CP15 c7 maintenance 指令；stub 也不改 EL1 控制寄存器。故该快照可作为**候选 direct-SPL** checkpoint31 的高置信同路径基线，**不能用于推断部署链 `native-boot.c` 的寄存器状态**，且不是 ERET 边界或第一条 A32 指令处的直接硅片采样。
+- 部署链与候选链的 cache 差异：[pinned `native-boot.c`](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/native-boot.c) 在 DRAM 后调用 `baseos_native_cache_on()` 建立 EL3 页表并开启 SCTLR_EL3.M/C/I；RMR 前调用 `baseos_native_cache_off()` 清理数据缓存、关闭 SCTLR_EL3.M/C/I、执行 TLBI/IC IALLU。候选 `vendor-handoff.c` 路径不调用这套函数，v2 快照也未读取 `SCTLR_EL3`，所以候选 SPL 执行期间的 EL3 cache/MMU 状态和 dirty-line 契约仍 unknown。部署链的处理不能替候选链背书。
 - 结论：EL3_A32_CACHE_MMU_CONTRACT=INCOMPLETE。first UART 安全、cache coherence/dirty-line、DRAM ownership、CPU1–CPU3、secure attribution、IOMMU/DMA 仍为独立未闭合项。
 - Secure-status ioctl=0 仅表示驱动报告未启用 Secure Boot；不改变 SPC/CCU/R_PRCM、DMA、DRAM attribution 或 cache/MMU 闸门。所有 owner/allocator/payload/DMA gate 维持 blocked。
-- 下一步：对候选 direct-SPL 审计初始 peripheral security / bus-master 状态，以及活动 DRAM 区间的 writer-reader-lifetime 交集；部署链 `native-boot.c` 的 cache/安全状态单独按其实际源码与实测证据判断。不重复刷卡，不做猜测性安全寄存器写入。
+- 下一步：先从 BootROM/outer-loader 与 candidate SPL ELF 继续追候选 `SCTLR_EL3` 继承来源及 cache ownership，再审计候选 peripheral security / bus-master 和活动 DRAM actor 生命周期；部署链 `native-boot.c` 的 cache/安全状态单独维护证据链。不重复刷卡，不做猜测性安全寄存器写入。
 
 ### SPL2 absolute-VM audit tool correction
 
