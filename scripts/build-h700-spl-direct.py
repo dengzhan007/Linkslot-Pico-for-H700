@@ -61,6 +61,14 @@ def a64_const_hits(blob, target):
 
 
 DEFINE_FNV = re.compile(r"-DBASEOS_TOC_FNV=(0x[0-9a-fA-F]+)")
+
+OUTPUT_DIR = None
+
+def fnv1a32(data):
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
 FALLBACK_INSN = re.compile(
     r"^\s*([0-9a-fA-F]+):\s+(?:[0-9a-fA-F]{8}\s+)?([a-z][a-z0-9.]*)\s*(.*)$")
 
@@ -559,7 +567,9 @@ def main(argv):
     baseos = Path(args.baseos).resolve()
     spl_dir = baseos / "experiments/h700-boot-speed/spl"
     archive = Path(args.archive).resolve()
+    global OUTPUT_DIR
     out = Path(args.out).resolve()
+    OUTPUT_DIR = out
     if out.exists():
         raise SystemExit("output directory must be fresh")
 
@@ -642,22 +652,22 @@ if __name__ == "__main__":
             last = frames[-1]
             print("::error::at %s:%d in %s" %
                   (last.filename, last.lineno, last.name))
-        for log in (out.parent / "build.log", out.parent / "configure.log"):
-            if log.exists():
-                lines = log.read_text(errors="replace").splitlines()
-                hits = [l for l in lines if "error" in l.lower()
-                        or "undefined" in l.lower()]
+        out_dir = OUTPUT_DIR or Path.cwd()
+        for log in (out_dir.parent / "build.log",
+                    out_dir.parent / "configure.log",
+                    out_dir / "build.log",
+                    out_dir / "configure.log"):
                 for line in (hits or lines)[-8:]:
                     print("::error::" + line)
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
-        built = (out / "u-boot-2026.10/arch/arm/mach-sunxi"
+        built = (out_dir / "u-boot-2026.10/arch/arm/mach-sunxi"
                  / "baseos_vendor_handoff.c")
         if built.exists():
             for number, line in enumerate(
                     built.read_text(errors="replace").splitlines()[24:40], 25):
                 print("::error::SRC%d: %s" % (number, line))
         if summary:
-            log = out.parent / "build.log"
+            log = out_dir.parent / "build.log"
             tail = (log.read_text(errors="replace").splitlines()[-40:]
                     if log.exists() else ["build.log missing"])
             with open(summary, "a", encoding="utf-8") as handle:
