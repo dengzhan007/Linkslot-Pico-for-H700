@@ -27,9 +27,9 @@ The exact captured RG34XX monitor binary's BL33-preparation path attempts these 
 
 The target monitor therefore explicitly attempts to prepare peripheral/bus access for the later Non-secure BL33. The additional SPC write's semantics remain unresolved. The H616 ARM TF-A reference describes the same class of setup as making peripherals accessible to the Non-secure world, but warns that SPC writes may not take effect unless a fuse is programmed (possible erratum). These H616-family semantics are not a substitute for an H700 register manual.
 
-## H700-family secure-status source
+## H700-family secure-status source (register offset, not NVMEM file offset)
 
-The public Allwinner Linux 4.9 source lineage for `CONFIG_ARCH_SUN50IW9P1` defines `SUNXI_SECURITY_ENABLE_INDEX=2` and maps that status field to SID offset `0xA0`, mask `0xF`, shift `0`. The provider base in the RG34XX FDT is `0x03006000`; therefore the candidate read-only status word is `0x030060a0`, and the low nibble is the secure-status field.
+The public Allwinner Linux 4.9 source lineage for `CONFIG_ARCH_SUN50IW9P1` defines `SUNXI_SECURITY_ENABLE_INDEX=2` and maps that status field to SID offset `0xA0`, mask `0xF`, shift `0`. The provider base in the RG34XX FDT is `0x03006000`; the status register is SID base + `0xA0` (`0x030060a0`), and the low nibble is the secure-status field. This is an SMC-backed secure-register read in the vendor Linux driver; it is **not** NVMEM file offset `0xA0`.
 
 The matching H616/A133 `sunxi-tools` secure-boot path also reads SID+`0xa0`: zero means secure boot is not fused; nonzero means the secure-boot restrictions/workaround path is relevant. The H616 manual says SMC and SPC are secure-only blocks, accessible only from the Secure CPU, and SPC controls peripheral security attribution. ARM TF-A's Allwinner helper warns that the SPC writes may be fuse-dependent.
 
@@ -47,12 +47,35 @@ Sources:
 - Do not copy the vendor's all-ports/DMA writes into SPL yet. The H700 port mapping, fuse condition, and exact meaning of `0x030080e0` are not fully established; broadening DMA access would also violate the current conservative bus-master policy.
 - No hardware register was read or written in this audit. No image was flashed or executed.
 
-## One bounded read needed next
+## Device observation status
 
-The existing reports do not contain the secure-status word. The next useful device observation is a read-only 4-byte read from the SID NVMEM provider at offset `0xA0` only. Do not read the full SID, chip ID, serial, ROTPK, LCJS, or other eFuse regions. Use the provider's `nvmem` file if exposed; do not use `/sys/class/sunxi_info/sys_info`, whose legacy path has unrelated side effects and emits identifying data.
+The previous NVMEM read request was based on an incorrect address-space assumption and is withdrawn. The user read NVMEM file offset 0xA0 and got 00000000; due to the NVMEM provider's 0x200 value_offset, this is SID data-window offset 0x2A0 and does not report the secure-status register at SID +0xA0. See the correction appended below. No further device read is requested until a safe, narrow way to obtain the SMC-backed status is established.
 
-After the value is known:
-- low nibble zero: secure-boot fuse path is not active according to the sun50iw9p1 driver; continue checking whether SPC/CCU restrictions are disabled by that fuse condition.
-- low nibble nonzero: stop direct-SPL qualification and re-evaluate the secure-boot entry state and required secure monitor handoff before any further device test.
 
-This read is diagnostic only. It does not authorize a firmware write, payload execution, MMIO probing, or a new test image.
+## 2026-12-08 correction: NVMEM offset is not the SID secure-status register
+
+The user ran the previously suggested read:
+
+```
+SID_NVMEM=/sys/bus/nvmem/devices/sunxi-sid0/nvmem
+00000000
+```
+
+**This result does NOT identify the secure-boot status.** The prior instruction incorrectly equated the NVMEM file offset 0xA0 with the SID controller register offset 0xA0. Source review found the exact H700-family NVMEM driver configuration:
+
+- `drivers/nvmem/sun50i_sid.c` matches `allwinner,sun50iw9p1-sid`.
+- Its `sun50iw9p1_cfg` sets `value_offset = 0x200`, `size = 0x100`.
+- `sunxi_sid_read()` reads from `sid->base + sid->value_offset + offset`.
+- Therefore NVMEM file offset 0xA0 maps to SID provider window offset 0x2A0, not 0xA0. The returned 4 zero bytes are merely the contents of that NVMEM data location.
+
+By contrast, `drivers/soc/sunxi/sunxi-sid.c` defines the `CONFIG_ARCH_SUN50IW9` secure-status field as `EFUSE_SID_BASE + 0xA0`, mask 0xF, shift 0. `sid_rd_soc_secure_status()` reads that physical SID register through `sunxi_smc_readl()` (secure monitor call), not through the NVMEM provider's data window. The NVMEM read cannot be substituted for this secure SMC-backed register read.
+
+### Corrected conclusion
+
+- The user's NVMEM read is a valid, harmless observation of data-window offset 0xA0, but is **not evidence** that secure boot is enabled or disabled.
+- The secure-status register value remains UNKNOWN. Do not claim fuse state zero, and do not use the result to relax SPC/CCU security assumptions.
+- The TF-A comment remains: SPC decode-port writes may not take effect unless a particular fuse is burned (erratum), although the setup is still attempted for secure-boot boards. The relationship between that condition and the H700 SID secure-status field still requires exact H700 evidence; do not assume the H616-family description resolves it.
+- Do not read NVMEM offset 0xA0 again. Do not directly read SID MMIO 0x030060A0 from Non-secure EL1: the vendor Linux driver uses SMC for this access, so direct devmem is not an approved method.
+- Existing `/sys/class/sunxi_info/sys_info` remains disallowed because it may emit identifying data and has unrelated side effects. Continue source-only investigation for a narrow, already-exported secure-status interface; request another device observation only if a safe, bounded method is established.
+
+No firmware, eFuse, MMIO, or device state was written. No image was flashed or executed.
