@@ -86,6 +86,25 @@ jobs:
           H700_OBJCOPY=llvm-objcopy H700_PYTHON=python3 \
             scripts/build-h700-second-stage.sh --out /work/p2
 
+      - name: Verify and record exact BL33 shim layout inputs
+        run: |
+          set -euo pipefail
+          llvm-objcopy -O binary /work/p2/bl33/shim.elf /work/p2/bl33/shim-unpadded.bin
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("/work/p2/bl33")
+          padded = (root / "shim.bin").read_bytes()
+          unpadded = (root / "shim-unpadded.bin").read_bytes()
+          assert len(padded) == 0x8000, len(padded)
+          assert len(unpadded) == 0x54fc, len(unpadded)
+          assert padded[:len(unpadded)] == unpadded
+          assert not any(padded[len(unpadded):])
+          assert not any(padded[4:0x1000])
+          print("PASS: BL33 padded/raw lengths, zero tail and reserved header window")
+          PY
+          (cd /work/p2/bl33 && sha256sum shim.bin shim-unpadded.bin shim.elf shim.map > SHA256SUMS.txt)
+          (cd /work/p2/bl33 && sha256sum -c SHA256SUMS.txt)
+
       - name: Replace the stock TOC u-boot item with the project shim
         run: |
           set -euo pipefail
@@ -323,6 +342,8 @@ jobs:
             /work/p2/bl33/shim.bin
             /work/p2/bl33/shim.elf
             /work/p2/bl33/shim.map
+            /work/p2/bl33/shim-unpadded.bin
+            /work/p2/bl33/SHA256SUMS.txt
             /work/spl-direct/toolchain.txt
             /work/spl-direct/evidence.txt
             /work/spl-direct/spl.bin
