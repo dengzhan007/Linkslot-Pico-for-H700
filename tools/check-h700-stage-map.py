@@ -214,8 +214,10 @@ def check(manifest):
             elif value == "unknown":
                 unknown = True
 
-        if name == "bl33-slot" and "runtime_layout" in stage:
-            if check_bl33_runtime_layout(stage, errors):
+        if name == "bl33-slot":
+            if "runtime_layout" not in stage:
+                errors.append("bl33-slot: runtime_layout evidence is required")
+            elif check_bl33_runtime_layout(stage, errors):
                 unknown = True
 
         reuse_fields = ("reuse_group", "phase", "reuse_evidence")
