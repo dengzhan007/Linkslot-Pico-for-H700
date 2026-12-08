@@ -19,7 +19,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T5 排除 image / Boot0 / PIN hash 差异，剩余候选缩小到 policy serialization 或 input bytes；具体字段未知。
 - **P5 MMC source：** T6 找到版本串逐字匹配的公开 candidate，但未与设备 build ID 归属匹配；DMA disabled。
-- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；本轮 T8 P3 contract #26 / run `47966623021` @ `74ffea65` success，boot audit tools #2695/#2696 / runs `47966554163`、`47966596670` success。T9 direct SPL build #62 / run `47964328565` @ `c3c47826` 因 FNV mismatch fail-closed。
+- **P6 CI：** T7 的 5 个 HEAD-close workflow 保持历史 success；T8 P3 contract #29 / run `47968427549` @ `795050c7` success；TOC1 payload binding #24 / run `47968616412` 与 boot audit tools #2706 / run `47968616655` 均在 `a4cf5340` success。T9 direct SPL build #71 / run `47968616511` @ `a4cf5340` 因对象 FNV compare mismatch fail-closed。
 
 **仍未闭合的 A-blockers / A-risk**
 
