@@ -240,3 +240,9 @@ DMA                         = disabled
 - [ ] 独立审查扩展只读快照的无副作用性、记录路径和恢复条件；之后再单独决定是否需要实机观察。
 
 本报告五部分静态审计阶段结束，但 P1 blocker **没有**结束。任何新证据必须针对明确 unknown 提供来源，不再重复无新输入的通用静态扫描。
+
+## 第 5 部分补充：H700 官方公开资料的证据等级
+
+- Allwinner 官方 H700 brief 确认该 SoC 具备四核 Cortex-A53、DMA、IOMMU、TrustZone、安全系统、Display Engine 与 Video Engine 等模块；这证明这些硬件类别不能被当作“不存在”，但该 brief 没有给出足以审计寄存器地址、reset/clock 默认态、DRAM master port、stream ID 或 TrustZone attribution 的详细寄存器契约。
+- 公开可检索到的 H616 User Manual 是相邻型号资料，只能作为架构/家族交叉参考，不能把其中 CPUCFG、SMC/SPC、DMA 或 IOMMU 寄存器偏移和 bit semantics 直接认定为 H700 silicon truth。
+- 因此下一步的资料门槛是匹配 H700 revision 的正式 TRM / vendor SDK headers+driver / 可验证厂商初始化代码。未匹配前，不生成任何基于 H616/H616-family 的 MMIO probe。
