@@ -389,3 +389,25 @@ DMA                         = disabled
 - 公开检索未找到 `plat/sun50iw9p1/bl31_sunxi_setup.c` 的可用源码，也未找到 RG34XX/RG35XX H 对应版本的完整 `SEC mem` 运行日志。现有同版 RG35XX H 日志片段没有出现这些行；需谨慎区分“未打印/未采集到”与“map 为空”。
 - 对下一次 RG34XX 被动 UART 采集，重点保留完整 BL31 启动段，从 BL31 banner 前至少数行开始，直到 U-Boot banner 后；搜索 `SEC mem`、`DRM mem`、`secure os exist`、`tsp_ep_info`。这仍只是观测计划，不要求用户现在采集。
 - 本轮仍未获得 H700 secure map 的 base/size；不推算、不探测、不改变内存布局。
+
+
+## 2026-12-08 P1 第 6 部分续审：实机 Linux TEE 与 memblock 证据分层
+
+### 现有实机报告已经足够回答的部分（不需重新读取）
+
+- `reports/rg34xx-inventory-20261127-uart/tee-ion-runtime.txt` 是 2026-11-27 RG34XX stock Linux 4.9.170 的只读 post-boot capture。FDT 声明 `/firmware/optee`、`linaro,optee-tz`、SMC conduit；但内核日志出现 `optee: api uid mismatch`，`/dev/tee0` 与 `/dev/teepriv0` 均不存在。结论仅是本次 stock Linux 未成功绑定可用 OP-TEE TEE device；不能推出 EL3/BL31/TrustZone 未运行。
+- 同一报告的 ION secure heap 为 base=0、size=0，debugfs secure heap 无分配记录；ION CMA heap也为 base=0/size=0，实际 CMA 由 cmdline `cma=64M` 建立，memblock 报告范围为 `[0x77c00000,0x7bc00000)`。这排除了“stock Linux 正在通过 secure ION heap 分配这 80 MiB”的说法，但不排除启动固件另有 secure attribution。
+- stock TOC1 DTB 和 live FDT 的 inspector 均未发现 `/reserved-memory` 节点；live FDT 仅报告 `/memory@40000000` 的 1 GiB 范围。memblock 仍有多个 reservation，其中 `[0x48000000,0x49000000)` 16 MiB 与公开 sun50iw9p1 DTS 的 BL31 `reg=<0x0 0x48000000 0x0 0x01000000>` 一致。这更适合标记为 stock vendor boot chain 的 BL31 reservation，不是 secure DRAM firewall range 的证明。
+- memblock 另有 `[0x7ec00000,0x7fc00000)` 16 MiB reservation，但 `/proc/iomem` 没有给出名称，现有 FDT inspector 也没有映射出对应 reserved-memory node。该区间 owner/purpose 继续 UNKNOWN；不得擅自归类为 secure carveout。
+- `/proc/iomem` 的 post-boot view 只列 System RAM 及 kernel code/data，没有逐项暴露 memblock reservation 名称；因此不能通过该文件为上述高地址区间命名。
+
+### 对 `dram_region_mbytes=0x50` 的重新定级
+
+- Knulli / MustardOS 多个 H700 handheld DTS（包括 RG34XX-H）都重复使用 `dram_region_mbytes=<0x50>`、`drm_region_mbytes=<0>`、`drm_region_start_mbytes=<0>`；H6/H616、sun60iw2 的 sys_config 也出现 64/80/120 等数值。命名与配置惯例**强烈暗示**该字段意图以 MiB 描述一个 DRAM region，0x50 很可能代表 80 MiB 配置值；先前 T113 单份注释写“bytes”与字段命名冲突，更像文档注释错误，不能据此否定 MiB 意图。
+- 但这仍只是配置语义的强线索，不是 H700 parser 证据：region 的 base、从 DRAM 头部还是尾部切分、是否启用、secure attribution 的硬件写入者、direct-SPL bypass-BL31 路径是否仍保留该配置，全部未闭合。
+- 因此将字段状态从“单位完全未知”细化为“MiB 是高置信度配置意图；H700 运行时实际解释与映射仍 UNKNOWN”。禁止把 `0x50` 直接换算后从可用 DRAM 扣减，亦禁止据此选 allocator 地址。
+
+### 路线相关性
+
+- 上述 16 MiB BL31 reservation 与 OP-TEE runtime 状态来自 stock Linux 启动路径。当前项目候选是 SPL direct handoff / bypass vendor BL31；不能把 stock BL31 reservation 自动视为 direct-SPL 运行时仍占用，也不能因绕过 BL31 就认定 Boot0/EL3 的安全归属配置不存在。
+- 这批报告将 stock-path 的 TEE/ION/CMA 和 reservation 状态收敛到可描述范围；direct-SPL 的 CPU1–CPU3、TZASC/DRAM attribution、cache/MMU、其它 bus-master 状态仍未证明。P1 gate 保持关闭。
