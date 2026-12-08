@@ -98,6 +98,7 @@ jobs:
             --raw /work/p2/bl33/shim.bin \
             --elf /work/p2/bl33/shim.elf \
             --package /work/toc-project.bin \
+            --stage-map config/h700-stage-map.json \
             --json-out /work/p2/binding.json
 
       - name: Run the manifest checker mutation tests
