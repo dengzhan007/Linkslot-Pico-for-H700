@@ -25,12 +25,19 @@ READ_DIRECT = """\
 """ + READ_ANCHOR + "#endif\n"
 
 COPY_ANCHOR = "        memcpy(destination, package + offset, size);\n"
-COPY_DIRECT = """\\
+COPY_DIRECT = """\
 #ifdef BASEOS_DIRECT_HANDOFF
         if (strcmp((char *)item, "u-boot"))
             continue;
 #endif
 """ + COPY_ANCHOR
+
+COPY_DIRECT_OLD = """\
+#ifdef BASEOS_DIRECT_HANDOFF
+        if ((unsigned long)destination != 0x4a000000ul)
+            continue;
+#endif
+"""
 
 COPY_DIRECT_OLD = """\\
 #ifdef BASEOS_DIRECT_HANDOFF
@@ -99,18 +106,25 @@ def main(argv):
 
     if args.check:
         text = source.read_text(encoding="utf-8")
+        wrapped_monitor = "#ifndef BASEOS_DIRECT_HANDOFF\n" + MONITOR_BRANCH + "#endif\n"
+        skip_guard = 'if (strcmp((char *)item, "u-boot"))\n            continue;'
+        ok = (MARK in text
+              and "extern void baseos_direct_handoff" in text
+              and "baseos_direct_handoff(" in text
+              and MONITOR_BRANCH in text
+              and text.count(MONITOR_BRANCH) == 1
+              and skip_guard in text
+              and wrapped_monitor not in text
+              and COPY_DIRECT_OLD not in text)
+        print("direct patch present and TOC traversal safe: %s" % ok)
+        return 0 if ok else 5
+
+    text = source.read_text(encoding="utf-8")
     wrapped_monitor = "#ifndef BASEOS_DIRECT_HANDOFF\n" + MONITOR_BRANCH + "#endif\n"
     if wrapped_monitor in text:
         text = text.replace(wrapped_monitor, MONITOR_BRANCH, 1)
         source.write_text(text, encoding="utf-8")
         text = source.read_text(encoding="utf-8")
-        ok = (MARK in text
-              and "extern void baseos_direct_handoff" in text
-              and "baseos_direct_handoff(" in text)
-        print("direct patch present: %s" % ok)
-        return 0 if ok else 5
-
-    text = source.read_text(encoding="utf-8")
     if "#define BASEOS_DIRECT_HANDOFF" not in text:
         text = "#define BASEOS_DIRECT_HANDOFF 1\n" + text
         source.write_text(text, encoding="utf-8")
