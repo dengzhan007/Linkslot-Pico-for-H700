@@ -390,6 +390,7 @@ jobs:
           python3 tools/audit-h700-spl-entry-console-path.py \
             --elf "$elf" --raw "$dst/spl.bin" \
             --objdump llvm-objdump --nm llvm-nm \
+            --snapshot-logger-linked \
             --json-out "$dst/entry-console-audit.json"
           python3 tools/audit-h700-spl-entry-snapshot-diagnostic.py \
             --elf "$elf" \
