@@ -133,3 +133,15 @@ The TF-A security setup source also warns that SPC writes may not take effect un
 - Direct-SPL still bypasses vendor BL31 and has no equivalent security setup; NS UART0 permission and DRAM/master attribution remain **BLOCKED**.
 
 No hardware operation, register read/write, payload execution, DMA, or allocator enablement was performed.
+
+
+### 4.4 Deeper matched-binary context for SMC offsets
+
+Re-downloaded the exact matched BL31 static-audit artifact #15577419190 and inspected `PSCI-CALLBACK-DISASSEMBLY.txt` alongside the full-image candidate JSON. This provides stronger context than isolated overlapping-decode hits:
+
+- The `0x030070a0` accesses at `0x48002760` occur in a coherent loop that reads bytes from a table based at `0x48180000`, combines each byte with an index/flag, and writes the result to SMC +`0xa0`. The branch into this loop is conditioned on bit 0 of SID +`0xa0` (`0x030060a0`); the meaning of that SID bit is not established here.
+- The `0x030070a0/+0xa4` sequence at `0x48002914–0x48002944` writes an index to +`0xa0`, reads +`0xa4`, and copies the returned word into the `0x48180000` table while iterating. This is consistent with an indexed SMC register/table save or restore interface, but the register fields and operation are not documented by the source located.
+- A separate sequence around `0x480073d4–0x48007414` reads +`0xa8`, writes zero to +`0xa0`, then reads +`0xa4`. Its full caller and runtime path remain unknown.
+- The first two sequences are included in a callback-oriented disassembly section labelled `ops_slot_5_raw` / `ops_slot_3_raw`; they are not part of the previously traced primary-entry security-setup routine. The artifact's primary-entry reachability analysis therefore does not establish that these SMC operations execute during cold boot. The third sequence also lacks a proven primary-entry caller.
+
+This changes the characterization from isolated possible SMC references to **coherent SMC table/indexed-register handling in non-primary callback-oriented code**, while leaving exact register semantics and runtime invocation unproven. It is a useful lead for DRAM/master attribution analysis, not a pass: no claim is made that the SMC currently configures a particular DRAM range or master, and no gate is opened.
