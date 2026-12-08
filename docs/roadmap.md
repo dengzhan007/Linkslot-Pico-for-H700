@@ -20,7 +20,7 @@
 - 固定 native / SPL / capsule / loader 的输入身份、完整 hash、readback 和可重复 artifact。
 - 对选定交接路线证明 loader/payload 的内存范围、owner 与生命周期；SPL bypass-BL31 只消除 BL31 这一特定 owner，不自动排除其它 CPU、secure-world、DMA/IOMMU 或第二级窗口。
 - 副核初始状态必须单独证明：当前 direct-SPL ELF 未发现启用 multi-entry、spin-table、PSCI server 或 SMP-kick 启动路径，但这不证明 CPU1–CPU3 在 BL33 入口处于复位/断电/停驻；需要可信 pre-BL33 只读状态证据，不能用 Linux 接管后的 CPU online 信息替代。
-- direct-SPL 的 EL1 MMU/translation/cache 状态应在 EL3、紧邻 ERET 前采样。host-only GPR ABI 和 SPL printf logger 候选已通过 CI；logger helper 为 32 B text / 73 B rodata / 0 B own stack。direct-SPL final ELF #127 证明 SPL console 在 early MMC / direct ERET 前已初始化，当前 48 KiB raw image logical end 后有 3,360 B capacity；但 logger 尚未链接，`printf/_vprintf/serial_putc` nested stack 与 early SPL stack high-water 仍需在独立诊断构建复核。host 结果不代表设备状态或启动授权。
+- direct-SPL 的 EL1 MMU/translation/cache 状态应在 EL3、紧邻 ERET 前采样。pre-BL33 logger 已在独立 opt-in host diagnostic SPL 中链接，H700 direct SPL build audit #141 / run `47997933090` @ `54e6a154` success：诊断 raw 固定 48 KiB、尾部 3,248 B，快照调用在 direct ERET 前；默认生产 raw SHA 仍与 pinned baseline 完全一致。命名 nested frames 合计 608 B / early-stack anchor gap 2,172 B，但间接 DM-serial callback 完整性、全局 early-stack maximum 与 silicon high-water 仍未证明。此诊断 image 不是可安装/可启动镜像；没有采集真实寄存器值，也不构成硬件测试授权。
 - 精确 preflight、恢复步骤、单次授权和少量重复冷启动。
 
 **A 不包括：** GIC/timer、scheduler、heap/newlib、SD/VFS、Rust 前端、显示、输入、音频、RTC 或模拟器核心。这些不应倒灌为首测前置条件。
