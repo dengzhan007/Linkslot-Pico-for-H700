@@ -7,6 +7,8 @@
 ## 1. Reproducible inputs
 
 - H700 direct SPL build audit #120, run [47986510065](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47986510065), artifact ID `16135526398`.
+- **Repeat validation:** H700 direct SPL build audit [#125 / run 47990149265](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47990149265) @ `65252e93` success, artifact [16136422188](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47990149265/artifacts/16136422188). The workflow executed this checker against the rebuilt final ELF; `cpu-startup-audit.json` returned `verdict=checked`, `errors=[]`. The ELF SHA-256 is unchanged at `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`.
+- **Selector classifier regression:** H700 boot audit tools [#2721 / run 47989956368](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47989956368) @ `f8002bae` success on Linux and Windows; the updated probe classification passed all 256 `VER_REG[7:0]` values.
 - Final ELF: `spl-direct/u-boot-2026.10/spl/u-boot-spl`, 916,400 bytes, SHA-256 `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`.
 - SPL raw: 49,152 bytes, SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`.
 - Captured `.config`: SHA-256 `18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855`.
@@ -63,7 +65,7 @@ The combined configuration and ELF evidence supports this narrow conclusion: **t
 | Are CPU1–CPU3 physically quiescent at BL33 entry and throughout payload execution? | **UNKNOWN** |
 | Are the TOC package, BL33 slot, or second-stage window exclusively owned? | **UNKNOWN** |
 
-Next host-only work should concentrate on the three active direct-SPL DRAM ranges and any remaining *specific* source-backed access paths; do not repeat generic scans. Any conclusion requiring live CPUCFG, secure-world, or bus-master state remains unknown until an approved read-only observation exists. The selector can be observed with a single masked read of `0x03000024`; the output should include both low 8 bits (direct RMR hook) and low 3 bits (historical comparison), without dumping the raw register.
+Next host-only work should concentrate on the three active direct-SPL DRAM ranges and any remaining *specific* source-backed access paths; do not repeat generic scans. A single-read `/dev/mem` collector is updated at `scripts/read-h700-rvbar-selector-readonly.py`: it reports only `VER_REG[7:0]` and derived `[2:0]`, comparing direct-RMR (`low8 != 0`), historical native-SPL (`low3 == 2`) and matched-BL31 (`low3 != 0`) bank rules. All 256 masked values are covered by host tests. **No register read was performed in this task; the live selector value and pre-BL33 CPU state remain unknown.**
 
 ## 5. Limits and safety state
 
