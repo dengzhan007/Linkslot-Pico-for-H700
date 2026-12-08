@@ -189,9 +189,11 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - `asm_command` 与 `preprocess_command` 使用相同 source、相同 `-DBASEOS_TOC_FNV=0x78a9522d` 和相同其余编译参数，仅 `-S` vs `-E -dD` 不同。assembly `.loc 1 51` 却以 `mov w2,#0xb53f; movk w2,#0x6cc4,lsl #16` 比较 `0x6cc4b53f`。重编对象与原 object byte-identical。
 - 已排除 stale object、package staging mismatch、宏重定义与命令行 define 不一致。仍未解释 GCC 从预处理正确值到 assembly 错误 immediate 的转换；不能把该矛盾归因于硬件或 Linkslot runtime。
 - 下一步：同一 source/flags 额外生成 `-O0` assembly 与 `-fdump-tree-original`/`-fdump-tree-optimized`，判断常量在哪个编译阶段变为 `0x6cc4b53f`。不改 expected constant，不重生成部署、不放宽断言。
-### T10 — P4 generation drift diff
-- 对两端 policy serialization 与 inputs 导出做逐字节 diff；已排除 image/Boot0/PIN hash 不重复扫描。
-- 定位具体字段；若任一侧缺原始输入，明确记录缺失来源，不修改 marker、不重生成、不部署。
+### T10 — P4 generation drift（根因已解释，保持 fail-closed）
+- 已确认两端构建模式不等价：部署复现 workflow run `45301188593` 显式使用 `--raw-capsule`；Linkslot rebuild run `47751287753` 的 wrapper 调用默认 `native.build()`，即 `raw_capsule=False`。
+- Raw mode 增加 policy keys `persistent_boot` / `raw_capsule`，并把 13 个额外源文件纳入 generation 输入。Non-raw policy canonical SHA `a4ebda3c…e89f910`；raw policy canonical SHA `505bc494…bbcba1d`（后者由 pinned source + contract 重建，部署 artifact 已过期，不是直接提取）。
+- Image、prepared Boot0 与 U-Boot archive PIN 相同；generation 不同由 policy 和 input 集合模式差异解释。loader/firmware 的旧差异不能再单独作为 toolchain 不同的证据。
+- 未重新运行 builder、未重生成/部署、未改 marker；两个 generation 值保留，approvals 仍 false。Checker 仍 exit 3，但会标记 `explained-mode-mismatch`。详见 [T5 drift analysis](h700-t5-generation-drift-20261207.md) 和 [P4 provenance](h700-p4-generation-provenance-20261207.md)。
 
 ### T11 — P5 MMC source attribution（有界）
 - 从 T6 candidate 追踪设备 kernel Build ID 对应 SDK、构建产物或厂商归档；版本串命中仍只能记 candidate。
