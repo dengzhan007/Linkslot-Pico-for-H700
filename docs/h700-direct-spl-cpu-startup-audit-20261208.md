@@ -2,7 +2,7 @@
 
 **Repository / branch:** `dengzhan007/Linkslot-Pico-for-H700` / `porting/linkslot-1.0.45-feasibility`  
 **Scope:** host-only examination of the exact final direct-SPL ELF and captured `.config`; no device access.  
-**Status:** the direct-SPL build has no enabled secondary-entry/startup feature path in the checked configuration. **CPU1–CPU3 live reset/power/parking state remains UNKNOWN.** This does not close T8 memory ownership.
+**Status (updated 2026-12-09):** the direct-SPL build has no enabled secondary-entry/startup feature path. The H616 reference manual plus candidate no-release path make CPU1–CPU3 **expected held-reset**; H700-vs-H616 reset-default equivalence and live state remain unconfirmed. This does not close T8 memory ownership.
 
 ## 1. Reproducible inputs
 
@@ -62,7 +62,7 @@ The combined configuration and ELF evidence supports this narrow conclusion: **t
 | Does the direct-SPL RMR hook write one selected primary RVBAR entry? | **Yes**, final ELF matches the pinned source sequence |
 | Does this hook program CPU1–CPU3 RVBAR offsets? | **No**, not in the checked hook |
 | Does this linked SPL build contain an enabled secondary startup path? | **No**, under the captured configuration and audited weak startup hooks |
-| Are CPU1–CPU3 physically quiescent at BL33 entry and throughout payload execution? | **UNKNOWN** |
+| Are CPU1–CPU3 physically quiescent at BL33 entry and throughout payload execution? | **Expected held-reset under H616 reference + candidate no-release path; H700 equivalence/live state unconfirmed** |
 | Are the TOC package, BL33 slot, or second-stage window exclusively owned? | **UNKNOWN** |
 
 Next host-only work should concentrate on the three active direct-SPL DRAM ranges and any remaining *specific* source-backed access paths; do not repeat generic scans. A single-read `/dev/mem` collector is updated at `scripts/read-h700-rvbar-selector-readonly.py`: it reports only `VER_REG[7:0]` and derived `[2:0]`, comparing direct-RMR (`low8 != 0`), historical native-SPL (`low3 == 2`) and matched-BL31 (`low3 != 0`) bank rules. All 256 masked values are covered by host tests. **No register read was performed in this task; the live selector value and pre-BL33 CPU state remain unknown.**
@@ -71,7 +71,7 @@ Next host-only work should concentrate on the three active direct-SPL DRAM range
 
 This audit does not:
 
-- prove CPU1–CPU3 reset/power/coherency/parking state at any boot stage;
+- prove H700-specific CPU1–CPU3 reset/power/coherency/parking state (the H616 manual only supports the expected held-reset baseline);
 - exclude earlier Boot0, secure-world, or other firmware writes;
 - audit DMA/IOMMU or every possible bus master;
 - prove any DRAM physical owner's lifetime, cacheability, or permissions;
@@ -90,3 +90,14 @@ DMA                         = disabled
 ```
 
 The CPU startup result narrows one T8 unknown; it does not approve any memory range or open a hardware gate.
+
+## 6. 2026-12-09 H616 reset-default cross-check
+
+Reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf), printed pages 34–37. The candidate build uses `CONFIG_MACH_SUN50I_H616=y`; this is a close reference, not an H700-specific TRM.
+
+- The manual states CPU0 core reset is deasserted and CPU[3:1] core reset is asserted by default; `C0_RST_CTRL` default is `0x13ff0101`.
+- Candidate ELF #167 writes only the CPU0 RVBAR alternative (`0x08100040` / `0x09010040`); it has no C0_RST_CTRL or RVBAR1–3 reference in allocated sections. `smp_kick_all_cpus` remains a one-instruction `ret`. The A32 RMR hook resets the current primary CPU into AArch64; it does not release CPU1–CPU3.
+- Therefore CPU1–CPU3 are **expected held-reset** for H616-equivalent silicon during the candidate path. The H700-specific reset default and live C0_RST_CTRL/C0_CPU_STATUS have not been read; keep the machine-readable stage map conservative until H700 equivalence is source-confirmed.
+- The same manual lists C0_CTRL_REG0 default `0x80000000`: L1/L2 reset invalidation enabled (`L1_RST_DISABLE=0`, `L2_RST_DISABLE=0`), but system-barrier/cache-maintenance broadcast disabled by default. Candidate ELF does not modify C0_CTRL_REG0. This is a cache/coherency constraint, not proof of cache clean before RMR.
+
+The earlier “CPU1–CPU3 wholly UNKNOWN” wording is superseded by this source-level expected-reset assessment; it is not a silicon observation and does not approve DRAM ownership.
