@@ -6,7 +6,17 @@
 
 ## direct-SPL 路线范围修正（2026-12-08）
 
-stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot item；monitor/DTBO/DTB 均为 vendor-handoff-only，不在 direct-SPL 活动路径。因此 Knulli DTB 的 dram_region_mbytes=0x50 和 BL31 SEC mem parser/log 是 stock/vendor 路径证据，不是当前 direct-SPL 首要阻断；stock memblock 的 16 MiB BL31 reservation 也不自动适用于 direct-SPL，更不因此变成可分配内存。P1 五部分静态审计已完成，剩余硬件归属/translation/cache/CPU1–CPU3 仍未知。详见 P1 breakdown 与 T8 ownership。
+stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot item；monitor/DTBO/DTB 均为 vendor-handoff-only，不在 direct-SPL 活动路径。因此 Knulli DTB 的 dram_region_mbytes=0x50 和 BL31 SEC mem parser/log 是 stock/vendor 路径证据，不是当前 direct-SPL 首要阻断；stock memblock 的 16 MiB BL31 reservation 也不自动适用于 direct-SPL，更不因此变成可分配内存。P1 五部分静态审计已完成；DRAM owner、security attribution 与 cache/PoC 仍未闭合。CPU1–CPU3 根据 H616 manual 默认 reset 状态及候选 ELF no-release path 预期 held-reset，但 H700-specific equivalence/live status 尚未确认。详见 P1 breakdown 与 T8 ownership。
+
+## 2026-12-09 H616 reference manual cross-check（H700 equivalence pending）
+
+- [Allwinner H616 User Manual Rev.1.0](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf) 是当前 H700 build（`CONFIG_MACH_SUN50I_H616=y`）的最近公开参考，不代替 H700 专用 TRM。
+- CPU reset：手册默认 CPU0 reset deasserted、CPU[3:1] reset asserted；候选 ELF #167 只设置 CPU0 RVBAR，`smp_kick_all_cpus` 是 `ret`，未发现 C0_RST_CTRL / RVBAR1–3 写入。因此 CPU1–CPU3 **预期 held-reset**，但 H700 等价性与 live reset 状态仍未确认。
+- Cache/reset：手册 C0_CTRL_REG0 默认值表示 L1/L2 在 reset 时自动 invalidate，但 SYSBAR 与 cache-maintenance/shareability broadcast 默认关闭；候选 ELF 未修改 C0_CTRL_REG0。A64 RMR reset entry 的 M/C/I 预期关闭；Boot0/FEL RMR 前缓存状态与 dirty-line 可见性仍未实测。
+- Security：手册定义 SMC（`0x03007000`）与 SPC（`0x03008000`）为 Secure-only controller；SPC 控制外设安全属性，SMC 控制 DRAM/master 安全属性。DMA_SEC_REG（`0x03002020`）默认所有通道 Secure。候选 ELF 未发现这些控制器的初始化；SPC 手册没有给出 UART0 的默认安全属性/bit mapping。
+- 候选 SPL 只见 UART clock/reset 初始化；`gtbus_init` / `clock_init_sec` 为空、无 `tzpc_init`，未见 SPC/TZASC 设置。v2 UART 输出是 Secure EL3，不是 P4 shim 的 Non-secure EL1 实测。故 UART0 NS permission、DRAM attribution、DMA NS policy 仍 blocked。
+- 详细证据与边界见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)；无新实机操作。
+
 
 ## 2026-12-08 snapshot-halt 实机测试授权已取得
 
@@ -64,7 +74,7 @@ Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monito
 
 ## 2026-12-08 P1 memory-owner 第 4 部分最新结论
 
-副核/secure-world/DMA/其他 bus master 静态审计已完成，详见 [P1 memory-owner breakdown 第 4 部分](h700-p1-memory-owner-breakdown-20261208.md)。direct-SPL 不启动 CPU1–CPU3，但其 live reset/power/parking 仍 UNKNOWN；目标态为 Non-secure AArch32 EL1，但 direct-SPL 的 DRAM TrustZone attribution 未证明；当前 MMC 仅允许 PIO，DMA 保持 disabled；IOMMU、display/VE/其他 master 的 idle/outstanding transaction 状态 UNKNOWN。实机 `/dev/sunxi_soc_info` ioctl 0x00 返回 `SUNXI_SECURE_ATTR=0`（errno=0），仅表示驱动报告未启用 Secure Boot，不证明 SPC/CCU/R_PRCM、DRAM attribution 或其他 master 权限。**不批准 DRAM owner，不开放单核 allocator，不改变任何硬件安全门。** P1 第 5 部分冲突审计与第 6 部分 boot-package / stock DTB 来源交叉取证已完成；P1 仍 blocked。当前转向 safe snapshot-halt test-TF image packaging 与 preflight，不再重复 monitor/DTB 通用扫描。
+副核/secure-world/DMA/其他 bus master 静态审计已完成，详见 [P1 memory-owner breakdown 第 4 部分](h700-p1-memory-owner-breakdown-20261208.md)。direct-SPL 不启动 CPU1–CPU3；H616 reference + candidate no-release path 预期 held-reset，但 H700 等价性/live status 未确认；目标态为 Non-secure AArch32 EL1，但 direct-SPL 的 DRAM TrustZone attribution 未证明；当前 MMC 仅允许 PIO，DMA 保持 disabled；IOMMU、display/VE/其他 master 的 idle/outstanding transaction 状态 UNKNOWN。实机 `/dev/sunxi_soc_info` ioctl 0x00 返回 `SUNXI_SECURE_ATTR=0`（errno=0），仅表示驱动报告未启用 Secure Boot，不证明 SPC/CCU/R_PRCM、DRAM attribution 或其他 master 权限。**不批准 DRAM owner，不开放单核 allocator，不改变任何硬件安全门。** P1 第 5 部分冲突审计与第 6 部分 boot-package / stock DTB 来源交叉取证已完成；P1 仍 blocked。当前转向 safe snapshot-halt test-TF image packaging 与 preflight，不再重复 monitor/DTB 通用扫描。
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
@@ -95,7 +105,7 @@ Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monito
 - **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
 - **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
 - **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
-- **A-risk：** direct-SPL final ELF 在当前 config 中没有启用 secondary multi-entry/spin-table/PSCI/SMP-kick 路径，RMR hook 只写选定的 primary RVBAR；这不证明 CPU1–CPU3 已复位、掉电或 parked。可信 pre-BL33 CPUCFG/reset/RVBAR live state 仍需只读观测；本轮没有读寄存器。
+- **A-risk（2026-12-09 refined）：** H616 manual 默认 CPU[3:1] reset asserted；candidate ELF 只写 CPU0 RVBAR，`smp_kick_all_cpus` 为 `ret`，未发现 secondary release path，因此 CPU1–CPU3 预期 held-reset。H700 与 H616 reset default 等价性及 live CPUCFG status 尚未确认；若匹配 H700 TRM 可证明，则不要求额外设备读取。
 - **A-risk：** pre-BL33 快照诊断已编入独立 host-only SPL variant（默认生产构建不启用）：EL3 MRS 读取 `SCTLR_EL1`、`TTBR0/1_EL1`、`TCR_EL1`、`MAIR_EL1`，经既有 SPL console `%016lx` 输出。H700 direct SPL build audit #146 / run `48002576832` 的诊断 ELF/raw/map/`.su` 审计为 `checked`，artifact `16141554968`；诊断 raw `49,152 B`、SHA `6777146ea550196529a2e3897541805c4b070987876863df3c8f2404a44e2ec3`，ELF SHA `1eeeff0c19f01bdabbccccb5679afab3de3e779b6b0ad71067af504668db7c7d`，logical end offset `0xb350`、tail `3,248 B`；快照调用 PC `0x23dc4` 在 direct handoff PC `0x23df4` 之前。默认生产 raw SHA 仍精确匹配 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`。真实 ELF 证明 SPL `CYCLIC` 已启用，`baseos_early_mmc → mmc_init → cyclic_register` 将 `mmc_cyclic_cd_poll` 注册；NS16550 `putc` 在字节 `0x0a` 时才调用 `schedule()`。此前 CRLF logger 会触发该路径；已修正为 **CR-only（无 LF）**，audit 确认 `snapshot_output_contains_lf=false`、`ns16550_schedule_is_lf_gated=true`、`cyclic_callback_avoided_by_snapshot_logger=true`、`snapshot_logger_console_path_fully_accounted=true`。 最终 path-filter 复核 H700 direct SPL build audit #147 / run `48002595162` success，artifact `16141612370` 的诊断 JSON 再次复现相同 hashes 与所有 no-LF/cyclic flags。因此 logger 本身的串口回调路径已闭合，不再把 MMC cyclic callback 计入这 608 B 帧合计。已知命名帧：`board_init_f=32`、`baseos_early_mmc=64`、`baseos_vendor_handoff=112`、logger `=0`、`printf=176`、`_vprintf=144`、`putc=0`、`serial_putc=32`、`get_current=16`、`_serial_putc=32`、`ns16550_putc=0`，合计 `608 B`；与 consumed Boot0 trampoline 的静态地址间隔为 `2,172 B`。这不是正式 stack budget：全局 early-stack 最大路径、其它潜在回调路径和 silicon high-water 仍未证明。诊断 ELF 没有刷卡、启动或执行；没有读取设备寄存器，入口真实值仍 unknown。#145 / run `48002486863` 与 #146 / run `48002576832` 均复现 no-LF 路径检查；#144 因 workflow 尚未传 `--config` 而失败，修正后通过。
 - **A-risk：** generation identity 两值仍不同，但根因已解释为 raw/non-raw mode mismatch；MMC source 仍是 candidate，设备 Build ID 归属未证明。
 
