@@ -657,7 +657,12 @@ if __name__ == "__main__":
                     out_dir.parent / "configure.log",
                     out_dir / "build.log",
                     out_dir / "configure.log"):
-                for line in (hits or lines)[-8:]:
+            if log.exists():
+                log_lines = log.read_text(errors="replace").splitlines()
+                hits = [line for line in log_lines
+                        if "error" in line.lower()
+                        or "undefined" in line.lower()]
+                for line in (hits or log_lines)[-8:]:
                     print("::error::" + line)
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
         built = (out_dir / "u-boot-2026.10/arch/arm/mach-sunxi"
@@ -667,13 +672,14 @@ if __name__ == "__main__":
                     built.read_text(errors="replace").splitlines()[24:40], 25):
                 print("::error::SRC%d: %s" % (number, line))
         if summary:
-            log = out_dir.parent / "build.log"
+            log = out_dir / "build.log"
             tail = (log.read_text(errors="replace").splitlines()[-40:]
                     if log.exists() else ["build.log missing"])
+            fence = chr(96) * 3
             with open(summary, "a", encoding="utf-8") as handle:
-                handle.write("### build log tail\n```\n")
+                handle.write("### build log tail\n%s\n" % fence)
                 handle.write("\n".join(tail))
-                handle.write("\n```\n")
+                handle.write("\n%s\n" % fence)
         for line in lines[-12:]:
             print("::error::" + line)
         print("::error::direct SPL build failed: %s" % exc)
