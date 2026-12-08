@@ -180,6 +180,135 @@ def check_bl33_runtime_layout(stage, errors):
             or layout.get("permissions") == "unknown")
 
 
+
+def check_bl33_p4_shim_layout(stage, errors):
+    """Validate the exact BL33 shim linked into the active direct-SPL TOC item."""
+    layout = stage.get("p4_shim_layout")
+    if not isinstance(layout, dict):
+        errors.append("bl33-slot: p4_shim_layout is required for the active TOC image")
+        return False
+
+    def number(obj, field, label):
+        if field not in obj:
+            errors.append("%s: missing %s" % (label, field))
+            return None
+        try:
+            return to_int(obj[field], label + "." + field)
+        except ValueError as exc:
+            errors.append(str(exc))
+            return None
+
+    def digest(obj, label):
+        value = obj.get("sha256")
+        if (not isinstance(value, str) or len(value) != 64
+                or any(char not in "0123456789abcdefABCDEF" for char in value)):
+            errors.append("%s: missing or invalid SHA-256" % label)
+
+    if layout.get("profile") != "p4-bl33-shim":
+        errors.append("bl33-slot: p4_shim_layout profile must be p4-bl33-shim")
+    artifact = layout.get("artifact")
+    if not isinstance(artifact, dict):
+        errors.append("bl33-slot: P4 shim artifact provenance is missing")
+        return False
+    for field in ("run_id", "artifact_id"):
+        if not isinstance(artifact.get(field), int) or artifact[field] <= 0:
+            errors.append("bl33-slot: P4 artifact %s is invalid" % field)
+    for field in ("linkslot_commit", "upstream_linkslot_commit"):
+        value = artifact.get(field)
+        if not isinstance(value, str) or len(value) != 40:
+            errors.append("bl33-slot: P4 artifact %s is not a full commit" % field)
+    if artifact.get("sha256sums_verified") is not True:
+        errors.append("bl33-slot: P4 shim SHA256SUMS must be verified")
+    for field in ("raw", "unpadded_raw", "elf", "map"):
+        item = artifact.get(field)
+        if not isinstance(item, dict):
+            errors.append("bl33-slot: P4 artifact %s metadata is missing" % field)
+            continue
+        if not isinstance(item.get("bytes"), int) or item["bytes"] <= 0:
+            errors.append("bl33-slot: P4 artifact %s byte count is invalid" % field)
+        digest(item, "bl33-slot P4 artifact " + field)
+
+    base = to_int(stage["base"], "bl33-slot.base")
+    slot_bytes = to_int(stage["bytes"], "bl33-slot.bytes")
+    layout_base = number(layout, "base", "bl33-slot.p4_shim_layout")
+    slot_size = number(layout, "slot_bytes", "bl33-slot.p4_shim_layout")
+    slot_end = number(layout, "slot_end", "bl33-slot.p4_shim_layout")
+    entry = number(layout, "entry", "bl33-slot.p4_shim_layout")
+    raw_end = number(layout, "raw_end", "bl33-slot.p4_shim_layout")
+    end = number(layout, "end", "bl33-slot.p4_shim_layout")
+    headroom = number(layout, "headroom", "bl33-slot.p4_shim_layout")
+    raw = artifact.get("raw") or {}
+    unpadded = artifact.get("unpadded_raw") or {}
+    raw_bytes = raw.get("bytes")
+    unpadded_bytes = unpadded.get("bytes")
+    if layout_base is not None and layout_base != base:
+        errors.append("bl33-slot: P4 runtime base differs from stage base")
+    if slot_size is not None and slot_size != slot_bytes:
+        errors.append("bl33-slot: P4 runtime slot size differs from stage size")
+    expected_slot_end = base + slot_bytes
+    if slot_end is not None and slot_end != expected_slot_end:
+        errors.append("bl33-slot: P4 slot_end does not match base + bytes")
+    if entry is not None and entry != base:
+        errors.append("bl33-slot: P4 shim entry must equal slot base")
+    if raw_bytes != slot_bytes:
+        errors.append("bl33-slot: P4 padded raw must occupy exactly the 32 KiB slot")
+    if (raw_end is not None and isinstance(unpadded_bytes, int)
+            and raw_end != base + unpadded_bytes):
+        errors.append("bl33-slot: P4 raw_end does not match unpadded ELF load image")
+
+    bss = layout.get("bss") or {}
+    bss_base = number(bss, "base", "bl33-slot.p4.bss")
+    bss_bytes = number(bss, "bytes", "bl33-slot.p4.bss")
+    section_base = number(bss, "section_base", "bl33-slot.p4.bss")
+    section_bytes = number(bss, "section_bytes", "bl33-slot.p4.bss")
+    stack = layout.get("stack") or {}
+    stack_base = number(stack, "base", "bl33-slot.p4.stack")
+    stack_bytes = number(stack, "bytes", "bl33-slot.p4.stack")
+    stack_top = number(stack, "top", "bl33-slot.p4.stack")
+    if None not in (raw_end, bss_base) and bss_base != raw_end:
+        errors.append("bl33-slot: P4 BSS clear range must begin at raw_end")
+    if None not in (section_base, section_bytes, bss_base, bss_bytes):
+        if section_base < bss_base or section_base - bss_base > 7:
+            errors.append("bl33-slot: P4 BSS section alignment gap is invalid")
+        if section_base + section_bytes != bss_base + bss_bytes:
+            errors.append("bl33-slot: P4 BSS section does not match clear-range end")
+    if None not in (bss_base, bss_bytes, stack_base) and bss_base + bss_bytes != stack_base:
+        errors.append("bl33-slot: P4 stack must begin at the BSS clear-range end")
+    if None not in (stack_base, stack_bytes, stack_top, end):
+        if stack_base + stack_bytes != stack_top or stack_top != end:
+            errors.append("bl33-slot: P4 stack extent/top does not match _end")
+    if end is not None and end > expected_slot_end:
+        errors.append("bl33-slot: P4 shim _end exceeds the 32 KiB slot")
+    if None not in (headroom, end) and headroom != expected_slot_end - end:
+        errors.append("bl33-slot: P4 declared headroom is incorrect")
+
+    vectors = layout.get("vectors") or {}
+    vector_base = number(vectors, "base", "bl33-slot.p4.vectors")
+    vector_bytes = number(vectors, "bytes", "bl33-slot.p4.vectors")
+    header = layout.get("header_window") or {}
+    header_base = number(header, "base", "bl33-slot.p4.header_window")
+    header_bytes = number(header, "bytes", "bl33-slot.p4.header_window")
+    if header.get("zero_in_file") is not True:
+        errors.append("bl33-slot: P4 vendor header window must remain zero in the image")
+    if None not in (header_base, header_bytes, vector_base):
+        if header_base != base + 4 or header_base + header_bytes != vector_base:
+            errors.append("bl33-slot: P4 vendor header window does not end at vectors")
+    if None not in (vector_base, vector_bytes, raw_end):
+        if vector_base != base + 0x1000 or vector_base + vector_bytes > raw_end:
+            errors.append("bl33-slot: P4 vector table is outside the raw image")
+
+    for field in ("cacheability", "permissions"):
+        allowed = CACHEABILITY if field == "cacheability" else PERMISSIONS
+        if layout.get(field) not in allowed:
+            errors.append("bl33-slot: P4 runtime %s is invalid" % field)
+    if layout.get("owner_approved") is not False:
+        errors.append("bl33-slot: P4 owner_approved must stay false")
+    if layout.get("silicon_qualified") is not False:
+        errors.append("bl33-slot: P4 silicon_qualified must stay false")
+    return (layout.get("cacheability") == "unknown"
+            or layout.get("permissions") == "unknown")
+
+
 def check(manifest):
     errors = []
     unknown = False
@@ -232,6 +361,8 @@ def check(manifest):
             if "runtime_layout" not in stage:
                 errors.append("bl33-slot: runtime_layout evidence is required")
             elif check_bl33_runtime_layout(stage, errors):
+                unknown = True
+            if check_bl33_p4_shim_layout(stage, errors):
                 unknown = True
 
         reuse_fields = ("reuse_group", "phase", "reuse_evidence")
