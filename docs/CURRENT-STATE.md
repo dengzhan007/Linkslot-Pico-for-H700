@@ -2,9 +2,10 @@
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
-**最新代码基线：** `68fa64b07d1506c77df6ac8627cd23d9266347b7`（T8 stage-map v7：SPL early/relocated GD、malloc ranges 与 phase reuse）
+**最新代码基线：** `65252e93563577a2706b84fb4a2cba3386191d59`（T8 direct-SPL CPU startup ELF audit integration；RVBAR selector classifier 在 `f8002bae` 双平台验证）
 **已完成定向 CI：** H700 P3 boot contract #44 / run `47989330254` @ `68fa64b0` success（stage-map v7 + runtime-range overlap/phase-reuse mutations）；H700 direct SPL build audit #122 / run `47989330259` @ `68fa64b0` success；H700 payload binding #33 / run `47989330272` @ `68fa64b0` success。 新增 H700 direct SPL build audit [#125 / run `47990149265`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47990149265) @ `65252e93` success，CPU startup ELF checker `verdict=checked`、`errors=[]`，artifact `16136422188`；H700 boot audit tools [#2721 / run `47989956368`](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47989956368) @ `f8002bae` success，RVBAR selector classifier 的 256 值用例在 Linux/Windows 均通过。P4 production-LTO stack analyzer 已在 #120 / run `47986510065` success；#118/#119 曾因把 LTO 内联的 `fat_mount_partition` / `try_vbr` 当独立符号而 fail，#120 修正并加入 PIO recovery path 后通过。T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success。
 **T8 P4 shim stack 静态路径已建立（非硅片高水位）：** #120 artifact `16135526398` 的 production LTO ELF enumerates 最大路径 3,140 B（root FAT open/directory read 与 PIO error recovery），对 8,960 B（`0x2300`）stack reserve 余 5,820 B；payload header/partial-sector path 2,116 B。另有 119 条 no-LTO per-function `.su` 记录，最大单函数 1,104 B。该工具明确 `global_max_proven=false`、`silicon_high_water_proven=false`；不缩小 stack。详见 [P4 shim stack usage](h700-p4-shim-stack-usage-20261208.md)。
+**T8 补充收敛：** run #125 final ELF CFG 将 TOC package 的 SPL-side 最后软件读取定位在 direct ERET 前；SPL 不清零、不释放、不重新分配该 buffer，物理 owner/其他访问者仍 unknown。direct-SPL CPU startup audit 在所审 config/ELF 范围内未发现 multi-entry、spin-table、PSCI server 或 SMP kick 启动路径，RMR hook 只写一个选定的 primary RVBAR；CPU1–CPU3 live reset/power/parking 状态仍 unknown，未做设备寄存器读取。详见 [T8 memory audit](h700-t8-memory-ownership-20261207.md) 与 [CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)。
 **T9 已闭合（host/ELF 范围）：** `0x6cc4b53f` 不是错误常量，而是 `0x78a9522d` 经 FNV prime `16777619` 的模 2^32 乘法逆元变换所得 preimage。GCC `forwprop3` 将 `(x * prime) != FNV` 等价变换为 `x != preimage`；run `47980006285` 的 object 与最终 SPL ELF 均比较该 preimage，回乘结果精确还原 package FNV。Builder 与 manifest checker 已同时验证 object、最终 ELF、源算法和 modular roundtrip；manifest recompute success。该结论不授予设备启动/部署资格。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
@@ -20,7 +21,7 @@
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T10 已确认 deployed `raw_capsule=True`、Linkslot rebuild `raw_capsule=False` 的模式差异；policy 多 2 个键、输入多 13 个源文件。Generation marker 保持不同，无重生成/部署。
 - **P5 MMC source：** 已确认 candidate `lineage-on-allwinner/android_kernel_allwinner_4.9` commit `c326b869` 的 `sunxi-mmc.h:45` 有逐字匹配版本串；GitHub Build ID 搜索 0 hits，且相同字符串出现在其他 Allwinner 设备日志。仍是 `candidate`，未与设备 Build ID 匹配；DMA disabled。
-- **P6 CI：** P3 boot contract #44 / run `47989330254`、direct SPL build audit #122 / run `47989330259`、payload binding #33 / run `47989330272` 均在 stage-map v7 commit `68fa64b0` success；#122 的 SPL config/ELF 固定了 runtime stack/malloc 地址并通过 direct SPL ELF audit。P4 stack-path analyzer #120 / run `47986510065` 与 boot audit tools #2718 / run `47988861669` success；T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success。active P4 shim `_end`、BSS、stack 与 120 B headroom 已由 map + ELF 记录并纳入 checker；生产 LTO ELF 已枚举 3,140 B 最大已知路径、保留 5,820 B 静态 reserve margin，但全局最大调用链与硅片 stack high-water 仍 unknown，物理 owner 仍 unknown。
+- **P6 CI：** P3 boot contract #44 / run `47989330254`、direct SPL build audit #122 / run `47989330259`、payload binding #33 / run `47989330272` 均在 stage-map v7 commit `68fa64b0` success；#122 的 SPL config/ELF 固定了 runtime stack/malloc 地址。direct SPL build audit #125 / run `47990149265` @ `65252e93` success，CPU startup ELF checker verdict `checked`、errors empty；boot audit tools #2721 / run `47989956368` @ `f8002bae` success，RVBAR low8 classifier 256 cases 在 Linux/Windows 通过。P4 stack-path analyzer #120 / run `47986510065` 与 boot audit tools #2718 / run `47988861669` success；T9 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success。active P4 shim `_end`、BSS、stack 与 120 B headroom 已由 map + ELF 记录并纳入 checker；生产 LTO ELF 已枚举 3,140 B 最大已知路径、保留 5,820 B 静态 reserve margin，但全局最大调用链与硅片 stack high-water 仍 unknown，物理 owner 仍 unknown。
 
 **仍未闭合的 A-blockers / A-risk**
 
@@ -28,6 +29,7 @@
 - **A-blocker：** 2 MiB staging window 无法满足 4 MiB payload 目标；连续窗口或安全分块方案未设计。
 - **A-blocker：** 真实启动链恢复、重复冷启动与 stock fallback 没有新的硅片证据；不得把 host recovery 序列测试当成持久化证明。
 - **A-risk：** MMC FIFO 水位、timeout tick 单位和错误清理硬件语义未实测；仅在明确停止条件下处理。
+- **A-risk：** direct-SPL final ELF 在当前 config 中没有启用 secondary multi-entry/spin-table/PSCI/SMP-kick 路径，RMR hook 只写选定的 primary RVBAR；这不证明 CPU1–CPU3 已复位、掉电或 parked。可信 pre-BL33 CPUCFG/reset/RVBAR live state 仍需只读观测；本轮没有读寄存器。
 - **A-risk：** generation identity 两值仍不同，但根因已解释为 raw/non-raw mode mismatch；MMC source 仍是 candidate，设备 Build ID 归属未证明。
 
 **安全门（不变）**
