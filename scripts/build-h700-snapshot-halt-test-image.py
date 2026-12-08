@@ -59,17 +59,13 @@ def parse_config(text: str, key: str) -> int:
     return int(values[0], 0)
 
 
-def validate_spl_inputs(raw: bytes, spl_elf: bytes, spl_map: bytes,
-                        audit: dict, diagnostic: dict, production: dict,
+def validate_spl_inputs(raw: bytes, spl_elf: bytes, audit: dict,
+                        diagnostic: dict, production: dict,
                         config_text: str, source_primary: bytes) -> dict:
     if len(raw) != RAW_SPL_BYTES:
         raise ValueError(f"diagnostic SPL must be {RAW_SPL_BYTES} bytes")
     if not egon_valid(raw, RAW_SPL_BYTES):
         raise ValueError("diagnostic SPL raw eGON header/checksum is invalid")
-    if audit.get("elf_sha256") != sha_bytes(spl_elf):
-        raise ValueError("snapshot audit ELF SHA-256 does not match ELF input")
-    if audit.get("map_sha256") != sha_bytes(spl_map):
-        raise ValueError("snapshot audit map SHA-256 does not match map input")
     if audit.get("verdict") != "checked":
         raise ValueError("snapshot audit verdict is not checked")
     required_true = (
@@ -89,8 +85,14 @@ def validate_spl_inputs(raw: bytes, spl_elf: bytes, spl_map: bytes,
             raise ValueError(f"snapshot audit {key} is not false")
     if audit.get("direct_handoff_call_pc") is not None:
         raise ValueError("halt diagnostic unexpectedly has a direct-handoff PC")
-    if audit.get("raw_sha256") != sha_bytes(raw):
-        raise ValueError("snapshot audit raw SHA-256 does not match SPL input")
+    if audit.get("diagnostic_raw_bytes") != len(raw):
+        raise ValueError("snapshot audit diagnostic raw length does not match SPL input")
+    if audit.get("diagnostic_raw_sha256") != sha_bytes(raw):
+        raise ValueError("snapshot audit diagnostic raw SHA-256 does not match SPL input")
+    if audit.get("diagnostic_elf_sha256") != sha_bytes(spl_elf):
+        raise ValueError("snapshot audit diagnostic ELF SHA-256 does not match ELF input")
+    if diagnostic.get("elf", {}).get("sha256") != sha_bytes(spl_elf):
+        raise ValueError("diagnostic build-inputs ELF SHA-256 does not match ELF input")
     if diagnostic.get("diagnostic_mode") != "halt-before-toc-read":
         raise ValueError("diagnostic build-inputs mode is not halt-before-toc-read")
     verification = diagnostic.get("verification", {})
@@ -134,7 +136,6 @@ def validate_spl_inputs(raw: bytes, spl_elf: bytes, spl_map: bytes,
     return {
         "raw_sha256": sha_bytes(raw),
         "elf_sha256": sha_bytes(spl_elf),
-        "map_sha256": sha_bytes(spl_map),
         "embedded_boot0_sha256": embedded_boot0_sha,
         "package_sha256": diagnostic_package,
         "production_toc_fnv_match": True,
@@ -222,7 +223,6 @@ def build(args: argparse.Namespace) -> dict:
         (args.source_disk, "source image"),
         (args.spl_raw, "diagnostic SPL raw"),
         (args.spl_elf, "diagnostic SPL ELF"),
-        (args.spl_map, "diagnostic SPL map"),
         (args.spl_audit, "snapshot audit"),
         (args.spl_build_inputs, "diagnostic build-inputs"),
         (args.production_build_inputs, "production build-inputs"),
@@ -242,13 +242,12 @@ def build(args: argparse.Namespace) -> dict:
         args.source_disk, PRIMARY_LBA * SECTOR, PRIMARY_BYTES)
     raw = args.spl_raw.read_bytes()
     spl_elf = args.spl_elf.read_bytes()
-    spl_map = args.spl_map.read_bytes()
     audit = json.loads(args.spl_audit.read_text(encoding="utf-8"))
     diagnostic = json.loads(args.spl_build_inputs.read_text(encoding="utf-8"))
     production = json.loads(args.production_build_inputs.read_text(encoding="utf-8"))
     config_text = args.spl_config.read_text(encoding="utf-8")
     input_report = validate_spl_inputs(
-        raw, spl_elf, spl_map, audit, diagnostic, production, config_text, source_primary)
+        raw, spl_elf, audit, diagnostic, production, config_text, source_primary)
 
     # The SPL's native raw header describes 48 KiB. The BootROM primary slot is
     # 128 KiB in this pinned image generation; pad and re-seal that same eGON
@@ -325,7 +324,6 @@ def main() -> int:
     parser.add_argument("--source-disk", type=pathlib.Path, required=True)
     parser.add_argument("--spl-raw", type=pathlib.Path, required=True)
     parser.add_argument("--spl-elf", type=pathlib.Path, required=True)
-    parser.add_argument("--spl-map", type=pathlib.Path, required=True)
     parser.add_argument("--spl-audit", type=pathlib.Path, required=True)
     parser.add_argument("--spl-build-inputs", type=pathlib.Path, required=True)
     parser.add_argument("--production-build-inputs", type=pathlib.Path, required=True)
