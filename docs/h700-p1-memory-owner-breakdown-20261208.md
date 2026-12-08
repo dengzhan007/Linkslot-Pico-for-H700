@@ -74,7 +74,7 @@
 - `config/h700-stage-map.json` schema v7，blob SHA `fe1a1caa371d8ec4996d5466ed92b2888246e866`。
 - [T8 memory ownership audit](h700-t8-memory-ownership-20261207.md)：TOC1 item offsets/length、Boot0/SPL2 阶段复用、P4 shim 内部 footprint、SPL early/relocated runtime ranges。
 - [direct-SPL entry cache audit](h700-direct-spl-entry-cache-state-audit-20261208.md)：EL3 handoff 未建立 EL1 MMU/cache contract；P4 首笔 UART MMIO 先于 SCTLR M/C 清除。
-- [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)：当前 SPL build 未发现启用的副核启动路径，但 CPU1–CPU3 live reset/power/parking 仍 unknown。
+- [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)：候选 SPL 未发现副核启动路径；H616 manual 默认 CPU[3:1] held-reset，候选只设置 CPU0 RVBAR 且 `smp_kick_all_cpus=ret`，因此预期仍 held-reset。H700 与 H616 reset default 的等价性、live status 尚未确认。
 
 本部分完成的是**区间归类、软件访问阶段和已知顺序复用**，不是排他 owner 证明。不得将 actor（例如 SPL writer）等同于 physical owner；不得由“软件最后一次读取”推导缓冲区已释放。
 
@@ -152,12 +152,12 @@ DMA                         = disabled
 
 ## 第 4 部分结论：副核、secure-world、DMA 与其他 bus master（静态证据审计）
 
-### 1. CPU1–CPU3：当前 SPL 不启动，不等于硅片已停机
+### 1. CPU1–CPU3：H616 reset default + candidate no-release path
 
 - 复用 [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)：最终 SPL config/ELF 未启用 MULTIENTRY、SPIN_TABLE、PSCI、SET_SMPEN，lowlevel_init 为弱 no-op，smp_kick_all_cpus 为 ret stub，未发现 SPL 主动启动副核的路径。
-- 匹配的 RG34XX Boot0/BL31 静态审计给出更强但仍不充分的线索：Boot0 CPU reset helper 的部分副核复位操作受未捕获的 bit 29 / selector 条件影响；CPU1 未被该 helper 调用。H616-family reset/RVBAR 语义尚未由 RG34XX live readback 证明，不能把该分析写成 CPU1–CPU3 已保持 reset 的事实。
+- 旧 RG34XX Boot0/BL31 CPU reset helper 的 bit 29 / selector 分析属于 deployed outer Boot0/BL31 路径，不是当前 direct-SPL 候选的执行证据。当前候选的独立证据是 H616 manual reset default 与本候选 ELF no-release path；两条路径不得混用。
 - 现有 Linux inventory 显示正常 Linux 会将 CPU0–CPU3 全部 online；这只证明设备支持四核运行，不代表 BL33 handoff 当刻的状态。
-- **判定：** CPU1–CPU3 在 SPL/BL33/payload 生命周期内是否 powered-off、held-reset、parked、executing 或可访问 DRAM，仍为 UNKNOWN。不得启用单核 allocator / scheduler 并发假设，也不得从 Linkslot 未启动副核推导副核无访问。
+- **判定：** 对 H616-equivalent silicon，CPU1–CPU3 在 candidate SPL/BL33/payload 生命周期内**预期 held-reset**：manual 默认 CPU[3:1] reset asserted，candidate 无 C0_RST_CTRL/RVBAR1–3 写入，`smp_kick_all_cpus` 为 ret。由于目前只有 H616 manual、尚无 H700-specific reset spec/live C0_RST_CTRL readback，machine-readable stage map 仍保留 unknown，不把预期提升为硬件事实。未确认前不启用多核 allocator/scheduler 并发假设。
 
 ### 2. Secure world / TrustZone：入口状态可描述，DRAM 防护不可证明
 
@@ -220,7 +220,7 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 | 活动区间 / 阶段 | TOC package、32 KiB BL33 slot、2 MiB second-stage；loader-write 与 payload-execution 顺序分相 | 物理排他 owner / 完整 lifetime | 不批准 |
 | 软件 actor / 生命周期 | SPL 最后软件读取、shim 运行区、loader copy→CRC→jump、payload 条件式 MEM_READ | ERET 后残留引用、异常/返回路径与外部访问者 | 不批准 |
 | MMU / cache / permission | direct-SPL ERET 指令、shim 首笔 UART 顺序、loader cache maintenance 缺口 | 实际 SCTLR/TTBR/TCR/MAIR、页表、memory type、dirty line、权限与 coherency | 不批准 |
-| CPU / secure-world / bus master | SPL 不启动副核；目标态 NS A32 EL1；当前 MMC DMA 未启用 | CPU1–CPU3 实际状态、DRAM TrustZone attribution、IOMMU 与其他 master quiescence | 不批准 |
+| CPU / secure-world / bus master | H616 reference + candidate ELF no-release path 预期 CPU1–CPU3 held-reset；目标态 NS A32 EL1；当前 MMC DMA 未启用 | H700 reset-default equivalence、DRAM TrustZone attribution、IOMMU 与其他 master quiescence | 不批准 |
 
 没有发现能把“控制流交接”提升为“物理内存释放”的证据，也没有发现能证明三个活动区间具备排他 owner 的完整来源链。各部分结论之间没有可用于批准内存的矛盾；主要缺口是运行期硬件状态没有被观察或资格化。
 
