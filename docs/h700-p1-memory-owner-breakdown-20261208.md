@@ -141,3 +141,49 @@ DMA                         = disabled
 - [ ] 定义 loader→payload 的数据/指令 cache coherency 顺序并由目标架构实现验证。
 
 本部分完成的是**静态属性缺口审计**，不是属性契约批准；不得仅为“清除 M/C”添加未经证明的 cache 指令，也不得在未知入口状态下新增 UART/MMIO 探测。
+
+## 第 4 部分结论：副核、secure-world、DMA 与其他 bus master（静态证据审计）
+
+### 1. CPU1–CPU3：当前 SPL 不启动，不等于硅片已停机
+
+- 复用 [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)：最终 SPL config/ELF 未启用 MULTIENTRY、SPIN_TABLE、PSCI、SET_SMPEN，lowlevel_init 为弱 no-op，smp_kick_all_cpus 为 ret stub，未发现 SPL 主动启动副核的路径。
+- 匹配的 RG34XX Boot0/BL31 静态审计给出更强但仍不充分的线索：Boot0 CPU reset helper 的部分副核复位操作受未捕获的 bit 29 / selector 条件影响；CPU1 未被该 helper 调用。H616-family reset/RVBAR 语义尚未由 RG34XX live readback 证明，不能把该分析写成 CPU1–CPU3 已保持 reset 的事实。
+- 现有 Linux inventory 显示正常 Linux 会将 CPU0–CPU3 全部 online；这只证明设备支持四核运行，不代表 BL33 handoff 当刻的状态。
+- **判定：** CPU1–CPU3 在 SPL/BL33/payload 生命周期内是否 powered-off、held-reset、parked、executing 或可访问 DRAM，仍为 UNKNOWN。不得启用单核 allocator / scheduler 并发假设，也不得从 Linkslot 未启动副核推导副核无访问。
+
+### 2. Secure world / TrustZone：入口状态可描述，DRAM 防护不可证明
+
+- baseos_direct_handoff() 调用 EL3 stub，目标状态为 Non-secure AArch32 EL1/SVC；这是执行态转换证据，不是 DRAM owner 证明。
+- 当前 direct-SPL handoff 源码没有配置/审计 TZASC、TZPC、SPC、DRAM security region 或各 master 的 secure attribution；也没有 live register snapshot。不能确认三个活动 DRAM 区间对 Secure/Non-secure master 的访问权限。
+- 仓库另有匹配 RG34XX vendor BL31 的 PSCI/PIO/CCU 静态审计，其中可见 pre-BL33 peripheral-security setup 候选（包括 DMA security mask 0x03002020 的写入路径）。该路径属于 vendor-BL31 handoff profile，不是当前 direct-SPL handoff 的执行路径；静态指令/回调存在也不证明 cold boot 必然执行、寄存器最终值或 DRAM 防火墙设置。
+- **判定：** direct-SPL 的 Non-secure 目标态已知；secure-world 是否继续并行执行、DRAM security attribution、TZASC/TZPC/SPC 配置及其他 master 的访问权限均 UNKNOWN。不得将 vendor-BL31 的 peripheral setup 移植或套用到 direct-SPL 作为已生效配置。
+
+### 3. DMA / IOMMU / display / VE / 其他 bus master
+
+- 当前 Linkslot MMC 数据路径的允许实现是 PIO；T1 source audit 未发现 sunxi_mmc_send_cmd_common() 的 IDMAC 访问。h700_mmc_dma_guard 和 IDMAC descriptor builder 是未来 DMA 接入前的策略/契约与 host tests，不是 DMA driver，也没有启动控制器的调用路径；DMA 保持 disabled。
+- DMA descriptor contract 明确记录 IOMMU / master 归属未取证，H700 silicon DMA 实测未做；在来源、目标窗口 owner、cache sequencing 与性能门槛闭合前，PIO 是唯一允许路径。
+- 当前代码树中的 display refresh policy 是策略层，不等于 display engine / scanout 已启动或关闭。当前直接 handoff 源码未建立对 DE/VE/display/USB/crypto/其他 bus master 的完整复位、时钟门控、DMA channel 或 DRAM transaction inventory。
+- **判定：** 项目当前 Linkslot MMC DMA 不会由已审计路径启动；但这不证明 Boot0/ROM/secure firmware 或 SoC 其他 master 没有 outstanding transaction，也不证明 display/VE 等硬件单元处于 reset/idle。IOMMU 存在性、配置、stream ID/master 映射及活动状态均 UNKNOWN。
+
+### 4. 对 P1 三个活动 DRAM 区间的影响
+
+| Actor 类别 | 当前证据 | 对 TOC、BL33、second-stage 三个活动区间的结论 |
+|---|---|---|
+| CPU0 / SPL / BL33 / payload | 已有 source/ELF actor inventory | 已知软件访问路径已记录；cache/permission/lifetime 仍 blocked |
+| CPU1–CPU3 | SPL 不启动；Boot0 reset 线索条件性；无 live readback | 可能无访问，但不能证明；UNKNOWN |
+| Secure-world / EL3 firmware | direct handoff 目标 NS EL1；security register 未采样 | DRAM attribution / outstanding access UNKNOWN |
+| MMC DMA / IDMAC | 当前允许路径 PIO；DMA driver 未启用 | 当前 Linkslot MMC DMA 不启动；其他 master 不由此排除 |
+| Display / VE / 其他 AXI master | 没有完整运行态与 reset/clock 证据 | UNKNOWN |
+| IOMMU / SMMU | 未确认实例、stream mapping 或启用状态 | UNKNOWN |
+
+### 第 4 部分验收
+
+- [x] 汇总 direct-SPL 副核启动 ELF 审计，并与 Boot0/BL31 条件性 reset 证据分开。
+- [x] 区分 Non-secure EL1 handoff 与 DRAM TrustZone attribution。
+- [x] 区分当前 PIO MMC 路径、DMA guard/descriptor 契约与真正启动 IDMAC 的路径。
+- [x] 将 display/VE/其他 bus master 与 IOMMU 证据缺口明确列为 UNKNOWN。
+- [ ] 通过匹配芯片手册/实际只读寄存器快照证明 CPU1–CPU3 reset/power/park 状态及跨核 DRAM 可达性。
+- [ ] 获取与 direct-SPL profile 对应的 TZASC/TZPC/SPC/security attribution 和 master 状态证据。
+- [ ] 证明 SoC DMA/display/VE/USB/其他 master 的 reset/idle、outstanding transaction 与 IOMMU/stream 配置。
+
+本部分完成的是**已有证据的归并与边界审计**，不是副核/secure-world/DMA 硬件静止证明。没有读取设备寄存器、写卡、启动镜像或执行 payload。第 5 部分将对前四部分做冲突审计并给出 gate 决议；在此之前不批准任何 DRAM 区间。
