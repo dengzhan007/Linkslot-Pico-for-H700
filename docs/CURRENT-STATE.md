@@ -2,7 +2,7 @@
 
 ## 路线状态澄清（2026-12-08）
 
-最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证及此前最小 LK 镜像构建/启动工作仍是有效的阶段性证据；`bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不代表此前测试失败。继续按“最小可诊断 LK → 完整运行时 → Linkslot 集成”推进。当前暂停的是扩大 payload/allocator/DMA 使用范围，直到 P1 内存所有权与 cache/MMU 属性安全门关闭。另：T113/H6 配置对 `dram_region_mbytes` 的注释/单位存在命名歧义，不能仅凭字段名把 0x50 换算成 80 MiB carveout；详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
+最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证及此前最小 LK 镜像构建/启动工作仍是有效的阶段性证据；`bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不代表此前测试失败。继续按“最小可诊断 LK → 完整运行时 → Linkslot 集成”推进。当前暂停的是扩大 payload/allocator/DMA 使用范围，直到 P1 内存所有权与 cache/MMU 属性安全门关闭。另：T113/H6 配置对 `dram_region_mbytes` 的注释/单位存在命名歧义，不能仅凭字段名把 0x50 换算成 80 MiB carveout；详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。 RG34XX monitor 内含 `SEC mem [n] addr/size` 日志格式串（source path `plat/sun50iw9p1/bl31_sunxi_setup.c`），但 H700 parser 源码和本机运行输出仍未取得；A733/sun60iw2 日志只验证格式，不可借用地址。
 
 ## P1 新增高优先级线索（2026-12-08）
 
