@@ -30,10 +30,10 @@ h700_shim_vectors:
 .global h700_shim_reset
 .type h700_shim_reset, %function
 h700_shim_reset:
-    /* Earliest possible marker: one character on the inherited UART0, before
-     * the stack exists. It only needs r0-r2, so it cannot fault on a bad SP.
-     * 'E' proves this image was entered at all, independently of everything
-     * that follows. */
+    /* Earliest marker: one character on inherited UART0, before SP setup.
+     * This UART read/write happens before SCTLR.M/C are cleared below, so it
+     * proves entry only if UART0 is accessible under the inherited EL1 address
+     * regime; it does not prove the MMU/cache state. */
     ldr     r1, =0x05000000
 1:
     ldr     r2, [r1, #0x07c]
@@ -43,10 +43,13 @@ h700_shim_reset:
     str     r0, [r1, #0x00]
 
     ldr     sp, =h700_shim_stack_top
-    /* BL31 leaves EL1 with the MMU on and a table that only covers RAM, so the
-     * first CCU/PIO access faults (confirmed on silicon: output stopped right
-     * after SHIM_SDC0_BASE). Turn translation and caches off and run on
-     * physical addresses, which is what every register access below assumes. */
+    /* The direct EL3 -> AArch32 handoff sets VBAR/SCR/SPSR/ELR but does not
+     * program SCTLR_EL1 or install translation tables. Initial MMU/cache state
+     * is inherited; do not assume it matches the former BL31 route. The 'E'
+     * marker above has already accessed UART0 under that inherited state.
+     * Clear SCTLR.M and SCTLR.C here before subsequent physical-address MMIO.
+     * This does not clean/invalidate caches or establish a memory permission
+     * map; those properties remain separate handoff requirements. */
     mrc     p15, 0, r0, c1, c0, 0
     bic     r0, r0, #0x00000005   /* SCTLR.M | SCTLR.C */
     mcr     p15, 0, r0, c1, c0, 0
