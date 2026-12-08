@@ -40,7 +40,7 @@ def parse_items(data):
         base = 64 + index * ITEM_BYTES
         if base + ITEM_BYTES > len(data):
             raise ValueError("item %d header is outside the package" % index)
-        name = data[base:base + NAME_BYTES].split(b"\\x00", 1)[0].decode(
+        name = data[base:base + NAME_BYTES].split(b"\x00", 1)[0].decode(
             "utf-8", "replace")
         offset, size = struct.unpack_from("<II", data, base + 64)
         if offset > len(data) or size > len(data) - offset:
@@ -115,7 +115,7 @@ def main(argv):
     data[item["offset"]:new_end] = raw
     cleared_tail_bytes = old_end - new_end
     if cleared_tail_bytes:
-        data[new_end:old_end] = b"\\x00" * cleared_tail_bytes
+        data[new_end:old_end] = b"\x00" * cleared_tail_bytes
     struct.pack_into("<I", data, item["base"] + 68, len(raw))
 
     new_checksum = None
@@ -150,7 +150,7 @@ def main(argv):
     }
     if args.json_out:
         Path(args.json_out).write_text(
-            json.dumps(report, indent=2, sort_keys=True) + "\\n",
+            json.dumps(report, indent=2, sort_keys=True) + "\n",
             encoding="utf-8")
     print(json.dumps(report, sort_keys=True))
     return 0
