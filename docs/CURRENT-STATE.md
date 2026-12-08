@@ -15,6 +15,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 - Cache/reset：手册 C0_CTRL_REG0 默认值表示 L1/L2 在 reset 时自动 invalidate，但 SYSBAR 与 cache-maintenance/shareability broadcast 默认关闭；候选 ELF 未修改 C0_CTRL_REG0。A64 RMR reset entry 的 M/C/I 预期关闭；Boot0/FEL RMR 前缓存状态与 dirty-line 可见性仍未实测。
 - Security：手册定义 SMC（`0x03007000`）与 SPC（`0x03008000`）为 Secure-only controller；SPC 控制外设安全属性，SMC 控制 DRAM/master 安全属性。DMA_SEC_REG（`0x03002020`）默认所有通道 Secure。候选 ELF 未发现这些控制器的初始化；SPC 手册没有给出 UART0 的默认安全属性/bit mapping。
 - 候选 SPL 只见 UART clock/reset 初始化；`gtbus_init` / `clock_init_sec` 为空、无 `tzpc_init`，未见 SPC/TZASC 设置。v2 UART 输出是 Secure EL3，不是 P4 shim 的 Non-secure EL1 实测。故 UART0 NS permission、DRAM attribution、DMA NS policy 仍 blocked。
+- 2026-12-09 TF-A H616 source cross-check：标准 H616 BL31 的 `bl31_platform_setup()` 会调用 `sunxi_security_setup()`，写 14 个 SPC decode-port SET registers、CCU/R_PRCM security switches、DMA_SEC_REG=`0xffff`；但当前 direct-SPL 绕过 BL31，且候选 SPL 自身无等价设置。TF-A 源码还警告 SPC 写入可能受 fuse erratum 影响。该路径不设置 SMC DRAM/master attribution。故不能把标准 BL31 意图当作 direct-SPL 已建立的权限；详见 [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md)。
 - 详细证据与边界见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)；无新实机操作。
 
 
