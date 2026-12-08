@@ -80,21 +80,19 @@ MAKEFILE_LINE = (
 
 SNAPSHOT_MARK = "BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC"
 SNAPSHOT_FUNC = "h700_spl_print_el1_entry_snapshot"
-SNAPSHOT_EXTERN = """\\
-#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
+SNAPSHOT_EXTERN = """#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
 extern void h700_spl_print_el1_entry_snapshot(void);
 #endif
 
 """
-SNAPSHOT_CALL = """\\
-#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
+SNAPSHOT_CALL = """#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
     h700_spl_print_el1_entry_snapshot();
 #endif
 """
 SNAPSHOT_MAKEFILE_LINE = (
-    "\\nifdef CONFIG_XPL_BUILD\\n"
-    "obj-y += h700_entry_snapshot_printf.o\\n"
-    "endif\\n"
+    "\nifdef CONFIG_XPL_BUILD\n"
+    "obj-y += h700_entry_snapshot_printf.o\n"
+    "endif\n"
 )
 SNAPSHOT_SOURCE = "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
 
