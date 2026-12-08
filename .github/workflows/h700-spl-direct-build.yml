@@ -21,6 +21,9 @@ on:
       - "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
       - "scripts/test-h700-spl-entry-snapshot-patch.py"
       - "tools/audit-h700-spl-entry-snapshot-diagnostic.py"
+      - "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
+      - "scripts/test-h700-spl-entry-snapshot-patch.py"
+      - "tools/audit-h700-spl-entry-snapshot-diagnostic.py"
       - "tools/check-h700-binding-manifest.py"
       - "tools/h700-toc-replace-item.py"
       - "tools/h700-payload-binding.py"
@@ -58,6 +61,16 @@ jobs:
           git -C .ci/baseos fetch --depth 1 origin \
             cbe253a43f46cf551cc9a6c79a84015bde3686cf
           git -C .ci/baseos checkout FETCH_HEAD
+
+      - name: Clone a clean BaseOS tree for the diagnostic-only SPL
+        run: |
+          set -euo pipefail
+          git init .ci/baseos-snapshot
+          git -C .ci/baseos-snapshot remote add origin \
+            https://github.com/dengzhan007/BaseOS-MultiFrontend.git
+          git -C .ci/baseos-snapshot fetch --depth 1 origin \
+            cbe253a43f46cf551cc9a6c79a84015bde3686cf
+          git -C .ci/baseos-snapshot checkout FETCH_HEAD
 
       - name: Clone a clean BaseOS tree for the diagnostic-only SPL
         run: |
@@ -162,6 +175,9 @@ jobs:
           python3 scripts/test-h700-payload-binding.py
           python3 tools/test_parse_h700_toc1.py
           python3 tools/test_h700_toc_replace_item.py
+
+      - name: Test the opt-in entry snapshot patch
+        run: python3 scripts/test-h700-spl-entry-snapshot-patch.py
 
       - name: Test the opt-in entry snapshot patch
         run: python3 scripts/test-h700-spl-entry-snapshot-patch.py
@@ -363,6 +379,13 @@ jobs:
             --package /work/toc-project.bin \
             --out /work/spl-direct-snapshot \
             --entry-snapshot-diagnostic
+
+      - name: Capture diagnostic SPL config before audits
+        run: |
+          set -euo pipefail
+          dst=/work/spl-direct-snapshot
+          test -f "$dst/u-boot-2026.10/.config"
+          cp "$dst/u-boot-2026.10/.config" "$dst/spl.config"
 
       - name: Audit diagnostic SPL layout, snapshot call and early-stack frames
         run: |
