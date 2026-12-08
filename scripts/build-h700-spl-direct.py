@@ -108,108 +108,41 @@ def instruction_lines(text):
                    match.group(3).strip(), raw)
 
 
-def compared_constants(text):
-    """Decode the 32-bit constant a `cmp` compares against a materialised register.
-
-    The TOC check compiles to `mov/movk wN, #halves` followed by `cmp w0, wN`.
-    AArch64 cannot encode the FNV as a 32-bit immediate, so parsing the
-    disassembly is the only way to see the value the SPL really compares.
-    """
+def compared_constants(disasm):
+    """Decode only AArch64 W-register comparisons used by the 32-bit FNV guard."""
     state = {}
-    results = []
-    for offset, mnemonic, operands, raw in instruction_lines(text):
-        if not operands:
-            continue
-        parts = [part.strip() for part in operands.split(",")]
+    out = []
+    for insn in instruction_lines(disasm):
+        mnemonic = insn["mnemonic"]
+        parts = split_operands(insn["operands"])
         if mnemonic in ("mov", "movz", "movk") and len(parts) >= 2:
-            register = parts[0]
-            immediate = parts[1].strip()
-            if immediate.startswith("#"):
-                immediate = immediate[1:]
-            try:
-                value = int(immediate, 0)
-            except ValueError:
-                # `mov wN, wM` or a symbolic immediate: forget the register so
-                # a stale half is never combined into a false constant.
+            register = parts[0].lower()
+            # X-register comparisons are 64-bit address/range checks, not the
+            # 32-bit FNV accumulator comparison. Never truncate them to W values.
+            if not register.startswith("w"):
                 state.pop(register, None)
                 continue
-            shift = 0
-            if len(parts) >= 3 and "lsl" in parts[2]:
-                try:
-                    shift = int(parts[2].split("#")[1], 0)
-                except (IndexError, ValueError):
-                    shift = 0
-            value = (value & 0xFFFF) << shift
+            immediate = immediate_value(parts[1])
+            if immediate is None:
+                state.pop(register, None)
+                continue
             if mnemonic == "movk":
-                previous, sources = state.get(register, (0, []))
-                state[register] = ((previous & ~(0xFFFF << shift)) | value,
-                                   sources + [raw])
+                state[register] = ((state.get(register, 0) & 0xFFFF)
+                                   | ((immediate & 0xFFFF) << 16))
             else:
-                state[register] = (value, [raw])
+                state[register] = immediate & 0xFFFF
         elif mnemonic == "cmp" and len(parts) == 2:
-            register = parts[1]
-            if register in state:
-                value, sources = state[register]
-                results.append({"offset": offset, "register": register,
-                                "value": value, "sources": sources})
-    return results
-
-
-def fnv1a32(data):
-    """Byte-wise FNV-1a 32; equals the C word-wise loop on little-endian."""
-    value = 2166136261
-    for byte in data:
-        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
-    return value
-
-
-def preprocess_defines(cmd_text, cwd):
-    """Run the object's own compiler line with -E -dM to read final macros.
-
-    The .cmd file proves which -D reached the compiler; preprocessing proves
-    what the macro actually expands to after every forced include. If the two
-    disagree, a header redefines BASEOS_TOC_FNV.
-    """
-    line = next((l for l in cmd_text.splitlines() if l.startswith("cmd_")), "")
-    if ":=" not in line:
-        return None
-    try:
-        args = shlex.split(line.split(":=", 1)[1].strip())
-    except ValueError:
-        return None
-    kept = []
-    index = 0
-    while index < len(args):
-        arg = args[index]
-        if arg == "-c":
-            index += 1
-            continue
-        if arg == "-o":
-            index += 2
-            continue
-        if arg in ("-MMD", "-MP", "-MD"):
-            index += 1
-            continue
-        if arg == "-MF":
-            index += 2
-            continue
-        if arg.startswith("-Wp,-MMD"):
-            index += 1
-            continue
-        kept.append(arg)
-        index += 1
-    if not kept:
-        return None
-    command = kept[:-1] + ["-E", "-dM", kept[-1]]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True,
-                                cwd=str(cwd))
-    except OSError as exc:
-        return {"command": command, "error": str(exc)}
-    return {"command": command,
-            "macros": [l for l in result.stdout.splitlines()
-                       if l.startswith("#define BASEOS")],
-            "stderr": result.stderr[-1500:]}
+            left, right = parts[0].lower(), parts[1].lower()
+            if left != "w0" or not right.startswith("w"):
+                continue
+            if right in state:
+                out.append({
+                    "register": right,
+                    "value": state[right] & 0xFFFFFFFF,
+                    "offset": insn["offset"],
+                    "sources": state.get(right + "_sources", []),
+                })
+    return out
 
 
 def emit_build_inputs(package, boot0, out, argv, started):
