@@ -782,6 +782,8 @@ def main(argv):
     parser.add_argument("--boot0", required=True)
     parser.add_argument("--package", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--entry-snapshot-diagnostic", action="store_true",
+                        help="build a separate non-installable SPL with the pre-ERET EL1 snapshot logger")
     args = parser.parse_args(argv)
 
     baseos = Path(args.baseos).resolve()
@@ -800,15 +802,21 @@ def main(argv):
     (arch / "Makefile").write_text("# synthetic\n", encoding="utf-8")
     source = arch / "baseos_vendor_handoff.c"
     source.write_bytes((spl_dir / "vendor-handoff.c").read_bytes())
-    subprocess.run([sys.executable, str(REPO / "scripts/patch-h700-spl-direct.py"),
-                    "--uboot", str(work), "--repo", str(REPO)], check=True)
+    patch_command = [sys.executable, str(REPO / "scripts/patch-h700-spl-direct.py"),
+                     "--uboot", str(work), "--repo", str(REPO)]
+    if args.entry_snapshot_diagnostic:
+        patch_command.append("--snapshot-diagnostic")
+    subprocess.run(patch_command, check=True)
     patched = source.read_text(encoding="utf-8")
     if ("(found & 1) != 1" not in patched
             or "baseos_direct_handoff(0x4a000000ul" not in patched):
         raise SystemExit("unsupported handoff path: TOC vendor anchor not patched")
     (spl_dir / "vendor-handoff.c").write_text(
         "#define BASEOS_DIRECT_HANDOFF 1\n" + patched, encoding="utf-8")
-    for extra in ("h700_direct_handoff.c", "h700_direct_entry.S"):
+    extra_sources = ["h700_direct_handoff.c", "h700_direct_entry.S"]
+    if args.entry_snapshot_diagnostic:
+        extra_sources.append("h700_entry_snapshot_printf.c")
+    for extra in extra_sources:
         shutil.copyfile(arch / extra, spl_dir / extra)
 
     builder = load("spl_build", spl_dir / "build-early-mmc.py")
@@ -820,15 +828,20 @@ def main(argv):
         original_copy(src, dst)
         dst = Path(dst)
         if dst.name == "baseos_vendor_handoff.c":
-            for extra in ("h700_direct_handoff.c", "h700_direct_entry.S"):
+            for extra in extra_sources:
                 original_copy(spl_dir / extra, dst.with_name(extra))
             makefile = dst.with_name("Makefile")
             body = makefile.read_text(encoding="utf-8")
-            if "h700_direct_handoff.o" not in body:
+            objects = ["h700_direct_handoff.o", "h700_direct_entry.o"]
+            if args.entry_snapshot_diagnostic:
+                objects.append("h700_entry_snapshot_printf.o")
+            missing = [obj for obj in objects if obj not in body]
+            if missing:
                 makefile.write_text(
                     body + "\nifdef CONFIG_XPL_BUILD\n"
-                    "obj-y += h700_direct_handoff.o h700_direct_entry.o\n"
-                    "endif\n", encoding="utf-8")
+                    + "obj-y += " + " ".join(missing) + "\n"
+                    + "endif\n", encoding="utf-8")
+
 
     def run(command, **kwargs):
         if isinstance(command, list) and command[:3] == [
@@ -836,13 +849,27 @@ def main(argv):
             payload = command[3:]
             if payload[0] == "aarch64-linux-gnu-nm":
                 return original(["aarch64-linux-gnu-nm", *payload[1:]], **kwargs)
+            shell_command = payload[2]
+            if args.entry_snapshot_diagnostic:
+                flag_anchor = "KCFLAGS='"
+                if shell_command.count(flag_anchor) != 1:
+                    raise RuntimeError("could not add -fstack-usage to the diagnostic SPL compile")
+                shell_command = shell_command.replace(
+                    flag_anchor, flag_anchor + "-fstack-usage ", 1)
+                build_script = out / "build.sh"
+                if build_script.is_file():
+                    recorded = build_script.read_text(encoding="utf-8")
+                    if recorded.count(flag_anchor) == 1:
+                        build_script.write_text(
+                            recorded.replace(flag_anchor, flag_anchor + "-fstack-usage ", 1),
+                            encoding="utf-8")
             try:
                 with open(out.parent / "build-commands.txt", "a",
                           encoding="utf-8") as handle:
-                    handle.write(payload[2] + "\n---\n")
+                    handle.write(shell_command + "\n---\n")
             except OSError:
                 pass
-            return original(["bash", "-euc", payload[2]], **kwargs)
+            return original(["bash", "-euc", shell_command], **kwargs)
         return original(command, **kwargs)
 
     builder.subprocess.run = run
@@ -855,6 +882,8 @@ def main(argv):
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
     print("elf=%s map=%s" % (elf, mapping))
+    if args.entry_snapshot_diagnostic:
+        print("mode=diagnostic-only (non-installable; no hardware execution)")
     return 0
 
 
