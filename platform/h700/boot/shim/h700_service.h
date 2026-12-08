@@ -35,7 +35,9 @@ enum h700_service_error {
     H700_ERR_BAD_ARG = 4
 };
 
-/* Read-only address window accepted by MEM_READ. */
+/* MEM_READ performs raw 32-bit reads over a broad address window that
+ * includes MMIO. It issues no writes, but some MMIO reads can have hardware
+ * side effects; callers must request only independently known-safe addresses. */
 #define H700_SERVICE_MEM_MIN 0x03000000u
 #define H700_SERVICE_MEM_MAX 0x50200000u
 #define H700_SERVICE_MEM_ALIGN 4u
