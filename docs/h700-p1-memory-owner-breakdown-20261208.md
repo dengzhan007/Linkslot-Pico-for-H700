@@ -214,7 +214,7 @@ DMA                         = disabled
 
 v2 独立 test-TF diagnostic image 已在 DRAM 后 checkpoint31 实测读取并输出 CPU0 的 `SCTLR_EL1`、`TTBR0/1_EL1`、`TCR_EL1`、`MAIR_EL1`；它不读取任意内存或 MMIO（UART 输出除外），也不采集 `SCTLR_EL3`、CPU1–CPU3、TZASC/TZPC/SPC、DMA/IOMMU 或 display/VE master 状态。该快照不是 ERET 指令边界采样，可结合 no-write 路径约束首笔 UART 的 EL1 translation/cache 状态，但**不能单独关闭 P1**。
 
-现有证据不足以安全设计完整的副核/安全归属/其他 master 快照；不得猜测寄存器地址或直接增加 MMIO 读取。下一步应先从与 RG34XX silicon revision 匹配的可信 TRM / vendor source 中确定只读寄存器及访问前提，再单独审查诊断镜像是否能无 UART/DRAM 假设地记录结果。只有明确观测范围、无副作用证明、恢复路径和具体镜像后，才另行申请实机只读观察授权。本轮不刷写、不启动、不调用 PSCI/SMC、不执行 payload。
+现有 v2 checkpoint31 EL1 snapshot 不需要重复采集；它已足以结合 no-write path 收敛首笔 UART 的 EL1 translation/cache 状态。剩余副核/安全归属/其他 master 与 A32 Boot0/FEL cache 可见性问题，尚不足以安全设计新的完整快照；不得猜测寄存器地址或直接增加 MMIO 读取。下一步先从与 RG34XX silicon revision 匹配的可信 TRM / vendor source 中确定 UART0 permission、SPC/CCU、reset/cache 与其他 master 的只读寄存器及访问前提。只有某个具体 P1 决策确实需要额外硅片观测，且记录通道不依赖未知 UART/DRAM 假设、无副作用和恢复路径均经审查后，才另行申请实机只读观察授权。本轮不刷写、不启动、不调用 PSCI/SMC、不执行 payload。
 
 ### 4. 最终 gate 决议
 
