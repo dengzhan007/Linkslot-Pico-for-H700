@@ -1,0 +1,85 @@
+# H700 SPL runtime stack / malloc memory map（2026-12-08）
+
+**结论：** direct-SPL 使用两组有来源的 SPL runtime allocations。pre-DRAM board_init_f 的 early GD/malloc 位于 SRAM；其中 8 KiB early malloc pool 与 Boot0 saved-state [0x52000,0x52048) 重叠，但 Boot0 trampoline 在跳转 SPL 前已消费该 helper，因此是可证明的顺序复用。DRAM relocation 后，SPL GD 为 [0x4fcffec0,0x4fd00000)，1 MiB simple malloc 为 [0x4fd00000,0x4fe00000)；second-stage 从 0x50000000 开始，与 malloc pool 相隔 2 MiB，SPL 栈向下增长、远离 second-stage。SPL stack 没有可从当前 config 证明的固定 extent/guard，所以不能据此排除它向下越过 BL33 slot 或 TOC package；这两个 owner gate 仍 incomplete。
+
+## 1. 固定构建身份
+
+- H700 direct SPL build audit #122 / run [47989330259](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/47989330259) @ 68fa64b07d1506c77df6ac8627cd23d9266347b7 success。
+- Artifact h700-spl-direct-audit ID 16136086717。
+- Pinned U-Boot tag v2026.10 resolves to commit 5508406582f6f7120dce0c4b3059819a41788db2；archive SHA remains f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739。
+- spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855。
+- final SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460。
+- Key config:
+  - CONFIG_SPL_STACK=0x52a00
+  - CONFIG_SPL_SYS_MALLOC_F_LEN=0x2000
+  - CONFIG_SPL_STACK_R=y
+  - CONFIG_SPL_STACK_R_ADDR=0x4fe00000
+  - CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000
+  - CONFIG_SPL_SYS_MALLOC_SIMPLE=y
+  - CONFIG_SPL_SYS_MALLOC is not set.
+
+## 2. Pre-DRAM SRAM: early GD, malloc and stack
+
+The linked SPL ELF confirms SYS_INIT_SP_ADDR=0x52a00 (literal at VMA 0x23fc8). board_init_f_alloc_reserve at VMA 0x250d8 subtracts 0x2138 (= 8 KiB malloc-f + sizeof(gd_t) 0x138), then aligns down to 16 bytes:
+
+    initial SP top       0x52a00
+    early malloc-f       [0x50a00, 0x52a00)   0x2000 bytes
+    early GD             [0x508c0, 0x50a00)   0x0140 bytes
+    early stack SP       0x508c0              grows downward; extent unknown
+
+board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocation to 0x140, and sets early malloc_base=0x50a00. [U-Boot board_init_f_alloc_reserve](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/init/board_init.c#L81-L92) and [board_init_f_init_reserve](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/init/board_init.c#L137-L175) define the layout; [malloc_simple](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/malloc_simple.c#L19-L36) allocates upward from gd->malloc_base.
+
+### Boot0 sequential reuse
+
+- Boot0 saved-state helper: [0x52000,0x52048).
+- SPL early malloc-f pool: [0x50a00,0x52a00).
+- The 0x48-byte Boot0 helper is wholly inside the later 8 KiB SPL pool (offset 0x1600 from pool base).
+- The outer Boot0 trampoline at 0x50000 consumes the saved-state helper, restores state, then branches to 0x20000; only after that transfer does SPL crt0 enter board_init_f and reserve the early pool. See [outer Boot0 selector audit](rg34xx-primary-boot0-outer-selector-audit-20261129.md#L29-L31).
+- Therefore the overlap is **sequential reuse**, not concurrent ownership. The stage map now records matching reuse_group, distinct phases and source evidence; mutation tests reject removal of that evidence.
+- The early stack top 0x508c0 is 0x87c bytes above the old trampoline end 0x50044. A downward-growing SPL stack may overwrite the already-consumed trampoline after transfer; no fixed early stack extent is configured, so the anchor remains extent-unknown.
+
+## 3. Post-DRAM relocation: GD, simple malloc and stack
+
+[U-Boot spl_relocate_stack_gd](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/spl/spl.c#L920-L953) starts from CONFIG_SPL_STACK_R_ADDR=0x4fe00000. The final ELF disassembly at VMA 0x2462c confirms:
+
+1. subtract 0x100000 and set malloc_base=0x4fd00000, malloc_limit=0x100000;
+2. subtract rounded gd_t allocation 0x140, while sizeof(gd_t)=0x138;
+3. set gd->start_addr_sp=0x4fcffec0, copy GD and return that pointer.
+
+[U-Boot crt0_64.S](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/arch/arm/lib/crt0_64.S#L141-L155) then sets x18 and SP to the returned pointer before BSS clear and board_init_r.
+
+    SPL relocated stack SP  0x4fcffec0  grows downward; no fixed extent/guard proven
+    SPL relocated GD        [0x4fcffec0, 0x4fd00000)  0x140 bytes
+    SPL simple malloc       [0x4fd00000, 0x4fe00000)  0x100000 bytes, grows upward
+    gap                     [0x4fe00000, 0x50000000)  0x200000 bytes
+    second-stage             [0x50000000, 0x50200000)  0x200000 bytes
+
+The SPL stack grows downward from 0x4fcffec0, away from the second-stage window. The relocated 1 MiB malloc pool ends at 0x4fe00000, leaving a 2 MiB gap before second-stage. Thus the source-backed SPL stack/GD/malloc allocations do not overlap the active 2 MiB payload window.
+
+### What this does not prove
+
+- The relocated stack has a known top but no fixed size/guard in the captured SPL config. Its downward growth is toward lower DRAM ranges: BL33 slot ends at 0x4a008000 (distance from SP 0x05cf7ec0); TOC package ends at 0x42f40000 (distance 0x0cdbfec0). These are large gaps, not a stack bound. Keep both ranges' owner/lifetime review incomplete.
+- No conclusion about CPU1–CPU3, secure-world, DMA/IOMMU, other bus masters, cacheability or permissions.
+- CONFIG_SYS_MALLOC_LEN=0x4020000 is not the active SPL pool: this SPL config enables CONFIG_SPL_SYS_MALLOC_SIMPLE and does not set CONFIG_SPL_SYS_MALLOC; the linked SPL ELF contains malloc_simple and no mem_malloc_init / sbrk symbols. Do not misread the full U-Boot malloc length as a 64 MiB SPL reservation.
+- Post-boot Linux memblock no-overlap evidence remains only a later OS snapshot, not a substitute for this pre-handoff source map.
+
+## 4. Stage-map / CI changes
+
+- config/h700-stage-map.json is now h700-stage-map/v7.
+- Added exact runtime ranges for early GD, early malloc-f, relocated GD and relocated malloc-simple; added stack-top anchors with growth=down and extent=unknown.
+- tools/check-h700-stage-map.py now checks overlap across both load and runtime ranges. Reuse metadata is accepted only for those range kinds and still requires matching group, distinct phases and non-empty evidence.
+- H700 P3 boot contract #44 / run 47989330254 success; stage-map check and mutation suite pass. H700 direct SPL build audit #122 / run 47989330259 success; H700 payload binding #33 / run 47989330272 success.
+
+## 5. Safety / remaining gate
+
+This closes the known SPL allocator-vs-second-stage overlap question and records the Boot0 saved-state → SPL early malloc sequential reuse. It does **not** approve the BL33 slot, TOC package buffer or overall second-stage physical ownership. The stack-top anchors deliberately remain extent-unknown; stage-map result remains incomplete.
+
+    H700_MEMORY_LAYOUT_APPROVED = false
+    candidate_eligible          = false
+    hardware_qualified          = false
+    bootable                    = false
+    installable                 = false
+    payload_execution_authorized = false
+    DMA                          = disabled
+
+No device action was performed: no card write, power-on, MMIO, FEL, DMA or payload execution.
