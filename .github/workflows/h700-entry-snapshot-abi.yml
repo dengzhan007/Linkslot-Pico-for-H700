@@ -6,6 +6,8 @@ on:
     paths:
       - "platform/h700/boot/diag/h700_el3_entry_snapshot.S"
       - "tools/test-h700-entry-snapshot-abi.py"
+      - "platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c"
+      - "tools/test-h700-entry-snapshot-printf.py"
       - ".github/workflows/h700-entry-snapshot-abi.yml"
 
 jobs:
@@ -27,6 +29,7 @@ jobs:
           set -euo pipefail
           python3 tools/test-h700-entry-snapshot-abi.py --self-test
           python3 tools/test-h700-entry-snapshot-abi.py --out-dir build/h700-entry-snapshot
+          python3 tools/test-h700-entry-snapshot-printf.py --out-dir build/h700-entry-snapshot
 
       - uses: actions/upload-artifact@v4
         if: always()
