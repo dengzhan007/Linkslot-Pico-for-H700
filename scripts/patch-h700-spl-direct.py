@@ -80,6 +80,7 @@ MAKEFILE_LINE = (
 )
 
 SNAPSHOT_MARK = "BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC"
+SNAPSHOT_HALT_MARK = "BASEOS_ENTRY_SNAPSHOT_HALT"
 SNAPSHOT_FUNC = "h700_spl_print_el1_entry_snapshot"
 SNAPSHOT_EXTERN = """#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
 extern void h700_spl_print_el1_entry_snapshot(void);
@@ -107,7 +108,11 @@ def main(argv):
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--snapshot-diagnostic", action="store_true",
                         help="add the opt-in pre-ERET EL1 register logger to a diagnostic-only SPL build")
+    parser.add_argument("--snapshot-halt", action="store_true",
+                        help="after logging, park in EL3 instead of handing off to AArch32")
     args = parser.parse_args(argv)
+    if args.snapshot_halt:
+        args.snapshot_diagnostic = True
 
     root = Path(args.uboot).resolve()
     repo = Path(args.repo).resolve()
@@ -149,6 +154,19 @@ def main(argv):
                       text.index("baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);")
                   and "h700_entry_snapshot_printf.o" in makefile_text
                   and helper.is_file())
+            if args.snapshot_halt:
+                halt_block = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\\n"
+                              "    for (;;)\\n"
+                              "        __asm__ volatile (\\"nop\\");\\n"
+                              "#else\\n"
+                              "    baseos_checkpoint(card, 34);\\n"
+                              "    writel(0x14af, (void *)0x030090b0);\\n"
+                              "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\\n"
+                              "    for (;;)\\n        ;\\n"
+                              "#endif")
+                ok = (ok and SNAPSHOT_HALT_MARK in text and halt_block in text)
+            else:
+                ok = ok and SNAPSHOT_HALT_MARK not in text
         else:
             ok = (ok
                   and SNAPSHOT_MARK not in text
@@ -159,6 +177,8 @@ def main(argv):
         return 0 if ok else 5
 
     text = source.read_text(encoding="utf-8")
+    if args.snapshot_halt and SNAPSHOT_HALT_MARK not in text:
+        text = "#define %s 1\\n" % SNAPSHOT_HALT_MARK + text
     if args.snapshot_diagnostic:
         if SNAPSHOT_MARK not in text:
             text = "#define %s 1\n" % SNAPSHOT_MARK + text
@@ -248,6 +268,20 @@ def main(argv):
                 < text.index(checkpoint) < text.index(direct_call)):
             print("error: snapshot logger is not inside the checked direct-handoff block", file=sys.stderr)
             return 6
+        if args.snapshot_halt:
+            original_handoff = ("    baseos_checkpoint(card, 34);\\n"
+                                "    writel(0x14af, (void *)0x030090b0);\\n"
+                                "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\\n"
+                                "    for (;;)\\n        ;\\n")
+            halt_handoff = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\\n"
+                            "    for (;;)\\n"
+                            "        __asm__ volatile (\\"nop\\");\\n"
+                            "#else\\n"
+                            + original_handoff + "#endif\\n")
+            if text.count(original_handoff) != 1:
+                print("error: cannot uniquely locate direct handoff block for snapshot halt", file=sys.stderr)
+                return 6
+            text = text.replace(original_handoff, halt_handoff, 1)
         source.write_text(text, encoding="utf-8")
         shutil.copyfile(repo / SNAPSHOT_SOURCE, arch / "h700_entry_snapshot_printf.c")
 
