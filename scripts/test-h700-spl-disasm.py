@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Unit tests for the TOC FNV constant decoder in build-h700-spl-direct.py.
 
-Regression for the CI false reading `0x78760000`: objdump appends a comment
-to `mov w2, #0x89ec`, and the decoder used to treat the comment as part of
-the immediate, silently dropping the low half of the constant.
+Regressions cover objdump comments, decimal immediates, register moves, and
+64-bit address comparisons that must not be truncated into 32-bit constants.
 """
 
 import importlib.util
@@ -54,11 +53,28 @@ REGISTER_MOV = "\n".join([
     "   ec:\t6b02001f \tcmp\tw0, w2",
 ])
 
+POINTER_COMPARE = "\n".join([
+    "   e0:\t9143c084 \tadd\tx4, x4, #0xd00",
+    "   e4:\teb04005f \tcmp\tx2, x4",
+])
+
+FNV_AFTER_POINTER_COMPARE = "\n".join([
+    "   e0:\t9143c084 \tadd\tx4, x4, #0xd00",
+    "   e4:\teb04005f \tcmp\tx2, x4",
+    "   e8:\t5296a6a2 \tmov\tw2, #0xb53f",
+    "   ec:\t72cd9882 \tmovk\tw2, #0x6cc4, lsl #16",
+    "   f0:\t6b02001f \tcmp\tw0, w2",
+])
+
 check(decode(GNU) == [0x787689EC], "GNU comments must not hide the low half")
 check(decode(LLVM) == [0x787689EC], "decimal immediates must decode")
 check(decode(WRONG) == [0x8E9B1E84], "the package constant must decode")
 check(decode(REGISTER_MOV) == [0x78760000],
       "a register mov must clear the tracked low half")
+check(decode(POINTER_COMPARE) == [],
+      "64-bit pointer comparisons must not be truncated to 32-bit constants")
+check(decode(FNV_AFTER_POINTER_COMPARE) == [0x6CC4B53F],
+      "the W-register FNV compare must survive a preceding X-register compare")
 
 if failures:
     print("h700-spl-disasm: %d failure(s)" % len(failures))
