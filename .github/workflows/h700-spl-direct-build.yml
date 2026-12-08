@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - "config/h700-stage-map.json"
       - "scripts/build-h700-spl-direct.py"
       - "scripts/patch-h700-spl-direct.py"
       - "scripts/test-h700-binding-manifest.py"
