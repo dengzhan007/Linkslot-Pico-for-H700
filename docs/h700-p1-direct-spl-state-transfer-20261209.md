@@ -54,9 +54,27 @@ Therefore, **there is no statically identified candidate direct-SPL instruction 
 
 This refinement applies only to the candidate direct-SPL path. It does not describe the deployed `native-boot.c` path, and does not prove that the candidate's first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`.
 
-## Cache implementation separation
+## Deployed native-boot cache lifecycle vs candidate direct-SPL
 
-Do not import cache behaviour from the separate BaseOS `native-boot.c` path. The current direct-SPL build driver copies and patches `vendor-handoff.c`; it does not select the separate native-loader integration that copies `native-cache.c` / `native-cache-off.S`. The exact direct SPL ELF independently confirms the absence of cache-control and cache-maintenance instructions. Therefore the `baseos_native_cache_off()` routine found in the other BaseOS path is not evidence of cache clean/disable on this direct-SPL path.
+The deployed path and the Linkslot direct-SPL candidate have materially different cache contracts. These source files are from the pinned BaseOS-MultiFrontend revision `cbe253a43f46cf551cc9a6c79a84015bde3686cf`, which is the repository HEAD used by the active-loader provenance report.
+
+### Deployed path: `native-boot.c` → vendor BL31 → A32 loader
+
+- After `sunxi_board_init()`, DRAM training, and checkpoint31, `native-boot.c` calls `baseos_native_cache_on()`.
+- `native-cache.c` first reads `SCTLR_EL3` and refuses if M or C is already set. It builds EL3 translation tables at `0x4a400000`–`0x4a403000`: the low 1 GiB window is Device-nGnRnE/XN except the first 2 MiB SRAM block; the DRAM table maps only `[0x40000000,0x50000000)` (first 256 MiB) as Normal WBWA and leaves the remainder invalid. It invalidates D-cache, writes `MAIR_EL3=0xff00`, `TCR_EL3=0x80803519`, `TTBR0_EL3=0x4a400000`, performs TLBI/IC IALLU, then sets `SCTLR_EL3.M/C/I` via `control | 0x1005`.
+- After loading the firmware/image and publishing records, `native-boot.c` calls `baseos_native_cache_off()` immediately before programming RVBAR and issuing `RMR_EL3` to reset into vendor BL31.
+- `native-cache-off.S` calls the pinned U-Boot `__asm_flush_dcache_all` routine (source comment: clean every data/unified level to PoC), clears `SCTLR_EL3.M/C/I`, executes DSB/ISB, `TLBI ALLE3`, `IC IALLU`, then DSB/ISB before returning.
+- The deployed A32 loader has its own explicit transitions: `native_enable_mmu` installs TTBR0/DACR and enables SCTLR M/C/I; `native_kernel_enter` cleans D-cache by set/way, disables M/C/I, invalidates TLB/I-cache, and then issues the vendor Linux-start SMC. Vendor BL31 is between native SPL and this loader; its exact entry/exit register state is not directly sampled by the current report.
+
+This is an explicit cache/MMU lifecycle for the deployed Linux boot chain. It is not a generic bare-metal jump ABI and does not transfer automatically to the Linkslot candidate.
+
+### Candidate path: `vendor-handoff.c` → direct EL3→AArch32 ERET
+
+- The candidate build patches `vendor-handoff.c`; it does not link or call `baseos_native_cache_on()` / `baseos_native_cache_off()` from the separate deployed `native-boot.c` path.
+- The candidate production ELF audit finds no SCTLR/TTBR/TCR/MAIR writes and no DC/IC/TLBI/cache-maintenance instructions.
+- The v2 candidate diagnostic snapshot reads `SCTLR_EL1`, `TTBR0/1_EL1`, `TCR_EL1`, and `MAIR_EL1`, but **does not read `SCTLR_EL3`**. Its `SCTLR_EL1.M/C/I=0` sample therefore does not establish the EL3 cache/MMU state while the candidate SPL is executing at EL3.
+
+**New P1 gap:** candidate direct-SPL EL3 cache/MMU state and dirty-line/coherency contract remain unknown. The deployed path's cache-off sequence before RMR is evidence about the deployed path only; it is not evidence that the candidate path performs equivalent clean/disable work. No new device observation is requested yet: first exhaust source/ELF and BootROM/outer-loader evidence. Any later EL3 snapshot would require a separately reviewed diagnostic change and authorization.
 
 ## Security and permission boundary
 
