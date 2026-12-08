@@ -121,16 +121,18 @@ def compare_toc1_to_stage_map(stage_map_path, package, parsed_toc1):
 
     if number(toc_stage.get("bytes"), "toc-package.bytes") != len(package):
         raise CheckError("TOC package size differs from stage-map staging range")
+    if toc_stage.get("profile") != "shared" or toc_stage.get("active_in_direct_spl") is not True:
+        raise CheckError("toc-package must be marked shared and active in direct-SPL")
 
     mapping = {
-        "u-boot": ("bl33-slot", 0x4A000000),
-        "monitor": ("monitor-slot", 0x48000000),
-        "dtbo": ("dtbo-slot", 0x4A100000),
-        "dtb": ("dtb-slot", 0x4A200000),
+        "u-boot": ("bl33-slot", 0x4A000000, "shared", True),
+        "monitor": ("monitor-slot", 0x48000000, "vendor-handoff", False),
+        "dtbo": ("dtbo-slot", 0x4A100000, "vendor-handoff", False),
+        "dtb": ("dtb-slot", 0x4A200000, "vendor-handoff", False),
     }
     items = {item["name"]: item for item in parsed_toc1["items"]}
     result = []
-    for item_name, (stage_name, expected_base) in mapping.items():
+    for item_name, (stage_name, expected_base, expected_profile, expected_active) in mapping.items():
         item = items.get(item_name)
         stage = stages.get(stage_name)
         if item is None:
@@ -150,9 +152,17 @@ def compare_toc1_to_stage_map(stage_map_path, package, parsed_toc1):
         if stage_base != expected_base:
             raise CheckError("%s runtime base differs from vendor TOC mapping"
                              % stage_name)
+        if stage.get("profile") != expected_profile:
+            raise CheckError("%s execution profile differs from expected TOC path"
+                             % stage_name)
+        if stage.get("active_in_direct_spl") is not expected_active:
+            raise CheckError("%s direct-SPL activity flag is incorrect"
+                             % stage_name)
         result.append({
             "item": item_name,
             "stage": stage_name,
+            "profile": expected_profile,
+            "active_in_direct_spl": expected_active,
             "package_offset": item["offset"],
             "bytes": item["size"],
             "runtime_base": "0x%08x" % stage_base,
