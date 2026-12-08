@@ -1,5 +1,9 @@
 # 当前状态（唯一事实源）
 
+## P1 新增高优先级线索（2026-12-08）
+
+Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monitor.bin Git blob 完全一致（107,216 bytes），其配套 DTS 声明 80 MiB secure DRAM 参数、IOMMU provider、DMA、VE/display 等。实机 stock TOC1 DTB 则有 DMA/VE/display 和 IOMMU phandle consumer，但未发现 provider 0x28 或 secure 节点；live FDT 与 TOC1 DTB 内存范围分别为 1 GiB / 512 MiB。80 MiB 字段语义/基址、IOMMU provider 补齐来源及内存大小动态修正仍未证明，禁止按假设改地址或探测 MMIO。详见 [P1 memory-owner breakdown 第 6 部分](h700-p1-memory-owner-breakdown-20261208.md)。所有 gate 继续 blocked。
+
 ## 2026-12-08 P1 memory-owner 五部分静态审计结论
 
 五部分交叉审计已完成，P1 **仍未关闭**。stage-map v7 有 22 个 stage，owner unknown 9 / writer unknown 5 / reader unknown 4；22/22 cacheability 与 permissions unknown；无 approved stage。checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU、display/VE/其他 bus master。现有 pre-BL33 snapshot 仅能观测 CPU0 EL1 translation/cache registers，不能单独关闭 P1。下一步先匹配硅片版本可信 TRM/vendor source，确定只读寄存器及访问前提；不猜寄存器、不新增 MMIO 探测。所有硬件 gate 保持 false，single-core allocator disabled，DMA disabled。详见 [P1 五部分审计与 gate 决议](h700-p1-memory-owner-breakdown-20261208.md)。
