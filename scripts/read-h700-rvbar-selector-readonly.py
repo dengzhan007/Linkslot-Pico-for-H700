@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read only SYS_CFG VER_REG[2:0] and compare SPL/BL31 RVBAR banks."""
+"""Read SYS_CFG VER_REG once and compare all known H700 RVBAR selection rules."""
 from __future__ import annotations
 import argparse
 import json
@@ -11,18 +11,27 @@ REGISTER = 0x03000024
 PRIMARY = 0x09010040
 ALTERNATE = 0x08100040
 SOURCE_COMMIT = "cbe253a43f46cf551cc9a6c79a84015bde3686cf"
+DIRECT_SPL_U_BOOT_TAG = "v2026.10"
+
 
 def classify(selector: int) -> dict:
-    if not 0 <= selector <= 7:
-        raise ValueError("selector must be in range 0..7")
-    spl = ALTERNATE if selector == 2 else PRIMARY
-    bl31 = PRIMARY if selector == 0 else ALTERNATE
+    """Classify a masked VER_REG[7:0] value under each pinned boot rule."""
+    if not 0 <= selector <= 0xff:
+        raise ValueError("selector must be in range 0..255")
+    low3 = selector & 7
+    direct_rmr = ALTERNATE if selector != 0 else PRIMARY
+    native_spl = ALTERNATE if low3 == 2 else PRIMARY
+    bl31 = PRIMARY if low3 == 0 else ALTERNATE
     return {
-        "selector_low3": selector,
-        "spl_rvbar_base": "0x%08x" % spl,
+        "ver_reg_low8": selector,
+        "ver_reg_low3": low3,
+        "direct_rmr_spl_rvbar_base": "0x%08x" % direct_rmr,
+        "native_spl_rvbar_base": "0x%08x" % native_spl,
         "bl31_psci_rvbar_base": "0x%08x" % bl31,
-        "rules_match": spl == bl31,
+        "direct_rmr_vs_bl31_match": direct_rmr == bl31,
+        "native_spl_vs_bl31_match": native_spl == bl31,
     }
+
 
 def read_selector(device: str = "/dev/mem") -> int:
     if not hasattr(os, "pread"):
@@ -37,8 +46,11 @@ def read_selector(device: str = "/dev/mem") -> int:
         os.close(fd)
     if len(raw) != 4:
         raise OSError("short read at SYS_CFG VER_REG")
-    # Only return bits [2:0]. Never print or persist the full register word.
-    return struct.unpack("<I", raw)[0] & 7
+    # Return only the low byte used by the current direct-SPL hook.
+    # The low three bits are derived from this masked value; the raw word is
+    # never printed or persisted.
+    return struct.unpack("<I", raw)[0] & 0xff
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -48,14 +60,15 @@ def main() -> int:
     try:
         selector = read_selector(args.device)
     except (OSError, PermissionError) as exc:
-        print("ERROR: read-only VER_REG[2:0] read failed: %s" % exc, file=sys.stderr)
+        print("ERROR: read-only VER_REG[7:0] read failed: %s" % exc, file=sys.stderr)
         return 2
     result = classify(selector)
     result.update({
         "register": "SYS_CFG_VER_REG",
         "register_address": "0x03000024",
         "read_method": "single 32-bit pread using O_RDONLY",
-        "baseos_spl_source_commit": SOURCE_COMMIT,
+        "direct_spl_u_boot_tag": DIRECT_SPL_U_BOOT_TAG,
+        "baseos_native_spl_source_commit": SOURCE_COMMIT,
         "matched_bl31_monitor_sha256": "676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31",
         "raw_register_word_emitted": False,
         "mmio_writes_performed": False,
@@ -64,14 +77,20 @@ def main() -> int:
     if args.json:
         print(json.dumps(result, sort_keys=True))
     else:
-        print("H700 RVBAR selector (read-only)")
-        print("VER_REG[2:0] = %d" % selector)
-        print("native SPL bank = %s" % result["spl_rvbar_base"])
-        print("BL31 PSCI bank  = %s" % result["bl31_psci_rvbar_base"])
-        print("SPL/BL31 rules  = %s" % ("MATCH" if result["rules_match"] else "MISMATCH"))
+        print("H700 RVBAR selector (read-only; one 32-bit register read)")
+        print("VER_REG[7:0] = %d (low3 = %d)" %
+              (result["ver_reg_low8"], result["ver_reg_low3"]))
+        print("direct-SPL RMR bank = %s" % result["direct_rmr_spl_rvbar_base"])
+        print("native SPL bank     = %s" % result["native_spl_rvbar_base"])
+        print("BL31 PSCI bank      = %s" % result["bl31_psci_rvbar_base"])
+        print("direct-SPL / BL31   = %s" %
+              ("MATCH" if result["direct_rmr_vs_bl31_match"] else "MISMATCH"))
+        print("native SPL / BL31   = %s" %
+              ("MATCH" if result["native_spl_vs_bl31_match"] else "MISMATCH"))
         print("raw word output = no; MMIO writes = no")
         print("NOTE: running-Linux sample, not a pre-BL33 CPU-state snapshot")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
