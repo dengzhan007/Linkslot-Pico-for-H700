@@ -75,3 +75,20 @@ This result does not close P1 memory ownership, cache/MMU safety, secondary CPU,
 No payload execution, BL33 copy, Linkslot launch, allocator enablement, DMA enablement, firmware write, or security-register write is authorized by this result. Keep all such gates closed.
 
 The v2 test was performed once. Do not repeat the hardware test unless a later host-side audit identifies a specific unresolved question that cannot be settled from existing evidence and a new exact-image authorization is obtained.
+
+
+## Follow-up: exact diagnostic SPL audit artifact
+
+The exact diagnostic SPL audit artifact from run `48053836340`, artifact `16163179915`, was independently downloaded and inspected after writing the first-boot record. Its `entry-snapshot-diagnostic.json` binds the same ELF SHA-256 `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326` and raw SPL SHA-256 `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7` declared by the v2 image preflight.
+
+The static audit reports:
+- `halt_after_snapshot=true`
+- `parks_in_el3_after_snapshot=true`
+- `toc_package_read_before_halt=false`
+- `bl33_copy_before_halt=false`
+- `direct_handoff_called=false`
+- snapshot logger symbol/call chain checked; logger call PC `0x23cc8`.
+
+This materially strengthens the interpretation: the custom diagnostic path is statically designed to park in EL3 after printing the snapshot, before TOC package read and BL33 copy. The later stock BOOT0 output in the UART capture therefore fits a reset/restart after the EL3 park, followed by the restored stock Boot0 fallback. The exact reset source is still not directly measured; watchdog reset is the leading explanation, not a register-confirmed fact. No second hardware run is needed to establish that the diagnostic ELF's intended terminal path is a park.
+
+The diagnostic artifact did not include the ELF binary itself, but its audit JSON, raw image, build inputs, map, and stack-usage evidence are available. This host audit does not prove that every silicon-side reset mechanism behaved exactly as intended.
