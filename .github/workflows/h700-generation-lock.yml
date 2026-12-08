@@ -24,7 +24,7 @@ jobs:
       - name: Generation provenance mutation tests
         run: python3 scripts/test-h700-generation-provenance.py
 
-      - name: Assert the recorded generation drift is still unexplained
+      - name: Assert the recorded generation mismatch remains fail-closed
         run: |
           set -euo pipefail
           set +e
@@ -35,7 +35,7 @@ jobs:
           set -e
           cat /tmp/h700-generation-drift.json
           if [ "$code" -ne 3 ]; then
-            echo "::error::expected an unexplained drift (exit 3), got $code"
+            echo "::error::expected a recorded generation mismatch (exit 3), got $code"
             exit 1
           fi
       - name: Generation lock checks
