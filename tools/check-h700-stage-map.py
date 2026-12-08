@@ -33,6 +33,146 @@ def to_int(value, field):
     return int(value, 0)
 
 
+def check_bl33_runtime_layout(stage, errors):
+    layout = stage.get("runtime_layout")
+    if not isinstance(layout, dict):
+        errors.append("bl33-slot: runtime_layout must be an object")
+        return False
+
+    def number(obj, field, label):
+        if field not in obj:
+            errors.append("%s: missing %s" % (label, field))
+            return None
+        try:
+            return to_int(obj[field], label + "." + field)
+        except ValueError as exc:
+            errors.append(str(exc))
+            return None
+
+    def digest(obj, label):
+        value = obj.get("sha256")
+        if (not isinstance(value, str) or len(value) != 64
+                or any(char not in "0123456789abcdefABCDEF" for char in value)):
+            errors.append("%s: missing or invalid SHA-256" % label)
+
+    artifact = layout.get("artifact")
+    if not isinstance(artifact, dict):
+        errors.append("bl33-slot: runtime artifact provenance is missing")
+        return False
+    for field in ("run_id", "artifact_id"):
+        if not isinstance(artifact.get(field), int) or artifact[field] <= 0:
+            errors.append("bl33-slot: artifact %s is invalid" % field)
+    for field in ("linkslot_commit", "pinned_lk_commit"):
+        value = artifact.get(field)
+        if not isinstance(value, str) or len(value) != 40:
+            errors.append("bl33-slot: artifact %s is not a full commit" % field)
+    if artifact.get("sha256sums_verified") is not True:
+        errors.append("bl33-slot: artifact SHA256SUMS must be verified")
+
+    for field in ("raw", "elf", "map"):
+        item = artifact.get(field)
+        if not isinstance(item, dict):
+            errors.append("bl33-slot: artifact %s metadata is missing" % field)
+            continue
+        size = item.get("bytes")
+        if not isinstance(size, int) or size <= 0:
+            errors.append("bl33-slot: artifact %s byte count is invalid" % field)
+        digest(item, "bl33-slot artifact " + field)
+
+    base = to_int(stage["base"], "bl33-slot.base")
+    slot_bytes = to_int(stage["bytes"], "bl33-slot.bytes")
+    layout_base = number(layout, "base", "bl33-slot.runtime_layout")
+    layout_bytes = number(layout, "slot_bytes", "bl33-slot.runtime_layout")
+    slot_end = number(layout, "slot_end", "bl33-slot.runtime_layout")
+    entry = number(layout, "entry", "bl33-slot.runtime_layout")
+    raw_end = number(layout, "raw_end", "bl33-slot.runtime_layout")
+    end = number(layout, "end", "bl33-slot.runtime_layout")
+    headroom = number(layout, "headroom", "bl33-slot.runtime_layout")
+    raw = artifact.get("raw") or {}
+    raw_bytes = raw.get("bytes") if isinstance(raw, dict) else None
+    if not isinstance(raw_bytes, int) or raw_bytes <= 0:
+        errors.append("bl33-slot: raw byte count is invalid")
+        raw_bytes = None
+
+    if layout_base is not None and layout_base != base:
+        errors.append("bl33-slot: runtime base differs from stage base")
+    if layout_bytes is not None and layout_bytes != slot_bytes:
+        errors.append("bl33-slot: runtime slot size differs from stage size")
+    expected_slot_end = base + slot_bytes
+    if slot_end is not None and slot_end != expected_slot_end:
+        errors.append("bl33-slot: slot_end does not match base + bytes")
+    if entry is not None and entry != base:
+        errors.append("bl33-slot: minimal LK entry must equal slot base")
+    if raw_end is not None and raw_bytes is not None and raw_end != base + raw_bytes:
+        errors.append("bl33-slot: raw_end does not match raw file length")
+    if raw_end is not None and number(layout.get("bss") or {}, "base", "bl33-slot.bss") != raw_end:
+        errors.append("bl33-slot: BSS must begin at the raw image end")
+
+    bss = layout.get("bss") or {}
+    bss_base = number(bss, "base", "bl33-slot.bss")
+    bss_bytes = number(bss, "bytes", "bl33-slot.bss")
+    stack = layout.get("stack") or {}
+    stack_base = number(stack, "base", "bl33-slot.stack")
+    stack_bytes = number(stack, "bytes", "bl33-slot.stack")
+    stack_top = number(stack, "top", "bl33-slot.stack")
+    if None not in (bss_base, bss_bytes, end) and bss_base + bss_bytes != end:
+        errors.append("bl33-slot: BSS extent does not terminate at _end")
+    if None not in (stack_base, stack_bytes, stack_top):
+        if stack_base + stack_bytes != stack_top:
+            errors.append("bl33-slot: stack top does not match base + bytes")
+        if (bss_base is None or bss_bytes is None
+                or stack_base < bss_base
+                or stack_top > bss_base + bss_bytes):
+            errors.append("bl33-slot: stack is outside BSS")
+    if end is not None and end > expected_slot_end:
+        errors.append("bl33-slot: runtime _end exceeds the 32 KiB slot")
+    if None not in (headroom, end) and headroom != expected_slot_end - end:
+        errors.append("bl33-slot: declared slot headroom is incorrect")
+
+    vectors = layout.get("vectors") or {}
+    vector_base = number(vectors, "base", "bl33-slot.vectors")
+    vector_bytes = number(vectors, "bytes", "bl33-slot.vectors")
+    if None not in (vector_base, vector_bytes, raw_end):
+        if vector_base < base or vector_base + vector_bytes > raw_end:
+            errors.append("bl33-slot: vector table is outside raw image")
+    for field in ("boot_args_scratch", "entry_wrapper"):
+        address = number(layout, field, "bl33-slot.runtime_layout")
+        if address is not None and not (base <= address < (raw_end or base)):
+            errors.append("bl33-slot: %s is outside raw image" % field)
+
+    if layout.get("cacheability") not in CACHEABILITY:
+        errors.append("bl33-slot: runtime cacheability is invalid")
+    if layout.get("permissions") not in PERMISSIONS:
+        errors.append("bl33-slot: runtime permissions are invalid")
+    if layout.get("owner_approved") is not False:
+        errors.append("bl33-slot: owner_approved must stay false")
+    if layout.get("silicon_qualified") is not False:
+        errors.append("bl33-slot: silicon_qualified must stay false")
+    features = layout.get("features") or {}
+    for field in ("heap", "page_table", "framebuffer", "dma"):
+        if features.get(field) is not False:
+            errors.append("bl33-slot: minimal profile must not claim %s" % field)
+
+    diagnostic = layout.get("diagnostic_profile") or {}
+    diagnostic_end = number(diagnostic, "runtime_end", "bl33-slot.diagnostic_profile")
+    table = diagnostic.get("translation_table") or {}
+    table_base = number(table, "base", "bl33-slot.diagnostic_profile.translation_table")
+    table_bytes = number(table, "bytes", "bl33-slot.diagnostic_profile.translation_table")
+    table_end = number(table, "end", "bl33-slot.diagnostic_profile.translation_table")
+    if diagnostic.get("deployable") is not False or diagnostic.get("fits_bl33_slot") is not False:
+        errors.append("bl33-slot: expanded diagnostic profile must remain non-deployable")
+    if diagnostic_end is not None and diagnostic_end <= expected_slot_end:
+        errors.append("bl33-slot: expanded diagnostic profile must exceed the 32 KiB slot")
+    if None not in (table_base, table_bytes, table_end):
+        if table_base < expected_slot_end or table_base + table_bytes != table_end:
+            errors.append("bl33-slot: diagnostic translation table boundary is invalid")
+        if diagnostic_end is not None and table_end > diagnostic_end:
+            errors.append("bl33-slot: diagnostic translation table exceeds runtime end")
+
+    return (layout.get("cacheability") == "unknown"
+            or layout.get("permissions") == "unknown")
+
+
 def check(manifest):
     errors = []
     unknown = False
@@ -72,6 +212,10 @@ def check(manifest):
             if value not in ACTORS:
                 errors.append("%s: bad %s %r" % (name, field, value))
             elif value == "unknown":
+                unknown = True
+
+        if name == "bl33-slot" and "runtime_layout" in stage:
+            if check_bl33_runtime_layout(stage, errors):
                 unknown = True
 
         reuse_fields = ("reuse_group", "phase", "reuse_evidence")
