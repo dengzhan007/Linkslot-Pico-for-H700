@@ -59,7 +59,7 @@ The exact vendor BL31 sequence has the same broad shape, but the R_PRCM value (`
 
 - TF-A source explicitly warns that SPC writes may not take effect unless a fuse is burned (described as an erratum). Therefore even the matched BL31's statically reachable SPC writes do not prove UART0 became Non-secure.
 - The H616 SPC header gives the 14-port register layout, but does not map UART0 to a specific port/bit. The loop writes all 14 SET registers, but UART0 effective permission still requires H700-specific SPC mapping and silicon/fuse applicability.
-- The matched BL31's setup sequence does not include a visible write to the SMC DRAM/master-attribution controller at `0x03007000`. The bounded scanner found no corresponding direct candidate; this does not prove absence of indirect or computed accesses. DRAM/master attribution remains blocked.
+- The matched BL31 security-setup routine at `0x48002c78` has no visible write to the known SMC master/region attribution registers. The full-image scanner does, however, find separate non-primary-entry-reachable accesses at `0x030070a0`, `0x030070a4`, and `0x030070a8` (PCs `0x48002760`, `0x4800292c`, `0x480073f4` etc.); their SMC-aperture semantics are unclassified. Do not claim the binary never accesses SMC. The known DRAM/master attribution policy remains blocked until these accesses and any indirect paths are classified.
 - DMA_SEC=`0xfff` is a security-attribution setting, not evidence that a DMA channel was started or that any DMA transfer occurred. The current project keeps DMA disabled.
 - The matched BL31 path belongs to the **deployed stock chain**. The current direct-SPL candidate copies the TOC u-boot item and bypasses the monitor/BL31. It does not execute this setup routine. The direct-SPL path still lacks a proven inherited Non-secure UART0/CCU/R_PRCM permission contract.
 - The separate v2 snapshot-halt UART output was emitted at Secure EL3. It does not validate the P4 shim's Non-secure AArch32 EL1 UART access.
@@ -71,13 +71,13 @@ The exact vendor BL31 sequence has the same broad shape, but the R_PRCM value (`
 | UART0 / SPC | 14 SPC SET writes statically reachable; fuse erratum and UART0 port mapping unresolved | Bypasses BL31; no candidate SPC setup | **BLOCKED** |
 | CCU / R_PRCM | security-switch writes statically reachable | No equivalent candidate setup | **BLOCKED** |
 | DMA | DMA_SEC write `0xfff` statically reachable; no DMA transfer implied | No DMA_SEC setup; project DMA disabled | **BLOCKED / keep disabled** |
-| DRAM SMC attribution | No direct SMC setup write found in bounded scan | No SMC setup | **BLOCKED** |
+| DRAM SMC attribution | No known master/region attribution write in primary security setup; non-primary SMC-aperture accesses `+0xa0/+0xa4/+0xa8` unclassified | No SMC setup | **BLOCKED** |
 
 ## Required evidence before changing the gate
 
 1. Resolve H700 SPC register mapping for UART0 and the fuse erratum/applicability; obtain a trusted H700-specific source/TRM or read-only effective-state evidence.
 2. For the current direct-SPL route, establish the pre-EL1 security attribution left by BootROM/Boot0, or design a separately reviewed Secure EL3 setup stage. Do not copy the upstream writes blindly.
-3. Audit the exact matched vendor BL31's `0x030080e0` write and SMC/DRAM attribution path without inferring semantics from address proximity.
+3. Audit the exact matched vendor BL31's `0x030080e0` write and non-primary `0x030070a0/a4/a8` accesses without inferring semantics from address proximity.
 4. Establish SMC DRAM/master regions independently.
 5. Keep DMA, allocator, payload execution, and new security-register writes disabled until the above is reviewed and separately authorized.
 
