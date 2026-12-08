@@ -12,16 +12,16 @@ Primary evidence:
 
 ## Route identity: do not mix the stock fallback with the active direct path
 
-The active RG34XX outer capsule is the 128 KiB BaseOS capsule. Its A32 outer selector chooses the AArch64 native SPL path; the embedded 64 KiB stock eGON Boot0 is a fallback component. The exact BROM lookup sector is not established by the available evidence.
+On normal cold boot, the 128 KiB BaseOS outer capsule's A32 selector chooses the SPL2/native-SPL component at VMA `0x20000`; the 64 KiB inner stock eGON Boot0 is the resume/recovery fallback. The exact BROM lookup LBA is not established. The deployed BaseOS active chain uses `native-boot.c` and proceeds through vendor BL31 to its AArch32 loader. The Linkslot direct-SPL candidate audited below is a separate replacement path based on `vendor-handoff.c`; it is not the currently deployed native-boot chain.
 
-The current project direct-SPL workflow:
+The candidate direct-SPL build workflow (host-only; not the deployed native-boot path):
 1. Checks out BaseOS-MultiFrontend commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`.
 2. Extracts the Boot0-primary capture from the reports branch and derives the 64 KiB post-header Boot0 parameter block.
 3. Replaces the TOC1 `u-boot` item with the project P4 shim.
-4. Patches BaseOS `experiments/h700-boot-speed/spl/vendor-handoff.c`, not the stock SPL2 fallback component and not the separate `native-boot.c` path.
-5. Builds and audits the final direct-SPL ELF.
+4. Patches BaseOS `experiments/h700-boot-speed/spl/vendor-handoff.c`; it does not build the deployed `native-boot.c` → vendor-BL31 → A32-loader path.
+5. Builds and audits a candidate SPL that hands directly to the project P4 shim.
 
-Consequently, the stock SPL2 VMA correction is a valid fallback-audit fix, but it does not by itself describe the active direct-SPL execution path.
+The SPL2 VMA correction applies to the outer selector's normal-cold-boot SPL2 component at VMA `0x20000`; it is not a fallback correction. It fixes that component's host audit address but does not establish the candidate direct-SPL handoff state or the deployed `native-boot.c` register state.
 
 ## Instruction-ordered state table
 
@@ -41,14 +41,14 @@ Consequently, the stock SPL2 VMA correction is a valid fallback-audit fix, but i
 
 The previous cache/MMU audit correctly stated that the v2 snapshot was not sampled at the ERET instruction itself. This review adds a narrower, useful correlation:
 
-- The snapshot-halt patch places the logger immediately after checkpoint 31, after DRAM initialisation and before the TOC package read.
-- The direct production build uses the same BaseOS `vendor-handoff.c` source path and same pre-checkpoint-31 setup.
+- The v2 snapshot-halt image was built from the candidate `vendor-handoff.c` direct-SPL path, not the deployed `native-boot.c` path. Its logger is placed immediately after checkpoint 31, after DRAM initialisation and before the TOC package read.
+- The candidate direct-SPL production build uses the same BaseOS `vendor-handoff.c` source path and same pre-checkpoint-31 setup as the v2 diagnostic build.
 - The exact direct-SPL final ELF audit reports no reads or writes of `SCTLR`, `TTBR0/1`, `TCR`, or `MAIR`, and no `DC`, `IC`, `TLBI`, or CP15 c7 cache-maintenance instructions anywhere in that ELF.
 - The EL3→AArch32 stub itself only writes `VBAR_EL1`, `SCR_EL3`, `SPSR_EL3`, and `ELR_EL3`.
 
-Therefore, **there is no statically identified direct-SPL instruction between checkpoint 31 and ERET that changes the sampled EL1 translation/cache control registers or performs cache maintenance**. The v2 values are consequently a high-confidence same-path baseline for the direct-SPL candidate, conditional on the two builds sharing the audited source/configuration and no asynchronous exception/firmware actor changing the state. This is stronger than treating the snapshot as unrelated, but it is still not an instruction-boundary silicon measurement immediately before ERET or at the first AArch32 instruction.
+Therefore, **there is no statically identified candidate direct-SPL instruction between checkpoint 31 and ERET that changes the sampled EL1 translation/cache control registers or performs cache maintenance**. The v2 values are consequently a high-confidence same-path baseline for the direct-SPL candidate, conditional on the two builds sharing the audited source/configuration and no asynchronous exception/firmware actor changing the state. This is stronger than treating the snapshot as unrelated, but it is still not an instruction-boundary silicon measurement immediately before ERET or at the first AArch32 instruction.
 
-This refinement does not prove that the first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`.
+This refinement applies only to the candidate direct-SPL path. It does not describe the deployed `native-boot.c` path, and does not prove that the candidate's first UART transaction is permitted, that cache contents are coherent, or that DRAM has an exclusive owner. The snapshot reads EL1 registers while SPL executes at EL3; it does not read `SCTLR_EL3`.
 
 ## Cache implementation separation
 
@@ -56,11 +56,11 @@ Do not import cache behaviour from the separate BaseOS `native-boot.c` path. The
 
 ## Security and permission boundary
 
-The handoff sets `SCR_EL3.NS=1` and returns to Non-secure AArch32 EL1, but the current direct-SPL path bypasses the vendor monitor's SPC/CCU/R_PRCM/DMA security setup. The observed `SUNXI_SECURE_ATTR=0` ioctl result means the driver reports Secure Boot is not enabled; it does not prove UART0/SDMMC decode-port attribution or DRAM security permissions. No vendor security-register writes are approved.
+The candidate direct-SPL handoff sets `SCR_EL3.NS=1` and returns to Non-secure AArch32 EL1, but bypasses the vendor monitor's SPC/CCU/R_PRCM/DMA security setup. Do not transfer this candidate-path finding to the deployed native-boot chain, which does execute vendor BL31. The observed `SUNXI_SECURE_ATTR=0` ioctl result means the driver reports Secure Boot is not enabled; it does not prove UART0/SDMMC decode-port attribution or DRAM security permissions. No vendor security-register writes are approved.
 
 ## Updated assessment
 
-- **EL1 control baseline:** observed at post-DRAM checkpoint 31; statically no later EL1 control-register writes found through the direct handoff. Confidence: high, not an exact ERET-boundary sample.
+- **Candidate direct-SPL EL1 control baseline:** observed at post-DRAM checkpoint 31; statically no later EL1 control-register writes found through the candidate handoff. Confidence: high for this candidate path, not an exact ERET-boundary sample.
 - **First UART safety:** still unknown because the first MMIO occurs before P4 normalisation and Non-secure peripheral permission is not proven.
 - **Cache coherence / dirty lines / memory attributes:** still incomplete; no cache maintenance is present in the direct-SPL path, and no physical DRAM owner contract follows from the register snapshot.
 - **CPU1–CPU3, secure attribution, IOMMU/DMA and other bus masters:** independent unknowns; unchanged.
