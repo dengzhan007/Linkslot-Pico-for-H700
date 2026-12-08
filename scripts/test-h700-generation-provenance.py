@@ -39,7 +39,7 @@ def main():
     result = run(base)
     check(result.returncode == 3,
           "recorded drift exits 3 (got %d)" % result.returncode)
-    check("DRIFT" in result.stdout, "drift is reported on stdout")
+    check("EXPLAINED MODE MISMATCH" in result.stdout, "explained build-mode drift is reported on stdout")
 
     same = json.loads(json.dumps(base))
     same["records"]["rebuild_generation"]["value"] = \
