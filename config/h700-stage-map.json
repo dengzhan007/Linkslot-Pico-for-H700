@@ -1,6 +1,6 @@
 {
-  "schema": "h700-stage-map/v5",
-  "comment": "Static aggregation only. Unknown ownership, writer/reader/executor, cacheability or permissions keep the map incomplete; nothing here approves memory. File offsets are never runtime addresses. Overlapping load ranges are allowed only when an explicit reuse_group, distinct phase and source evidence document sequential or mutually-exclusive use.",
+  "schema": "h700-stage-map/v6",
+  "comment": "Static aggregation only. Unknown ownership, writer/reader/executor, cacheability or permissions keep the map incomplete; nothing here approves memory. File offsets are never runtime addresses. Overlapping load ranges are allowed only when an explicit reuse_group, phase and source evidence document sequential or mutually-exclusive use. The BL33 runtime_layout is a hash-pinned host artifact footprint, not silicon ownership approval.",
   "payload_window": {
     "base": "0x50000000",
     "bytes": "0x200000",
@@ -194,15 +194,89 @@
       "bytes": "0x8000",
       "entry": "0x4a000000",
       "confidence": "observed-source",
-      "source": "spl/vendor-handoff.c:53,58 (memcpy of u-boot item) plus in-place vendor parameter writes at 0x30/0xe4/0x4f4/0x4f8; 32 KiB is injected item size",
-      "owner": "bl33-loader",
+      "source": "spl/vendor-handoff.c:53,58 (memcpy of u-boot item) plus in-place vendor parameter writes at 0x30/0xe4/0x4f4/0x4f8; 32 KiB is injected item size; host runtime footprint from workflow run 47827534429",
+      "owner": "unknown",
       "writer": "spl",
       "reader": "spl",
       "executor": "bl33-loader",
       "lifetime": "boot",
       "cacheability": "unknown",
       "permissions": "unknown",
-      "approved": false
+      "approved": false,
+      "runtime_layout": {
+        "profile": "minimal-lk-kmain-host-candidate",
+        "artifact": {
+          "run_id": 47827534429,
+          "artifact_id": 16061918526,
+          "name": "h700-minimal-lk-bl33-packaging-47827534429",
+          "linkslot_commit": "00436b7ff6b29ab4bc54472a99440e7846bc844b",
+          "pinned_lk_commit": "9bf1419a49e0af6dba8b05916df382c9c9c6d0a8",
+          "sha256sums_verified": true,
+          "raw": {
+            "bytes": 7896,
+            "sha256": "2082b3431fec66cce94e9d1ef8a4349ab43b24476e33dda137a2396a4cdc5296"
+          },
+          "elf": {
+            "bytes": 77324,
+            "sha256": "2fab16035ca967b6946ae9ac845c28924e4d6327240a0928f9336cd034d73b71"
+          },
+          "map": {
+            "bytes": 10141,
+            "sha256": "5f3897ec71df1edd1922a662e130eeb5153aef4d53958f409820062a2a554ece"
+          }
+        },
+        "base": "0x4a000000",
+        "slot_bytes": "0x8000",
+        "entry": "0x4a000000",
+        "vectors": {
+          "base": "0x4a001000",
+          "bytes": "0x20"
+        },
+        "boot_args_scratch": "0x4a001020",
+        "entry_wrapper": "0x4a001024",
+        "raw_end": "0x4a001ed8",
+        "bss": {
+          "base": "0x4a001ed8",
+          "bytes": "0x2024"
+        },
+        "stack": {
+          "base": "0x4a001ed8",
+          "bytes": "0x2000",
+          "top": "0x4a003ed8"
+        },
+        "end": "0x4a003efc",
+        "slot_end": "0x4a008000",
+        "headroom": "0x4104",
+        "cacheability": "unknown",
+        "permissions": "unknown",
+        "owner_approved": false,
+        "silicon_qualified": false,
+        "features": {
+          "heap": false,
+          "page_table": false,
+          "framebuffer": false,
+          "dma": false
+        },
+        "diagnostic_profile": {
+          "name": "h700-early-led-layout",
+          "raw_bytes": 7952,
+          "raw_sha256": "dc5e5d3cea159b23e43668a97c6a914b387cb904a8bca0f65fc47ae61edf0ce1",
+          "runtime_end": "0x4a00c024",
+          "stack": {
+            "base": "0x4a004000",
+            "bytes": "0x2000",
+            "top": "0x4a006000"
+          },
+          "translation_table": {
+            "base": "0x4a008000",
+            "bytes": "0x4000",
+            "end": "0x4a00c000"
+          },
+          "fits_bl33_slot": false,
+          "deployable": false,
+          "note": "Separate host-only early-MMU/PIO layout diagnostic, not the active minimal-LK candidate."
+        }
+      }
     },
     {
       "name": "monitor-slot",
