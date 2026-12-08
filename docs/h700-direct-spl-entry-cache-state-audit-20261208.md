@@ -64,7 +64,7 @@ eret
 
 本轮将 direct-SPL 的入口/MMU/cache 问题从旧 BL31 P2 结果中拆开。v2 checkpoint31 实测与无写入路径共同支持首笔 UART 前 EL1 M/C/I 与 TCR 关闭；但 Non-secure peripheral permission 未证明，A32 Boot0/FEL→A64 RMR 边界的缓存可见性、DRAM owner/cacheability、CPU1–CPU3 与 DMA 仍未闭合。**首笔 UART 的 EL1 translation/cache 子问题已收敛，但整体 P1 memory-owner gate 不关闭。**
 
-下一步若要获取实际值，应单独设计可信 pre-BL33 只读观测点，先说明观测代码如何在不依赖未知 UART 映射的情况下记录 SCTLR/translation state；在独立审查与授权前不改活动 handoff、不启动 payload、不做 canary。现有 Linux-time `/dev/mem` 读数（即使之后获准采集）也不能代替 ERET 入口快照。
+当前不要求重复采集 EL1 snapshot：checkpoint31 值与 no-write path 已足以将首笔 UART 的 EL1 translation/cache 子问题收敛。只有未来代码改变、或某个具体 P1 决策确实依赖 ERET 指令边界值时，才单独设计可信 pre-BL33 只读观测点，并先证明记录通道不依赖未知 UART 映射；在独立审查与授权前不改活动 handoff、不启动 payload、不做 canary。现有 Linux-time `/dev/mem` 读数不能代替 ERET 入口快照。
 
 ```
 H700_MEMORY_LAYOUT_APPROVED = false
