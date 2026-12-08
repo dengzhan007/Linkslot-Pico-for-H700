@@ -30,6 +30,7 @@
 
 int main(int argc, char **argv)
 {
+    (void)argv;
     if (argc != 1) {
         fprintf(stderr, "usage: sunxi-secure-attr (no arguments)\n");
         return 1;
