@@ -81,7 +81,7 @@ def audit(cc: str, objdump: str, out_dir: Path) -> dict:
         raise AssertionError("logger helper unexpectedly emits a data-memory store")
     if "R_AARCH64_JUMP26\tprintf" not in disasm and "R_AARCH64_CALL26\tprintf" not in disasm:
         raise AssertionError("ELF object has no relocation to the SPL printf symbol")
-    if not re.search(r"EL1ENTRY SCTLR=%016llx TTBR0=%016llx TTBR1=%016llx TCR=%016llx MAIR=%016llx", SOURCE.read_text(encoding="utf-8")):
+    if not re.search(r"EL1ENTRY SCTLR=%016lx TTBR0=%016lx TTBR1=%016lx TCR=%016lx MAIR=%016lx", SOURCE.read_text(encoding="utf-8")):
         raise AssertionError("snapshot format string is incomplete")
 
     sizes = section_sizes(headers)
