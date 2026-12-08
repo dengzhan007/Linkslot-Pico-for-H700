@@ -187,3 +187,56 @@ DMA                         = disabled
 - [ ] 证明 SoC DMA/display/VE/USB/其他 master 的 reset/idle、outstanding transaction 与 IOMMU/stream 配置。
 
 本部分完成的是**已有证据的归并与边界审计**，不是副核/secure-world/DMA 硬件静止证明。没有读取设备寄存器、写卡、启动镜像或执行 payload。第 5 部分将对前四部分做冲突审计并给出 gate 决议；在此之前不批准任何 DRAM 区间。
+
+## 第 5 部分结论：冲突审计与 P1 gate 决议（2026-12-08）
+
+### 1. 前四部分交叉核对
+
+| 维度 | 静态证据已闭合 | 尚未闭合 | 对 gate 的影响 |
+|---|---|---|---|
+| 活动区间 / 阶段 | TOC package、32 KiB BL33 slot、2 MiB second-stage；loader-write 与 payload-execution 顺序分相 | 物理排他 owner / 完整 lifetime | 不批准 |
+| 软件 actor / 生命周期 | SPL 最后软件读取、shim 运行区、loader copy→CRC→jump、payload 条件式 MEM_READ | ERET 后残留引用、异常/返回路径与外部访问者 | 不批准 |
+| MMU / cache / permission | direct-SPL ERET 指令、shim 首笔 UART 顺序、loader cache maintenance 缺口 | 实际 SCTLR/TTBR/TCR/MAIR、页表、memory type、dirty line、权限与 coherency | 不批准 |
+| CPU / secure-world / bus master | SPL 不启动副核；目标态 NS A32 EL1；当前 MMC DMA 未启用 | CPU1–CPU3 实际状态、DRAM TrustZone attribution、IOMMU 与其他 master quiescence | 不批准 |
+
+没有发现能把“控制流交接”提升为“物理内存释放”的证据，也没有发现能证明三个活动区间具备排他 owner 的完整来源链。各部分结论之间没有可用于批准内存的矛盾；主要缺口是运行期硬件状态没有被观察或资格化。
+
+### 2. Stage map v7 / checker 的实际含义
+
+- 当前 map 有 22 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；22 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。
+- TOC package 与 BL33 slot 显式标记 active_in_direct_spl；second-stage 由 payload_window 指向 second-stage，并通过 second-stage / second-stage-runtime 的不同 phase 与 reuse_group 表达 loader-write→payload-execution。不能把这两个 phase 当作并发写者，也不能把 phase 分离当作物理释放证明。
+- checker 的 ACTORS 仅覆盖 BROM/Boot0/SPL/BL33-loader/payload/BL31 等已建模软件 actor；不建模 CPU1–CPU3、secure-world 并行访问、DMA/display/VE、IOMMU stream/master。故 checker 的“无错误”只验证 schema、范围几何与已声明 phase reuse；由于 unknown 字段，预期 verdict 仍为 incomplete，不能解释为硬件 owner 已闭合。
+- payload target 仍是 4 MiB，而当前 window 只有 2 MiB，payload_target_status 仍 blocked。
+
+### 3. 观测能力与是否可进入实机阶段
+
+现有 pre-BL33 diagnostic specimen 只在 CPU0 的 EL3 handoff 中读取 SCTLR_EL1、TTBR0/1_EL1、TCR_EL1、MAIR_EL1，并通过寄存器传递至 AArch32；它不读取内存或 MMIO，也不采集 CPU1–CPU3、TZASC/TZPC/SPC、DMA/IOMMU 或 display/VE master 状态。它可为第 3 部分的 EL1 translation/cache unknown 提供有限观测，但**不能单独关闭 P1**。
+
+现有证据不足以安全设计完整的副核/安全归属/其他 master 快照；不得猜测寄存器地址或直接增加 MMIO 读取。下一步应先从与 RG34XX silicon revision 匹配的可信 TRM / vendor source 中确定只读寄存器及访问前提，再单独审查诊断镜像是否能无 UART/DRAM 假设地记录结果。只有明确观测范围、无副作用证明、恢复路径和具体镜像后，才另行申请实机只读观察授权。本轮不刷写、不启动、不调用 PSCI/SMC、不执行 payload。
+
+### 4. 最终 gate 决议
+
+**P1 memory-owner 未关闭。** 前四部分完成的是 host/source/ELF 证据整理；当前没有足够证据批准任何活动 DRAM 区间，也不具备启用单核 allocator、heap/newlib runtime、DMA 或多核调度的条件。
+
+```
+H700_MEMORY_LAYOUT_APPROVED = false
+candidate_eligible          = false
+hardware_qualified          = false
+bootable                    = false
+installable                 = false
+payload_execution_authorized = false
+single_core_allocator       = disabled
+DMA                         = disabled
+```
+
+### 第 5 部分验收
+
+- [x] 汇总前四部分已证明事实与剩余 unknown，不把阶段切换当作内存释放。
+- [x] 核对 stage-map v7 的 22 个 stage、unknown 字段与 2 MiB / 4 MiB mismatch。
+- [x] 明确 checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU 与其他 bus master。
+- [x] 评估现有 pre-BL33 snapshot 的观测边界。
+- [x] 作出 gate 决议：P1 保持 blocked，不刷写、不启动、不执行 payload。
+- [ ] 匹配硅片版本的可信 TRM/vendor source 中，确定 CPUCFG/TrustZone/DMA/DE/VE/IOMMU 只读状态寄存器与访问前提。
+- [ ] 独立审查扩展只读快照的无副作用性、记录路径和恢复条件；之后再单独决定是否需要实机观察。
+
+本报告五部分静态审计阶段结束，但 P1 blocker **没有**结束。任何新证据必须针对明确 unknown 提供来源，不再重复无新输入的通用静态扫描。
