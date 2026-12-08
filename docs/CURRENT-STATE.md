@@ -2,9 +2,9 @@
 
 **更新：** 2026-12-08
 **工作分支：** `porting/linkslot-1.0.45-feasibility`（历史名称）
-**最新代码基线：** `74e3a8c9106a61e0fad48874bd7e0572a552e2cb`（T9 reversed-CMP decoder + GCC tree-pass capture；其后文档同步不改变代码结论）
-**已完成定向 CI：** H700 P3 boot contract #33 / run `47969945253` success；H700 payload binding #28 / run `47969965324` success；H700 boot audit tools #2710 / run `47974768629` @ `8c447863` success；H700 generation lock #8 / run `47974789618` @ `059eac3b` success。
-**T9 未闭合：** direct SPL build audit #93 / run `47972966730` fail-closed，artifact `16129202258`。`-O0` assembly 与 original GIMPLE 保留正确值 `0x78a9522d`；`-Os` optimized GIMPLE 与最终 object 改成 `0x6cc4b53f`。已确认错误 immediate 在 GCC 优化阶段出现；下一步用 `-fdump-tree-all` 定位首次变化的 pass，并修正反向 `cmp` 的诊断 decoder。不得放宽断言。
+**最新代码基线：** `f15b48e7b7876c5b5e1bfe4757c8ace7073fb701`（T9 object + final SPL ELF FNV semantic verification and mutation tests）
+**已完成定向 CI：** H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success；H700 boot audit tools #2712 / run `47980006237` @ `f15b48e7` success；H700 generation lock #9 / run `47975194130` @ `a43c0a40` success；P3 boot contract #33 / run `47969945253` 与 payload binding #28 / run `47969965324` success。
+**T9 已闭合（host/ELF 范围）：** `0x6cc4b53f` 不是错误常量，而是 `0x78a9522d` 经 FNV prime `16777619` 的模 2^32 乘法逆元变换所得 preimage。GCC `forwprop3` 将 `(x * prime) != FNV` 等价变换为 `x != preimage`；run `47980006285` 的 object 与最终 SPL ELF 均比较该 preimage，回乘结果精确还原 package FNV。Builder 与 manifest checker 已同时验证 object、最终 ELF、源算法和 modular roundtrip；manifest recompute success。该结论不授予设备启动/部署资格。
 **已验证移植基线：** Linkslot main 1.0.49，快照 pin `6122c8f2357ecae43295fdb1a158ff5ef7488325`  
 **最新审查候选：** `upstream/linkslot` @ `608cb37e2cb0582296a06df35f706d39aba37233`（main/test 1.1.15、DEV 1.1.18；尚未导入）
 
@@ -14,12 +14,12 @@
 
 - **P0/P0a：** ERET stub 与 direct caller CFG 的 host/ELF 子项已核验；patcher / workflow consistency 已修复。不是 silicon handoff 资格化。
 - **P1 MMC read path：** T1 静态审计覆盖 `sunxi_mmc_send_cmd_common()` 的 22 个 MMIO 点与 6 个出口，没有 IDMAC 访问；FIFO 水位、timeout tick 和故障注入硬件语义仍未实测。
-- **P2 manifest：** T2 manifest v2 对归档文件可独立复算；TOC1 replacement 已重算 Allwinner checksum 并通过 parser。direct-SPL builder 参数、package FNV 与编译宏已结构化记录；对象 compare 常量仍不匹配，最终 ELF 常量取证未闭合。
+- **P2 manifest：** T2 manifest v2 对归档文件可独立复算；TOC1 replacement 已重算 Allwinner checksum 并通过 parser。direct-SPL builder 参数、package FNV、编译宏、object compare 与最终 SPL ELF compare 均已结构化记录；`0x6cc4b53f` 经 FNV modular-inverse proof 与 package FNV 等价，T9 host/ELF manifest gate 已闭合。
 - **P3 window：** T3 checker 已将 2 MiB window / 4 MiB payload mismatch 判为 blocked；未批准扩大窗口。
 - **P3 recovery：** T4 对正式 recovery policy 执行 1,560 条 host 序列故障注入；不证明真实持久化、掉电一致性或 watchdog 实测。
 - **P4 generation：** T10 已确认 deployed `raw_capsule=True`、Linkslot rebuild `raw_capsule=False` 的模式差异；policy 多 2 个键、输入多 13 个源文件。Generation marker 保持不同，无重生成/部署。
 - **P5 MMC source：** 已确认 candidate `lineage-on-allwinner/android_kernel_allwinner_4.9` commit `c326b869` 的 `sunxi-mmc.h:45` 有逐字匹配版本串；GitHub Build ID 搜索 0 hits，且相同字符串出现在其他 Allwinner 设备日志。仍是 `candidate`，未与设备 Build ID 匹配；DMA disabled。
-- **P6 CI：** generation lock #9 / run `47975194130` success；T8 P3 contract #33 / run `47969945253`、payload binding #28 / run `47969965324`、boot audit tools #2710 / run `47974768629` 均 success。T9 direct SPL build audit #93 / run `47972966730` fail-closed，已定位 `-Os` optimized GIMPLE 改写 FNV 常量；最新诊断 run #101 / `47975801444` 正在收集 `-fdump-tree-all` pass 顺序。
+- **P6 CI：** H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` 与 boot audit tools #2712 / run `47980006237` @ `f15b48e7` success；direct-SPL build、ELF audit、binding manifest recompute 与 artifact hashes 全部通过。T9 的 `forwprop3` modular-inverse 变换已得到 object + final ELF 双重证据；前序 #106–#110 的失败分别记录了 preimage 初始化顺序、checker 语义与 fixture 回归缺陷，均已修复。
 
 **仍未闭合的 A-blockers / A-risk**
 
@@ -72,7 +72,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 **当前候选目标：** pinned H700 SPL 的 TOC vendor-handoff direct ERET 路径，跳过 vendor BL31。P0/P0a 的共享 stub 与 caller CFG 有真实 SPL ELF/host 证据；T1 将 MMC TOC read path 静态追踪到 22 个 MMIO 点、6 个出口，无 IDMAC 访问。T1 不证明 FIFO/timeout 硅片行为。
 
-**统一构建链：** P2 shim→TOC replacement→direct SPL 已在同一 workflow 合流。T2 manifest v2 可从归档文件独立复算，`toc-project.bin` 已归档；builder 现已结构化记录全部 `-DBASEOS_TOC_FNV` 值与对象实际比较常量，并在不等时 fail-closed；仍缺该常量在最终 ELF 中的独立取证。
+**统一构建链：** P2 shim→TOC replacement→direct SPL 已在同一 workflow 合流。T2 manifest v2 可从归档文件独立复算，`toc-project.bin` 已归档；builder 结构化记录全部 `-DBASEOS_TOC_FNV` 值、object compare 与最终 SPL ELF compare。GCC 对 FNV 乘法比较采用模逆等价形式，checker 独立验证 preimage、prime、roundtrip 与 object/ELF 双侧 compare；H700 direct SPL build audit #111 / run `47980006285` success。
 
 **Recovery / payload window：** T4 对 recovery policy 做 1,560 条 host 序列故障注入；真实持久化与掉电行为未验证。T3 已将 2 MiB staging window 对 4 MiB payload 目标的矛盾强制标为 blocked；窗口策略尚未设计。
 
@@ -183,11 +183,11 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 2 MiB 当前窗口仍不能承载 4 MiB payload；连续 4 MiB 或安全分块方案需证明不覆盖活动代码、缓存同步与失败回滚。
 - 验收：所有区间有可复核来源、无未声明 overlap、owner/lifetime/cacheability/permissions 完整；真实配置 checker complete 后才提交独立审查。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
-### T9 — P2 manifest 最后两项
-- TOC1 package generator 已修复：真实 TOC1 输入/输出 checksum 均经 parser 验证，未使用的旧 u-boot item 尾部清零；package FNV 随包内容更新。
-- 最新 direct SPL audit #93 / run `47972966730` fail-closed，artifact `16129202258`。同源同 flags 下，`-O0` assembly 比较值为正确的 `0x78a9522d`；GCC `-fdump-tree-original` 也保留 decimal `2024362541`（即 `0x78a9522d`）。
-- `-Os` 的 `-fdump-tree-optimized` 却变为 decimal `1824830783`（即 `0x6cc4b53f`），与最终 object/assembly 的错误 compare 一致。常量是在 GCC 优化阶段被改写，不是预处理、宏定义、source 或 stale object 问题。
-- 当前 O0 compare decoder 只识别 `cmp w0,wN`，漏掉正确的反向 `cmp w1,w0`；下一步先补 decoder 的双操作数常量跟踪与回归，再用 `-fdump-tree-all` 找到首次把 `2024362541` 改成 `1824830783` 的 pass。不得更改 expected FNV、关闭 fail-closed 或部署。
+### T9 — P2 manifest（已闭合：host/ELF 证据）
+- TOC1 package generator 已修复：真实 TOC1 输入/输出 checksum 均经 parser 验证，旧 u-boot item 未使用尾部清零；package FNV 随包内容更新。
+- `BASEOS_TOC_FNV` 的宏定义、kbuild `.cmd` 参数、预处理结果均为 `0x78a9522d`。`-Os` 下 GCC `forwprop3` 将最终 FNV 比较 `(x * 16777619) mod 2^32 != 0x78a9522d` 等价变换为 `x != 0x6cc4b53f`；因 prime 为奇数，存在模 `2^32` 乘法逆元。验证 `0x6cc4b53f * 16777619 mod 2^32 = 0x78a9522d`。
+- H700 direct SPL build audit #111 / run `47980006285` @ `f15b48e7` success：对象与最终 SPL ELF 均解析出 `0x6cc4b53f` 比较；builder 记录 `comparison_mode=pre-multiply-modular-inverse`、prime、preimage、roundtrip、source proof 与最终 ELF compare。manifest recompute 与 artifact hash 步骤均 success。
+- 前序 #106–#110 的失败分别暴露 preimage 初始化顺序、checker 对最终 ELF compare 的缺口及 mutation fixture 未同步；均已修复。不得把 host/ELF gate success 描述为硅片 handoff、部署或 payload 执行许可。
 ### T10 — P4 generation drift（根因已解释，保持 fail-closed）
 - 已确认两端构建模式不等价：部署复现 workflow run `45301188593` 显式使用 `--raw-capsule`；Linkslot rebuild run `47751287753` 的 wrapper 调用默认 `native.build()`，即 `raw_capsule=False`。
 - Raw mode 增加 policy keys `persistent_boot` / `raw_capsule`，并把 13 个额外源文件纳入 generation 输入。Non-raw policy canonical SHA `a4ebda3c…e89f910`；raw policy canonical SHA `505bc494…bbcba1d`（后者由 pinned source + contract 重建，部署 artifact 已过期，不是直接提取）。
@@ -202,7 +202,7 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 仅在 T8 内存门完成并经独立审查后，整理精确 artifact SHA、测试卡身份、观测方案和恢复步骤。
 - 本任务只产 preflight，不写卡、不上电、不执行 payload；真实设备操作需新的明确授权。
 
-**执行顺序：** T8 优先；T9 紧随其后；T10/T11 仅在归档材料足够时有界并行；T12 等待 T8。T1–T6 不重复执行，除非其输入源码或配置变化。
+**执行顺序：** T8 优先；T9 已闭合，不重复扫描；T10/T11 仅在归档材料足够时有界并行；T12 等待 T8。T1–T6 不重复执行，除非其输入源码或配置变化。
 
 
 ### 历史 P0 / P1 证据
