@@ -520,6 +520,60 @@ def emit_build_inputs(package, boot0, out, argv, started):
                                     or any(needle in line.lower()
                                            for needle in asm_needles))][:32]
 
+                        o0_asm = out / "handoff-O0.s"
+                        o0_base = [
+                            arg for arg in cleaned[:-1]
+                            if not (arg == "-O" or (arg.startswith("-O") and len(arg) > 2))
+                        ]
+                        o0_command = o0_base + [
+                            "-O0", "-S", "-o", str(o0_asm), cleaned[-1]
+                        ]
+                        repro_info["o0_command"] = o0_command
+                        o0_result = subprocess.run(
+                            o0_command, cwd=str(out / "u-boot-2026.10"),
+                            capture_output=True, text=True)
+                        repro_info["o0_returncode"] = o0_result.returncode
+                        if o0_result.returncode:
+                            repro_info["o0_error"] = (o0_result.stderr or "")[-1200:]
+                        if o0_asm.exists():
+                            o0_text = o0_asm.read_text(errors="replace")
+                            repro_info["o0_compared"] = [
+                                "0x%08x" % entry["value"]
+                                for entry in compared_constants(o0_text)]
+                            repro_info["o0_assembly_sha256"] = hashlib.sha256(
+                                o0_asm.read_bytes()).hexdigest()
+
+                        original_dump = out / "handoff.original"
+                        optimized_dump = out / "handoff.optimized"
+                        dump_object = out / "handoff-dump.o"
+                        dump_command = cleaned[:-1] + [
+                            "-fdump-tree-original=" + str(original_dump),
+                            "-fdump-tree-optimized=" + str(optimized_dump),
+                            "-c", "-o", str(dump_object), cleaned[-1]
+                        ]
+                        repro_info["tree_dump_command"] = dump_command
+                        dump_result = subprocess.run(
+                            dump_command, cwd=str(out / "u-boot-2026.10"),
+                            capture_output=True, text=True)
+                        repro_info["tree_dump_returncode"] = dump_result.returncode
+                        if dump_result.returncode:
+                            repro_info["tree_dump_error"] = (dump_result.stderr or "")[-1200:]
+                        dump_needles = {
+                            "baseos_toc_fnv", "fnv(package",
+                            "0x%08x" % fnv, str(fnv),
+                        }
+                        for dump_name, dump_path in (
+                                ("original", original_dump),
+                                ("optimized", optimized_dump)):
+                            if dump_path.exists():
+                                dump_lines = dump_path.read_text(
+                                    errors="replace").splitlines()
+                                repro_info.setdefault("tree_dump_lines", {})[dump_name] = [
+                                    "%d: %s" % (number, line.strip())
+                                    for number, line in enumerate(dump_lines, 1)
+                                    if any(needle in line.lower()
+                                           for needle in dump_needles)][:60]
+
                         pre = out / "handoff.i"
                         pre_command = cleaned[:-1] + ["-E", "-dD", "-o", str(pre), cleaned[-1]]
                         repro_info["preprocess_command"] = pre_command
