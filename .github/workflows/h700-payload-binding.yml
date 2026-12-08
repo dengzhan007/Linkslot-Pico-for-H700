@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - "config/h700-payload-binding.json"
+      - "config/h700-stage-map.json"
       - "tools/h700-payload-binding.py"
       - "tools/h700-payload-package.py"
       - "tools/h700-toc-replace-item.py"
