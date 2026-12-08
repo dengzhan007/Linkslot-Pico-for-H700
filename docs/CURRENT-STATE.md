@@ -369,3 +369,6 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 ## 2026-12-08 source-only follow-up: narrow secure-status ioctl identified
 
 The matching Allwinner Linux source includes `CHECK_SOC_SECURE_ATTR=0x00` on misc device `/dev/sunxi_soc_info`; that ioctl calls `sunxi_soc_is_secure()` and returns only its integer status. On ARM64 the function reaches SID+0xA0 via the read-only `ARM_SVC_READ_SEC_REG` SMC (`0xC000FF05`), avoiding the NVMEM window-offset mismatch and aggregate sys_info output. This is only source-validated; presence in the exact stock RG34XX kernel is unconfirmed. Before asking for a device read, confirm `/dev/sunxi_soc_info` exists and the interface is present. No other ioctl, sys_info, raw SMC, or devmem is approved. Secure status remains UNKNOWN.
+
+
+Exact stock RG34XX report confirms `CONFIG_NVMEM_SUN50I_SID=y` but does not confirm `CONFIG_SUNXI_SYS_INFO` or `/dev/sunxi_soc_info`. A narrow source-validated ioctl (`CHECK_SOC_SECURE_ATTR=0x00`) exists in Allwinner H700-family Linux source and returns only `sunxi_soc_is_secure()` via SMC read; it is not yet confirmed present on the device. If node and Python 3 exist, one bounded read can check it; otherwise stop. The NVMEM offset read result must not be used as secure-status evidence. Secure status remains UNKNOWN.
