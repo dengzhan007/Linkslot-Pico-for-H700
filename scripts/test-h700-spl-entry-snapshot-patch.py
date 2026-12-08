@@ -108,7 +108,23 @@ def main() -> int:
         assert diag_source.count("#define BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC 1") == 1
         assert diag_make.count("h700_entry_snapshot_printf.o") == 1
         assert (diag_tree / "arch/arm/mach-sunxi/h700_entry_snapshot_printf.c").is_file()
-        print("PASS: default build remains logger-free; opt-in diagnostic patch is ordered and idempotent")
+        # The read-only observation build must stop in EL3 after logging.
+        halt_tree = make_tree(root / "halt")
+        run_patcher(halt_tree, "--snapshot-halt")
+        run_patcher(halt_tree, "--check", "--snapshot-halt")
+        run_patcher(halt_tree, "--snapshot-halt")
+        halt_source = (halt_tree / "arch/arm/mach-sunxi/baseos_vendor_handoff.c").read_text()
+        halt_block = (
+            "#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\\n"
+            "    for (;;)\\n"
+            "        __asm__ volatile (\\"nop\\");\\n"
+            "#else\\n"
+        )
+        assert halt_source.count("h700_spl_print_el1_entry_snapshot();") == 1
+        assert halt_source.count(halt_block) == 1
+        assert halt_source.count("#define BASEOS_ENTRY_SNAPSHOT_HALT 1") == 1
+        assert halt_source.index("h700_spl_print_el1_entry_snapshot();") < halt_source.index(halt_block)
+        print("PASS: default stays unchanged; opt-in logger and EL3 halt patches are ordered and idempotent")
     return 0
 
 
