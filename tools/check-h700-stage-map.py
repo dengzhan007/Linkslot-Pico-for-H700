@@ -14,7 +14,7 @@ import sys
 
 REQUIRED = ("name", "kind", "confidence", "source", "approved",
             "owner", "lifetime", "cacheability", "permissions")
-KINDS = {"file", "load", "staging", "window", "anchor"}
+KINDS = {"file", "load", "runtime", "staging", "window", "anchor"}
 CONFIDENCE = {"observed-static", "observed-source",
               "observed-host-fixture", "unknown"}
 OWNERS = {"bl33-loader", "boot0", "payload", "spl", "unknown"}
@@ -370,10 +370,10 @@ def check(manifest):
         if any(reuse_present):
             if not all(reuse_present):
                 errors.append("%s: reuse_group, phase and reuse_evidence must appear together" % name)
-            elif (stage.get("kind") != "load"
+            elif (stage.get("kind") not in ("load", "runtime")
                   or not all(isinstance(stage.get(field), str) and stage[field].strip()
                              for field in reuse_fields)):
-                errors.append("%s: reuse metadata is valid only on loads and must be non-empty" % name)
+                errors.append("%s: reuse metadata is valid only on load/runtime ranges and must be non-empty" % name)
 
         if stage.get("kind") == "anchor":
             if "base" not in stage:
@@ -415,11 +415,12 @@ def check(manifest):
         entries.append({"name": name, "kind": stage["kind"],
                         "base": base, "bytes": size})
 
-    loads = sorted((e for e in entries if e["kind"] == "load"),
-                   key=lambda e: e["base"])
-    for index, earlier in enumerate(loads):
+    memory_ranges = sorted(
+        (e for e in entries if e["kind"] in ("load", "runtime")),
+        key=lambda e: e["base"])
+    for index, earlier in enumerate(memory_ranges):
         earlier_end = earlier["base"] + earlier["bytes"]
-        for later in loads[index + 1:]:
+        for later in memory_ranges[index + 1:]:
             if earlier_end <= later["base"]:
                 continue
             a = next(
