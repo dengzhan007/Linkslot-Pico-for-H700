@@ -17,9 +17,9 @@ assert spec and spec.loader
 spec.loader.exec_module(module)
 
 
-def make_egon(size: int) -> bytes:
+def make_egon(size: int, first_word: int = 0xEA000016) -> bytes:
     data = bytearray(size)
-    struct.pack_into("<I", data, 0, 0xEA000016)  # branch from image base to +0x60
+    struct.pack_into("<I", data, 0, first_word)
     data[4:12] = b"eGON.BT0"
     struct.pack_into("<I", data, 0x10, size)
     struct.pack_into("<I", data, 0x0C, module.EGON_CHECKSUM_MAGIC)
@@ -42,7 +42,7 @@ def test_egon_padding() -> None:
 def test_input_binding() -> None:
     raw = make_egon(module.RAW_SPL_BYTES)
     elf = b"synthetic diagnostic ELF"
-    embedded_boot0 = b"B" * 0x10000
+    embedded_boot0 = make_egon(0x10000, first_word=0xEA0004BE)
     primary = bytearray(module.PRIMARY_BYTES)
     primary[0x1000:0x11000] = embedded_boot0
     package_sha = "a" * 64
@@ -58,8 +58,10 @@ def test_input_binding() -> None:
         "diagnostic_raw_sha256": hashlib.sha256(raw).hexdigest(),
         "diagnostic_elf_sha256": hashlib.sha256(elf).hexdigest(),
     }
+    boot0_fnv = module.fnv1a32(embedded_boot0)
     diagnostic = {
         "diagnostic_mode": "halt-before-toc-read",
+        "defines": [f"-DBASEOS_BOOT0_FNV=0x{boot0_fnv:08x}u"],
         "elf": {"sha256": hashlib.sha256(elf).hexdigest()},
         "boot0": {"sha256": hashlib.sha256(embedded_boot0).hexdigest()},
         "package": {"sha256": package_sha},
@@ -85,21 +87,39 @@ def test_input_binding() -> None:
     assert result["diagnostic_toc_read_performed"] is False
 
 
-def test_only_lba16_changes() -> None:
+def test_bootstrap_journal() -> None:
+    journal = module.make_bootstrap_journal()
+    words = struct.unpack("<128I", journal)
+    assert words[:4] == (module.BOSP_MAGIC, 1, 2, 10)
+    assert words[44] == 0
+    assert words[45] == module.PRIMARY_LBA
+    assert words[47] == 1
+    assert words[127] == module.fnv1a32(journal[:508])
+
+
+def test_three_region_write_scope() -> None:
     padded = module.pad_egon_to_primary_extent(make_egon(module.RAW_SPL_BYTES))
+    journal = module.make_bootstrap_journal()
+    boot0 = make_egon(module.BOOT0_BYTES, first_word=0xEA0004BE)
     with tempfile.TemporaryDirectory() as temp:
         root = pathlib.Path(temp)
         source = root / "source.img"
         output = root / "output.img"
-        source.write_bytes(bytes((i * 17) & 0xFF for i in range(1024 * 1024)))
-        module.copy_with_primary_replacement(source, output, padded)
+        size = (module.SOURCE_LBA + module.BOOT0_BYTES // module.SECTOR + 1) * module.SECTOR
+        with source.open("wb") as stream:
+            stream.truncate(size)
+        module.copy_with_primary_replacement(source, output, padded, journal, boot0)
         assert module.compare_outside_primary(source, output)
         with output.open("rb") as stream:
             stream.seek(module.PRIMARY_LBA * module.SECTOR)
             assert stream.read(module.PRIMARY_BYTES) == padded
-        assert source.read_bytes() != output.read_bytes()
+            stream.seek(module.RESULT_LBA * module.SECTOR)
+            assert stream.read(module.SECTOR) == journal
+            stream.seek(module.SOURCE_LBA * module.SECTOR)
+            assert stream.read(module.BOOT0_BYTES) == boot0
+        assert source.stat().st_size == output.stat().st_size
         try:
-            module.copy_with_primary_replacement(source, output, padded)
+            module.copy_with_primary_replacement(source, output, padded, journal, boot0)
         except FileExistsError:
             pass
         else:
@@ -109,8 +129,9 @@ def test_only_lba16_changes() -> None:
 def main() -> None:
     test_egon_padding()
     test_input_binding()
-    test_only_lba16_changes()
-    print("PASS: eGON padding, artifact binding and LBA16-only write-scope tests")
+    test_bootstrap_journal()
+    test_three_region_write_scope()
+    print("PASS: eGON padding, artifact binding, BOSP journal and three-region write-scope tests")
 
 
 if __name__ == "__main__":
