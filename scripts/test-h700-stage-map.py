@@ -150,7 +150,7 @@ def main():
     anchor_extent = json.loads(json.dumps(base))
     for stage in anchor_extent["stages"]:
         if stage["name"] == "dtb-slot":
-            stage["bytes"] = "0x1000"
+            stage["kind"] = "anchor"
     expect("an anchor must not claim an extent",
            run(anchor_extent).returncode == 3)
     if failures:
