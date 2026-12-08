@@ -466,3 +466,13 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - 同一启动路径先恢复 stock Boot0 到 LBA16，再执行 DRAM init/checkpoint31。snapshot-halt patch 随后打印寄存器并进入 EL3 NOP 无限循环，不服务 watchdog。因而本次 snapshot 后的 stock BOOT0 / BL3-1 / Linux kernel 输出与预期 watchdog fallback 高度吻合；不是 diagnostic logger 返回或直接 BL33 handoff 的证据。
 - 实际 reset-cause / watchdog 当前计数未读取；不把 Kconfig 的 16,000 ms timeout 当作硬件实测 timeout。保留“reset cause not directly sampled”限定。
 - 本次授权目标（采集 pre-TOC snapshot 并确认 park/fallback）已由一次实机测试达到；无需为同一问题再次写卡/启动。转入 P1 证据解释与后续 host-only 工作，所有 P1 内存所有权、cache/MMU 安全、CPU1–CPU3、TrustZone/SPC、IOMMU、DMA 与 payload gates 继续关闭。
+
+
+## 2026-12-08 P1：direct-SPL EL3→AArch32 cache/MMU contract 审计
+
+- 新增 [EL3→AArch32 cache/MMU contract audit](h700-p1-el3-a32-cache-contract-20261208.md)。
+- 当前 direct-SPL ERET stub 只设置 VBAR_EL1、SCR_EL3=0x31、SPSR_EL3=0x1d3、ELR_EL3，然后 DSB/ISB/ERET；不设置 SCTLR_EL1、TTBR0/1、TCR、MAIR，不安装页表，也不执行 cache clean/invalidate。
+- P4 shim 的首个 UART0 MMIO 在设置 SP、清 SCTLR.M/C 之前发生；之后仅清 M/C，不明确清 I、不做 cache maintenance，也不建立映射/权限策略。因此 first UART access 依赖继承态，是明确未闭合的 P1 transition contract。
+- v2 诊断 SPL 的快照 M/C/I=0、TCR=0 是其 post-DRAM diagnostic snapshot point 的实测，不是当前 direct-SPL ERET 或 P4 第一条 UART 指令处的测量；不得跨不同代码路径套用。h700_el3_entry_snapshot.S 明确是 host-only ABI specimen，不是 production-linked code。
+- 结论：EL3_A32_CACHE_MMU_CONTRACT=INCOMPLETE。下一步仅 host-side：追踪 RG34XX primary Boot0 selector→SPL2→direct-SPL 最终 ELF，建立按指令顺序的寄存器/缓存状态 writer 表；不请求新实机测试，不加猜测性安全寄存器写入。
+- Secure-status ioctl=0 仅表示驱动报告未启用 Secure Boot；不改变 SPC/CCU/R_PRCM、DMA、DRAM attribution 或 cache/MMU 闸门。所有 owner/allocator/payload/DMA gate 维持 blocked。
