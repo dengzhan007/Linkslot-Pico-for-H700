@@ -32,7 +32,7 @@ jobs:
       SOURCE_RUN_ID: ${{ github.event.workflow_run.id || '48053836340' }}
       BASEOS_ARTIFACT_ID: "14609459432"
       BASEOS_READ_TOKEN: ${{ secrets.BASEOS_READ_TOKEN }}
-      WORK_DIR: ${{ runner.temp }}/h700-snapshot-halt
+      WORK_DIR: /tmp/h700-snapshot-halt
     steps:
       - uses: actions/checkout@v4
 
