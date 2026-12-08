@@ -96,7 +96,14 @@ def main() -> int:
         direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
         snapshot_call = "    h700_spl_print_el1_entry_snapshot();"
         assert diag_source.count(snapshot_call) == 1
-        assert diag_source.index(snapshot_call) < diag_source.index(direct_call)
+        guard = "if ((found & 1) != 1) return -1;"
+        checkpoint = "baseos_checkpoint(card, 34);"
+        assert (
+            diag_source.index(guard)
+            < diag_source.index(snapshot_call)
+            < diag_source.index(checkpoint)
+            < diag_source.index(direct_call)
+        )
         assert diag_source.count("extern void h700_spl_print_el1_entry_snapshot(void);") == 1
         assert diag_source.count("#define BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC 1") == 1
         assert diag_make.count("h700_entry_snapshot_printf.o") == 1
