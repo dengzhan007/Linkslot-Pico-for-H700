@@ -51,7 +51,7 @@ eret
 - 整份 P4 shim 未检出 CP15 `c7` MRC/MCR 编码，也未检出 `DC` / `IC` / `TLBI` 指令；没有 clean、invalidate 或 TLB maintenance 序列。SCTLR 清位掩码 `#5` 不触及 I-cache enable bit。
 - 对同一 run #125 的 final SPL ELF，**primary A64 CPU0 reachable path** 未检出 `SCTLR_EL3` / `TTBR` / `TCR` / `MAIR` system-register read/write，也未检出 `DC` / `IC` / `TLBI` 或 CP15 `c7` maintenance 指令。不能将此结论扩大为整个混合模式 ELF。
 - 以上是精确 ELF 的静态指令结论，不是 live register snapshot；不能由“没有维护指令”反推缓存已经关闭或为空。
-- 2026-12-09 对 direct-SPL audit #167 artifact 的二次解码发现：ELF A64 mapping 中 `0x20068–0x20164` 被标为 data，内部含 A32 SoC boot0 hook（`0x200e4`），其中存在 CP15 SCTLR/VBAR reads，并选择 RVBAR MMIO `0x08100040` / `0x09010040` 指向 A64 entry `0x20060`。该 A32 hook 不在 primary A64 CPU0 控制流中；其当前 A32 boot context 不能作为 A64 `SCTLR_EL3` 值。详见 [state-transfer timeline](h700-p1-direct-spl-state-transfer-20261209.md)。
+- 2026-12-09 对 direct-SPL audit #167 artifact 的二次解码发现：ELF A64 mapping 中 `0x20068–0x20164` 被标为 data，内部含 A32 SoC Boot0/FEL hook（`0x200e4`），读取 CP15 SCTLR/VBAR 并将 A32 context 保存到 `fel_stash`（`.data` VMA `0x2b110`）；随后按 SoC variant 选择 RVBAR MMIO `0x08100040` / `0x09010040` 指向 A64 entry `0x20060`。`return_to_fel` 使用该 stash 并通过 `RMR_EL3=2` 返回 A32 FEL。该 hook 不在 primary A64 CPU0 控制流中；其 A32 SCTLR 值不能作为 A64 `SCTLR_EL3` 值。详见 [state-transfer timeline](h700-p1-direct-spl-state-transfer-20261209.md)。
 
 ## 5. 对 P2 / P1 状态的影响
 
