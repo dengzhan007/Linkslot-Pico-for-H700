@@ -246,3 +246,51 @@ DMA                         = disabled
 - Allwinner 官方 H700 brief 确认该 SoC 具备四核 Cortex-A53、DMA、IOMMU、TrustZone、安全系统、Display Engine 与 Video Engine 等模块；这证明这些硬件类别不能被当作“不存在”，但该 brief 没有给出足以审计寄存器地址、reset/clock 默认态、DRAM master port、stream ID 或 TrustZone attribution 的详细寄存器契约。
 - 公开可检索到的 H616 User Manual 是相邻型号资料，只能作为架构/家族交叉参考，不能把其中 CPUCFG、SMC/SPC、DMA 或 IOMMU 寄存器偏移和 bit semantics 直接认定为 H700 silicon truth。
 - 因此下一步的资料门槛是匹配 H700 revision 的正式 TRM / vendor SDK headers+driver / 可验证厂商初始化代码。未匹配前，不生成任何基于 H616/H616-family 的 MMIO probe。
+
+## 第 6 部分：RG34XX boot-package / stock DTB 交叉取证（进行中）
+
+### 1. 发现 byte-identical 的 monitor provenance
+
+- reports 分支的设备采集文件：reports/rg34xx-inventory-20261128-2356-bootfmt/toc1-extracted/items/monitor.bin，Git blob SHA-1 = 8be814133cdca0b3e4db9b14da6dba97d29cd62f，size = 107216 bytes。
+- Knulli H700 package 的 package/boot/uboot-h700/rg34xx/boot_package/monitor.bin，Git blob SHA-1 与上项完全相同，size 同为 107216 bytes。Git blob identity 表明两份文件逐字节相同。
+- Knulli 配套 RG34XX DTS 当前 blob SHA-1 = 4c5b7c804ffc1ddf847071285ce4960dd12b9750；model = Anbernic RG34XX，compatible = allwinner,h616 / arm,sun50iw9p1。它是 community boot-package DTS，不等于 stock 设备当前加载的 DTB，但其 monitor binary 与实机采集 monitor 精确匹配，值得作为 monitor profile 的强关联配置继续审计。
+
+### 2. Knulli RG34XX boot-package DTS 的新增候选
+
+该 DTS 明确包含：
+- secure 节点：dram_region_mbytes = 0x50（80 MiB），drm_region_mbytes = 0，drm_region_start_mbytes = 0；
+- IOMMU provider 节点 iommu@030f0000；
+- DMA controller dma-controller@03002000；
+- VE、VP9、display、G2D 等节点；VE/display/G2D 等通过 phandle 0x28 声明 IOMMU consumer。
+- firmware/optee 节点，method = smc。
+
+**80 MiB 风险只作为待证假设：** 若该区域从 DRAM base 0x40000000 开始，则其上界为 0x45000000，TOC package [0x42e00000, 0x42f40000) 会落入其中。但当前没有找到 dram_region_mbytes 的匹配解析代码，无法证明字段语义、基址、保护属性或该配置在 direct-SPL 路径生效。禁止据此改地址或宣称 TOC 已位于 secure carveout。
+
+### 3. 实机采集的 stock TOC1 DTB / DTBO 解析结果
+
+对 reports 分支原始 dtb.bin 与 dtbo.bin 做只读 FDT 结构解析：
+- stock TOC1 DTB 的 /memory@40000000 为 [0x40000000, 0x60000000)（512 MiB）；同一批采集的 live-fdt.json 为 [0x40000000, 0x80000000)（1 GiB）。两者存在 512 MiB / 1 GiB 的描述差异；可能涉及 U-Boot 运行期修正，但当前证据不足以确认修正者与时点。
+- stock TOC1 DTB 有 DMA controller、VE、VP9、display、G2D 节点；VE、VP9、display、G2D 等 consumer 含 IOMMU phandle 0x28 引用。
+- 该 stock TOC1 DTB 没有发现 IOMMU provider node（phandle 0x28）或名为 secure 的 DRAM 参数节点；同批 dtbo.bin 仅含两个 fragment，也未发现 provider node。当前表现为 IOMMU consumer 引用无法在这两份 FDT 中解析，需确认是否由其他 overlay/后续 bootloader patch 补齐，不能据此断言 IOMMU 已启用或不存在。
+- stock TOC1 DTB 仍含 /firmware/optee（linaro,optee-tz, method=smc）和 /ion/heap_secure@0（size=0）；采集的 tee-ion-runtime.txt 显示 OP-TEE probe 报 api uid mismatch，且 /dev/tee0、/dev/teepriv0 不存在。这说明 Linux TEE client 未成功建立，不代表 secure monitor / TrustZone 已关闭。
+- stock TOC1 DTB 没有 /reserved-memory 节点；这不排除 vendor-specific secure region、secure monitor 内部 carveout 或 Boot0 寄存器配置。
+
+### 4. 对第 4/5 部分结论的精确修订
+
+- DMA、IOMMU、TrustZone、DE/VE 硬件模块的存在性已有 Allwinner H700 brief 支持；RG34XX DTS 和 stock TOC1 DTB 又提供具体节点证据。之前“模块存在性 unknown”的表述应收窄为“模块存在已知，当前 direct-SPL profile 的启动/复位/安全归属/活动状态仍 unknown”。
+- IOMMU 更精确状态：H700 brief 与 Knulli RG34XX DTS 有 provider 证据；实机采集的 stock TOC1 DTB 有 consumer phandle 引用但没有 provider；实际运行配置和 stream mapping 仍 unknown。
+- Knulli DTS 的 80 MiB secure 参数不是 stock DTB 的已证配置，也没有解析代码；不能把它作为 direct-SPL 保护区证据。由于 monitor 二进制完全相同，该配置仍是高优先级的 vendor-monitor profile 线索。
+- direct-SPL handoff 绕过 vendor monitor/BL31 的后续配置路径，不可默认继承 Knulli DTS 中的 secure/IOMMU/DMA 设置。
+
+### 5. 本部分状态与下一步
+
+- [x] 通过 Git blob identity 证明 Knulli RG34XX monitor 与实机采集 monitor 逐字节相同。
+- [x] 从 exact-board DTS 提取 secure 80 MiB、IOMMU、DMA、VE/display 配置候选。
+- [x] 解析 stock TOC1 DTB/DTBO，区分实际采集配置与 community DTS。
+- [x] 将 IOMMU/TrustZone 模块存在性与 direct-SPL 活动状态分开。
+- [ ] 查明 dram_region_mbytes 的解析代码与 secure region 的 base/limit/attribute 语义。
+- [ ] 追踪 phandle 0x28 的 IOMMU provider 是否由 monitor、U-Boot 或运行期 DT patch 注入。
+- [ ] 解释 TOC1 DTB 512 MiB 与 live FDT 1 GiB 的差异，确认是否及何时被扩展。
+- [ ] 对比 Knulli boot-package DTS 与实机 stock TOC1 DTB 的完整节点/属性差异，限定 monitor profile 的适用范围。
+
+本部分只做仓库/报告/公开源码静态取证，没有读取实机寄存器、写卡、启动镜像或执行 payload。P1 gate 继续 blocked。
