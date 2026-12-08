@@ -16,6 +16,7 @@ SOURCE = (
     '#include <mmc.h>\n'
     'int baseos_vendor_handoff(struct blk_desc *card, u32 *result, const u8 *stock)\n'
     '{\n'
+    '    baseos_checkpoint(card, 31);\n'
     '    u8 *package = (void *)0x42e00000;\n'
     '    if (blk_dread(card, 32800, 0xa00, package) != 0xa00 || fnv(package, 0x140000) != BASEOS_TOC_FNV)\n'
     '        return -1;\n'
@@ -32,7 +33,7 @@ SOURCE = (
     '        memcpy(destination, package + offset, size);\n'
     '    }\n'
     '    if (found != 15) return -1;\n'
-    '    return 0;\n'
+    '    return -1;\n'
     '}\n'
 )
 
@@ -116,6 +117,7 @@ def main() -> int:
         halt_source = (halt_tree / "arch/arm/mach-sunxi/baseos_vendor_handoff.c").read_text()
         halt_block = (
             "#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n"
+            "    h700_spl_print_el1_entry_snapshot();\n"
             "    for (;;)\n"
             "        __asm__ volatile (\"nop\");\n"
             "#else\n"
@@ -123,7 +125,9 @@ def main() -> int:
         assert halt_source.count("h700_spl_print_el1_entry_snapshot();") == 1
         assert halt_source.count(halt_block) == 1
         assert halt_source.count("#define BASEOS_ENTRY_SNAPSHOT_HALT 1") == 1
-        assert halt_source.index("h700_spl_print_el1_entry_snapshot();") < halt_source.index(halt_block)
+        assert halt_source.index("baseos_checkpoint(card, 31);") < halt_source.index(halt_block)
+        assert halt_source.index(halt_block) < halt_source.index("u8 *package")
+        assert halt_source.index("#endif\n    return -1;") > halt_source.index("u8 *package")
         print("PASS: default stays unchanged; opt-in logger and EL3 halt patches are ordered and idempotent")
     return 0
 
