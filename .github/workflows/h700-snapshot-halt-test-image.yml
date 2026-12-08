@@ -34,6 +34,7 @@ jobs:
       SOURCE_RUN_ID: ${{ github.event.workflow_run.id || '48053836340' }}
       BASEOS_ARTIFACT_ID: "14609459432"
       BASEOS_READ_TOKEN: ${{ secrets.BASEOS_READ_TOKEN }}
+      WORK_DIR: ${{ runner.temp }}/h700-snapshot-halt
     steps:
       - uses: actions/checkout@v4
 
@@ -45,67 +46,67 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BASEOS_READ_TOKEN"
-          mkdir -p /work/source-archive /work/source
+          mkdir -p $WORK_DIR/source-archive $WORK_DIR/source
           curl -fL \
             -H "Authorization: Bearer $BASEOS_READ_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/dengzhan007/BaseOS-MultiFrontend/actions/artifacts/$BASEOS_ARTIFACT_ID/zip" \
-            -o /work/baseos-source-artifact.zip
-          unzip -q /work/baseos-source-artifact.zip -d /work/source-archive
-          nested="$(find /work/source-archive -maxdepth 1 -name '*.img.zip' -print -quit)"
+            -o $WORK_DIR/baseos-source-artifact.zip
+          unzip -q $WORK_DIR/baseos-source-artifact.zip -d $WORK_DIR/source-archive
+          nested="$(find $WORK_DIR/source-archive -maxdepth 1 -name '*.img.zip' -print -quit)"
           test -n "$nested"
-          unzip -q "$nested" -d /work/source
-          image="$(find /work/source -maxdepth 1 -name '*.img' -print -quit)"
+          unzip -q "$nested" -d $WORK_DIR/source
+          image="$(find $WORK_DIR/source -maxdepth 1 -name '*.img' -print -quit)"
           test -n "$image"
-          if [ "$image" != "/work/source/baseos-rg34xx.img" ]; then
-            mv "$image" /work/source/baseos-rg34xx.img
+          if [ "$image" != "$WORK_DIR/source/baseos-rg34xx.img" ]; then
+            mv "$image" $WORK_DIR/source/baseos-rg34xx.img
           fi
-          sha256sum /work/source/baseos-rg34xx.img
+          sha256sum $WORK_DIR/source/baseos-rg34xx.img
 
       - name: Download the exact diagnostic and production build artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p /work/snapshot /work/production
+          mkdir -p $WORK_DIR/snapshot $WORK_DIR/production
           gh run download "$SOURCE_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name h700-spl-entry-snapshot-diagnostic \
-            --dir /work/snapshot
+            --dir $WORK_DIR/snapshot
           gh run download "$SOURCE_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name h700-spl-direct-audit \
-            --dir /work/production
-          test -s /work/snapshot/spl.bin
-          test -s /work/snapshot/entry-snapshot-diagnostic.json
-          test -s /work/snapshot/build-inputs.json
-          test -s /work/snapshot/u-boot-2026.10/spl/u-boot-spl
-          test -s /work/snapshot/u-boot-2026.10/spl/u-boot-spl.map
-          test -s /work/production/build-inputs.json
+            --dir $WORK_DIR/production
+          test -s $WORK_DIR/snapshot/spl.bin
+          test -s $WORK_DIR/snapshot/entry-snapshot-diagnostic.json
+          test -s $WORK_DIR/snapshot/build-inputs.json
+          test -s $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl
+          test -s $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl.map
+          test -s $WORK_DIR/production/build-inputs.json
 
       - name: Verify source image and build the LBA16-only diagnostic image
         run: |
           set -euo pipefail
           python3 scripts/verify-h700-source-image.py \
-            --source-disk /work/source/baseos-rg34xx.img \
-            --report /work/source/source-report.json
+            --source-disk $WORK_DIR/source/baseos-rg34xx.img \
+            --report $WORK_DIR/source/source-report.json
           python3 scripts/build-h700-snapshot-halt-test-image.py \
-            --source-disk /work/source/baseos-rg34xx.img \
-            --spl-raw /work/snapshot/spl.bin \
-            --spl-elf /work/snapshot/u-boot-2026.10/spl/u-boot-spl \
-            --spl-map /work/snapshot/u-boot-2026.10/spl/u-boot-spl.map \
-            --spl-audit /work/snapshot/entry-snapshot-diagnostic.json \
-            --spl-build-inputs /work/snapshot/build-inputs.json \
-            --production-build-inputs /work/production/build-inputs.json \
-            --spl-config /work/snapshot/spl.config \
-            --output-dir /work/output
+            --source-disk $WORK_DIR/source/baseos-rg34xx.img \
+            --spl-raw $WORK_DIR/snapshot/spl.bin \
+            --spl-elf $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl \
+            --spl-map $WORK_DIR/snapshot/u-boot-2026.10/spl/u-boot-spl.map \
+            --spl-audit $WORK_DIR/snapshot/entry-snapshot-diagnostic.json \
+            --spl-build-inputs $WORK_DIR/snapshot/build-inputs.json \
+            --production-build-inputs $WORK_DIR/production/build-inputs.json \
+            --spl-config $WORK_DIR/snapshot/spl.config \
+            --output-dir $WORK_DIR/output
 
       - name: Compress image and record hashes
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, pathlib, zipfile
-          root = pathlib.Path("/work/output")
+          import hashlib, json, os, pathlib, zipfile
+          root = pathlib.Path(os.environ["WORK_DIR"]) / "output"
           image = root / "snapshot-halt-test.img"
           archive = root / "snapshot-halt-test.img.zip"
           with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
@@ -134,10 +135,10 @@ jobs:
         with:
           name: h700-snapshot-halt-test-image
           path: |
-            /work/output/snapshot-halt-test.img.zip
-            /work/output/preflight.json
-            /work/output/source-report.json
-            /work/output/output-report.json
-            /work/output/SHA256SUMS.txt
+            ${{ env.WORK_DIR }}/output/snapshot-halt-test.img.zip
+            ${{ env.WORK_DIR }}/output/preflight.json
+            ${{ env.WORK_DIR }}/output/source-report.json
+            ${{ env.WORK_DIR }}/output/output-report.json
+            ${{ env.WORK_DIR }}/output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
