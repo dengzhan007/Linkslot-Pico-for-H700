@@ -373,13 +373,33 @@ def emit_build_inputs(package, boot0, out, argv, started):
                   / "baseos_vendor_handoff.c")
         repro_info = {}
         if source.exists():
+            source_text = source.read_text(errors="replace")
+            source_copy = out / "handoff-source.c"
+            source_copy.write_text(source_text, encoding="utf-8")
+            repro_info["source_path"] = str(source.relative_to(out))
             repro_info["source_sha256"] = hashlib.sha256(
                 source.read_bytes()).hexdigest()
+
+            diagnostic_values = {fnv}
+            if toc_define is not None:
+                diagnostic_values.add(toc_define)
+            diagnostic_values.update(entry["value"] for entry in compared)
+            needles = set()
+            for value in diagnostic_values:
+                needles.add("0x%08x" % value)
+                needles.add(str(value))
+                needles.add("%04x" % (value & 0xFFFF))
+                needles.add("%04x" % ((value >> 16) & 0xFFFF))
+            needles = {needle.lower() for needle in needles}
+            repro_info["diagnostic_values"] = [
+                "0x%08x" % value for value in sorted(diagnostic_values)]
             repro_info["toc_source_lines"] = [
                 "%d: %s" % (number, line.strip())
-                for number, line in enumerate(
-                    source.read_text(errors="replace").splitlines(), 1)
-                if "BASEOS_TOC_FNV" in line or "787689ec" in line]
+                for number, line in enumerate(source_text.splitlines(), 1)
+                if ("BASEOS_TOC_FNV" in line
+                    or "fnv(package" in line
+                    or any(needle in line.lower() for needle in needles))]
+
         if obj_cmd.exists() and source.exists() and ":=" in obj_cmd_text:
             cmd_line = next((line for line in obj_cmd_text.splitlines()
                              if line.startswith("cmd_")), "")
@@ -392,9 +412,10 @@ def emit_build_inputs(package, boot0, out, argv, started):
                     built = subprocess.run(
                         args, cwd=str(out / "u-boot-2026.10"),
                         capture_output=True, text=True)
-                    # Also stop at assembly: if the .s still holds the right
-                    # literal while the .o does not, the assembler/linker is
-                    # rewriting the constant.
+                    repro_info["repro_returncode"] = built.returncode
+                    if built.returncode:
+                        repro_info["repro_error"] = (built.stderr or "")[-1200:]
+
                     cleaned = []
                     index = 0
                     while index < len(args):
@@ -416,52 +437,63 @@ def emit_build_inputs(package, boot0, out, argv, started):
                             continue
                         cleaned.append(arg)
                         index += 1
+
                     if cleaned:
                         asm = out / "handoff.s"
-                        subprocess.run(
+                        asm_result = subprocess.run(
                             cleaned[:-1] + ["-S", "-o", str(asm), cleaned[-1]],
                             cwd=str(out / "u-boot-2026.10"),
                             capture_output=True, text=True)
+                        repro_info["asm_returncode"] = asm_result.returncode
+                        if asm_result.returncode:
+                            repro_info["asm_error"] = (asm_result.stderr or "")[-1200:]
                         if asm.exists():
                             asm_text = asm.read_text(errors="replace")
-                            (out / "handoff.s").write_text(asm_text,
-                                                           encoding="utf-8")
-                            needles = ("1e84", "8e9b", "89ec", "7876",
-                                       "2392530564", "2021034476")
+                            asm_needles = needles
                             repro_info["asm_literals"] = [
                                 line.strip() for line in asm_text.splitlines()
-                                if any(needle in line for needle in needles)][:12]
-                        # Full preprocess (no -dM): the TOC comparison now shows
-                        # the *expanded* literal, which is what -c compiles.
+                                if ("cmp" in line.lower()
+                                    or any(needle in line.lower()
+                                           for needle in asm_needles))][:32]
+
                         pre = out / "handoff.i"
-                        subprocess.run(
+                        pre_result = subprocess.run(
                             cleaned[:-1] + ["-E", "-o", str(pre), cleaned[-1]],
                             cwd=str(out / "u-boot-2026.10"),
                             capture_output=True, text=True)
+                        repro_info["preprocess_returncode"] = pre_result.returncode
+                        if pre_result.returncode:
+                            repro_info["preprocess_error"] = (pre_result.stderr or "")[-1200:]
                         if pre.exists():
                             pre_text = pre.read_text(errors="replace")
-                            keep = [line.strip() for line in pre_text.splitlines()
-                                    if ("BASEOS_TOC_FNV" in line
-                                        or "0x787689ec" in line
-                                        or "0x8e9b1e84" in line)][:8]
+                            pre_needles = {"BASEOS_TOC_FNV", "fnv(package"}
+                            pre_needles.update(
+                                "0x%08x" % value for value in diagnostic_values)
+                            keep = [
+                                "%d: %s" % (number, line.strip())
+                                for number, line in enumerate(pre_text.splitlines(), 1)
+                                if any(needle.lower() in line.lower()
+                                       for needle in pre_needles)][:24]
                             (out / "handoff-pre.txt").write_text(
-                                "\n".join(keep), encoding="utf-8")
+                                "\n".join(keep) + "\n", encoding="utf-8")
                             repro_info["pre_lines"] = keep
+
                     if repro.exists():
                         dis = subprocess.run(
                             ["aarch64-linux-gnu-objdump", "-d", str(repro)],
                             capture_output=True, text=True).stdout
                         (out / "handoff-repro.disasm.txt").write_text(
                             dis, encoding="utf-8")
+                        repro_info["repro_sha256"] = hashlib.sha256(
+                            repro.read_bytes()).hexdigest()
                         repro_info["repro_compared"] = [
                             "0x%08x" % entry["value"]
                             for entry in compared_constants(dis)]
                         repro_info["repro_matches_object"] = (
                             repro.read_bytes() == obj_blob)
-                    else:
-                        repro_info["repro_error"] = (built.stderr or "")[-800:]
                 except OSError as exc:
                     repro_info["repro_error"] = str(exc)
+
         for line in repro_info.get("toc_source_lines", []):
             print("::error::source %s" % line)
         if "source_sha256" in repro_info:
@@ -477,6 +509,9 @@ def emit_build_inputs(package, boot0, out, argv, started):
         elif "repro_error" in repro_info:
             print("::error::recompile failed: %s"
                   % repro_info["repro_error"].replace("\n", " ")[-500:])
+        record["diagnostics"] = repro_info
+        (out / "build-inputs.json").write_text(
+            json.dumps(record, indent=2) + "\n", encoding="utf-8")
         # Show which instructions the decoder combined into each comparison.
         # This distinguishes "the object really encodes a different constant"
         # from "the decoder glued unrelated movz/movk into a false value".
