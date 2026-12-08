@@ -185,10 +185,9 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
 ### T9 — P2 manifest 最后两项
 - TOC1 package generator 已修复：真实 TOC1 输入/输出 checksum 均经 parser 验证，未使用的旧 u-boot item 尾部清零；package FNV 随包内容更新。
-- 最新 direct SPL audit #91 / run `47972351353` fail-closed：package FNV `0x78a9522d`；`.cmd`、macro probe final define、`-E -dD` 定义历史、预处理 source line 51 均为 `0x78a9522d`，且历史中只有一次 `BASEOS_TOC_FNV` 定义。
-- `asm_command` 与 `preprocess_command` 使用相同 source、相同 `-DBASEOS_TOC_FNV=0x78a9522d` 和相同其余编译参数，仅 `-S` vs `-E -dD` 不同。assembly `.loc 1 51` 却以 `mov w2,#0xb53f; movk w2,#0x6cc4,lsl #16` 比较 `0x6cc4b53f`。重编对象与原 object byte-identical。
-- 已排除 stale object、package staging mismatch、宏重定义与命令行 define 不一致。仍未解释 GCC 从预处理正确值到 assembly 错误 immediate 的转换；不能把该矛盾归因于硬件或 Linkslot runtime。
-- 下一步：同一 source/flags 额外生成 `-O0` assembly 与 `-fdump-tree-original`/`-fdump-tree-optimized`，判断常量在哪个编译阶段变为 `0x6cc4b53f`。不改 expected constant，不重生成部署、不放宽断言。
+- 最新 direct SPL audit #93 / run `47972966730` fail-closed，artifact `16129202258`。同源同 flags 下，`-O0` assembly 比较值为正确的 `0x78a9522d`；GCC `-fdump-tree-original` 也保留 decimal `2024362541`（即 `0x78a9522d`）。
+- `-Os` 的 `-fdump-tree-optimized` 却变为 decimal `1824830783`（即 `0x6cc4b53f`），与最终 object/assembly 的错误 compare 一致。常量是在 GCC 优化阶段被改写，不是预处理、宏定义、source 或 stale object 问题。
+- 当前 O0 compare decoder 只识别 `cmp w0,wN`，漏掉正确的反向 `cmp w1,w0`；下一步先补 decoder 的双操作数常量跟踪与回归，再用 `-fdump-tree-all` 找到首次把 `2024362541` 改成 `1824830783` 的 pass。不得更改 expected FNV、关闭 fail-closed 或部署。
 ### T10 — P4 generation drift（根因已解释，保持 fail-closed）
 - 已确认两端构建模式不等价：部署复现 workflow run `45301188593` 显式使用 `--raw-capsule`；Linkslot rebuild run `47751287753` 的 wrapper 调用默认 `native.build()`，即 `raw_capsule=False`。
 - Raw mode 增加 policy keys `persistent_boot` / `raw_capsule`，并把 13 个额外源文件纳入 generation 输入。Non-raw policy canonical SHA `a4ebda3c…e89f910`；raw policy canonical SHA `505bc494…bbcba1d`（后者由 pinned source + contract 重建，部署 artifact 已过期，不是直接提取）。
