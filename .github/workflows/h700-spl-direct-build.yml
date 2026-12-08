@@ -13,6 +13,11 @@ on:
       - "scripts/test-h700-spl-disasm.py"
       - "tools/audit-h700-spl-elf.py"
       - "tools/check-h700-binding-manifest.py"
+      - "tools/h700-toc-replace-item.py"
+      - "tools/h700-payload-binding.py"
+      - "tools/parse_h700_toc1.py"
+      - "tools/test_parse_h700_toc1.py"
+      - "tools/test_h700_toc_replace_item.py"
       - "platform/h700/boot/shim/h700_a32_entry.S"
       - "platform/h700/boot/shim/h700_spl_direct_handoff.c"
       - ".github/workflows/h700-spl-direct-build.yml"
@@ -99,8 +104,11 @@ jobs:
       - name: Run the disassembly decoder tests
         run: python3 scripts/test-h700-spl-disasm.py
 
-      - name: Run the binding mutation tests
-        run: python3 scripts/test-h700-payload-binding.py
+      - name: Run the binding and TOC1 mutation tests
+        run: |
+          python3 scripts/test-h700-payload-binding.py
+          python3 tools/test_parse_h700_toc1.py
+          python3 tools/test_h700_toc_replace_item.py
       - name: Build the direct-handoff SPL
         run: |
           python3 scripts/build-h700-spl-direct.py \
