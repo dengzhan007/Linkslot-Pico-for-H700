@@ -122,6 +122,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 - 初始 T8 host contract：H700 P3 boot contract #18 / run `47830920575` @ `bd7d41ef`，success。
 - stage-map v5 checker：H700 boot audit tools #2694 / run `47965876449` @ `61024fad`，success。
 - stage-map v6 runtime layout：H700 P3 boot contract #26 / run `47966623021` @ `74ffea65`，success。
+- second-stage loader/runtime phase split：H700 P3 boot contract #34 / run `47981690244` @ `9c361391`、direct SPL build audit #112 / run `47981690176` @ `9c361391`、payload binding #29 / run `47981690144` @ `9c361391` 均 success；新增 mutation tests 拒绝相同 phase overlap 与缺少 reuse evidence。随后 H700 P3 boot contract #35 / run `47981723376` @ `50ba5a4a`、#36 / run `47981759250` @ `7f7c0f1b`、meter and memory contract #4 / run `47981766940` @ `5829c606` success，验证 fixture / future-4MiB contract 注释更新。
 - TOC item extents + package-offset/profile fields：H700 P3 boot contract #31/#32/#33 / runs `47969905286`、`47969925950`、`47969945253`，均 success；#30 的 actor 字段取值错误已修正。
 - TOC1 checksum/replacement + stage-map/profile binder：H700 payload binding #22 / run `47968527257`、#24 / run `47968616412`、#28 / run `47969965324`，均 success；boot audit tools #2705 / #2706 / #2709 success（latest #2709 / run `47969965333`）。
 - Direct-SPL patch control flow：H700 SPL direct patch #20 / run `47969697379` success；验证 monitor item 分支保留、非 u-boot item 在 memcpy 前跳过、patcher 幂等。
