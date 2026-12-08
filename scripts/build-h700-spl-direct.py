@@ -436,6 +436,8 @@ def emit_build_inputs(package, boot0, out, argv, started):
                   / "baseos_vendor_handoff.c")
         repro_info = {}
         if source.exists():
+            repro_info["source_sha256"] = hashlib.sha256(
+                source.read_bytes()).hexdigest()
             repro_info["toc_source_lines"] = [
                 "%d: %s" % (number, line.strip())
                 for number, line in enumerate(
@@ -453,6 +455,61 @@ def emit_build_inputs(package, boot0, out, argv, started):
                     built = subprocess.run(
                         args, cwd=str(out / "u-boot-2026.10"),
                         capture_output=True, text=True)
+                    # Also stop at assembly: if the .s still holds the right
+                    # literal while the .o does not, the assembler/linker is
+                    # rewriting the constant.
+                    cleaned = []
+                    index = 0
+                    while index < len(args):
+                        arg = args[index]
+                        if arg == "-c":
+                            index += 1
+                            continue
+                        if arg == "-o":
+                            index += 2
+                            continue
+                        if arg in ("-MMD", "-MP", "-MD"):
+                            index += 1
+                            continue
+                        if arg == "-MF":
+                            index += 2
+                            continue
+                        if arg.startswith("-Wp,-MMD"):
+                            index += 1
+                            continue
+                        cleaned.append(arg)
+                        index += 1
+                    if cleaned:
+                        asm = out / "handoff.s"
+                        subprocess.run(
+                            cleaned[:-1] + ["-S", "-o", str(asm), cleaned[-1]],
+                            cwd=str(out / "u-boot-2026.10"),
+                            capture_output=True, text=True)
+                        if asm.exists():
+                            asm_text = asm.read_text(errors="replace")
+                            (out / "handoff.s").write_text(asm_text,
+                                                           encoding="utf-8")
+                            needles = ("1e84", "8e9b", "89ec", "7876",
+                                       "2392530564", "2021034476")
+                            repro_info["asm_literals"] = [
+                                line.strip() for line in asm_text.splitlines()
+                                if any(needle in line for needle in needles)][:12]
+                        # Full preprocess (no -dM): the TOC comparison now shows
+                        # the *expanded* literal, which is what -c compiles.
+                        pre = out / "handoff.i"
+                        subprocess.run(
+                            cleaned[:-1] + ["-E", "-o", str(pre), cleaned[-1]],
+                            cwd=str(out / "u-boot-2026.10"),
+                            capture_output=True, text=True)
+                        if pre.exists():
+                            pre_text = pre.read_text(errors="replace")
+                            keep = [line.strip() for line in pre_text.splitlines()
+                                    if ("BASEOS_TOC_FNV" in line
+                                        or "0x787689ec" in line
+                                        or "0x8e9b1e84" in line)][:8]
+                            (out / "handoff-pre.txt").write_text(
+                                "\n".join(keep), encoding="utf-8")
+                            repro_info["pre_lines"] = keep
                     if repro.exists():
                         dis = subprocess.run(
                             ["aarch64-linux-gnu-objdump", "-d", str(repro)],
@@ -470,6 +527,12 @@ def emit_build_inputs(package, boot0, out, argv, started):
                     repro_info["repro_error"] = str(exc)
         for line in repro_info.get("toc_source_lines", []):
             print("::error::source %s" % line)
+        if "source_sha256" in repro_info:
+            print("::error::source sha256 %s" % repro_info["source_sha256"])
+        for line in repro_info.get("pre_lines", []):
+            print("::error::preprocessed %s" % line)
+        for line in repro_info.get("asm_literals", []):
+            print("::error::asm %s" % line)
         if "repro_compared" in repro_info:
             print("::error::recompiled constant %s (same object %s)"
                   % (", ".join(repro_info["repro_compared"]) or "none",
