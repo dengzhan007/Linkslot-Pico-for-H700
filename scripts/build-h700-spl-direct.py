@@ -115,9 +115,9 @@ def compared_constants(text):
         parts = [part.strip() for part in operands.split(",")]
         if mnemonic in ("mov", "movz", "movk") and len(parts) >= 2:
             register = parts[0]
-            immediate = parts[1].lstrip("#")
-            if not immediate.lower().startswith("0x"):
-                continue
+            immediate = parts[1].strip()
+            if immediate.startswith("#"):
+                immediate = immediate[1:]
             try:
                 value = int(immediate, 0)
             except ValueError:
