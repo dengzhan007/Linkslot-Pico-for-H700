@@ -118,9 +118,9 @@ DMA                         = disabled
 | 区域/阶段 | Translation | Memory type/cacheability | Access permission | 结论 |
 |---|---|---|---|---|
 | ERET → 首笔 UART | checkpoint31 的 EL1 M/C/I=0、TCR=0，且无后续写入，故 translation/cache 预期关闭 | D-cache/I-cache disabled；实际 Device attribution 仍 unknown | Non-secure register access permission unknown | blocked |
-| BL33 shim 执行区 | 首笔取指继承；之后 M 清除 | I-cache 状态未建立 | XN/RO 等未建立 | blocked |
-| TOC / BL33 / payload DRAM | 物理地址直访意图；入口继承状态未观测 | Normal WB/WT/NC unknown | read/write/execute policy unknown | blocked |
-| UART0 / WDT MMIO | 无明确页表；有效地址依赖 MMU 状态 | Device 属性未建立 | register access permission unknown | blocked |
+| BL33 shim 执行区 | checkpoint31 后 EL1 MMU off，首笔取指无 stage-1 translation | I-cache disabled；实际互连 memory type unknown | XN/RO 等未建立 | blocked |
+| TOC / BL33 / payload DRAM | candidate CPU0 stage-1 translation off（预期） | CPU D/I cache off；外部/互连属性及 Normal/Device policy unknown | read/write/execute policy unknown | blocked |
+| UART0 / WDT MMIO | EL1 MMU off，按物理地址访问 | Device attribution 未由页表或 SoC bus 证据确认 | Non-secure register access permission unknown | blocked |
 | payload entry | 同一物理窗口直接跳转 | loader→payload cache coherency 未证明 | payload code/data/BSS/stack 权限未建立 | blocked |
 
 ### 可确认与不可确认
