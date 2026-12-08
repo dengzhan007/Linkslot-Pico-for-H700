@@ -8,6 +8,13 @@
 
 stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot item；monitor/DTBO/DTB 均为 vendor-handoff-only，不在 direct-SPL 活动路径。因此 Knulli DTB 的 dram_region_mbytes=0x50 和 BL31 SEC mem parser/log 是 stock/vendor 路径证据，不是当前 direct-SPL 首要阻断；stock memblock 的 16 MiB BL31 reservation 也不自动适用于 direct-SPL，更不因此变成可分配内存。P1 五部分静态审计已完成，剩余硬件归属/translation/cache/CPU1–CPU3 仍未知。详见 P1 breakdown 与 T8 ownership。
 
+## 2026-12-08 snapshot-halt test-TF image packaging 实施进度
+
+- 已新增 host-only packager `scripts/build-h700-snapshot-halt-test-image.py` 与单元测试 `scripts/test-h700-snapshot-halt-test-image.py`。设计约束：只替换 pinned source image 的 primary eGON 区域 LBA 16 起 256 sectors（128 KiB）；将 48 KiB diagnostic SPL 补零并重封 eGON length/checksum；验证 ELF/map/raw/audit/build-inputs 的 SHA 绑定、Boot0 内嵌参数匹配、production 与 diagnostic package SHA 一致、production TOC FNV 通过且 diagnostic 在 TOC read 前停止；构建后逐字节比较 LBA16 以外的整张镜像，并复核 GPT、secondary Boot0、p4 firmware、BOL4 均未变化。
+- 已新增 workflow `.github/workflows/h700-snapshot-halt-test-image.yml`，从已通过的 direct-SPL run `48053836340` 与 BaseOS artifact `14609459432` 取固定输入，输出 zip、preflight、source/output reports 和 SHA256SUMS。该 workflow 不含块设备访问或写卡步骤。
+- 首次 workflow run `48055715159` 结论为 failure，但 GitHub job/artifact 查询返回空数组，当前无法从可用 API 结果定位失败步骤；已修正 job-level env 中不应使用的 `runner.temp` context，改为固定 runner 临时目录。修正提交 `949c12cb9efe68ff43a6fb3e885a9ca51b472682` 后尚未观察到对应 push run，故 packaging CI **尚未通过**，不能发布镜像或安排实机测试。
+- 下一步：先确认修正后的 workflow 确实触发并取得 job logs；再逐项修复测试/跨仓库 artifact 下载问题。只有 packager tests、源镜像验证、LBA16-only diff 和输出镜像完整性全部通过后，才请求用户对精确 SHA 的独立 test-TF 进行一次性实机诊断授权。原系统卡保持不动；P1 memory/cache/MMU gate 不因 snapshot-halt 成功而关闭。
+
 ## 2026-12-08 safe snapshot-halt 诊断变体已通过 host CI
 
 - H700 direct SPL build audit #166 / run `48053836340` success；boot audit tools #2741 / run `48053836279` success。诊断 artifact `16163179915`：raw SHA-256 `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`，ELF SHA-256 `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`，48 KiB raw，logical end `0x2b140` / offset `0xb140`，tail 3,776 B。
