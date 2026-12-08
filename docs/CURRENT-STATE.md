@@ -445,3 +445,11 @@ This does not establish SPC/CCU/R_PRCM peripheral attribution, DMA/IOMMU permiss
 - 详细记录：[v2 first-boot journal](journal/2026-12-08-snapshot-halt-v2-first-boot.md)；用户原始报告与日志见 reports 分支链接。
 - **下一步仅做 host-only**：从 v2 成功构建 artifact 中检查最终 SPL ELF/source，确认 snapshot logger 的终止指令、WFI 与 watchdog 行为，并核实 BOOT0 是否为预期 fallback。无需为了可由 ELF 回答的问题要求用户再次上机。
 - **P1 仍未关闭**：本次只采 CPU0 的 EL1 控制/translation registers；不证明物理 DRAM ownership、cache coherency 的整体安全、CPU1–CPU3、TrustZone/SPC、IOMMU、DMA 或其他 bus masters。保持 allocator、DMA、payload、BL33 执行及安全寄存器写入闸门关闭。
+
+
+### v2 snapshot-halt terminal-path audit follow-up
+
+- 已独立下载并检查 direct-SPL audit run `48053836340` / artifact `16163179915`。其 `entry-snapshot-diagnostic.json` 的 ELF SHA `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326` 与 v2 preflight 一致，raw SPL SHA 亦与 v2 preflight 一致。
+- 静态审计明确：`halt_after_snapshot=true`、`parks_in_el3_after_snapshot=true`、`toc_package_read_before_halt=false`、`bl33_copy_before_halt=false`、`direct_handoff_called=false`；snapshot logger call PC `0x23cc8`。
+- 因此，UART 中 EL1ENTRY 后出现 stock BOOT0 与“诊断 SPL 在 EL3 park 后发生 reset，再由已恢复的 stock Boot0 fallback”高度相容；watchdog reset 是当前领先解释，但没有 reset-cause 读数，仍不标为已直接证明。诊断 SPL 不会直接调用 vendor handoff、读取 TOC package 或复制 BL33。
+- 无需再次上机。下一步继续 host-only 审计 watchdog 配置/超时和 WFI terminal path；P1 owner/cache/MMU/CPU/security/DMA gates 不变。
