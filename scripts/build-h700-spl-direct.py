@@ -117,48 +117,60 @@ def instruction_lines(text):
 
 
 def compared_constants(disasm):
-    """Decode only AArch64 W-register comparisons used by the 32-bit FNV guard."""
+    """Decode 32-bit register-register comparisons with one materialized constant."""
     state = {}
     out = []
     for offset, mnemonic, operands, raw in instruction_lines(disasm):
         parts = [part.strip() for part in operands.split(",")]
         if mnemonic in ("mov", "movz", "movk") and len(parts) >= 2:
             register = parts[0].lower()
-            # X-register comparisons are 64-bit address/range checks, not the
-            # 32-bit FNV accumulator comparison. Never truncate them to W values.
+            # X-register values are address/range checks; never truncate them to W.
             if not register.startswith("w"):
                 state.pop(register, None)
                 continue
-            immediate_text = parts[1].strip()
-            if immediate_text.startswith("#"):
-                immediate_text = immediate_text[1:]
+            immediate_text = parts[1].lstrip("#")
             try:
                 immediate = int(immediate_text, 0)
             except ValueError:
-                immediate = None
-            if immediate is None:
                 state.pop(register, None)
                 continue
+            shift = 0
+            if len(parts) >= 3:
+                shift_match = re.search(r"lsl\\s*#?(\\d+)", parts[2], re.IGNORECASE)
+                if shift_match:
+                    shift = int(shift_match.group(1))
             if mnemonic == "movk":
                 previous = state.get(register, {"value": 0, "sources": []})
-                value = ((previous["value"] & 0xFFFF)
-                         | ((immediate & 0xFFFF) << 16))
+                mask = (0xFFFF << shift) & 0xFFFFFFFF
+                value = ((previous["value"] & ~mask)
+                         | ((immediate & 0xFFFF) << shift))
                 sources = previous["sources"] + [raw]
             else:
-                value = immediate & 0xFFFF
+                value = (immediate << shift) & 0xFFFFFFFF
                 sources = [raw]
             state[register] = {"value": value, "sources": sources}
         elif mnemonic == "cmp" and len(parts) == 2:
             left, right = parts[0].lower(), parts[1].lower()
-            if left != "w0" or not right.startswith("w"):
+            if not (left.startswith("w") and right.startswith("w")):
                 continue
-            if right in state:
-                out.append({
-                    "register": right,
-                    "value": state[right]["value"] & 0xFFFFFFFF,
-                    "offset": offset,
-                    "sources": state[right]["sources"],
-                })
+            if left in state and right not in state:
+                constant_register, compared_register = left, right
+            elif right in state and left not in state:
+                constant_register, compared_register = right, left
+            else:
+                continue
+            value = state[constant_register]["value"] & 0xFFFFFFFF
+            # The package FNV guard is a full-width 32-bit constant. This excludes
+            # small loop bounds and keeps pointer compares out of the report.
+            if value <= 0xFFFF:
+                continue
+            out.append({
+                "register": constant_register,
+                "compared_register": compared_register,
+                "value": value,
+                "offset": offset,
+                "sources": state[constant_register]["sources"],
+            })
     return out
 
 
