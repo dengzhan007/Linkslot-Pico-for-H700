@@ -232,7 +232,8 @@ def preprocess_defines(cmd_text, cwd):
             "stderr": result.stderr[-1500:]}
 
 
-def emit_build_inputs(package, boot0, out, argv, started, both_sides=False):
+def emit_build_inputs(package, boot0, out, argv, started, both_sides=False,
+                      allow_unmatched_toc_fnv=False):
     """Record what this build actually consumed, in verifiable form.
 
     BASEOS_TOC_FNV is a -D flag computed as fnv1a32(package bytes); the same
@@ -463,6 +464,19 @@ def emit_build_inputs(package, boot0, out, argv, started, both_sides=False):
             "constant_offsets": offsets,
         },
     }
+    if not match and allow_unmatched_toc_fnv:
+        verification["match"] = None
+        verification["toc_fnv_audit"] = "not-applicable-before-package-read"
+        verification["toc_read_performed"] = False
+        verification["reason"] = (
+            "snapshot-halt parks after DRAM init and before TOC package read; "
+            "the TOC FNV guard is intentionally preprocessed out")
+        record["verification"] = verification
+        record["diagnostic_mode"] = "halt-before-toc-read"
+        (out / "build-inputs.json").write_text(
+            json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
+        print("::notice::TOC FNV audit is not applicable: snapshot-halt exits before TOC read")
+        return
     (out / "build-inputs.json").write_text(
         json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
     print("build-inputs: package fnv 0x%08x, compared %s, elf hits %d, "
@@ -884,7 +898,9 @@ def main(argv):
     builder.main(out, Path(args.boot0), True, Path(args.package), False, None)
 
     emit_build_inputs(Path(args.package), Path(args.boot0), out,
-                      sys.argv[1:], started, both_sides=args.entry_snapshot_halt)
+                      sys.argv[1:], started,
+                      both_sides=args.entry_snapshot_halt,
+                      allow_unmatched_toc_fnv=args.entry_snapshot_halt)
     elf = out / "u-boot-2026.10/spl/u-boot-spl"
     mapping = out / "u-boot-2026.10/spl/u-boot-spl.map"
     print("elf=%s map=%s" % (elf, mapping))
