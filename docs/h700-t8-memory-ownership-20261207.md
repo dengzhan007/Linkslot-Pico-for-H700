@@ -19,13 +19,17 @@
 
 | 区间 | profile | 基址 | 尺寸 | 写入者 | 读取者 | 执行者 |
 |---|---|---:|---:|---|---|---|
-| TOC package | shared / direct-SPL active | `0x42e00000` | `0x140000` | SPL（`blk_dread`/`mmc_bread`） | SPL（item 遍历 + FNV） | 无 |
+| TOC package | shared / direct-SPL active | `0x42e00000` | `0x140000` | SPL（`mmc_bread`） | SPL（全包 FNV、TOC item 元数据遍历、仅 `u-boot` item copy；最后一次软件读取在 direct handoff 前） | 无 |
 | BL33 item | shared / direct-SPL active | `0x4a000000` | `0x8000` | SPL（TOC item `memcpy`） | BL33 loader | BL33 loader |
 | monitor | vendor-handoff only | `0x48000000` | `0x1a2d0`（TOC offset `0x100800`） | SPL | SPL（参数写入） | BL31 |
 | DTBO | vendor-handoff only | `0x4a100000` | `0x920`（TOC offset `0x11ac00`） | SPL | 未知 | 无 |
 | DTB | vendor-handoff only | `0x4a200000` | `0x23400`（TOC offset `0x11b800`） | SPL（含 `stamp_fdt`） | BL31（指针传递） | 无 |
 
 monitor/DTBO/DTB 的 item offsets 与长度来自 checksum-valid TOC1 包，且已由 binder 与 stage map v7 交叉校验；它们是 vendor-handoff profile 的目的区间，不是当前 direct-SPL profile 的活动 load。direct patch 保留 item 识别，在复制前对非 u-boot 项 `continue`，并在 `(found & 1)` 后直接 handoff，早于 vendor `found == 15`、header 参数写入与 `stamp_fdt` 路径。因此 direct-SPL BL33 writer 只有 TOC item copy；vendor header writes 不属于当前 direct profile。BL33 的 32 KiB 是 TOC item extent，不等于天然、排他的 32 KiB RAM 分配。
+
+**TOC package 的 SPL-side software last-use（2026-12-08，final ELF）：** direct-SPL ELF 中 `baseos_vendor_handoff` 将完整 `[0x42e00000,0x42f40000)` 交给 FNV 例程扫描，随后读取 TOC 头与 item 元数据；direct-path copy guard 只允许将 `u-boot` item 从 package 复制到 `0x4a000000`，其他 item 在 `memcpy` 前跳过。`(found & 1)` 成功后，控制流执行 checkpoint / barrier / handoff 前的 MMIO store，调用 `baseos_direct_handoff(entry=0x4a000000, vbar=0x4a001000)`；该 stub 设置 VBAR/SCR/SPSR/ELR、执行 DSB/ISB 并 `ERET`，不会返回到 SPL，也不接收 package 指针。故**当前 direct-SPL SPL actor 对 TOC package 的最后一次软件读取发生在 ERET 之前**。ELF 中循环体位于 handoff 分支后的较高地址，但只有 item-loop header 的前向分支可达；成功 handoff 路径进入自旋保护，不会顺序落入该循环体。
+
+这只限定 SPL actor 的软件访问边界：SPL 不清零、不释放、不重新分配 `0x42e00000` 缓冲区；不能据此证明 CPU1–CPU3、Boot0/secure-world、DMA/IOMMU、其他 bus master 或 cache alias 不再访问，也不能批准该范围复用。物理 owner、跨阶段 lifetime、cacheability/permissions 继续 unknown。证据来自 direct SPL build audit #125 / run `47990149265` @ `65252e93` 的最终 ELF（SHA-256 `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`），不是源代码假设。
 
 ## 2. 2026-12-08 更正：Boot0 file offset 与 runtime VMA 分离
 
@@ -140,7 +144,7 @@ stage map v7 的 `runtime_layout` 固定旧 minimal-LK reference provenance，`p
 | second-stage | 当前活动窗口为 `[0x50000000,0x50200000)`（2 MiB）；stage map 已分成 BL33 loader 写入与 payload 执行两个顺序阶段，owner 与 payload 后续 reader/writer 仍 unknown。4 MiB 目标 blocked；descriptor/staging 目前只是 fixture/未来布局，不是活动范围 |
 | 其他 owner | direct-SPL final ELF 的有界启动 profile 未发现 SPL 主动启动 CPU1–CPU3 的路径；但 CPU1–CPU3 在 BL33 入口的 live reset/power/parking 状态仍 unknown，Boot0/secure-world/DMA/IOMMU/其他 bus master 访问也未排除 |
 
-下一步继续 T8：优先闭合 P4 BL33 shim slot、TOC package buffer 与 2 MiB second-stage window 的排他 owner/lifetime，以及 secure-world、DMA/IOMMU/其他 bus master 的访问关系；补齐 cacheability/permissions。CPU1–CPU3 这条线已完成有界 SPL ELF 检查：当前 direct-SPL build 不启用 multi-entry、spin-table、PSCI server 或 SMP kick，RMR hook 仅写选定的 primary RVBAR；但 CPU live state 仍 unknown，不能把“没有主动启动代码”解释为“副核必然处于复位”。需要在可信 pre-BL33 观测点取得只读 CPUCFG/reset/RVBAR 状态；Linux 接管后的 CPU online 状态不能代替。详细结果见 [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
+下一步继续 T8：TOC package 的 SPL-side software last-use 已定位到 direct ERET 前，但缓冲区未被释放/清零，物理 owner 与其他访问者仍 unknown；不再重复扫描 SPL 自身的 package 读取路径。剩余重点为 P4 BL33 shim slot 与 2 MiB second-stage window 的排他 owner/lifetime，以及 secure-world、DMA/IOMMU/其他 bus master 的访问关系；补齐 cacheability/permissions。CPU1–CPU3 这条线已完成有界 SPL ELF 检查：当前 direct-SPL build 不启用 multi-entry、spin-table、PSCI server 或 SMP kick，RMR hook 仅写选定的 primary RVBAR；但 CPU live state 仍 unknown，不能把“没有主动启动代码”解释为“副核必然处于复位”。需要在可信 pre-BL33 观测点取得只读 CPUCFG/reset/RVBAR 状态；Linux 接管后的 CPU online 状态不能代替。详细结果见 [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)。不要把 fixture/未来设计的 descriptor/staging 当成当前活动范围。monitor/DTBO/DTB 标记为 vendor-handoff-only，除非决定保留该 fallback，否则不把它们当作 direct-SPL 活动区间阻断项。不能由现有源码/归档/ELF证明的项目保留 unknown。
 
 ## 7. CI 与边界
 
