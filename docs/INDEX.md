@@ -2,8 +2,8 @@
 
 **更新：** 2026-12-08 (+08)  
 **活动分支：** `porting/linkslot-1.0.45-feasibility`（历史分支名）  
-**最新代码基线：** `61024fad767f042af5827bfd508531f713caf2a4`（T8 stage-map v5 checker；其后为文档同步）  
-**最近定向 CI：** H700 P3 boot contract #22 / run `47965876387` @ `61024fad` success；H700 boot audit tools #2694 / run `47965876449` @ `61024fad` success。T9 direct SPL build audit #62 / run `47964328565` @ `c3c47826` fail-closed，TOC FNV mismatch 仍未定位。
+**最新代码基线：** `74ffea65b649b740d3b35404ea880a9c3bf4bc4e`（T8 stage-map v6 + BL33 runtime layout checker；其后为文档同步）  
+**最近定向 CI：** H700 P3 boot contract #26 / run `47966623021` @ `74ffea65` success；H700 boot audit tools #2695 / run `47966554163` @ `6bd00492` 与 #2696 / run `47966596670` @ `967332f8` success。T9 direct SPL build audit #62 / run `47964328565` @ `c3c47826` fail-closed，TOC FNV mismatch 仍未定位。
 
 > **接手先读：[CURRENT-STATE.md](CURRENT-STATE.md)**（当前状态、安全门与阻断项的唯一事实源），再按需读 [DEVELOPMENT-EXECUTION-PRINCIPLES.md](DEVELOPMENT-EXECUTION-PRINCIPLES.md)、[DOCUMENTATION-RULES.md](DOCUMENTATION-RULES.md) 和 [roadmap.md](roadmap.md)。[handoff-2026-12-01-diag-lk.md](handoff-2026-12-01-diag-lk.md) 是 2026-12-01 夜间的历史诊断快照，已由 2026-12-02 的 CURRENT-STATE 取代，只保留证据与操作背景；若冲突，以 CURRENT-STATE 为准。
 
@@ -13,8 +13,8 @@
 - **产品目标：** 裸机启动后进入 Linkslot；仅显示和运行 GB / GBC / GBA，其他平台不进入 UI。
 - **架构：** C/ARM 汇编平台层 + Rust `no_std` 前端 + C/C++ 静态模拟器核心。
 - **当前里程碑：** Milestone A 进行中；B/C 未开始。4 MiB FAT32 loader 集成目前有 host fixture 证据，不代表当前 direct-BL31-bypass 候选已通过实机验证。
-- **首要硬阻断：** T8 已纠正 Boot0/SPL2 的 file offset 与 runtime VMA，并建立显式阶段复用；32 KiB BL33 extent 排他所有权及其他 owner/属性仍未证明，A 未闭合。
-- **当前工程状态：** T1–T7 保持各自范围结论；T8 stage map v5 已用源码/静态反汇编确定 outer Boot0、inner Boot0、SPL2、trampoline 与 helper 的地址和阶段复用，CI host contract 通过。BL33 32 KiB 排他 owner、monitor/DTBO/DTB extent、second-stage 属性仍 incomplete；T3 的 2 MiB/4 MiB 矛盾仍 blocked。T9 对象常量与 TOC FNV 不匹配，构建 fail-closed；DMA disabled。
+- **首要硬阻断：** T8 已纠正 Boot0/SPL2 的 file offset 与 runtime VMA；hash-pinned minimal-LK ELF/map 证明 32 KiB BL33 候选 code/BSS/stack footprint 在 slot 内，但排他 owner、cacheability/permissions 与其他访问者仍未证明，A 未闭合。
+- **当前工程状态：** T1–T7 保持各自范围结论；T8 stage map v6 已确定 outer Boot0、inner Boot0、SPL2、trampoline 与 helper 的地址/阶段复用，并用 hash-pinned minimal-LK artifact 证明 7,896 B raw、BSS 与 8 KiB stack 的 `_end=0x4a003efc` 落在 32 KiB slot 内。BL33 排他 owner、monitor/DTBO/DTB extent、second-stage 属性仍 incomplete；early-led diagnostic layout 超出 32 KiB，不作为 BL33 候选；T3 的 2 MiB/4 MiB 矛盾仍 blocked。T9 对象常量与 TOC FNV 不匹配，构建 fail-closed；DMA disabled。
 - **安全状态：** 所有硬件资格和全局执行门仍关闭；新设备操作必须另行授权。
 
 ## 新 Agent 的固定接手顺序
@@ -32,7 +32,7 @@
 
 | 里程碑 | 范围 | 状态 |
 |---|---|---|
-| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；T8 已纠正 Boot0/SPL2 地址图，但 memory owner/属性与 2 MiB/4 MiB window 仍未闭合；真实 recovery/重复启动未验证 |
+| **A** | 最小 LK 入口、恢复与重复启动 | **进行中**；T8 已闭合 Boot0/SPL2 地址口径与最小 BL33 候选 host footprint；memory owner/属性与 2 MiB/4 MiB window 仍未闭合；真实 recovery/重复启动未验证 |
 | **B** | scheduler / timer / GIC、heap / newlib、console、SD / VFS、输入、显示、音频、RTC | **未开始**；等待 A 的重复启动证据 |
 | **C** | Linkslot UI、GB/GBC/GBA 核心、存档、同步、MOD、LAN 管理和发行 | **未开始** |
 
