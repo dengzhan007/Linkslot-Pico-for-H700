@@ -162,7 +162,7 @@ stage map v6 的 `runtime_layout` 固定 artifact provenance 与这些边界；c
 
 | 活动区间 | 地址范围 | captured memblock reserved overlap |
 |---|---|---|
-| TOC package | `[0x42e00000,0x43040000)` | none |
+| TOC package | `[0x42e00000,0x42f40000)` | none |
 | BL33 slot | `[0x4a000000,0x4a008000)` | none |
 | second-stage | `[0x50000000,0x50200000)` | none |
 
