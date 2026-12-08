@@ -1,5 +1,9 @@
 # 当前状态（唯一事实源）
 
+## 路线状态澄清（2026-12-08）
+
+最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证及此前最小 LK 镜像构建/启动工作仍是有效的阶段性证据；`bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不代表此前测试失败。继续按“最小可诊断 LK → 完整运行时 → Linkslot 集成”推进。当前暂停的是扩大 payload/allocator/DMA 使用范围，直到 P1 内存所有权与 cache/MMU 属性安全门关闭。另：T113/H6 配置对 `dram_region_mbytes` 的注释/单位存在命名歧义，不能仅凭字段名把 0x50 换算成 80 MiB carveout；详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。
+
 ## P1 新增高优先级线索（2026-12-08）
 
 Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monitor.bin 完全一致（107,216 bytes）。Knulli DTS 明确声明 `iommu@030f0000` provider/phandle 0x28，并被 DTC 编译、打包；stock TOC1 DTB 缺 provider 是两个 DTB 内容差异。DTS 的 `dram_region_mbytes=0x50` 同样沿用在 H6/H616 等其他 Allwinner BSP 配置，不能证明 H700 实际 secure carveout 的 base/limit；secure ION heap base/size 也为 0。stock DTB 与 live FDT 的 memory 分别为 512 MiB / 1 GiB；RG34XX Boot0/U-Boot 二进制字符串与 Allwinner vendor source lineage 表明，Boot0 实测 DRAM size 可经 handoff 由 U-Boot FDT fixup 更新 /memory，公开同版 BL31 sibling log 也报告 1 GiB。该差异已有高置信度解释，但精确调用链仍待确认。parser、secure-region 运行时设置与 FDT 修正仍未闭合。另找到同版 BL31 的 RG35XX H UART 日志：TSP entry 为空且 tspd_fast 初始化失败，未打印 secure-memory 地址；仅作同版旁证，不替代 RG34XX 读数。不猜地址、不探测 MMIO。详见 [P1 memory-owner breakdown 第 6 部分](h700-p1-memory-owner-breakdown-20261208.md)。TOC1 package 没有 OP-TEE/BL32 item，Boot0 的 secureos_exist 标志仅反映 OP-TEE 是否加载；它不代表 BL31/TrustZone/secure DRAM 关闭。所有 gate 继续 blocked。
