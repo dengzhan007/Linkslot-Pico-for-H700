@@ -25,12 +25,19 @@ READ_DIRECT = """\
 """ + READ_ANCHOR + "#endif\n"
 
 COPY_ANCHOR = "        memcpy(destination, package + offset, size);\n"
-COPY_DIRECT = """\
+COPY_DIRECT = """\\
+#ifdef BASEOS_DIRECT_HANDOFF
+        if (strcmp((char *)item, "u-boot"))
+            continue;
+#endif
+""" + COPY_ANCHOR
+
+COPY_DIRECT_OLD = """\\
 #ifdef BASEOS_DIRECT_HANDOFF
         if ((unsigned long)destination != 0x4a000000ul)
             continue;
 #endif
-""" + COPY_ANCHOR
+"""
 ANCHOR_VENDOR = "    if (found != 15) return -1;\n"
 MONITOR_BRANCH = (
     '        else if (!strcmp((char *)item, "monitor")) '
@@ -92,6 +99,11 @@ def main(argv):
 
     if args.check:
         text = source.read_text(encoding="utf-8")
+    wrapped_monitor = "#ifndef BASEOS_DIRECT_HANDOFF\n" + MONITOR_BRANCH + "#endif\n"
+    if wrapped_monitor in text:
+        text = text.replace(wrapped_monitor, MONITOR_BRANCH, 1)
+        source.write_text(text, encoding="utf-8")
+        text = source.read_text(encoding="utf-8")
         ok = (MARK in text
               and "extern void baseos_direct_handoff" in text
               and "baseos_direct_handoff(" in text)
@@ -118,7 +130,11 @@ def main(argv):
         source.write_text(text, encoding="utf-8")
         text = source.read_text(encoding="utf-8")
 
-    if "0x4a000000ul)\n            continue" not in text:
+    if COPY_DIRECT_OLD in text:
+        text = text.replace(COPY_DIRECT_OLD, COPY_DIRECT.split(COPY_ANCHOR)[0], 1)
+        source.write_text(text, encoding="utf-8")
+        text = source.read_text(encoding="utf-8")
+    if 'if (strcmp((char *)item, "u-boot"))\n            continue;' not in text:
         if text.count(COPY_ANCHOR) != 1:
             print("error: TOC copy anchor is not unique", file=sys.stderr)
             return 3
@@ -131,10 +147,6 @@ def main(argv):
             print("error: vendor anchors are not unique", file=sys.stderr)
             return 3
         if "baseos_direct_handoff(0x4a000000ul" not in text:
-            text = text.replace(
-                MONITOR_BRANCH,
-                "#ifndef {m}\n{mon}#endif\n".format(m=MARK, mon=MONITOR_BRANCH),
-                1)
             replacement = (
                 "#ifdef {m}\n"
                 "    if ((found & 1) != 1) return -1;\n"
