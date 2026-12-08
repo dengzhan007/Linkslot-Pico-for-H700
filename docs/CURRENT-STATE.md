@@ -176,17 +176,16 @@ Host Artifact Gate 已闭合；memory ownership gate 未闭合；BL33 入口 UAR
 当前 A 阶段已完成 T1–T6 各自声明范围内的 host/static 工作。按 [执行准则](DEVELOPMENT-EXECUTION-PRINCIPLES.md)，下一步停止扩展外围审计，优先解除内存 owner 这一 A-blocker。
 
 ### T8 — P1 memory ownership closure（首要）
-- 用 pinned Boot0/SPL2/SPL source、TOC package、ELF/map 和 stage map v2 建立 Boot0→SPL2→SPL→TOC staging→32 KiB BL33→second-stage 的地址/owner/lifetime/cacheability/permissions ledger。
-- 优先闭合 `boot0-code` runtime range、BL33 slot owner、TOC staging / second-stage / descriptor 区间；file offset 不可推导 runtime address。
-- 在同一内存契约中处理 2 MiB / 4 MiB：提出连续 4 MiB 或安全分块方案，并证明不覆盖活动代码、缓存同步和失败回滚。
-- 验收：所有区间有可复核来源、无非法 overlap、owner/lifetime/cacheability/permissions 完整；checker 对真实配置 complete 才提交重新评审。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
+- **地址图已更正（host/static）：** stage map v5 分离 outer/inner Boot0 与 SPL2 的 file offset 和 runtime VMA；outer Boot0 `[0x20000,0x40000)`，trampoline `0x50000/0x44`，saved-state `0x52000/0x48`，inner Boot0 `[0x20000,0x30000)` 与 SPL2 `[0x20000,0x2c000)` 是不同 selector phase 的候选，不是并发 load。`0x21300` 是 inner Boot0 VMA，不是 file offset。
+- **下一步：** 用最终 BL33 ELF/map 核对 32 KiB item 内 code/stack/BSS/参数范围；从实际 TOC item header 取 monitor/DTBO/DTB extent；闭合 TOC buffer、second-stage staging 与 descriptor 的 owner/lifetime。
+- 2 MiB 当前窗口仍不能承载 4 MiB payload；连续 4 MiB 或安全分块方案需证明不覆盖活动代码、缓存同步与失败回滚。
+- 验收：所有区间有可复核来源、无未声明 overlap、owner/lifetime/cacheability/permissions 完整；真实配置 checker complete 后才提交独立审查。未知项保持 unknown，`H700_MEMORY_LAYOUT_APPROVED=false`。
 - 停止：若必须通过设备写入或 payload execution 才能证明，停止并等待单独审查与授权；不做 canary。
 
 ### T9 — P2 manifest 最后两项
-- 已加入（2026-12-08）对象级 `BASEOS_TOC_FNV` 断言：builder 记录全部 `-DBASEOS_TOC_FNV` 值及命令序号，从 `baseos_vendor_handoff.o` 反汇编提取 `cmp` 前的 `mov/movk` 常量，与包 FNV 不等或对象早于构建开始时直接退出 3。`build-inputs.json` 新增 `toc_define_values`、`object.compared_constants`、`verification`；checker 对缺失/不匹配/陈旧对象返回 3。
-- 仍未闭合：实际 ELF 中该常量的独立取证（当前仍以 `constant_offsets` 空判 5），以及常量不一致的根因（多条 `-D` 或陈旧 `.o`）。
-- 由于断言已生效，当前构建应显式失败；在根因定位并修正前，不得放宽或删除该断言以便 CI 变绿。
-
+- 已加入对象级 `BASEOS_TOC_FNV` fail-closed 断言；对象比较常量 `0x787689ec` 与 `toc-project.bin` FNV `0x8e9b1e84` 不一致时构建直接失败。
+- 最近 direct SPL audit #62 / run `47964328565` @ `c3c47826` 在构建步骤失败；后续诊断提交增加完整预处理输出与中间汇编导出，仍未取得足以定位根因的通过证据。build ELF audit 因构建失败而 skipped。
+- 下一步只对照 `build-commands.txt`、完整预处理宏、`handoff.s`、`handoff.o.cmd` 与重编译对象；区分多条 `-D`、实际预处理值与 stale object。不得重生成/部署以掩盖 mismatch，也不得放宽断言。
 ### T10 — P4 generation drift diff
 - 对两端 policy serialization 与 inputs 导出做逐字节 diff；已排除 image/Boot0/PIN hash 不重复扫描。
 - 定位具体字段；若任一侧缺原始输入，明确记录缺失来源，不修改 marker、不重生成、不部署。
