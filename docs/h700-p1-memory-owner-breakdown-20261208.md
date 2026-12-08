@@ -95,3 +95,49 @@ DMA                         = disabled
 ```
 
 没有读取设备寄存器、写卡、启动镜像或执行 payload。
+
+
+## 第 3 部分结论：translation / cacheability / permissions（静态审计）
+
+### 入口状态与首笔访问
+
+- 当前 direct-SPL 的 EL3→A32 stub 仅设置 VBAR_EL1、SCR_EL3、SPSR_EL3、ELR_EL3，执行 DSB/ISB/ERET；没有建立 EL1 的 SCTLR、TTBR0/1、TCR、MAIR，也没有 cache/TLB maintenance。
+- 当前 P4 BL33 shim 的第一笔 UART0 访问位于 0x4a001024（ldr r2,[r1,#0x7c]），写 E 标记也发生在 0x4a00103c 读取 SCTLR、0x4a001040 清除 M/C、0x4a001044 写回之前。首笔 UART MMIO 的有效性依赖 ERET 继承状态；不能用后续 M/C 清除倒推它安全。
+- shim 清除 SCTLR.M/C 后执行 ISB，但不清除 SCTLR.I；源码/ELF 没有建立 I-cache、branch predictor、TLB 或 D-cache clean/invalidate 的明确策略。当前仅能证明控制位写入顺序，不能证明缓存内容状态。
+- h700_uart0_putc_inherited() 对 UART 读写加 DMB；DMB 是 MMIO helper 的访问顺序屏障，不是 DRAM cache clean/invalidate，也不建立 Device memory translation。
+
+### Payload 与 loader 入口
+
+- h700_payload_image.ld 将 vectors/text/rodata/data/BSS/4 KiB stack 链接在 [0x50000000,0x50200000)，没有页表或内存属性描述。
+- 当前 BL33 loader 对 second-stage 执行分块写入和 CRC read-back 后直接间接调用 entry；源码路径未见针对 payload D-cache clean、I-cache invalidate、TLB maintenance 或权限切换的调用。
+- 当前 shim 与 payload 使用物理地址常量访问 UART、WDT、DRAM；代码中没有建立可审计的 MMU translation table，也没有对 UART/WDT 区域声明 Device memory 属性。
+- 当前 ELF/linker 脚本只描述 VMA、section 与 extent，不描述页表、shareability、execute-never、read-only 或 secure/non-secure 属性。因此 linker layout 不能充当 memory attribute contract。
+
+### 属性契约矩阵（当前状态）
+
+| 区域/阶段 | Translation | Memory type/cacheability | Access permission | 结论 |
+|---|---|---|---|---|
+| ERET → 首笔 UART | 继承状态 unknown | UART Device mapping unknown | EL1 access permission unknown | blocked |
+| BL33 shim 执行区 | 首笔取指继承；之后 M 清除 | I-cache 状态未建立 | XN/RO 等未建立 | blocked |
+| TOC / BL33 / payload DRAM | 物理地址直访意图；入口继承状态未观测 | Normal WB/WT/NC unknown | read/write/execute policy unknown | blocked |
+| UART0 / WDT MMIO | 无明确页表；有效地址依赖 MMU 状态 | Device 属性未建立 | register access permission unknown | blocked |
+| payload entry | 同一物理窗口直接跳转 | loader→payload cache coherency 未证明 | payload code/data/BSS/stack 权限未建立 | blocked |
+
+### 可确认与不可确认
+
+**可确认：** 当前源码/ELF 没有显式建立 direct-SPL EL1 translation/cache contract；首笔 UART 访问早于 M/C 清除；清除 M/C 不清 I；loader CRC 后直接跳转，没有可见的 cache maintenance；linker 不表达权限或 memory type。
+
+**不可确认：** 实机 ERET 时 SCTLR/TTBR/TCR/MAIR 值、实际页表映射、UART Device 属性、I/D-cache/branch predictor/TLB 状态、dirty line 是否存在、payload 取指与 loader 写入的一致性、各 DRAM 区间访问权限。不能把旧 vendor-BL31 profile 的 SCTLR 读数或 cache 行为用于当前 direct-SPL。
+
+### 第 3 部分验收
+
+- [x] EL3→A32 实际设置的寄存器与未设置的 translation/cache 状态已列明。
+- [x] 首笔 UART MMIO 与后续 SCTLR.M/C 清除的先后顺序已定位。
+- [x] P4 shim 的 M/C/I 控制位行为与未执行的 cache/TLB maintenance 已区分。
+- [x] payload linker layout、loader CRC/jump 与属性描述的边界已列明。
+- [x] 对各阶段建立 translation / memory type / permission unknown 矩阵。
+- [ ] 建立可执行、经审查的 EL1 translation/cache initialization 与交接契约。
+- [ ] 获取可信 ERET 入口寄存器快照，并验证实际 DRAM/MMIO 属性与访问权限。
+- [ ] 定义 loader→payload 的数据/指令 cache coherency 顺序并由目标架构实现验证。
+
+本部分完成的是**静态属性缺口审计**，不是属性契约批准；不得仅为“清除 M/C”添加未经证明的 cache 指令，也不得在未知入口状态下新增 UART/MMIO 探测。
