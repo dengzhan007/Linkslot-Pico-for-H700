@@ -57,7 +57,9 @@ jobs:
           unzip -q "$nested" -d /work/source
           image="$(find /work/source -maxdepth 1 -name '*.img' -print -quit)"
           test -n "$image"
-          mv "$image" /work/source/baseos-rg34xx.img
+          if [ "$image" != "/work/source/baseos-rg34xx.img" ]; then
+            mv "$image" /work/source/baseos-rg34xx.img
+          fi
           sha256sum /work/source/baseos-rg34xx.img
 
       - name: Download the exact diagnostic and production build artifacts
