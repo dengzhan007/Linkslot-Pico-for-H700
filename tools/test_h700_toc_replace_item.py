@@ -125,6 +125,9 @@ def main():
                 manifest = json.loads(binding.stdout)
                 expect("binder records TOC1 validation",
                        manifest["toc1"]["validated"] is True)
+                expect("binder cross-checks all four item extents",
+                       manifest["toc1"]["stage_map_checked"] is True
+                       and len(manifest["toc1_stage_map"]["items"]) == 4)
 
         corrupt = work / "corrupt-checksum.bin"
         broken = bytearray(stock_bytes)
