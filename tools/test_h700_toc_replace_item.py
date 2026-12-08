@@ -128,6 +128,13 @@ def main():
                 expect("binder cross-checks all four item extents",
                        manifest["toc1"]["stage_map_checked"] is True
                        and len(manifest["toc1_stage_map"]["items"]) == 4)
+                mapped = {item["item"]: item
+                          for item in manifest["toc1_stage_map"]["items"]}
+                expect("binder distinguishes direct and vendor-only items",
+                       mapped["u-boot"]["active_in_direct_spl"] is True
+                       and all(mapped[name]["active_in_direct_spl"] is False
+                               and mapped[name]["profile"] == "vendor-handoff"
+                               for name in ("monitor", "dtbo", "dtb")))
 
         corrupt = work / "corrupt-checksum.bin"
         broken = bytearray(stock_bytes)
