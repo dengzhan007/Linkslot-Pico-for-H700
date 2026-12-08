@@ -91,6 +91,12 @@ SNAPSHOT_CALL = """#ifdef BASEOS_ENTRY_SNAPSHOT_DIAGNOSTIC
     h700_spl_print_el1_entry_snapshot();
 #endif
 """
+SNAPSHOT_HALT_INSERT = """#ifdef BASEOS_ENTRY_SNAPSHOT_HALT
+    h700_spl_print_el1_entry_snapshot();
+    for (;;)
+        __asm__ volatile ("nop");
+#else
+"""
 SNAPSHOT_MAKEFILE_LINE = (
     "\nifdef CONFIG_XPL_BUILD\n"
     "obj-y += h700_entry_snapshot_printf.o\n"
@@ -137,36 +143,34 @@ def main(argv):
               and wrapped_monitor not in text
               and COPY_DIRECT_OLD not in text)
         if args.snapshot_diagnostic:
-            direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
             makefile_text = (arch / "Makefile").read_text(encoding="utf-8")
             helper = arch / "h700_entry_snapshot_printf.c"
             ok = (ok
                   and SNAPSHOT_MARK in text
-                  and text.count(SNAPSHOT_CALL.strip()) == 1
                   and SNAPSHOT_EXTERN.strip() in text
+                  and "h700_entry_snapshot_printf.o" in makefile_text
+                  and helper.is_file()
                   and len(re.findall(
                       r"(?m)^\s*baseos_direct_handoff\(0x4a000000ul,\s*0x4a001000ul\);\s*$",
-                      text)) == 1
-                  and text.count("h700_spl_print_el1_entry_snapshot();") == 1
-                  and text.index("if ((found & 1) != 1) return -1;") <
-                      text.index("h700_spl_print_el1_entry_snapshot();") <
-                      text.index("baseos_checkpoint(card, 34);") <
-                      text.index("baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);")
-                  and "h700_entry_snapshot_printf.o" in makefile_text
-                  and helper.is_file())
+                      text)) == 1)
             if args.snapshot_halt:
-                halt_block = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n"
-                              "    for (;;)\n"
-                              "        __asm__ volatile (\"nop\");\n"
-                              "#else\n"
-                              "    baseos_checkpoint(card, 34);\n"
-                              "    writel(0x14af, (void *)0x030090b0);\n"
-                              "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
-                              "    for (;;)\n        ;\n"
-                              "#endif")
-                ok = (ok and SNAPSHOT_HALT_MARK in text and halt_block in text)
+                halt_block = SNAPSHOT_HALT_INSERT
+                ok = (ok and SNAPSHOT_HALT_MARK in text
+                      and text.count("h700_spl_print_el1_entry_snapshot();") == 1
+                      and text.count(halt_block) == 1
+                      and text.index("baseos_checkpoint(card, 31);") <
+                          text.index("h700_spl_print_el1_entry_snapshot();") <
+                          text.index("u8 *package")
+                      and text.index("#endif\n    return -1;") > text.index("u8 *package"))
             else:
-                ok = ok and SNAPSHOT_HALT_MARK not in text
+                direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
+                ok = (ok and SNAPSHOT_HALT_MARK not in text
+                      and text.count(SNAPSHOT_CALL.strip()) == 1
+                      and text.count("h700_spl_print_el1_entry_snapshot();") == 1
+                      and text.index("if ((found & 1) != 1) return -1;") <
+                          text.index("h700_spl_print_el1_entry_snapshot();") <
+                          text.index("baseos_checkpoint(card, 34);") <
+                          text.index(direct_call))
         else:
             ok = (ok
                   and SNAPSHOT_MARK not in text
@@ -252,37 +256,32 @@ def main(argv):
             source.write_text(text, encoding="utf-8")
 
     if args.snapshot_diagnostic:
-        found_guard = "    if ((found & 1) != 1) return -1;\n"
-        if text.count(SNAPSHOT_CALL.strip()) > 1:
-            print("error: duplicate snapshot logger call in source", file=sys.stderr)
-            return 6
-        if SNAPSHOT_CALL.strip() in text:
-            text = text.replace(SNAPSHOT_CALL, "", 1)
-        if text.count(found_guard) != 1:
-            print("error: cannot uniquely locate successful u-boot item guard for snapshot logger", file=sys.stderr)
-            return 6
-        text = text.replace(found_guard, found_guard + SNAPSHOT_CALL, 1)
-        checkpoint = "    baseos_checkpoint(card, 34);"
-        direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
-        if not (text.index(found_guard) < text.index(SNAPSHOT_CALL.strip())
-                < text.index(checkpoint) < text.index(direct_call)):
-            print("error: snapshot logger is not inside the checked direct-handoff block", file=sys.stderr)
-            return 6
         if args.snapshot_halt:
-            original_handoff = ("    baseos_checkpoint(card, 34);\n"
-                                "    writel(0x14af, (void *)0x030090b0);\n"
-                                "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);\n"
-                                "    for (;;)\n        ;\n")
-            halt_handoff = ("#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n"
-                            "    for (;;)\n"
-                            "        __asm__ volatile (\"nop\");\n"
-                            "#else\n"
-                            + original_handoff + "#endif\n")
-            if "#ifdef BASEOS_ENTRY_SNAPSHOT_HALT\n    for (;;)\n" not in text:
-                if text.count(original_handoff) != 1:
-                    print("error: cannot uniquely locate direct handoff block for snapshot halt", file=sys.stderr)
+            checkpoint31 = "    baseos_checkpoint(card, 31);\n"
+            final_return = "    return -1;\n}\n"
+            if SNAPSHOT_HALT_INSERT not in text:
+                if text.count(checkpoint31) != 1 or text.count(final_return) != 1:
+                    print("error: cannot uniquely locate post-board-init snapshot halt anchors", file=sys.stderr)
                     return 6
-                text = text.replace(original_handoff, halt_handoff, 1)
+                text = text.replace(checkpoint31, checkpoint31 + SNAPSHOT_HALT_INSERT, 1)
+                text = text.replace(final_return, "    return -1;\n#endif\n}\n", 1)
+        else:
+            found_guard = "    if ((found & 1) != 1) return -1;\n"
+            if text.count(SNAPSHOT_CALL.strip()) > 1:
+                print("error: duplicate snapshot logger call in source", file=sys.stderr)
+                return 6
+            if SNAPSHOT_CALL.strip() in text:
+                text = text.replace(SNAPSHOT_CALL, "", 1)
+            if text.count(found_guard) != 1:
+                print("error: cannot uniquely locate successful u-boot item guard for snapshot logger", file=sys.stderr)
+                return 6
+            text = text.replace(found_guard, found_guard + SNAPSHOT_CALL, 1)
+            checkpoint = "    baseos_checkpoint(card, 34);"
+            direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
+            if not (text.index(found_guard) < text.index(SNAPSHOT_CALL.strip())
+                    < text.index(checkpoint) < text.index(direct_call)):
+                print("error: snapshot logger is not inside the checked direct-handoff block", file=sys.stderr)
+                return 6
         source.write_text(text, encoding="utf-8")
         shutil.copyfile(repo / SNAPSHOT_SOURCE, arch / "h700_entry_snapshot_printf.c")
 
