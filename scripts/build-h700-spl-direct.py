@@ -127,10 +127,14 @@ def compared_constants(disasm):
                 state.pop(register, None)
                 continue
             if mnemonic == "movk":
-                state[register] = ((state.get(register, 0) & 0xFFFF)
-                                   | ((immediate & 0xFFFF) << 16))
+                previous = state.get(register, {"value": 0, "sources": []})
+                value = ((previous["value"] & 0xFFFF)
+                         | ((immediate & 0xFFFF) << 16))
+                sources = previous["sources"] + [insn["raw"]]
             else:
-                state[register] = immediate & 0xFFFF
+                value = immediate & 0xFFFF
+                sources = [insn["raw"]]
+            state[register] = {"value": value, "sources": sources}
         elif mnemonic == "cmp" and len(parts) == 2:
             left, right = parts[0].lower(), parts[1].lower()
             if left != "w0" or not right.startswith("w"):
@@ -138,9 +142,9 @@ def compared_constants(disasm):
             if right in state:
                 out.append({
                     "register": right,
-                    "value": state[right] & 0xFFFFFFFF,
+                    "value": state[right]["value"] & 0xFFFFFFFF,
                     "offset": insn["offset"],
-                    "sources": state.get(right + "_sources", []),
+                    "sources": state[right]["sources"],
                 })
     return out
 
