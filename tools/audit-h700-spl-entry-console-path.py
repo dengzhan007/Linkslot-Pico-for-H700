@@ -50,7 +50,7 @@ def branch_targets(instructions: list[dict[str, object]], mnemonic: str = "bl") 
     return targets
 
 
-def audit(elf: Path, raw: Path, objdump: str, nm: str) -> dict:
+def audit(elf: Path, raw: Path, objdump: str, nm: str, snapshot_logger_linked: bool = False) -> dict:
     if not elf.is_file() or not raw.is_file():
         raise FileNotFoundError("final SPL ELF and raw image are required")
 
@@ -167,7 +167,11 @@ def audit(elf: Path, raw: Path, objdump: str, nm: str) -> dict:
         "fixed_window_tail_capacity_bytes": image_capacity - logical_end_offset,
         "last_nonzero_file_offset": hex(last_nonzero),
         "zero_tail_after_logical_image_end": raw_bytes[logical_end_offset:] == bytes(len(raw_bytes) - logical_end_offset),
-        "scope_note": "path and current-image capacity only; candidate logger has not been linked into this SPL",
+        "scope_note": (
+            "diagnostic logger is linked in this separate host-only SPL build; no hardware execution"
+            if snapshot_logger_linked else
+            "path and current-image capacity only; candidate logger has not been linked into this SPL"
+        ),
     }
 
 
@@ -177,10 +181,15 @@ def main() -> int:
     parser.add_argument("--raw", required=True, type=Path)
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--nm", default="llvm-nm")
+    parser.add_argument("--snapshot-logger-linked", action="store_true",
+                        help="mark this as a separate diagnostic ELF that contains the snapshot logger")
     parser.add_argument("--json-out", type=Path)
     args = parser.parse_args()
 
-    report = audit(args.elf, args.raw, args.objdump, args.nm)
+    report = audit(
+        args.elf, args.raw, args.objdump, args.nm,
+        snapshot_logger_linked=args.snapshot_logger_linked,
+    )
     output = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
