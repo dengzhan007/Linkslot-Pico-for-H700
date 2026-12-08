@@ -161,7 +161,7 @@ def main(argv):
                       and text.index("baseos_checkpoint(card, 31);") <
                           text.index("h700_spl_print_el1_entry_snapshot();") <
                           text.index("u8 *package")
-                      and text.index("#endif\n    return -1;") > text.index("u8 *package"))
+                      and text.index("    return -1;\n#endif\n}") > text.index("u8 *package"))
             else:
                 direct_call = "    baseos_direct_handoff(0x4a000000ul, 0x4a001000ul);"
                 ok = (ok and SNAPSHOT_HALT_MARK not in text
