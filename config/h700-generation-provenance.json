@@ -13,19 +13,77 @@
       "kind": "rebuild"
     }
   },
-  "drift_status": "narrowed",
-  "explanation": "The rebuild generation is not the device-deployed generation. image, boot0 and the source pin are identical between both builds, so the remaining difference is confined to the serialized policy or the input file bytes; no new deployment generation may be issued until that is resolved.",
+  "drift_status": "explained-mode-mismatch",
+  "explanation": "The two recorded generations were produced in different build modes, not equivalent rebuilds. The deployed BaseOS workflow passed --raw-capsule; the Linkslot rebuild wrapper called native.build() with raw_capsule=False. The raw-capsule branch changes policy serialization and adds 13 source inputs, both of which are included in the generation hash. The generation values remain different and unchanged; no rebuild, deployment, or marker edit was performed.",
   "analysis": {
-    "rule": "sha256(policy_json + sha256(image) + pin + boot0 + concat(input bytes))",
-    "rule_source": "experiments/h700-boot-speed/native/build.py",
-    "eliminated": {
-      "pin": "identical (cbe253a4)",
-      "image_sha256": "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3 (both)",
-      "boot0_sha256": "b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b (both)"
+    "root_cause": "build-mode mismatch: deployed raw_capsule=true; Linkslot rebuild raw_capsule=false",
+    "evidence_level": "source-confirmed; rebuild policy artifact directly inspected; deployed policy hash reconstructed because deployed workflow artifact has expired",
+    "source_commit": "cbe253a43f46cf551cc9a6c79a84015bde3686cf",
+    "deployed_workflow": {
+      "repo": "dengzhan007/BaseOS-MultiFrontend",
+      "run_id": 45301188593,
+      "workflow_commit": "448d7f4f332cbfc4b316ad53aa361dbe53145ed7",
+      "invocation": "python3 experiments/h700-boot-speed/native/build.py --target rg34xx --raw-capsule --output-dir build/native-artifacts/native",
+      "raw_capsule": true,
+      "artifact_id": 14877904442,
+      "artifact_status": "expired_or_unavailable; Actions API returned zero artifacts"
     },
-    "remaining": ["serialized policy", "input file bytes"],
-    "environment_evidence": "loader 48b2a837 vs 1067b58b, firmware dc9dc3ae vs dfbfd9fa: same sources, different compiled bytes",
-    "evidence_run": "47751287753 artifact 16030495236"
+    "rebuild_workflow": {
+      "repo": "dengzhan007/Linkslot-Pico-for-H700",
+      "run_id": 47751287753,
+      "workflow_commit": "8d1daf8625e9390bd0fc7d9ea352e335ccebe095",
+      "invocation": "native.build(target, inventory, output)",
+      "raw_capsule": false,
+      "artifact_id": 16030495236,
+      "artifact_status": "downloaded and inspected"
+    },
+    "generation_formula": "sha256(json.dumps(policy, sort_keys=True).encode() + bytes.fromhex(sha(image)) + bytes.fromhex(PIN) + source_boot0 + b''.join(path.read_bytes() for path in inputs))",
+    "common_inputs": {
+      "image_sha256": "d71e5bd87b23fb409d7a837cf90d153ae117af518fe6ee330a96d2c7a5f76fc3",
+      "boot0_sha256": "b6edbf39f0d4b2c4c5bffdbde7f6c3a3a7f3e7e9e4f2c3a6c0f0f0f0f0f0049b",
+      "libfdt_pin": "cbe253a43f46cf551cc9a6c79a84015bde3686cf"
+    },
+    "policy_diff": {
+      "rebuild_top_level_keys": 20,
+      "rebuild_canonical_bytes": 3396,
+      "rebuild_canonical_sha256": "a4ebda3c8504855bd3e16a478c7971e9919001a45871e558db223d828e89f910",
+      "rebuild_policy_file_sha256": "036af6e68983ba6b55a68f6d94d5d6227a84edf118252e37658d3ab2a8e7c938",
+      "raw_reconstructed_top_level_keys": 22,
+      "raw_reconstructed_canonical_bytes": 4945,
+      "raw_reconstructed_canonical_sha256": "505bc49457e22ec981fb42f3c450dd29b78d75ef59312f49c74253962bbcba1d",
+      "raw_reconstructed_policy_file_sha256": "24b6a9b1ab90ab1ed3c8216b20106ee396508c0f2f3b094da5e07c5f5b4470ae",
+      "raw_only_keys": [
+        "persistent_boot",
+        "raw_capsule"
+      ],
+      "raw_policy_hash_type": "reconstructed from inspected rebuild policy plus pinned build.py raw-capsule branch and capsule/contract.json; not extracted from expired deployed artifact"
+    },
+    "input_diff": {
+      "base_mode_input_count": 33,
+      "raw_capsule_only_input_count": 13,
+      "raw_capsule_only_paths": [
+        "experiments/h700-boot-speed/spl/early-mmc.c",
+        "experiments/h700-boot-speed/spl/build-early-mmc.py",
+        "experiments/h700-boot-speed/spl/persistent-attempt.h",
+        "experiments/h700-boot-speed/spl/stock-resume64.S",
+        "experiments/h700-boot-speed/spl/dram-retry64.S",
+        "src/native-attempt.h",
+        "experiments/h700-boot-speed/variant-survey/fdt-contract.py",
+        "experiments/h700-boot-speed/native/capsule/contract.json",
+        "experiments/h700-boot-speed/native/capsule/build.py",
+        "experiments/h700-boot-speed/native/capsule/entry.S",
+        "experiments/h700-boot-speed/native/capsule/capsule.c",
+        "experiments/h700-boot-speed/native/capsule/payloads.S",
+        "experiments/h700-boot-speed/native/capsule/include/string.h"
+      ],
+      "generation_includes_policy_and_input_file_bytes": true
+    },
+    "actions_taken": {
+      "regeneration_performed": false,
+      "deployment_performed": false,
+      "generation_markers_changed": false,
+      "approvals_changed": false
+    }
   },
   "approvals": {
     "deployment_approved": false,
