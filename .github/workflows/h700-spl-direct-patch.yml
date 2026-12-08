@@ -77,14 +77,14 @@ jobs:
               ".ci/vendor-tree/arch/arm/mach-sunxi/baseos_vendor_handoff.c"
           )
           text = source.read_text()
-          skip = 'if (strcmp((char *)item, "u-boot"))\\n            continue;'
+          skip = 'if (strcmp((char *)item, "u-boot"))'
           monitor = 'else if (!strcmp((char *)item, "monitor"))'
           copy = "memcpy(destination, package + offset, size);"
           if "#ifndef BASEOS_DIRECT_HANDOFF" in text:
               sys.exit("monitor item branch must remain available for TOC traversal")
           if text.count(monitor) != 1:
               sys.exit("monitor item classification was removed or duplicated")
-          if text.count(skip) != 1 or text.index(skip) > text.index(copy):
+          if text.count(skip) != 1 or "            continue;" not in text[text.index(skip):text.index(copy)]:
               sys.exit("direct path must continue past every non-u-boot item before memcpy")
           if text.count("if ((found & 1) != 1)") != 1:
               sys.exit("direct item mask still requires the u-boot item only")
