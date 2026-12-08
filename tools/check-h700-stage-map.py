@@ -22,6 +22,13 @@ LIFETIMES = {"boot", "payload", "persistent"}
 ACTORS = {"brom", "bl31", "boot0", "spl", "bl33-loader", "payload", "none", "unknown"}
 CACHEABILITY = {"mmu-off", "cached", "device", "unknown"}
 PERMISSIONS = {"rwx", "rw", "rx", "r", "unknown"}
+PROFILE_EXPECTATIONS = {
+    "toc-package": ("shared", True),
+    "bl33-slot": ("shared", True),
+    "monitor-slot": ("vendor-handoff", False),
+    "dtbo-slot": ("vendor-handoff", False),
+    "dtb-slot": ("vendor-handoff", False),
+}
 REQUIRED += ("writer", "reader", "executor")
 
 
@@ -179,6 +186,13 @@ def check(manifest):
     entries = []
     for stage in manifest.get("stages") or []:
         name = stage.get("name") or "<unnamed>"
+        if name in PROFILE_EXPECTATIONS:
+            expected_profile, expected_active = PROFILE_EXPECTATIONS[name]
+            if stage.get("profile") != expected_profile:
+                errors.append("%s: profile must be %s" % (name, expected_profile))
+            if stage.get("active_in_direct_spl") is not expected_active:
+                errors.append("%s: active_in_direct_spl must be %s"
+                              % (name, expected_active))
         for field in REQUIRED:
             if field not in stage:
                 errors.append("%s: missing %s" % (name, field))
