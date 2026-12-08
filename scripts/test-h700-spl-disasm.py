@@ -58,10 +58,10 @@ POINTER_COMPARE = "\n".join([
     "   e4:\teb04005f \tcmp\tx2, x4",
 ])
 
-REVERSED_FNV_COMPARE = "\\n".join([
-    "   10c:\\t528a45a0 \\tmov\\tw0, #0x522d",
-    "   110:\\t72cf1520 \\tmovk\\tw0, #0x78a9, lsl #16",
-    "   114:\\t6b00003f \\tcmp\\tw1, w0",
+REVERSED_FNV_COMPARE = "\n".join([
+    "   10c:\t528a45a0 \tmov\tw0, #0x522d",
+    "   110:\t72cf1520 \tmovk\tw0, #0x78a9, lsl #16",
+    "   114:\t6b00003f \tcmp\tw1, w0",
 ])
 
 FNV_AFTER_POINTER_COMPARE = "\n".join([
