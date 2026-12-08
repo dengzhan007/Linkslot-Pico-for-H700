@@ -197,7 +197,11 @@
         "checksum_validated": true
       },
       "profile": "shared",
-      "active_in_direct_spl": true
+      "active_in_direct_spl": true,
+      "additional_readers": [
+        "payload"
+      ],
+      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
     },
     {
       "name": "bl33-slot",
@@ -350,7 +354,11 @@
         "owner_approved": false,
         "silicon_qualified": false,
         "stack_note": "Linker reserves 0x2300 (8.75 KiB); stack_low_water instrumentation is present, but no P4 shim device capture proves peak stack use."
-      }
+      },
+      "additional_readers": [
+        "payload"
+      ],
+      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
     },
     {
       "name": "monitor-slot",
@@ -438,7 +446,7 @@
       "source": "platform/h700/boot/shim/h700_shim_payload.c: target->jump is called only after payload CRC succeeds; platform/h700/boot/shim/h700_shim_main.c shim_jump branches to the supplied entry",
       "owner": "unknown",
       "writer": "unknown",
-      "reader": "unknown",
+      "reader": "payload",
       "executor": "payload",
       "lifetime": "payload",
       "cacheability": "unknown",
@@ -446,7 +454,9 @@
       "approved": false,
       "reuse_group": "second-stage-window",
       "phase": "payload-execution",
-      "reuse_evidence": "The same 2 MiB range is first written by the BL33 loader, then execution transfers to the verified payload entry; this is a sequential phase transition, not concurrent ownership. No post-jump payload memory access set is qualified."
+      "reuse_evidence": "The same 2 MiB range is first written by the BL33 loader, then execution transfers to the verified payload entry; this is a sequential phase transition, not concurrent ownership. No post-jump payload memory access set is qualified.",
+      "reader_source": "platform/h700/boot/shim/h700_service.c: H700_CMD_MEM_READ can read the second-stage window after payload entry.",
+      "reader_condition": "Conditional on a valid UART MEM_READ request; the payload also executes from this window."
     },
     {
       "name": "spl-early-gd",
@@ -518,7 +528,11 @@
       "permissions": "unknown",
       "approved": false,
       "source": "CONFIG_SPL_STACK_R_ADDR=0x4fe00000 and CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000; spl_relocate_stack_gd disassembly at VMA 0x2462c sets malloc_base 0x4fd00000, subtracts 0x140 for new gd and copies sizeof(gd_t)=0x138. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
-      "lifetime_detail": "post-DRAM stack relocation global_data until direct handoff"
+      "lifetime_detail": "post-DRAM stack relocation global_data until direct handoff",
+      "additional_readers": [
+        "payload"
+      ],
+      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
     },
     {
       "name": "spl-relocated-malloc-simple",
@@ -535,7 +549,11 @@
       "permissions": "unknown",
       "approved": false,
       "source": "CONFIG_SPL_STACK_R_ADDR=0x4fe00000 and CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000; spl_relocate_stack_gd at VMA 0x2462c sets malloc_base=0x4fd00000 and malloc_limit=0x100000; common/malloc_simple.c allocates upward from malloc_base. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
-      "lifetime_detail": "post-DRAM SPL simple malloc arena through direct handoff"
+      "lifetime_detail": "post-DRAM SPL simple malloc arena through direct handoff",
+      "additional_readers": [
+        "payload"
+      ],
+      "additional_reader_condition": "Conditional: the optional P4 payload UART H700_CMD_MEM_READ handler may read this range when a valid command is received; this is not an unconditional background read or a writer."
     },
     {
       "name": "spl-relocated-stack-top",
