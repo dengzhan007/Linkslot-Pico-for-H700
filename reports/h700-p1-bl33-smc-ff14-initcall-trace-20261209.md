@@ -35,9 +35,9 @@ The caller chain is:
 → `B.W 0x4a072398`
 → `SMC #0` at `0x4a000b5c`.
 
-The helper at `0x4a006c3c` loads a value from global address `0x4a09d05c` and tail-branches to the FID stub. The image's initial word at file offset `0x9d05c` is zero; this is only the file-initialized value, not a runtime readback.
+The helper at `0x4a006c48` first calls `0x4a0027a4`, which reads global `0x4a0000e0`; `CBNZ r0` skips the SMC if this gate is nonzero. If zero, it calls `0x4a006c3c`, which loads a value from global address `0x4a09d05c` and tail-branches to the FID stub. The image's initial words at file offsets `0xe0` and `0x9d05c` are both zero; these are file-initialized values, not runtime readbacks. The SMC wrapper returns zero whether it skips or issues the SMC.
 
-Function `0x4a00f1bc` also appears as a Thumb function pointer (`0x4a00f1bd`) at file offset `0x9e648`.
+Function `0x4a00f1bc` also appears as a Thumb function pointer (`0x4a00f1bd`) at file offset `0x9e648`, the 26th entry (zero-based index 25) in the 33-entry list. The initcall runner must reach this entry after the preceding 25 entries return success.
 
 ## 3. The containing pointer array is passed to U-Boot's initcall runner
 
