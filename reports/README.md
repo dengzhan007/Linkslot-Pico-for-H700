@@ -539,6 +539,10 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 - [`h700-p1-spl2-loader-callback-handoff-20261209.md`](h700-p1-spl2-loader-callback-handoff-20261209.md) — narrows the image path to runtime-indirect loader callbacks at `0x25b78` and `0x25c28`. The binary contains FIT and MMC loader strings, but the callback target, selected branch, actual copy extent, final handoff and FIT allocation lifetime are not yet proven. No memory range is approved for reuse.
 
 
+### 2026-12-09 — Outer Boot0 stage relocation and handoff
+
+- [`h700-p1-outer-boot0-stage-relocation-handoff-20261209.md`](h700-p1-outer-boot0-stage-relocation-handoff-20261209.md) — traces the two validated conditional stage sources: inner Boot0 `0x21000`/64 KiB and SPL2 `0x31000`/48 KiB, both copied to `0x20000` by a relocated trampoline before CPU-state restore and branch to `0x20000`. Explicit writes are limited to stage destination, trampoline `[0x50000,0x50044)`, context `[0x52000,0x52048)`, and marker `0x20028`; none covers SPL2 fallback slot `0x508d8`. Whole-call-chain stack high-water remains open.
+
 ### 2026-12-09 — Boot0 → SPL2 FDT fallback stack-slot provenance
 
 - [`h700-p1-boot0-spl2-stack-slot-provenance-20261209.md`](h700-p1-boot0-spl2-stack-slot-provenance-20261209.md) — derives SPL2 `x18=0x508c8` and fallback slot `0x508d8`; inner Boot0 starts SVC stack at `0x58000`, placing the slot 30,504 bytes below it. Boot0 BSS clear excludes the slot and no direct absolute reference was found. This is not a whole-call-chain stack high-water proof; indirect/deep-stack writes and exact Boot0→SPL2 transfer remain open.
