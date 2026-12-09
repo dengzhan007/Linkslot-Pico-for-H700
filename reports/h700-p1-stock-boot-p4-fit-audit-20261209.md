@@ -179,7 +179,7 @@
 
 ### 5.4 什么仍然未知
 
-- **UNKNOWN / CONDITIONAL** — SPL2 FIT source 的物理 media namespace。后续反汇编已将候选输入缩小为 descriptor address space 内 sector 64/80；若为整卡 user-area，它们映射到 primary Boot0 文件偏移 `0x6000/0x8000`，该区域没有 FDT/FIT magic。SPL2 仅创建 controller 0 的 card-level descriptor，未见 GPT partition start 加法；但 descriptor 是否映射整卡 user-area 仍未证明。p4 无 FIT 的结论仍成立，但不能仅凭 p4 内容证明 SPL2 的真实读取来源。
+- **STRONGLY SUPPORTED / HISTORICAL EXECUTION UNKNOWN** — SPL2 FIT source 的物理 media namespace。后续反汇编将候选输入缩小为 descriptor address space 内 sector 64/80。RG34XX 无 eMMC、从 TF1 启动；Linux 将 controller base `0x04020000` 映射为 SDHC `sdc0/mmcblk0`；SPL2 创建 controller 0 card-level descriptor，未见 partition descriptor 或 GPT start 加法。结合 upstream U-Boot v2026.10 的 card-level MMC read 语义，whole-TF1 user-area LBA 是强支持推断。若按此映射，sector 64/80 对应 primary Boot0 偏移 `0x6000/0x8000`，无 FDT/FIT magic。历史上是否选中 SPL2、实际是否完成该读仍 UNKNOWN；p4 无 FIT 的结论仍成立。
 - **CONDITIONAL** — 若存在未识别的 boot-area/partition-relative descriptor namespace，且其中候选位置实际包含有效 FIT，则仍需解析其默认 configuration 的 `fdt` 属性。当前没有证据将 FIT source 指向 p2 或 `special`；不能因为 p4 无 FIT 就推定 FIT 在这些分区。即使 FIT 的 `fdt` 属性缺失，只有在 FIT header/config/image 解析成功后才会进入 `0x251e4` 的负返回分支。
 - **UNKNOWN** — `gd->fdt_blob` 的继承值（SPL2 内无 store，来源在 SPL2 之前）。
 - **UNKNOWN** — 运行期是否真的走到该分支。本报告**不**以“字符串或静态属性存在”宣称运行期可达（遵循审计纪律第 8 条）。
@@ -211,7 +211,7 @@ p4 中的 TOC1 残留（`monitor`/DTBO/DTB item）说明 stock 引导物料里�
 
 | 未确认项 | 标注 | 最小下一步证据 |
 |---|---|---|
-| SPL2 的 FIT 读取源（物理介质 namespace） | UNKNOWN / CONDITIONAL | 后续 MMC trace 已将候选输入收敛为 block-descriptor address space 内的 sector 64/80；若该 descriptor 是整卡 user-area，二者都落在 primary Boot0 内且无 FIT/FDT magic。当前 SPL2 host-init 只构造 controller 0 的 card-level descriptor，未见 partition descriptor 或 GPT start 加法，但隐藏 boot-area/namespace 语义尚未排除。先闭合 descriptor 的物理 namespace；仅当证据指向 partition-relative source 时，才有必要只读采集对应分区（例如 p2），单独 dump p2 不能证明 SPL2 从那里读 FIT。|
+| SPL2 的 FIT 读取源（物理介质 namespace） | **STRONGLY SUPPORTED / HISTORICAL EXECUTION UNKNOWN** | RG34XX 无 eMMC、TF1 启动；controller 0/base `0x04020000` 匹配 Linux SDHC `sdc0/mmcblk0`；SPL2 使用 card-level descriptor，未见 partition/GPT offset；upstream v2026.10 MMC 读路径将 card-level start 直接传给 `mmc_read_blocks`。因此 whole-TF1 user-area LBA 是强支持推断；候选 64/80 映射 primary Boot0，无 FIT。只有新证据指向 partition-relative source 时，才需采集对应分区（例如 p2）；单独 dump p2 不能证明 SPL2 从那里读 FIT。|
 | stock FIT 是否存在、其 configuration 内容 | CONDITIONAL | 取得该 FIT 字节后解析：`default`、`firmware`、`kernel`、`fdt`、`loadables`、`ramdisk`；重点是 **有无 `fdt` 属性**及所引用的 image 节点是否可解析 |
 | `0x251e4` 各负返回路径的具体返回值 | CONDITIONAL | 对 `0x251e4` 做反汇编，枚举 `-1`/`-2`/`ENOENT`/`FDT_ERR_NOTFOUND` 分支并确认 `tbz w0,#31` 判据 |
 | `gd->fdt_blob` 的继承值 | UNKNOWN | SPL2 之前阶段的写入者或运行期读数；静态已排除正常 outer Boot0 handoff 写入 |
