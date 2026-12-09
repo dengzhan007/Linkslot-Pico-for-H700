@@ -576,7 +576,10 @@
       ],
       "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects.",
       "profile": "standard-spl-board-init-r",
-      "active_in_direct_spl": false
+      "active_in_direct_spl": false,
+      "reuse_group": "spl2-malloc-arena-alternative",
+      "phase": "project-direct-spl-board-init-r-fallback",
+      "reuse_evidence": "Same physical 1 MiB interval as stock SPL2 allocator, but mutually exclusive SPL implementations occupy the 0x20000 boot stage window: stage-map entries spl (project-direct-spl) and spl2 (stock-spl2) share boot0-stage-window with distinct phases. The project direct-SPL board_init_f fallback is inactive because baseos_early_mmc is non-returning; this record is retained as the standard SPL fallback profile only."
     },
     {
       "name": "spl-relocated-stack-top",
@@ -597,6 +600,27 @@
       "lifetime_detail": "standard U-Boot board_init_r fallback profile only; crt0 stack relocation follows board_init_f return, which is prevented by non-returning baseos_early_mmc in current direct-SPL",
       "profile": "standard-spl-board-init-r",
       "active_in_direct_spl": false
+    },
+    {
+      "name": "spl2-malloc-simple",
+      "kind": "runtime",
+      "base": "0x4fd00000",
+      "bytes": "0x100000",
+      "owner": "spl",
+      "writer": "spl",
+      "reader": "spl",
+      "executor": "none",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
+      "approved": false,
+      "profile": "stock-spl2-clean-cold",
+      "active_in_direct_spl": false,
+      "confidence": "observed-static",
+      "phase": "stock-spl2",
+      "reuse_group": "spl2-malloc-arena-alternative",
+      "reuse_evidence": "Pinned captured SPL2 initializes x18+0x110 to 0x4fd00000 and x18+0x118 to 0x100000 in helper 0x251a4, called directly from SPL2 main continuation. Stock SPL2 and project direct-SPL are alternative contents in the Boot0 stage window, represented by spl2 and spl with distinct phases; actual historical selector inputs remain unobserved.",
+      "source": "reports/h700-p1-spl2-4a000000-arena-audit-20261209.md: pinned SPL2 SHA-256 cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570; VMA 0x20000; main continuation 0x24ad8 calls 0x251a4; allocator 0x26018 uses x18+0x110/+0x118/+0x11c."
     }
   ],
   "memory_layout_approved": false
