@@ -587,3 +587,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 - [`h700-p1-spl2-early-gd-initialization-audit-20261209.md`](h700-p1-spl2-early-gd-initialization-audit-20261209.md) — traces the SPL2 startup/early board-init path against the confirmed v2026.10 `gd` layout. No direct +0x10 store or identifiable `fdtdec_setup()` call was found; old `gd->fdt_blob` is copied unchanged during relocation. Pre-SPL2 value remains unknown.
 
 - [`h700-p1-spl2-fdt-fallback-trigger-semantics-20261209.md`](h700-p1-spl2-fdt-fallback-trigger-semantics-20261209.md) — corrects the trigger: fallback runs on any negative FDT-node lookup, including missing/malformed `fdt` property or unresolved image node, not only a missing property. A non-NULL inherited `gd->fdt_blob` is copied using its totalsize without visible validation. Actual boot-partition FIT remains uncaptured.
+
+
+### 2026-12-09 — SPL2 FIT source-offset attribution
+
+- [`h700-p1-spl2-fit-source-offset-attribution-20261209.md`](h700-p1-spl2-fit-source-offset-attribution-20261209.md) — traces the SPL2 FIT source offset from the eGON header and device-state field. The captured header yields a 64-sector base, with a conditional 16-sector adjustment (LBA 64 or 80 at 512 B/block); the callback passes the sector through without a GPT partition-start addition. The matching Linux controller/GPT map puts those candidate sectors before p1, and the same-user-area interpretation overlaps the captured Boot0 bytes, which contain no FIT. Runtime media namespace and device-state value remain conditional/unknown.
