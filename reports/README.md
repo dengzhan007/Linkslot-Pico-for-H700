@@ -602,3 +602,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — SPL2 sector-to-MMC-command argument
 
 - [`h700-p1-spl2-sector-to-mmc-command-argument-20261209.md`](h700-p1-spl2-sector-to-mmc-command-argument-20261209.md) — proves the logical start block retained by `0x28470` is encoded into CMD17/CMD18 command descriptor `+8`; the `0x29d1c` controller routine writes that argument to `base+0x1c` and starts the command at `base+0x18`. The per-device `+0x2c` scaling field is sourced from SD OCR CCS bit 30 returned by CMD8/ACMD41: CCS=1 uses sector addressing directly; CCS=0 multiplies by block size. Inventory identifies SDHC, consistent with CCS=1, and RG34XX has no eMMC/boots from TF, making TF1 the likely medium; the exact historical OCR value, connector mapping, selected stock loader path and successful read remain unobserved.
+
+
+### 2026-12-09 — SPL2 source-sector vs primary Boot0 placement
+
+- [`h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md`](h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md) — reconciles the candidate SPL2 source sector 80 with the inventory's exact `dd` offsets: primary Boot0 is whole-card LBA 16–271, so sector 80 is byte offset `0x8000` inside that Boot0 image. No FDT or legacy U-Boot image magic appears from that point to EOF. SPL2 initializes controller index 0, builds its card-level block descriptor and sends SD CMD8/ACMD41. Under a same-whole-card namespace, a successful FIT/raw image load from sector 80 is contradicted; historical selector outcome remains unknown, and watchdog-reset recovery into inner Boot0 is only a hypothesis.
