@@ -18,6 +18,8 @@ Direct SPL audit #170, workflow run [48211193150](https://github.com/dengzhan007
 - early GD `[0x508c0,0x50a00)`; early malloc-f `[0x50a00,0x52a00)`
 - 111 production SPL `.su` files / 1,047 function records; plus 22 separate P4 shim object `.su` files. The 133 total covers both build products, not 133 SPL files.
 
+A repeat direct-SPL audit #171 (run `48220501916`, artifact `16245436707`) completed successfully and reproduced the same raw SPL, production ELF and map hashes, plus the same 111 SPL `.su` files / 1,047 records. The stage-map/checker/test-only changes did not alter the production SPL binary.
+
 Production ELF prologue sizes directly decoded from this exact #170 ELF:
 
 | Function | Stack allocation |
