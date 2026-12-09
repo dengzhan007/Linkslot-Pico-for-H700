@@ -24,6 +24,8 @@ The matched SPL2 disassembly contains a coherent EL3 cache/MMU lifecycle in the 
 
 **Static conclusion:** this captured SPL2 handoff path explicitly initializes EL3 translation/cache state for its own DRAM work, then performs a whole data/unified-cache clean+invalidate and disables EL3 M/C/I before requesting the warm reset into the vendor BL31. This is stronger than inferring cache behavior from the RMR request alone.
 
+**Important visibility limit:** AArch64 set/way clean is architecturally defined to clean to the next level of cache, not automatically to the Point of Coherency (PoC). The routine walks the cache levels exposed by CLIDR_EL1; this disassembly does not establish whether a system-level cache exists beyond those levels or whether the final clean reaches PoC. The DSB orders/completes the maintenance sequence but does not extend its architectural point of visibility. Therefore the stock SPL2 path proves a CPU-visible set/way clean+invalidate sequence, **not a proven PoC flush** ([Arm AArch64 cache-maintenance definitions](https://support.arm.com/documentation/ddi0487/mb/-Part-D-The-AArch64-System-Level-Architecture/-Chapter-D7-The-AArch64-System-Level-Memory-Model/-D7-5-Cache-support)).
+
 **Runtime boundary:** the capture and host disassembly prove code and instruction ordering, not that this routine executed on the RG34XX during the recorded cold boot. The outer selector's runtime choice is not captured; the audit classifies SPL2 as the normal-cold candidate and inner stock Boot0 as the resume/recovery fallback. The DRAM-base predicate and all runtime branch outcomes also remain unobserved.
 
 ## 2. This lifecycle does not transfer to the Linkslot direct-SPL candidate
@@ -57,7 +59,7 @@ The previously unclassified PC `0x480073d4` is real A64 code in the full disasse
 
 ## 5. P1 impact and next host-only work
 
-- The deployed stock SPL2 has a statically visible clean+invalidate → disable M/C/I → RMR sequence before vendor BL31 handoff.
+- The deployed stock SPL2 has a statically visible set/way clean+invalidate (to the next cache level, PoC not proven) → disable M/C/I → RMR sequence before vendor BL31 handoff.
 - The separate Linkslot direct-SPL candidate still lacks an equivalent verified cache-clean/ownership contract. Candidate PoC/dirty-line visibility remains BLOCKED.
 - The matched BL31 +0xa8 code is a secure-memory range discovery path, not a proven cold-boot SMC attribution write. Exact runtime invocation, secure-memory descriptor values and downstream consumer remain unknown.
 - UART0 SPC decode-port mapping, SPC fuse erratum applicability, DRAM/master attribution, secondary-core hold-off and IOMMU/DMA gates remain BLOCKED.
