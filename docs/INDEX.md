@@ -221,7 +221,7 @@ payload_execution_authorized = false   (全局门)
 **P1 BL31 DE/VE BGR follow-up (2026-12-09):** 对匹配 vendor `monitor.bin` 做了定向 AArch64 地址生成扫描，未找到 DE/VE BGR 直接地址构造、`0x60c/0x69c` 立即数 LDR/STR 或 ADD 形式；两个 `0x69c` 命中实际构成 `0x4800069c` 镜像内存指针。此为定向阴性结果，不能排除表驱动/寄存器偏移/间接访问，不能据此断言 BL31 不配置 gate。详见 [BL31 DE/VE BGR address scan](../reports/h700-p1-bl31-de-ve-bgr-address-scan-20261209.md)。P1 仍 BLOCKED。
 
 
-**P1 BL31 SYS_CFG callgraph (2026-12-09):** 三组 selector 写入的直接调用链已进一步追踪。第二组 set 可闭合到已注册的 `arm_svc` runtime handler，SMC FID `0x8000ff14` → `0x48002438` → `0x48001b74`，属于运行时 SMC 路径。第一组 set 和 clear 分别来自 `0x48002878` / `0x480026c4`，两者出现在同一函数指针块，但其 consumer 未闭合；附近 reset 字符串不足以证明它们就是 reset/PSCI callback。冷启动是否调用仍未证实，direct-SPL selector state 保持 unknown。详见 [BL31 SYS_CFG selector callgraph](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md)。P1 仍 BLOCKED。
+**P1 BL31 SYS_CFG callgraph (2026-12-09):** 第二组 selector set 已从 BL33 post-relocation continuation 追到 initcall runner；其中一项调用 stock BL33 的 SMC FID `0x8000ff14` stub，进入 BL31 `arm_svc` handler → `0x48001b74`。这是 normal cold-boot 的条件候选路径：U-Boot global `0x4a0000e0` 必须为 0、前序 initcalls 需成功，且 BL31 status checks 必须通过，才可能写 selector。实际硬件调用/写入未观测。第一组 set / clear 的函数地址出现在无已知 consumer 的 data pointer block，生命周期仍未知。direct-SPL selector state remains unknown；P1 仍 BLOCKED。详见 [BL31 SYS_CFG selector callgraph](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md) 与 [BL33 SMC initcall trace](../reports/h700-p1-bl33-smc-ff14-initcall-trace-20261209.md)。
 
 
 ## 2026-12-09 BL33-side SMC FID 0x8000ff14 caller trace
