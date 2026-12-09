@@ -1,6 +1,6 @@
 # H700 SPL runtime stack / malloc memory map（2026-12-08）
 
-**结论：** direct-SPL 使用两组有来源的 SPL runtime allocations。pre-DRAM board_init_f 的 early GD/malloc 位于 SRAM；其中 8 KiB early malloc pool 与 Boot0 saved-state [0x52000,0x52048) 重叠，但 Boot0 trampoline 在跳转 SPL 前已消费该 helper，因此是可证明的顺序复用。DRAM relocation 后，SPL GD 为 [0x4fcffec0,0x4fd00000)，1 MiB simple malloc 为 [0x4fd00000,0x4fe00000)；second-stage 从 0x50000000 开始，与 malloc pool 相隔 2 MiB，SPL 栈向下增长、远离 second-stage。SPL early/relocated stack 都只有 top anchor，没有固定 extent/guard；relocated stack 向低地址仍朝 BL33/TOC 方向，两个 owner gate 仍 incomplete。early stack 的下一段已知 live SPL range 是 BSS `[0x30000,0x306c0)`，不是已经消费的 Boot0 trampoline。
+**结论：** 当前 direct-SPL 实际使用的是 pre-DRAM `board_init_f` early GD/malloc 与 SRAM early stack。8 KiB early malloc pool 与 Boot0 saved-state `[0x52000,0x52048)` 重叠，但 Boot0 trampoline 在跳转 SPL 前已消费该 helper，因此是可证明的顺序复用。之前记录的 DRAM relocated GD `[0x4fcffec0,0x4fd00000)`、1 MiB simple malloc `[0x4fd00000,0x4fe00000)` 和 relocated stack top `0x4fcffec0`，虽然存在于 SPL config/ELF 的标准 `board_init_r` 代码中，但**当前 direct-SPL 控制流不可达**：`board_init_f` 无条件调用 non-returning `baseos_early_mmc`，该函数没有 `ret`，只进入 WFI loop 或 vendor handoff 后的 WFI；因此不会返回到 crt0 触发 `spl_relocate_stack_gd`。这三项保留为 `standard-spl-board-init-r` 备用 profile，`active_in_direct_spl=false`。当前 early stack 只有 top anchor，没有固定 extent/guard；下一段已知 live SPL range 是 BSS `[0x30000,0x306c0)`，不是已经消费的 Boot0 trampoline.
 
 ## 1. 固定构建身份
 
@@ -46,7 +46,9 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - A separate second-stage build-split run `48177045203` reported 3,636 B raw and `_end=0x50001e78`; it is not the same build provenance/toolchain invocation as #167. For cross-artifact P1 geometry, use the matched #167 build outputs above. The #167 artifact did not separately retain the second-stage raw file/hash, so these second-stage byte counts are CI log evidence, not a hash-pinned deployable image.
 
 
-## 3. Post-DRAM relocation: GD, simple malloc and stack
+## 3. Standard U-Boot post-DRAM relocation profile (inactive in current direct-SPL)
+
+**Control-flow correction from production audit #170:** `board_init_f` at VMA `0x20460` calls `baseos_early_mmc` at `0x23488`. The exact function has no `ret` instruction: all exits are WFI loops, or the conditional `baseos_vendor_handoff` call followed by WFI. The continuation in `board_init_f` after this call is therefore unreachable in the current candidate. The `spl_relocate_stack_gd` function exists in the ELF, but is not called from the `board_init_f` direct-call/tail-branch graph; `board_init_r` and the crt0 relocation sequence after `board_init_f` return are not reached. The standard relocated allocations below are retained as an alternate profile, not current direct-SPL runtime owners.
 
 [U-Boot spl_relocate_stack_gd](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/spl/spl.c#L920-L953) starts from CONFIG_SPL_STACK_R_ADDR=0x4fe00000. The final ELF disassembly at VMA 0x2462c confirms:
 
@@ -74,7 +76,7 @@ The SPL stack grows downward from 0x4fcffec0, away from the second-stage window.
 ## 4. Stage-map / CI changes
 
 - config/h700-stage-map.json is now h700-stage-map/v7.
-- Added exact runtime ranges for early GD, early malloc-f, SPL BSS, relocated GD and relocated malloc-simple; added stack-top anchors with growth=down and extent=unknown. `spl-bss` is cross-checked against the `spl` stage's ELF-derived `bss_base`/`bss_bytes` metadata.
+- Added exact runtime ranges for early GD, early malloc-f and SPL BSS; added the active early-stack top anchor with growth=down and extent=unknown. Standard post-DRAM relocated GD, simple malloc and stack-top remain in the map as `standard-spl-board-init-r` with `active_in_direct_spl=false`, enforced by checker profile expectations and mutation tests. `spl-bss` is cross-checked against the `spl` stage's ELF-derived `bss_base`/`bss_bytes` metadata.
 - tools/check-h700-stage-map.py now checks overlap across both load and runtime ranges. Reuse metadata is accepted only for those range kinds and still requires matching group, distinct phases and non-empty evidence.
 - H700 P3 boot contract #44 / run 47989330254 success; stage-map check and mutation suite pass. H700 direct SPL build audit #122 / run 47989330259 success; H700 payload binding #33 / run 47989330272 success.
 
