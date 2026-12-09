@@ -1,0 +1,93 @@
+# H700 SPL2 FIT source-offset attribution (2026-12-09)
+
+## Scope and pinned inputs
+
+Host-only re-analysis of the archived SPL2 disassembly and Boot0 capture; no device access, MMIO, block I/O, writes, payload execution, or image modification.
+
+- SPL2: 49,152 B, SHA-256 `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`, VMA `0x20000`.
+- Boot0 primary capture: 131,072 B, captured from whole-disk LBA 16; SHA-256 `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`.
+- SPL2 bytes are embedded at Boot0-file offset `0x11000`.
+- Disassembly source: archived workflow artifact `16180363655`.
+
+## 1. FIT source offset calculation
+
+The FIT loader wrapper at `0x25c40` sets `x4=0x40`, `x3=0`, `x2=0`, then tail-branches to `0x259a0`. In the FIT-loading path, `0x25b14` calls `0x25984` with `x1=x24`; `0x25984` is a direct branch to `0x203f8`.
+
+### Header-derived base
+
+`0x203f8` calls `0x20390`, shifts the returned value right by 9 (bytes to 512-byte sectors), and clamps it to the caller-supplied maximum `x1` (here 64). It then calls `0x202ac`; if the returned boot-mode byte, after clearing bit 1, equals `0x10`, it adds `0x1f0` sectors.
+
+The helper inputs are read from the SPL2 eGON header in memory:
+
+- `0x20390`: reads the 32-bit word at `0x20010` (fallback read at `0x20018` if the first read fails).
+- `0x202ac`: reads the byte at `0x20028` (fallback byte at `0x2001c` if the first read fails).
+
+The pinned SPL2 header bytes give:
+
+| Address | Captured value | Meaning supported by code |
+|---|---:|---|
+| `0x20010` | `0x0000c000` | input byte length divided by 512 |
+| `0x20028` | `0x00` | boot-mode discriminator tested by `0x202ac` |
+
+Thus, for this captured SPL2 header, the header-derived base is `min(0xc000 / 512, 64) = 64` sectors; the conditional `+0x1f0` adjustment is not taken because the observed discriminator is zero.
+
+### Device-state adjustment
+
+After the `0x25984` result returns, `0x25b18–0x25b24` adds either zero or 16 sectors:
+
+- `0x25ad4` obtains a device-state value through `0x2599c` on one status path; another status path explicitly sets it to zero.
+- `0x2599c` extracts bits [5:3] from byte `device_object+0x85` and maps encoded value 7 to zero.
+- The device initialization path at `0x2889c` can populate byte `device_object+0x85` from byte `controller_state+0xb3`. The semantic meaning and runtime value of this field are not established by the captured static image.
+- `0x25b18` sets an adjustment flag when the extracted value is zero; `0x25b20` adds `flag << 4`.
+
+Therefore the computed FIT source offset is:
+
+```
+source_sector = 64 + (device_state_bits_5_3 == 0 ? 16 : 0)
+source_byte_offset = source_sector << log2(block_size)
+```
+
+For a 512-byte block size, the candidates are **LBA 64 (byte offset 0x8000)** or **LBA 80 (byte offset 0xa000)** in the block descriptor's address space.
+
+### Conversion into the read callback
+
+At `0x25b48`, the selected sector offset is shifted left by the block descriptor's `log2blksz`, producing a byte offset. The FIT parser at `0x25728` passes that offset to `spl_load_info.read`. The adapter at `0x25948` shifts the byte offset right by `log2blksz` and invokes `priv+0x88` (the established block-read adapter `0x28470`).
+
+`0x28470` checks `start_sector + count <= block_device_capacity`, then passes the same start sector to the lower controller path. No partition-start addition is visible in this adapter. Thus LBA 64/80 is an absolute sector number within the selected block descriptor's address space, not a GPT-partition-relative sector.
+
+## 2. Mapping against the existing RG34XX inventory
+
+The 2026-12-02 read-only inventory records:
+
+- Controller base `0x04020000` maps to Linux `sdc0` / `mmc_host0` / `mmcblk0`.
+- The live kernel enumerated that medium as an SDHC card.
+- GPT partitions begin at LBA 73,728 (`p1=special`); p2 starts at 204,800, p3 at 270,336, p4 at 303,104. Therefore LBA 64/80 is before the first GPT partition and is not inside p1–p7.
+
+This is a strong controller-level cross-reference, but the SPL2 block descriptor's exact media namespace (whole user area versus any controller-specific boot-area view) is not explicitly tagged in the captured disassembly. Accordingly, mapping its LBA to Linux `/dev/mmcblk0` is **CONDITIONAL**, not an unconditional identity claim.
+
+If it is the same whole-disk user-area namespace, LBA 64/80 falls in the raw pre-GPT boot region. The Boot0 primary capture is recorded at LBA 16 and spans 256 sectors (LBA 16–271); candidate LBA 64 and 80 correspond to Boot0-file offsets `0x6000` and `0x8000`. Neither location, nor the remainder of that Boot0 capture from either offset onward, contains an FDT magic `d00dfeed`. This is negative evidence against those sectors being a valid FIT source in that namespace. It does not prove which other logical media view, if any, the runtime loader uses.
+
+The GPT map and Boot0 capture are sourced from `reports/rg34xx-inventory-20261202/{gpt-fdisk.txt,README.md}` and the pinned artifact above.
+
+## 3. Findings and confidence
+
+| Claim | Status | Basis |
+|---|---|---|
+| SPL2 FIT loader computes a source offset from its own eGON header and a device-state byte | **CONFIRMED** | Instruction-level dataflow at `0x20390`, `0x203f8`, `0x202ac`, `0x25984`, `0x25b14–0x25b24` |
+| Captured header contributes a base of 64 sectors; its boot-mode adjustment is zero | **CONFIRMED** | Header values `0x20010=0xc000`, `0x20028=0` |
+| Final offset is LBA 64 or LBA 80 for 512-byte blocks | **CONDITIONAL** | Depends on runtime value of device-state bits [5:3] and the actual block size |
+| These are GPT-partition-relative LBAs | **REJECTED** | Callback passes sector through without a partition-start addition |
+| Block descriptor namespace is exactly Linux whole-disk `mmcblk0` | **CONDITIONAL** | Controller base matches `sdc0/mmcblk0`, but descriptor namespace is not explicitly identified |
+| The candidate LBA 64/80 contains a FIT in the whole-disk user-area interpretation | **NOT SUPPORTED** | Both candidates map inside captured Boot0 bytes; no FDT magic occurs from either location onward |
+| The actual stock runtime successfully parsed a FIT from this source | **UNKNOWN** | Captured artifact is a clean-cold SPL2 candidate; outer Boot0 branch selection and runtime device-state values were not sampled |
+| Stock `0x2559c` fallback is reached | **UNKNOWN** | Requires a successfully parsed FIT and a negative selected-configuration `fdt` lookup; neither runtime condition is proven |
+
+## 4. Consequence for p4 and next bounded host-only work
+
+The p4 audit remains valid: p4 is Android boot image v2 and contains no FIT. This report narrows the SPL2 source calculation to raw sectors 64/80 in its block descriptor address space; it does **not** identify a FIT-bearing GPT partition. The current whole-user-area interpretation points back into the Boot0 capture, where no FIT is present. Do not label p4, p1, p2, or p3 as the FIT source based on current evidence.
+
+The remaining static question is whether the boot-device object and block descriptor are configured for a distinct hardware/media namespace before `0x25c40` runs, and whether the outer selector can actually select this SPL2 candidate in the stock path. Resolve only from existing Boot0/SPL2 code and archived artifacts. If no producer for a distinct namespace exists in the captured code, retain the discrepancy as UNKNOWN rather than inventing a partition offset.
+
+## 5. Safety disposition
+
+No stage-map range changes. No device reads, writes, MMIO, DMA, SRAM paint/canary, memory expansion, boot configuration changes, firmware modification, or payload execution. This report does not prove runtime FIT reachability and does not open any hardware authorization gate.
