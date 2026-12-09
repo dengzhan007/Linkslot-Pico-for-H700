@@ -623,3 +623,6 @@ The exact vendor BL31 callgraph follow-up is recorded in [reports/h700-p1-bl31-s
 - The function-pointer block at `0x480165f8` is not yet proven to be a reset/PM operation table because its consumer is unknown. Adjacent reset-related strings are context, not a call edge.
 
 No mandatory cold-boot SYS_CFG selector path has been demonstrated, but the unresolved operation-table consumer also prevents proving the callbacks are never reached during boot. Direct-SPL must treat selector/ownership state as unknown. No SYS_CFG initialization is authorized from this trace. P1 remains BLOCKED; no SRAM-C paint/canary, DMA, allocator or payload execution.
+
+
+**Evidence refinement:** the pointer cluster at `0x480165f8` contains values equal to code addresses `0x48002878` and `0x480026c4`, but a full-image exact-value scan found no pointer to the cluster base and no other exact references to those callback addresses; targeted ADRP/ADD scans also found no code reference to the cluster. It is therefore **not a proven dispatch table** and may be unconsumed metadata. Nearby reset strings are not a call edge. This further limits lifecycle classification; keep both paths unknown.
