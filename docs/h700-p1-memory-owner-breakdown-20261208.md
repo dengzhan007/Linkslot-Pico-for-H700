@@ -533,5 +533,5 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 
 - `0x24ad8` 建立初始 context `0x508c0`。helper `0x25c60` 只清零 `[0x50a00,0x50b38)`，没有清除旧 context 的 `+0x10`（`0x508d0`）。
 - `0x251a4` 将旧 context 的 0x138 bytes 复制到新 GD `0x4fcffec0`，然后 caller 把 `x18` 切换到新 GD。FDT fallback 在 `0x2559c` 读取的是新 GD `+0x10`（`0x4fcffed0`），其值来自旧 context `0x508d0`。
-- 因而 SPL2 并非完全没有 pointer provenance：它**继承并复制**旧 context 字段，然后消费该值；但最初是谁写入 `0x508d0`（outer Boot0、前序 loader 或 stale DRAM）仍 UNKNOWN。fallback 只做 null check、读取 pointer+4 的 totalsize 并 memcpy；该 pointer 的有效范围和独立 size bound 未证明，也不能断言历史启动实际进入 fallback。
+- 因而 SPL2 并非完全没有 pointer provenance：它**继承并复制**旧 context 字段，然后消费该值；对 captured outer Boot0 的交叉扫描也只找到 `0x3659c/0x365b4` 两次读取，没有 `[x18,#0x10]` 直接写入；因此 outer Boot0 与 SPL2 都没有证明最初 producer，BROM/更早初始化或 stale DRAM 仍 UNKNOWN。fallback 只做 null check、读取 pointer+4 的 totalsize 并 memcpy；该 pointer 的有效范围和独立 size bound 未证明，也不能断言历史启动实际进入 fallback。
 - 详见 reports 分支 [gd->fdt_blob provenance report](../reports/h700-p1-spl2-gd-fdt-blob-provenance-20261209.md)。仅限 stock SPL2 profile，不新增 stage-map range，不改变 P1 gate。
