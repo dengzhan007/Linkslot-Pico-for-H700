@@ -228,3 +228,16 @@ unknown.**
 - It does **not** say the `0x73f08` table is the DE/VE clock table.
 - It does **not** say T2 is consumed by the clock framework.
 - It does **not** propose any register write, patch or configuration change.
+
+
+## 11. Follow-up: full pointer/tag table bounds and T2 membership (2026-12-09)
+
+A second pass over the same hash-pinned 1 MiB input (SHA-256 `4d60a22ff13eac00dba89e0ee7df52a49852c0d9d856bec545ce40126191d127`) expanded the earlier local observation at file offset `0xfa300`:
+
+- A contiguous 4,096-byte region at runtime `[0x4a0fa2c0, 0x4a0fb2c0)` contains **512 eight-byte records**. Every record has the byte shape `{u32 pointer, u32 0x17}`. This is a structural fact; the semantic meaning of tag `0x17` and the section's linker identity are not yet proven.
+- Exactly **110** records in this region point to the 110 T2 descriptor record bases (`0x4a0a0afc + n*0x48`, `n=0..109`), including DE record #27 and VE record #109. These matching entries occupy pointer-table indices 18 through 137, with ten additional pointers interleaved in the same target-address span that do not land on T2 record boundaries.
+- The earlier phrase “table at `0x4a0fa300`” should be read as an interior address in this 4 KiB region, not its start; the region starts at `0x4a0fa2c0`.
+- This strengthens the hypothesis that the 512-entry structure is a linker-generated or otherwise indexed pointer/tag registry containing the full T2 descriptor set. It does **not** identify its consumer, prove that the tag is a clock-class ID, or prove iteration during cold boot. No gate/BGR write or runtime state follows from membership alone.
+- The next static step is to resolve the meaning of `0x17` against the exact vendor U-Boot build and trace the registry's start/end boundary references or generic pointer/tag iterator. Until a consumer and cold-boot call path are established, T2 remains “registered-looking data, consumer/reachability unknown.”
+
+No hardware, MMIO, firmware, payload, DMA, allocator or device operation was performed.
