@@ -612,3 +612,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — GP14/GP15 attempt-marker clear-path audit
 
 - [`h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md`](h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md) — traces outer Boot0's GP14/GP15 read/write accessors and hash/`BSP1` commit sequence. No direct access is found in captured inner Boot0, TOC1 monitor or packaged U-Boot. The raw live DTB gives RTC GPR config `offset=0x100`, `len=8`, `cur_pos=6`; if the vendor driver follows the upstream H6 4.9 reboot-notifier path and it is enabled, it targets GP6, not GP14/15. The inventory's kernel-symbol filter does not search reboot/GPR names, so it cannot establish whether that notifier is compiled; any non-standard kernel/BL33 clear remains unknown. H616 map is a compatible reference, not H700 silicon proof.
+
+
+### 2026-12-09 — SPL2 FIT source-buffer pointer lifetime
+
+- [`h700-p1-spl2-fit-source-pointer-lifetime-20261209.md`](h700-p1-spl2-fit-source-pointer-lifetime-20261209.md) — traces the FIT source buffer from its monotonic allocation in the stock SPL2 arena through parser return and image entry. The parser-local source pointer is not stored into a global or `spl_image_info`; component load/entry and `fdt_addr` are distinct fields. The generic loader does not read `fdt_addr` after parser return and invokes only the entry field. This closes the captured SPL2 software-reader/pointer-reachability boundary, **not** physical release: no free, zero, cursor reset or owner-transfer occurs. Stock-SPL2 profile only; no direct-SPL stage-map change.
