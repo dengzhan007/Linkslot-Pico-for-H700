@@ -71,7 +71,7 @@ For controller instance 0, the registered host record is \`0x30000368\` and the 
 - Physical connector/media namespace behind controller 0. Its base matches Linux \`sdc0\`; do not infer eMMC from \`removable=0\`, and do not assert TF-slot identity solely from this controller address.
 - Whether the controller's command argument is relative to the expected whole-user-area namespace or another hardware-selected media namespace.
 
-For the earlier conditional source candidate of sector 80, this report now proves that the sector input reaches the MMC command argument. It does **not** prove that physical card LBA 80 was accessed: the address-scaling field and media namespace still matter.
+For the earlier conditional source candidate of sector 80, the sector reaches the SD command argument. If the runtime card is the inventory-identified SDHC card (CCS=1), the command argument is sector 80, not `80 × 512`. This still does **not** prove that the historical boot actually issued that command or that the controller namespace maps to physical TF1 LBA 80.
 
 ## 5. Impact on previous reports
 
