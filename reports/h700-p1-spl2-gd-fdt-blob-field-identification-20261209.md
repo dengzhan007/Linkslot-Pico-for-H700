@@ -1,4 +1,4 @@
-# H700 SPL2 x18+0x10 field identification: gd->fdt_blob (2026-12-09)
+# H700 SPL2 x18+0x10 context FDT-pointer field analysis (2026-12-09)
 
 ## Executive correction
 
