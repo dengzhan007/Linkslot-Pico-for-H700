@@ -32,7 +32,7 @@ The FIT parser processes image-node properties and calls `0x25304` for a selecte
 - Parses the image-node metadata through helpers including `0x25d18`, `0x25dd0`, `0x25d88`, and `0x25e18`.
 - Uses an existing image-info `load_addr` at `image_info+0x10` when present; otherwise it obtains the address through the FIT-node property helper path (including `0x26628`).
 - Validates arithmetic/overflow and caps the aligned component size at `0x08000000` (128 MiB).
-- Rounds the working destination down to a 64-byte boundary to support aligned block reads, then calls the block-read callback with the component source offset, aligned length, and that working destination.
+- Rounds the working destination up to the next 64-byte boundary to support aligned block reads, then calls the block-read callback with the component source offset, aligned length, and that working destination.
 - Checks that the callback return is at least the requested component length. It then uses the memory-move helper `0x26c74` to place the component at the exact image address, accounting for the leading alignment displacement.
 
 Thus the FIT blob buffer is a parser/source buffer in the SPL2 arena; component payload reads are directed to distinct FIT/image-info-derived destinations. The component destination is not inherently `0x4fd00000` and is not inherently `0x4a000000`. Its concrete runtime address depends on the selected FIT node and its metadata.
@@ -64,3 +64,8 @@ However, the source FIT blob is used as parser input, and this trace does not es
 - The raw fallback path remains separate: it constructs `load_addr=entry_point=0x4a000000`, `size=0xc0000`, with zero-initialized `offset=0` if selected.
 
 No stage-map change. The FIT source allocation is a proven SPL2 arena actor, but no exact live interval beyond the loader/handoff boundary is inferred. All P1 memory layout/ownership/cache/security/safe-paint gates remain closed. No SRAM-C paint/canary, DMA, allocator expansion, MMIO, register write, firmware modification, image build/write, hardware test, or payload execution was authorized or performed.
+
+
+## Correction — component working destination alignment (2026-12-09)
+
+The prior wording said the working destination was rounded down. That was incorrect. Instructions `0x2549c–0x254a8` load the FIT-derived destination, add `0x3f`, and mask with `~0x3f`, which rounds the working read destination **up** to a 64-byte boundary. After the aligned read, `0x26c74` moves the component bytes to the exact image address, accounting for the leading displacement. No runtime destination value is inferred. This correction changes no ownership or safety conclusion.
