@@ -564,3 +564,12 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 
 - The stock SPL2 `DC CISW` loop is a set/way clean+invalidate over CLIDR-visible data/unified cache levels. Under the AArch64 cache-maintenance model, set/way clean is defined to the next cache level; the code and current artifact do not establish that this reaches PoC if an outer/system cache exists. DSB completion does not extend the maintenance point.
 - Thus the stock path provides stronger CPU-cache cleanup than the candidate direct-SPL path, but it is not a proven PoC flush. Candidate PoC/dirty-line visibility remains BLOCKED.
+
+
+## 2026-12-09 P1: secure-memory parser callback is registered through runtime SMC FID 0x95
+
+- Full BL31 xref tracing maps callback table base `0x4801a258`; entry `0x4801a280` points to parser callback `0x480065d4`. Registration function `0x4800461c` stores the table pointer at global `0x4803cbf8`.
+- Registration is reached from SMC dispatcher `0x480035d0`: both `0x80000095` (SMC32 fast-call encoding) and `0xC0000095` (SMC64 fast-call encoding) route to `0x48003c54`, which calls `0x480024e0` and registers the callback table.
+- Parser callback `0x480065d4` reaches dispatcher `0x480060a8`, which calls secure-memory helper `0x480072e8`; the helper's table is consumed by interval-overlap code `0x480063dc`.
+- This classifies the +0xa8 path as a **runtime SMC service/parser path**, not the BL31 primary cold-boot security setup. The actual SMC client invocation and parser event execution on the target remain unobserved. It does not prove SMC DRAM/master attribution writes or active hardware policy.
+- Details: [SPL2 EL3 cache lifecycle and SMC descriptor audit](h700-p1-spl2-el3-cache-lifecycle-20261209.md), [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Host-only; no hardware I/O.
