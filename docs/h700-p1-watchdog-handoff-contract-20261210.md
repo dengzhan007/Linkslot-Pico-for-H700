@@ -34,7 +34,7 @@ The manual's programming example sets CFG=1 for whole-system reset, sets MODE in
 
 The MODE literal `0xb1` sets interval code `0xb` and enable bit 0. The H616 manual maps interval code `0xb` to 512,000 watchdog clock cycles; the watchdog clock is OSC24M/750 = 32 kHz, giving 16 seconds. Thus the intended H616-reference configuration is a **16-second whole-system-reset watchdog**, not a 16-second interrupt-only timer.
 
-**Applicability limit:** the project's H700 U-Boot target inherits the H616-family platform implementation, and the Linux H616-family DTS corroborates the block address/compatible. No H700-specific watchdog chapter/TRM or live register readback was found in this audit. Treat the register semantics as strong H616-family reference evidence, not an H700 silicon readback.
+**Applicability and silicon corroboration:** the project's H700 U-Boot target inherits the H616-family platform implementation, and the Linux H616-family DTS corroborates the block address/compatible. An H700 RG34XX silicon capture already exists in reports/p0-wdt-heartbeat-20261202/ and its v2/v3 follow-ups: the diagnostic BL33 readback reported CTRL=0, CFG=1, MODE=0xb1. The v1/v2 no-effective-feed cases reset after 16.806/16.774 s; v3 issued the same keyed CTRL=0x14af strobe 47 times and remained alive for 159.674 s without stock fallback. This directly corroborates the register roles and reload behavior on the target silicon, although it is an earlier P0 image, not the current direct-SPL build. A H700-specific TRM/chapter remains unavailable.
 
 ## 3. Handoff-time reload
 
@@ -59,7 +59,7 @@ The EL3 stub then writes VBAR_EL1, SCR_EL3=0x31, SPSR_EL3=0x1d3, ELR_EL3, barrie
 |---|---|---|
 | SPL `board_init_f` entry | CFG=1, MODE=0xb1, CTRL=0x14af | exact build-script injection; H616 reference says 16 s whole-system reset |
 | TOC read / DRAM init / item copy | no periodic reload found in the examined early-mmc/vendor-handoff path | whether total time always stays below 16 s is not bounded by current evidence |
-| Immediately before ERET | CTRL=0x14af reload | direct patch insertion is statically verified |
+| Immediately before ERET | CTRL=0x14af reload | direct patch insertion is statically verified; same strobe is silicon-validated by P0 v3 (different image) |
 | P4 shim SD/FAT/CRC load | no reload found | must complete before watchdog expires; worst-case bound not established |
 | Payload V4 main loop | reload at >=0.5 s intervals | source integration and build script are explicit; silicon timing/readback remains unobserved |
 
@@ -68,6 +68,7 @@ This creates a narrow but real timing contract: after the pre-ERET kick, the shi
 ## 6. P1 disposition
 
 - This finding classifies the existing MMIO write; it does not add or execute any register write.
+- Existing P0 v1/v2/v3 silicon reports establish a ~16.8 s timeout window and prove that the keyed 0x14af strobe extends the watchdog window on RG34XX. They do not measure the current direct-SPL pre-ERET duration or the current P4 shim-to-payload duration.
 - It does not alter the DRAM memory-owner map or prove SRAM-C, SPC, SMC, cache, or DMA state.
 - Before a product release, retain the watchdog policy only with a measured/defensible shim-to-payload time bound and a verified payload feed path. If the shim can exceed the deadline, any watchdog-feed change is a separate hardware-register behavior change requiring source review and explicit authorization; do not silently add writes.
 - Current gates remain closed: `memory_layout_approved=false`, candidate ineligible, hardware not qualified, not bootable/installable, payload execution unauthorized.
@@ -79,3 +80,4 @@ This creates a narrow but real timing contract: after the pre-ERET kick, the shi
 - Pinned early MMC source: [early-mmc.c at cbe253a](https://github.com/dengzhan007/BaseOS-MultiFrontend/blob/cbe253a43f46cf551cc9a6c79a84015bde3686cf/experiments/h700-boot-speed/spl/early-mmc.c).
 - H616 watchdog block in Linux DTS: [sun50i-h616.dtsi](https://github.com/torvalds/linux/blob/master/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi).
 - H616 User Manual v1.0, §§3.6.4.3, 3.6.5, 3.6.6.11–13, pp.141, 145–146: [PDF](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=146).
+- RG34XX silicon corroboration: reports/p0-wdt-heartbeat-20261202/, reports/p0-wdt-heartbeat-v2-20261202/, reports/p0-wdt-heartbeat-v3-20261202/ on the reports branch.
