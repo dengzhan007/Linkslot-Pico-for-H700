@@ -141,6 +141,35 @@ The conditional vendor-handoff route is now composed through its terminal handof
 
 The separate preloader banner uses `puts → serial_puts → _serial_puts → _serial_putc`; it runs before MMC initialization registers the cyclic callback. Its LF therefore does not add the later MMC cyclic callback stack. Post-registration early logging paths in this ELF use the already-bounded `printf/_vprintf` route.
 
+### Remaining production indirect-edge audit and PMIC/I2C path
+
+A second disassembly traversal from `board_init_f`, following direct `BL` calls and unconditional function-tail `B` branches, reaches 141 function symbols and identifies 26 indirect `BLR/BR` sites. The six `.su` records marked `dynamic` (`_do_help`, `fs_devread`, `fs_devwrite`, `fdtdec_add_aliases_for_id`, `himport_r`, `print_buffer`) are not in this reachable function set.
+
+Active-profile indirect targets resolved from exact linked data/code:
+
+| Indirect edge | Exact target / behavior |
+|---|---|
+| `baseos_checkpoint` read/write callbacks | `mmc_bread` / `mmc_bwrite` |
+| `schedule` callback | `mmc_cyclic_cd_poll` → `mmc_getcd` |
+| `_vprintf` output callback | `putc_normal` → `putc`; early `GD_FLG_DEVINIT` is clear, so direct serial path |
+| serial init / putc / puts | `default_serial_console` returns `eserial1_device`; `eserial1_*` wrappers resolve to the NS16550 serial implementation |
+| I2C init / read / write | sole linked adapter `twsi2` at `0x2b238`: `twsi_i2c_init`, `twsi_i2c_read`, `twsi_i2c_write`; its bus ID is 2 |
+| MMC `send_cmd` / `set_ios` / `init` | `sunxi_mmc_send_cmd_legacy` / `sunxi_mmc_set_ios_legacy` / `sunxi_mmc_core_init` |
+| MMC `get_b_max` / `getcd` / busy-poll callback | corresponding `sunxi_mmc_ops` slots are NULL; use bounded config/card-present/status fallbacks |
+| block-driver hardware-partition callback | `mmc_select_hwpartp`; current descriptor requests hwpart 0 and calloc-initialized current part is 0, so it returns before MMC EXT_CSD partition switching |
+
+The generic stdio `fputs`/`fflush` callbacks and `putc`'s stdio-device mux are present in the ELF but gated behind `GD_FLG_DEVINIT`; the direct-SPL ERET path occurs before `board_init_r`/stdio initialization, so they are not active in this profile. The `__mmc_switch` wait callback is an MMC/EXT_CSD path and is not part of this SD-card profile. The no-default-serial fallback has a static `get_current → puts → serial_puts → get_current` recursion cycle, but the linked weak default-console function returns the non-NULL `eserial1_device`, so that failure cycle is not taken by this build.
+
+#### PMIC/TWI nested stack
+
+The conditional vendor-handoff `sunxi_board_init` path also performs AXP PMIC accesses before DRAM init. The linked `twsi2` adapter's bus ID 2 makes `twsi_get_base` take its valid-base return, not its invalid-bus `printf` error branch. The deepest normal TWI path is:
+
+`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `sunxi_board_init` 32 + `axp_set_dcdc` 32 + `pmic_bus_setbits/clrbits` 48 + `twsi_i2c_read` 96 + `i2c_begin` 48 + `twsi_wait` 48 + `udelay` 48 + `schedule` 80 + cyclic callback 64 = **704 B**.
+
+The invalid `twsi_get_base` bus-ID printf branch would add a separate error path, but the linked adapter supplies bus ID 2 and this branch is excluded for the active board profile. TWI wait/reinit/stop delay paths are all bounded through `udelay → schedule`; none exceed the 704 B normal PMIC path.
+
+**Current-profile result:** active early serial, MMC, cyclic, block-device, I2C and PMIC indirect edges are resolved. This does not claim alternate stdio configurations, MMC/eMMC profiles or arbitrary corrupted callback state are covered. The direct-call graph and callback resolution are static evidence, not silicon high-water.
+
 ### Early-stack address geometry for the current known maximum
 
 The early SP anchor is `0x508c0`. The largest currently quantified path is 1,024 B, so its static lowest SP is `0x504c0` (assuming the audited `board_init_f` entry SP). At that point:
