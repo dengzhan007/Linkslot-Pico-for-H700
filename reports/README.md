@@ -539,6 +539,10 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 - [`h700-p1-spl2-loader-callback-handoff-20261209.md`](h700-p1-spl2-loader-callback-handoff-20261209.md) — narrows the image path to runtime-indirect loader callbacks at `0x25b78` and `0x25c28`. The binary contains FIT and MMC loader strings, but the callback target, selected branch, actual copy extent, final handoff and FIT allocation lifetime are not yet proven. No memory range is approved for reuse.
 
 
+### 2026-12-09 — Boot0 → SPL2 FDT fallback stack-slot provenance
+
+- [`h700-p1-boot0-spl2-stack-slot-provenance-20261209.md`](h700-p1-boot0-spl2-stack-slot-provenance-20261209.md) — derives SPL2 `x18=0x508c8` and fallback slot `0x508d8`; inner Boot0 starts SVC stack at `0x58000`, placing the slot 30,504 bytes below it. Boot0 BSS clear excludes the slot and no direct absolute reference was found. This is not a whole-call-chain stack high-water proof; indirect/deep-stack writes and exact Boot0→SPL2 transfer remain open.
+
 ### 2026-12-09 — SPL2 FDT address producer/consumer trace
 
 - [`h700-p1-spl2-fdt-addr-producer-consumer-trace-20261209.md`](h700-p1-spl2-fdt-addr-producer-consumer-trace-20261209.md) — traces `spl_image_info.fdt_addr` production in `0x25548`: candidate address is `(primary.load_addr + primary.size + 7) & ~7`; selected config `fdt` property can resolve a separate FDT image, while the alternate path copies a context-provided blob to the candidate. The FIT parser buffer is not itself stored in `fdt_addr`; runtime values, context-pointer lifetime and next-stage consumer remain unknown.
