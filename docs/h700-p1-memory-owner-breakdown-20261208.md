@@ -19,7 +19,7 @@
 | 区间 | 当前范围 | 软件访问证据 | 阶段边界 | 物理排他 owner |
 |---|---|---|---|---|
 | TOC package | `[0x42e00000, 0x42f40000)`，1,310,720 B (1.25 MiB) | #167 production ELF：`mmc_bread` 将 0xa00 sectors 读入整段；FNV 循环覆盖全 1,310,720 B；随后解析 header 与 4 个 TOC descriptors，仅 `u-boot` item 从 package offset 0x800 复制 32,768 B 到 `0x4a000000`。descriptor loop 对后续 monitor/DTBO/DTB 名称执行 `strcmp`，最后一次 package-backed access 是最后 descriptor 的名称比较；随后 checkpoint34、handoff MMIO 与 direct ERET | 最后软件读取在 ERET 前；ERET 后当前 SPL 控制流不再引用 package buffer。没有清零、free、重分配或显式 owner-transfer 操作 | **unknown** |
-| BL33 slot | `[0x4a000000, 0x4a008000)`，32 KiB | SPL 将 32 KiB u-boot item 写入；当前绑定的 P4 shim raw/ELF/map 精确描述内部 code/header/vector/BSS/stack | SPL load → BL33 shim；当前 shim `_end=0x4a007f88`，只余 120 B | **unknown** |
+| BL33 slot | `[0x4a000000, 0x4a008000)`，32 KiB | SPL 写入完整 32,768 B shim；shim 在该 slot 执行，使用 vectors、text/rodata/data、BSS `[0x4a0054fc,0x4a005c88)` 与 stack `[0x4a005c88,0x4a007f88)`；loader 在 shim 仍运行时写 second-stage window | SPL load → shim execute/loader → payload jump；shim `bx` 跳转不等于 slot 释放，payload 返回语义需按具体 payload 判断 | **unknown** |
 | Second-stage window | `[0x50000000, 0x50200000)`，2 MiB | BL33 loader 分块写入并校验 payload；CRC 成功后跳转 | loader-write → payload-execution，stage map 已证明是顺序阶段，不是并发 writer | **unknown** |
 
 ### TOC package 的精确访问终点（direct-SPL artifact #167）
@@ -31,6 +31,12 @@
 - 当前 P4 shim 运行区为独立的 `[0x4a000000,0x4a008000)`；其 map 显示 `_end=0x4a007f88`。该 shim 的执行/BSS/stack 不与 TOC package 区间地址重叠，当前 shim source/ELF 没有 TOC buffer reader。second-stage demo 的条件式 MEM_READ aperture 仍可在被选择并收到命令时读取 TOC 区间；当前 `--bl33` shim 不链接该服务。
 - TOC package 与 SPL relocated GD `[0x4fcffec0,0x4fd00000)`、simple malloc `[0x4fd00000,0x4fe00000)`、second-stage `[0x50000000,0x50200000)`、BL33 slot `[0x4a000000,0x4a008000)` 在地址上不重叠。该几何事实不证明 Boot0/BROM、secure-world、CPU1–CPU3、DMA/其他 bus master 或 cache alias 不访问 TOC 区间，也不授权重用。
 - **判定：** TOC buffer 的 SPL 软件读取生命周期已闭合到 ERET 前；物理 owner-transfer、cache/PoC visibility、其他 master 与跨安全世界访问仍 unknown。不能把 TOC buffer 加入可分配池。
+### P4 BL33 slot 的实际占用与 second-stage 并发写入
+
+- 绑定的 P4 shim map 将 32 KiB slot `[0x4a000000,0x4a008000)` 分为：entry `[0x4a000000,0x4a000004)`；vector/text/rodata/data 从 `0x4a001000` 延伸至 `0x4a0054fc`；BSS clear range `[0x4a0054fc,0x4a005c88)`；stack `[0x4a005c88,0x4a007f88)`，大小 8,960 B；`_end=0x4a007f88`，slot 尾部仅余 120 B。该 map 对应 binding manifest 中 raw shim SHA-256 `09005266af05bd83dba083cafe72f58f53c289ac051c593dc3e1b644a1dbc5c1`。
+- ELF 将 `h700_shim_main`、`h700_shim_load_and_jump`、SD/FAT 读取代码、CRC helper 与 `shim_jump` 全部链接在 BL33 slot 内。`h700_shim_load_and_jump` 使用自身 stack frame 和 shim BSS/SD state，读取 second-stage header、分块接收 payload、对写入目标做范围校验、对目标区间回读 CRC，成功后经 jump callback 转移控制。`shim_jump @ 0x4a00134c` 本身为 `bx r1`。
+- 因此 BL33 slot 在 second-stage loader-write 阶段仍是**活跃执行区**：代码、BSS 与 stack 与 second-stage `[0x50000000,0x50200000)` 同时占用；两者地址不重叠。不能将 BL33 slot 作为 second-stage staging 的可复用内存，也不能因 jump 已发生就把 shim slot 认定为释放。当前 demo payload 是无限服务循环；未来 payload 是否返回、异常返回后 shim 如何处理，必须按对应 payload build 重新审计。
+- 此 map 只证明 shim 的链接/运行时占用几何与软件控制流，不证明 BL33 slot 的物理排他 owner、cacheability、权限、其他 CPU/secure-world/DMA/总线 master 访问或跨阶段 cache visibility。P1 继续 blocked。
 ### 已证明的阶段复用（不等于物理 owner 批准）
 
 - Boot0 outer image、inner Boot0、stock SPL2 与 project direct-SPL 共用低地址 stage window `0x20000`，但属于互斥 selector/stage profile；stage-map v7 通过 `reuse_group`、`phase` 与来源证据表示。
