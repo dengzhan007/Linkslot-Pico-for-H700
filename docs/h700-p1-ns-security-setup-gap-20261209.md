@@ -175,3 +175,14 @@ Further source cross-check narrows the SID branch condition:
 - Crucially, this SID secure-mode word is **not proven to be the separate fuse condition** mentioned by TF-A's SPC erratum warning. The SPC erratum fuse applicability remains unresolved.
 - Runtime branch selection on this exact RG34XX, and actual invocation of PSCI suspend/resume, remain unverified. No new hardware read was performed.
 
+
+
+### 4.6 Secure-memory descriptor table consumer traced
+
+A further full-image disassembly pass found a direct consumer of the table built by helper `0x480072e8`:
+
+- At `0x480063dc`, BL31 forms a candidate interval from a parsed base/size pair: base `0x40000000 + input_base`, inclusive end `base + size - 1`.
+- It scans 15 `(base,size)` descriptors beginning at `0x4803cc38`: base qwords at `0x4803cc38 + n*0x10`, size qwords at `0x4803cc40 + n*0x10`, with the size scan ending before `0x4803cd30`.
+- It performs interval-overlap comparisons against each descriptor. On the overlap branch at `0x48006434`, it calls `0x4800aa30` to zero-fill a per-record buffer using the parsed size, then continues record-state handling. The exact higher-level meaning of that buffer and the later consumer are not yet identified.
+
+This confirms the SMC-derived secure-memory descriptor table is consumed by a later interval-overlap check in the matched BL31. It still does not establish live descriptor values, parser callback invocation on RG34XX, final FDT/reservation semantics, or a hardware SMC DRAM/master attribution write. Do not equate a software overlap table with live hardware permission state.
