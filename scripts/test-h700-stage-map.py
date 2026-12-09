@@ -40,6 +40,35 @@ def main():
     expect("unknown confidence is incomplete", result.returncode == 5,
            result.stderr)
 
+    spl_stage = next(s for s in base["stages"] if s["name"] == "spl")
+    spl_bss = next(s for s in base["stages"] if s["name"] == "spl-bss")
+    early_stack = next(s for s in base["stages"]
+                       if s["name"] == "spl-early-stack-top")
+    bss_end = int(spl_bss["base"], 0) + int(spl_bss["bytes"], 0)
+    stack_top = int(early_stack["base"], 0)
+    expect("SPL BSS is explicit and matches final SPL ELF metadata",
+           spl_bss["kind"] == "runtime"
+           and spl_bss["base"] == spl_stage["bss_base"]
+           and spl_bss["bytes"] == spl_stage["bss_bytes"]
+           and run(base).returncode == 5)
+    expect("early stack anchor records downward growth beyond consumed trampoline",
+           early_stack.get("growth") == "down"
+           and early_stack.get("extent") == "unknown"
+           and stack_top > bss_end
+           and stack_top - bss_end == 0x20200)
+
+    missing_spl_bss = json.loads(json.dumps(base))
+    missing_spl_bss["stages"] = [
+        s for s in missing_spl_bss["stages"] if s["name"] != "spl-bss"]
+    expect("SPL BSS cannot be omitted from runtime map",
+           run(missing_spl_bss).returncode == 3)
+
+    mismatched_spl_bss = json.loads(json.dumps(base))
+    next(s for s in mismatched_spl_bss["stages"]
+         if s["name"] == "spl-bss")["bytes"] = "0x6c8"
+    expect("SPL BSS range must match ELF metadata",
+           run(mismatched_spl_bss).returncode == 3)
+
     early_malloc = next(s for s in base["stages"]
                         if s["name"] == "spl-early-malloc-f")
     saved_state = next(s for s in base["stages"]
