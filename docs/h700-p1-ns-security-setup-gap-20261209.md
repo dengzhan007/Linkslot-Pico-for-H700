@@ -193,3 +193,8 @@ This confirms the SMC-derived secure-memory descriptor table is consumed by a la
 ## 2026-12-09 shared ARM SMC dispatcher cross-reference
 
 A separate callgraph trace found that the same registered `arm_svc` handler at `0x480035d0` also dispatches vendor SMC FID `0x8000ff14` to `0x48002438 -> 0x48001b74`, which sets SYS_CFG selector words `0x03000000=1` and `0x03000004=0x01000000`. This is a distinct runtime SMC path from the secure-memory descriptor parser route for FID `0x80000095/0xC0000095`; do not conflate their arguments, semantics, or hardware effects. Neither handler's client invocation on RG34XX was observed. Full selector callgraph: [BL31 SYS_CFG selector trace](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md).
+
+
+## 2026-12-09 BL33-side SMC FID 0x8000ff14 caller trace
+
+The matched stock U-Boot BL33 contains a real SMC stub for FID `0x8000ff14`: Thumb stub `0x4a03a820` loads the FID and tail-branches through a veneer to A32 `SMC #0` at `0x4a000b5c`. A function `0x4a00f1bc` calls that stub through `0x4a006c48 -> 0x4a006c3c`; its function pointer is an entry in a 33-function pointer array at `0x4a09e5e4`. Wrapper `0x4a00f2fc` passes that array to generic initcall runner `0x4a064064`, whose error string identifies it as an initcall sequence. However, the wrapper's top-level caller `0x4a000f8c` has no closed normal cold-boot entry path in this pass. Therefore BL33 may invoke the SMC from an initcall sequence, but actual cold-boot invocation/completion remains unproven. Do not classify the BL31 FID `0x8000ff14` route as necessarily post-boot-only, and do not claim it runs during cold boot. Full report: [BL33 SMC FID 0x8000ff14 initcall trace](../reports/h700-p1-bl33-smc-ff14-initcall-trace-20261209.md).
