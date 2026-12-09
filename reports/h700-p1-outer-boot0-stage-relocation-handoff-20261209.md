@@ -39,7 +39,7 @@ The copied trampoline semantics (original instructions at `0x20840–0x20880`) a
 4. Restore CPSR and general registers/stack/link register from the context at `0x52000`.
 5. Load PC from the copied literal, whose value is `0x20000`.
 
-Thus both conditional payloads are relocated to `0x20000` and entered there. The inner Boot0 entry at `0x20000` branches to `0x21300), then sets its own SVC stack to `0x58000` at `0x21334`. SPL2 entry at `0x20000` follows its AArch64 startup path and derives its own `sp=x18=0x508c0` from anchor `0x52a00) minus `0x2138`.
+Thus both conditional payloads are relocated to `0x20000` and entered there. The inner Boot0 entry at `0x20000` branches to `0x21300), then sets its own SVC stack to `0x58000` at `0x21334`. SPL2 entry at `0x20000` follows its AArch64 startup path and derives `sp=x18=(0x52a00 - 0x2138) & ~0xf = 0x508c0` from anchor `0x52a00) minus `0x2138`.
 
 ## 3. Memory ranges written by this transfer
 
