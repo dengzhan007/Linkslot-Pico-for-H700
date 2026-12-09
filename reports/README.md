@@ -532,3 +532,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — SPL2 allocator and U-Boot fallback region
 
 - [`h700-p1-spl2-4a000000-arena-audit-20261209.md`](h700-p1-spl2-4a000000-arena-audit-20261209.md) — normal SPL2 allocator is `[0x4fd00000,0x4fe00000)` (1 MiB), initialized at `0x251a4`; `0x4a000000` is a conditional `spl_image_info` fallback with `load_addr=entry_point=0x4a000000` and declared size `0xc0000`, not a reservation. The header branch and SPL2 handoff lifetime remain unresolved.
+
+
+### 2026-12-09 — SPL2 loader callback and handoff boundary
+
+- [`h700-p1-spl2-loader-callback-handoff-20261209.md`](h700-p1-spl2-loader-callback-handoff-20261209.md) — narrows the image path to runtime-indirect loader callbacks at `0x25b78` and `0x25c28`. The binary contains FIT and MMC loader strings, but the callback target, selected branch, actual copy extent, final handoff and FIT allocation lifetime are not yet proven. No memory range is approved for reuse.
