@@ -160,3 +160,15 @@ The exact matched binary's legacy PSCI table and dispatcher mapping in `PSCI-CPU
 ### Updated interpretation
 
 The SMC accesses at `+0xa0/+0xa4` should no longer be described merely as generic unknown callback operations: they are **conditional PSCI suspend-state save / resume-state restore** in the matched vendor BL31. They do not demonstrate that SMC DRAM/master attribution is configured by the cold-boot path, nor do they supply the missing direct-SPL security initialization contract. Direct-SPL still bypasses BL31, and no SMC/SPC state may be assumed inherited.
+
+
+### 4.6 SID +0xa0 bit 0: strong secure-mode correlation, not the SPC erratum fuse
+
+Further source cross-check narrows the SID branch condition:
+
+- Public Allwinner-family sources identify SID word `0x030060a0` as a secure-boot / `SID_SECURE_MODE` status word: the FEL tooling describes non-zero as signed-boot-only, and vendor Boot0 references use the same label. A 2026 Linux mailing-list report also identifies `SID + 0xa0` as `SID_SECURE_MODE` on A733, while explicitly noting the H616 manual does not document the SID field. TF-A's current Allwinner platform documentation lists H700 under the `sun50i_h616` target.
+- Thus the bit-0 test in matched BL31 suspend/resume callbacks is **strongly consistent with secure-mode selection**, rather than an arbitrary fuse flag. It selects between two SMC register windows: the bit-set branch uses indexed `0x030070a0/+0xa4`; the bit-clear branch uses the alternate window beginning at `0x03007100` (and adjacent offsets).
+- The device's earlier `SUNXI_SECURE_ATTR=0` result is consistent with a clear secure-mode bit, but the exact ioctl implementation/source that produced that variable was not present in the current audit artifact. Treat this as corroboration only, not a verified raw read of SID `0x030060a0`.
+- Crucially, this SID secure-mode word is **not proven to be the separate fuse condition** mentioned by TF-A's SPC erratum warning. The SPC erratum fuse applicability remains unresolved.
+- Runtime branch selection on this exact RG34XX, and actual invocation of PSCI suspend/resume, remain unverified. No new hardware read was performed.
+
