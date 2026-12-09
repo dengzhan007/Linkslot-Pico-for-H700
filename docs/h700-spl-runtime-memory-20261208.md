@@ -82,7 +82,7 @@ The matched vendor BL31 contains instruction-level SYS_CFG stores:
 - `0x480018e8/0x480018ec`: clear both words
 - `0x48001c2c/0x48001c30`: second set sequence
 
-Under H616/Linux reference semantics only, bit0=1 selects VE SRAM and bit24=1 selects DE2 for SRAM-C; do not describe these values as CPU ownership. H700 silicon semantics are still not established by an H700 TRM or live readback. The report statically locates code sequences but does not prove which sequence executes during this board's cold boot versus alternate/recovery/suspend paths. Direct-SPL bypasses BL31 and therefore cannot inherit these writes; treat both SRAM selectors as unknown/unconfigured, not as default CPU mapping. No SRAM-C paint/canary range is approved.
+Under H616/Linux reference semantics only, bit0=1 selects VE SRAM and bit24=1 selects DE2 for SRAM-C; do not describe these values as CPU ownership. H700 silicon semantics are still not established by an H700 TRM or live readback. A later BL33 trace now identifies a normal post-relocation initcall path for the second selector-set sequence via SMC FID `0x8000ff14`; its U-Boot global gate and BL31 status checks make the actual selector writes conditional and unobserved. The first set/clear callback-like functions remain lifecycle-unclassified. Direct-SPL bypasses BL31 and therefore cannot inherit these writes; treat both SRAM selectors as unknown/unconfigured, not as default CPU mapping. No SRAM-C paint/canary range is approved.
 
 ## Boot0 / BL31 additional SRAM-C users
 
@@ -155,9 +155,9 @@ The follow-up report is [h700-p1-bl31-syscfg-selector-callgraph-20261209.md](../
 - `0x48001790` selector-set helper is called at `0x48002998` from function `0x48002878`; that function pointer occurs at file offset `0x16610`.
 - `0x480018d8` selector-clear helper is called at `0x48002858` from function `0x480026c4`; that function pointer occurs at file offset `0x16620`.
 - Both callback-like functions occur in a pointer block at `0x480165f8`, adjacent to strings mentioning Sunxi System Reset. The block consumer is not closed; reset/PM table interpretation remains provisional, and neither path is classified as cold boot or PSCI suspend/resume.
-- The second set helper `0x48001b74` is reached through the registered `arm_svc` runtime handler `0x480035d0`, specifically SMC FID `0x8000ff14` → `0x48002438` → `0x48001b74`. This is a runtime SMC route, not proof of cold-boot initialization.
+- The second set helper `0x48001b74` is reached through registered `arm_svc` handler `0x480035d0`, SMC FID `0x8000ff14` → `0x48002438` → `0x48001b74`. BL33's normal post-relocation initcall list contains a client that issues this FID if global `0x4a0000e0` is zero; BL31 then performs status checks before the selector stores. This is a conditional cold-boot candidate, not hardware-observed.
 
-Therefore no normal cold-boot selector initialization is proven, but the unresolved table consumer prevents a proof of absence. Direct-SPL selector state remains unknown. Do not copy these writes into direct-SPL or infer H700 mux ownership from H616 references.
+A conditional normal cold-boot selector-set path is now identified through BL33's post-relocation initcall and SMC FID `0x8000ff14`; the U-Boot global gate, initcall completion and BL31 status checks prevent claiming the writes actually occurred. The separate first set/clear pointer-block paths remain unclassified. Direct-SPL selector state remains unknown. Do not copy these writes into direct-SPL or infer H700 mux ownership from H616 references.
 
 
 **Evidence refinement:** the pointer cluster at `0x480165f8` contains values equal to code addresses `0x48002878` and `0x480026c4`, but a full-image exact-value scan found no pointer to the cluster base and no other exact references to those callback addresses; targeted ADRP/ADD scans also found no code reference to the cluster. It is therefore **not a proven dispatch table** and may be unconsumed metadata. Nearby reset strings are not a call edge. This further limits lifecycle classification; keep both paths unknown.
