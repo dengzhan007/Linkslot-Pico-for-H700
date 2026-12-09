@@ -75,3 +75,17 @@ The no-`fdt` SPL2 fallback remains an unproven inherited-pointer input. The expl
 Next bounded work: derive a call-graph-aware stack high-water bound for the inner Boot0 path from entry through its normal control flow, and separately inspect any outer Boot0 memory-clear/copy helpers with dynamic ranges. Runtime branch selection and slot contents still require an authorized read-only capture if static proof cannot close them.
 
 No stage-map change or range approval. All P1 memory-layout/ownership/cache/security/safe-paint gates remain closed. No SRAM-C paint/canary, DMA, allocator expansion, MMIO, register write, firmware modification, image build/write, hardware test, or payload execution occurred.
+
+
+## Correction / refinement — mutually exclusive stage paths and outer stack bound
+
+The selector logic at `0x2053c–0x2071c` refines the branch interpretation:
+
+- If bit 16 is set in the status word read from `0x070001f8`, control goes to `0x2067c`, validates the 64 KiB candidate at `0x21000` against the expected CRC, and returns `0x21000` on success. This selects inner Boot0.
+- If bit 16 is clear, it validates the same inner-Boot0 candidate and checks additional state/handshake values. On the successful path at `0x20718`, it returns `0x31000`, selecting the 48 KiB SPL2 candidate. Several failed checks fall back to `0x21000` or fail-stop; actual device status and historical branch remain unknown.
+
+This establishes that inner Boot0 and SPL2 are **alternative payloads** in this outer handoff, not sequential stages in the same transfer. Therefore, when the outer selector chooses SPL2 at `0x31000), inner Boot0's later stack at `0x58000) is not active in that boot path. The earlier comparison between `0x508d8` and inner Boot0's stack is useful only as a cross-image address comparison, not as evidence of a live predecessor stack.
+
+The outer selector's own stack path can be bounded more tightly. Outer entry sets temporary SP to `0x57000` immediately before calling `0x204e0`. That routine pushes 24 bytes and reserves 40 bytes (64 bytes total). Its deepest called helper, `0x207c0`, pushes 16 bytes and calls leaf `0x207f0`; the other helpers in this selector/transfer path (`0x20738`, `0x20768`, `0x20810`, `0x20830`) do not allocate stack frames. The maximum statically visible nested use is therefore 80 bytes, giving a lowest SP of approximately `0x56fb0`. This is far above `0x508d8` and excludes the normal selector/handoff call chain as a writer of that slot via stack growth. This bound is for the reviewed outer selector/transfer path only; it is not a global bound for every unrelated outer Boot0 routine.
+
+Together with the explicit destination ranges already listed, the normal outer Boot0 SPL2-selection and handoff path has no identified stack or copy write that reaches `0x508d8`. The slot remains uninitialized/unproven from the evidence in this capture; this is a stronger negative result, not a proof of its runtime contents.
