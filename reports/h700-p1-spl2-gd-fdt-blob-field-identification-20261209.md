@@ -51,3 +51,8 @@ This correction does not approve the fallback path, any memory range, or any wri
 ## Additional correction — vendor global_data layout is not established
 
 A version cross-check found an important limitation: upstream U-Boot v2026.10 places `fdt_blob` at `global_data+0x10` (after `bd` and `new_gd`), but upstream v2024.10 places `baudrate` at `+0x10` and `fdt_blob` later in the structure. The captured binary filename suggests a 2024-era SPL2, but that filename is not a source revision identifier and the vendor may have backported or reordered fields. Therefore this report no longer claims that `x18+0x10` is definitively named `gd->fdt_blob`. What is proven from the instructions is narrower: AArch64 `x18` is used as a global-data/context base; offset `+0x10` is loaded and consumed as an FDT blob pointer in the fallback; no store to that offset is present in the SPL2 image. The exact field name/layout and upstream vendor source revision remain unresolved.
+
+
+## Superseding startup-relocation correction (2026-12-09)
+
+The earlier statement that the pointer field was “not initialized in SPL2” needs a precise qualification. SPL2 does not directly write `[x18,#0x10]`, but it relocates global data by copying the initial 0x138-byte context block from `0x508c8` to `0x4fcffec0` via `0x26c08` (memcpy). The earlier memset at `0x25c60` clears `[0x50a08,0x50b40)`, not the old context or its +0x10 field. Thus the later FDT fallback reads the inherited copy of old address `0x508d8` at `0x4fcffed0`. Its initial value/producer remains unresolved. See [SPL2 global-data relocation and FDT-pointer provenance](h700-p1-spl2-gd-relocation-copy-provenance-20261209.md). This explicitly withdraws the intermediate claim that the field was cleared to NULL.
