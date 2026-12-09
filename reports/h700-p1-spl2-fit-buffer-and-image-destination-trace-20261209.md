@@ -27,10 +27,10 @@ At `0x2572c`, the FIT source read result is tested for zero/nonzero, not compare
 
 ## 2. FIT component destinations are separate from the FIT source blob
 
-The FIT parser processes image-node properties and calls `0x25304` for a selected component. The component routine:
+The FIT parser processes image-node properties and calls `0x25304` for a selected component. The property-name strings in the pinned SPL2 image identify the fields read by the helper chain: `load` (`0x25d18`), `entry` (`0x25d28`), `data-offset` (`0x25d88`), `data-position` (`0x25dd0`), and `data-size` (`0x25e18`). The component routine:
 
 - Parses the image-node metadata through helpers including `0x25d18`, `0x25dd0`, `0x25d88`, and `0x25e18`.
-- Uses an existing image-info `load_addr` at `image_info+0x10` when present; otherwise it obtains the address through the FIT-node property helper path (including `0x26628`).
+- Reads the FIT-node `load` property into its local destination field. If that property is absent, it falls back to an already-populated image-info `load_addr` at `image_info+0x10`; if neither is available, it reports that there is no load address/buffer. It also reads the FIT-node `entry` property and stores the selected entry point at `image_info+0x18`.
 - Validates arithmetic/overflow and caps the aligned component size at `0x08000000` (128 MiB).
 - Rounds the working destination up to the next 64-byte boundary to support aligned block reads, then calls the block-read callback with the component source offset, aligned length, and that working destination.
 - Checks that the callback return is at least the requested component length. It then uses the memory-move helper `0x26c74` to place the component at the exact image address, accounting for the leading alignment displacement.
