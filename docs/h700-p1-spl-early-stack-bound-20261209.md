@@ -8,16 +8,17 @@ This report is restricted to host-side ELF, disassembly, GCC stack-usage metadat
 
 ## Exact production artifact baseline
 
-Direct SPL audit #168, workflow run [48207589943](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48207589943), artifact #16237764228:
+Direct SPL audit #170, workflow run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48211193150), artifact #16241950109:
 
 - production raw SPL: 49,152 B; SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`
-- production ELF SHA-256 `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`
-- SPL entry `0x20060`; ELF code range `[0x20060,0x2b2e0)`
+- production ELF SHA-256 `bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1`
+- linker map SHA-256 `c025fcf566a06b7df8d9f9f620764722e2c875497a9d26e204fb767c3b42c54f`
+- ELF `.text` `[0x20060,0x2a248)`; `.rodata` starts `0x2a248`; `.bss` `[0x30000,0x306c0)`
 - `CONFIG_SPL_STACK=0x52a00`; early stack top after `board_init_f_alloc_reserve` is `0x508c0`
 - early GD `[0x508c0,0x50a00)`; early malloc-f `[0x50a00,0x52a00)`
-- SPL BSS `[0x30000,0x306c0)`
+- 111 production SPL `.su` files / 1,047 function records; plus 22 separate P4 shim object `.su` files. The 133 total covers both build products, not 133 SPL files.
 
-Production ELF prologue sizes directly decoded from the exact #168 ELF:
+Production ELF prologue sizes directly decoded from this exact #170 ELF:
 
 | Function | Stack allocation |
 |---|---:|
@@ -26,7 +27,7 @@ Production ELF prologue sizes directly decoded from the exact #168 ELF:
 | `baseos_early_mmc` | 64 B |
 | `baseos_vendor_handoff` | 112 B |
 
-The relevant production path includes `board_init_f -> preloader_console_init`, then `board_init_f -> baseos_early_mmc`. The MMC path contains `mmc_initialize`, `mmc_init`, block reads and indirect block-device callbacks. The vendor handoff path calls `sunxi_board_init`, reads the TOC package via `mmc_bread`, parses/copies the selected u-boot item, then calls the direct handoff. The above four frames are anchors, not the total nested path.
+The relevant production path includes `board_init_f → preloader_console_init`, then `board_init_f → baseos_early_mmc`. The MMC path contains `mmc_initialize`, `mmc_init`, block reads and indirect block-device callbacks. The conditional vendor handoff calls `sunxi_board_init`, reads the TOC package via `mmc_bread`, parses/copies the selected u-boot item, then calls direct ERET. These four frames are anchors, not the total nested path.
 
 ## Production direct-call path found in the exact ELF
 
@@ -49,21 +50,24 @@ The MMC-v4 `mmc_startup_v4` frame is 624 B, but its own entry checks `IS_SD(mmc)
 
 ### Indirect-edge resolution status
 
-| Indirect dispatch | Exact ELF / pinned source target | Status |
+The #170 ELF traversal and linked callback objects resolve the active early-profile edges:
+
+| Indirect dispatch | Exact ELF / linked-data target | Status |
 |---|---|---|
-| `mmc_send_cmd` tail branch through `mmc_ops.send_cmd` | `sunxi_mmc_send_cmd_legacy` from `sunxi_mmc_ops` | Resolved; included in 1,024 B path |
-| `mmc_set_ios` tail branch through `mmc_ops.set_ios` | `sunxi_mmc_set_ios_legacy` | Resolved; separate clock-update path |
-| `mmc_get_op_cond` `ops->init` | `sunxi_mmc_core_init` | Resolved; its `udelay` reaches `schedule` |
-| `mmc_get_op_cond` `ops->getcd` | NULL in `sunxi_mmc_ops`; `board_mmc_getcd` returns -1 | Resolved to constant-present fallback |
-| `baseos_checkpoint` block write/read pointers | `mmc_bwrite` / `mmc_bread`, installed by `mmc_create` | Resolved; their stack frames are 176 B / 144 B |
-| `schedule` cyclic-list callback | `mmc_cyclic_cd_poll` registered by `mmc_init`; then `mmc_getcd` | Resolved for current early path; callback's simple presence check is bounded, but timing/interrupt interactions remain outside this proof |
-| `_vprintf` output callback | early SPL console / serial output chain | Partially resolved by the paired diagnostic console audit; production newline-triggered `schedule` nesting and all mux configurations still need a unified bound |
-| `__mmc_switch` command callback | MMC-only EXT_CSD branch | Not part of the SD-card path; retain as a separate profile if the boot device changes to eMMC/MMC |
+| `mmc_send_cmd` / `mmc_set_ios` | `sunxi_mmc_send_cmd_legacy` / `sunxi_mmc_set_ios_legacy` | Resolved |
+| `mmc_get_op_cond` `ops->init` | `sunxi_mmc_core_init` | Resolved |
+| MMC `getcd`, `get_b_max`, busy-poll callback | NULL slots in linked `sunxi_mmc_ops`; board getcd returns -1 | Resolved to bounded fallbacks |
+| `baseos_checkpoint` block callbacks | `mmc_bwrite` / `mmc_bread` | Resolved |
+| block hardware-partition callback | `mmc_select_hwpartp` in the linked MMC block driver | Resolved; current hwpart 0 / part 0 returns without EXT_CSD switching |
+| `schedule` callback | `mmc_cyclic_cd_poll` → `mmc_getcd` | Resolved; re-entry guard checked before scheduler prologue |
+| `_vprintf` output callback | `putc_normal` → direct serial `putc` → `eserial1_device` → NS16550 | Resolved for early direct-SPL state |
+| I2C adapter callbacks | sole `twsi2` adapter: `twsi_i2c_init/read/write` | Resolved; adapter bus ID 2 |
+| serial init / putc / puts | `eserial1_device` and `eserial1_*` wrappers | Resolved |
+| `__mmc_switch` wait callback | MMC-only EXT_CSD path; not selected for SD | Excluded from current SD profile |
 
-The production `.su` inventory contains six functions marked `dynamic`, but none is in the direct-BL reachable set rooted at `board_init_f` (116 functions traversed). This is a useful exclusion result, not a proof against an unresolved indirect edge reaching one of them.
-## Other early path and unresolved call edges
+The stdio-device `fputs`/`fflush` callbacks and `putc`'s stdio mux are gated by `GD_FLG_DEVINIT`, which is clear before direct ERET. The no-default-serial fallback has a static recursion cycle, but the linked default-console function returns non-NULL `eserial1_device`, so that failure path is not taken in this build.
 
-
+A `board_init_f` traversal following direct `BL` calls and unconditional function-tail `B` branches reaches 141 function symbols and identifies 26 indirect `BLR/BR` sites. All six production `.su` records marked `dynamic` (`_do_help`, `fs_devread`, `fs_devwrite`, `fdtdec_add_aliases_for_id`, `himport_r`, `print_buffer`) are outside this reachable set. This is a static current-profile result; alternate stdio/MMC configurations and arbitrary corrupted callback state are not covered.
 ## 2026-12-09 production console / cyclic / DRAM / panic path closure
 
 Re-opened the exact production artifact from direct-SPL audit #170 (run `48211193150`, artifact #16241950109). Artifact identity matches the production baseline: raw SPL 49,152 B, SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`; production ELF SHA-256 `bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1`; map SHA-256 `c025fcf566a06b7df8d9f9f620764722e2c875497a9d26e204fb767c3b42c54f`.
@@ -204,22 +208,22 @@ CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actio
 
 ## What remains unproven
 
-- Maximum nested stack depth from the first SPL instruction through all reachable early MMC, DRAM and vendor-handoff paths; the MMC newline/cyclic path and DRAM/panic paths are now bounded individually, but vendor-handoff nesting is not yet fully composed.
-- Remaining indirect-call targets in the early reachable graph, especially block-device callbacks and runtime-selected callbacks outside the now-resolved MMC/console paths.
-- Whole-program recursion/cycle bounds and compiler-generated helper edges.
-- Stack guard / lower bound and silicon high-water.
-- Whether all possible board-init and failure/recovery paths are represented by the source-grounded call graph.
+- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest quantified path is 1,024 B.
+- A fixed early-stack lower bound/extent or guard. The config gives a top anchor, not a reserved stack interval; address-gap calculations are not a guard.
+- Hardware stack-paint/high-water for the exact production SPL. No runtime measurement was made.
+- Asynchronous EL3/SError/abort behavior and any exception context not represented by the disabled standard SPL IRQ/exception-vector configuration.
+- Alternate stdio mux configurations, MMC/eMMC profiles and corrupted adapter/callback state. They are explicitly outside the current SD/direct-SPL profile.
+- Full recursion and compiler-helper bounds across profiles. The current serial fallback recursion is gated by the non-NULL default console; scheduler re-entry is bounded by its running flag.
 
-The diagnostic `.su` inventory lists six dynamic-stack functions, but their reachability from the direct-SPL early path must be resolved rather than globally summing unrelated functions. The direct production `.su` set will permit a more faithful call-graph bound; unresolved indirect edges must remain explicit gaps.
+The current-profile call graph resolves its active indirect targets and excludes all six dynamic-stack `.su` functions. This is not a hardware high-water measurement and does not justify stack reuse or allocator enablement.
 
 ## Next action
 
-After run #170 completes:
-1. verify raw SPL SHA and ELF/map identity against the production baseline;
-2. compare production `.su` frame values against the exact production ELF prologues for key functions;
-3. construct a source/ELF-backed call graph from `board_init_f` through `baseos_early_mmc`, `sunxi_dram_init`, `baseos_vendor_handoff` and direct ERET;
-4. resolve or enumerate each indirect edge and calculate bounded maximum known paths;
-5. keep the global stack gate open wherever a call target, recursion bound, lower limit or hardware high-water remains unknown.
+1. Obtain the local Agent's independent artifact/call-path review and reconcile any differences against #170.
+2. Continue checking early-stack reservation/guard semantics in the exact SPL crt0/linker/config path; do not infer a stack limit from the next mapped BSS address.
+3. Keep the 1,024 B known path as a lower bound until all alternate/error paths and exception behavior are either excluded by exact profile evidence or bounded.
+4. Keep the P4 SVC stack audit separate (its own 8,960 B reserve and 3,140 B largest enumerated path); do not add SPL and P4 frames across the ERET stack switch.
+5. Keep P1 blocked until stack extent/guard and all relevant memory-owner/cache/security gates are closed.
 
 ## Decision
 
