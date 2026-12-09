@@ -129,7 +129,7 @@ The TF-A security setup source also warns that SPC writes may not take effect un
 ## Updated conclusion
 
 - `0x030080e0`: identified only as a likely SPC SPECIAL0 counterpart by A133 cross-family source; H700/H616 semantics remain unverified.
-- `0x030070a0/a4/a8`: located within the H616 SMC aperture; register semantics and runtime reachability remain unverified.
+- `0x030070a0/a4`: indexed SMC interface used by the mapped PSCI suspend/resume callbacks; field semantics remain undocumented. `0x030070a8`: read by helper `0x480072e8` during secure-memory descriptor enumeration; exact register field meaning, parser runtime reachability and descriptor consumer remain unverified.
 - UART0 decode-port mapping and SPC fuse erratum applicability: unresolved.
 - Direct-SPL still bypasses vendor BL31 and has no equivalent security setup; NS UART0 permission and DRAM/master attribution remain **BLOCKED**.
 
