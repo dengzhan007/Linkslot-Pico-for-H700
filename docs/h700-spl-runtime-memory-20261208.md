@@ -82,7 +82,7 @@ The SPL stack grows downward from 0x4fcffec0, away from the second-stage window.
 
 ## 5. Safety / remaining gate
 
-This closes the known SPL allocator-vs-second-stage overlap question and records the Boot0 saved-state → SPL early malloc sequential reuse. It does **not** approve the BL33 slot, TOC package buffer or overall second-stage physical ownership. The stack-top anchors deliberately remain extent-unknown; stage-map result remains incomplete.
+This records the Boot0 saved-state → SPL early malloc sequential reuse and preserves the standard `board_init_r` relocated-allocation geometry as an inactive alternate profile. The current direct-SPL candidate does not execute that relocation path. This does **not** approve the BL33 slot, TOC package buffer, early-stack extent or overall second-stage physical ownership. The active early-stack anchor deliberately remains extent-unknown; stage-map result remains incomplete.
 
     H700_MEMORY_LAYOUT_APPROVED = false
     candidate_eligible          = false
