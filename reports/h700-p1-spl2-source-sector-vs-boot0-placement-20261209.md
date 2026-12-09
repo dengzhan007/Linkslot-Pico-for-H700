@@ -2,7 +2,7 @@
 
 ## Executive result
 
-The archived SPL2 disassembly, the read-only inventory collector, and the captured primary Boot0 bytes now produce a strong conditional contradiction: under the single whole-card SD namespace used by the inventory's `mmcblk0`, the SPL2 clean-cold source calculation yields sector 80; the SD card's CCS bit selects block addressing; and sector 80 falls inside the primary Boot0 image itself, not in a FIT or U-Boot image. This means a successful FIT/raw U-Boot load from that sector is not supported under the same-media mapping. It does **not** prove which outer Boot0 branch ran on the historic boot.
+The archived SPL2 disassembly, read-only inventory collector and captured primary Boot0 bytes produce a strong conditional contradiction for the FIT path: under the same whole-card SD namespace, the clean-cold source calculation yields sector 80, which falls inside primary Boot0; no FDT or legacy U-Boot image magic is present there. A successful FIT load from that sector is therefore contradicted under this mapping. The raw fallback is less completely resolved: its declared 768 KiB read extends well beyond the 128 KiB Boot0 capture, so the full raw source extent was not inspected. Its first 96 KiB begins with Boot0 bytes, which is inconsistent with the expected standalone U-Boot image but not sufficient to rule out an unheadered raw payload. The historical outer Boot0 branch remains unknown.
 
 ## 1. Source-sector candidate
 
