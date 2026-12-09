@@ -14,6 +14,10 @@
 - Linker map：17,386 B，SHA-256 `3221185ac6e6f194151d2618562f92ce6f2e8124e7b2ba4c6c2146d3a0b688b0`。
 - Artifact 内 `SHA256SUMS.txt` 校验通过；该 run 的 direct SPL ELF audit、manifest recompute、TOC replacement、binding 与 mutation tests 全部 success。产物仍标记 `produces_image=false`、`installable=false`。
 
+## 1A. Direct-SPL audit #167 revalidation
+
+- H700 direct SPL build audit #167 / run `48177444100` rebuilt the `--bl33` shim and ran the same `tools/audit-h700-shim-stack-elf.py` against `/work/p2/bl33/shim.elf`. Build log reconfirmed `_end=0x4a007f88`, slot use 32,648 / 32,768 B, padded raw 32,768 B; the exact raw SHA in the binding manifest remains `09005266af05bd83dba083cafe72f58f53c289ac051c593dc3e1b644a1dbc5c1`.
+- The same run repeated the enumerated paths: root FAT open/directory read 3,140 B; PIO error recovery 3,140 B; payload header/partial-sector read 2,116 B; 8,960 B reserve; 5,820 B nominal remainder. The analyzer still explicitly reports global maximum and silicon high-water NOT PROVEN. This revalidation ties the stack numbers to the exact P4 shim embedded in the matched #167 TOC package; it does not close physical ownership or cache/permission gates.
 ## 2. 当前 BL33 stack geometry
 
 | 项 | 地址 / 大小 |
