@@ -46,6 +46,12 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - A separate second-stage build-split run `48177045203` reported 3,636 B raw and `_end=0x50001e78`; it is not the same build provenance/toolchain invocation as #167. For cross-artifact P1 geometry, use the matched #167 build outputs above. The #167 artifact did not separately retain the second-stage raw file/hash, so these second-stage byte counts are CI log evidence, not a hash-pinned deployable image.
 
 
+## Boot0 / BL31 additional SRAM-C users
+
+The exact primary outer Boot0 capture sets SP to `0x57000` at outer entry `0x20400`; it saves CPU state into helper data staged at `[0x52000,0x52048)`, then the `0x50000` trampoline restores that state and branches to `0x20000`. If inner Boot0 is selected, its `0x21300` entry body matches the standalone secondary Boot0 except for five data/checksum bytes; its startup stub sets SP to `0x58000`. Runtime selection is unresolved, and neither Boot0 stack extent is known.
+
+The matched BL31 monitor's conditional SYSTEM_SUSPEND path stages `0x9410` bytes at `[0x20000,0x29410)`, overlapping the H616-reference SRAM-C range by `[0x28000,0x29410)` (0x1410 bytes). Its copied stack helper is at `0x27e80` and uses SP top `0x57ff0`. This is a later standby path, not evidence of concurrent SPL access, but establishes another intended runtime use of SRAM-C addresses. Boot0 and BL31 stack low-water extents and H700 mux/lifetime remain unknown; no additional interval is reserved for paint/canary.
+
 ## SRAM-C reference limitation for early-stack growth
 
 The repository checker `scripts/audit-m1-spl-sram-layout.py` pins the H616-family DTSI SRAM-C node at `[0x28000,0x58000)`. This reference range contains the Boot0 trampoline `[0x50000,0x50044)`, early-stack top `0x508c0`, and the 1,248 B path low-SP `0x503e0`. The H616 User Manual describes SRAM C as borrowed from VE/DE and switched to system use only in special modes; upstream Linux H616 SRAM support notes the alias and that CPU reads/writes may be ineffective when CPU access is disabled. This is useful address geometry, not a verified H700 silicon ownership map or proof of the current H700 SRAM mux/gating state. The consumed Boot0 trampoline establishes sequential reuse only for its exact 0x44-byte extent. No adjacent SRAM-C bytes are approved for stack guard, canary, paint or scratch. H700 SRAM aliasing, security attribution, BootROM/secure reservations and other-master access remain unknown.
