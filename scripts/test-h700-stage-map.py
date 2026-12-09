@@ -65,6 +65,26 @@ def main():
            all(s.get("profile") == "standard-spl-board-init-r"
                and s.get("active_in_direct_spl") is False for s in relocated)
            and run(base).returncode == 5)
+
+    spl2_malloc = next(s for s in base["stages"]
+                       if s["name"] == "spl2-malloc-simple")
+    project_malloc = next(s for s in base["stages"]
+                          if s["name"] == "spl-relocated-malloc-simple")
+    expect("stock SPL2 allocator is separately recorded and phase-disjoint from project SPL fallback",
+           spl2_malloc["base"] == project_malloc["base"] == "0x4fd00000"
+           and spl2_malloc["bytes"] == project_malloc["bytes"] == "0x100000"
+           and spl2_malloc["profile"] == "stock-spl2-clean-cold"
+           and spl2_malloc["active_in_direct_spl"] is False
+           and spl2_malloc["reuse_group"] == project_malloc["reuse_group"]
+           and spl2_malloc["phase"] != project_malloc["phase"]
+           and bool(spl2_malloc.get("reuse_evidence"))
+           and bool(project_malloc.get("reuse_evidence"))
+           and run(base).returncode == 5)
+    missing_spl2_reuse = json.loads(json.dumps(base))
+    next(s for s in missing_spl2_reuse["stages"]
+         if s["name"] == "spl2-malloc-simple").pop("reuse_evidence")
+    expect("stock SPL2 allocator overlap without reuse evidence is rejected",
+           run(missing_spl2_reuse).returncode == 3)
     active_relocated = json.loads(json.dumps(base))
     next(s for s in active_relocated["stages"]
          if s["name"] == "spl-relocated-stack-top")["active_in_direct_spl"] = True
