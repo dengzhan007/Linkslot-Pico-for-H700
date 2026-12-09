@@ -46,6 +46,14 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - A separate second-stage build-split run `48177045203` reported 3,636 B raw and `_end=0x50001e78`; it is not the same build provenance/toolchain invocation as #167. For cross-artifact P1 geometry, use the matched #167 build outputs above. The #167 artifact did not separately retain the second-stage raw file/hash, so these second-stage byte counts are CI log evidence, not a hash-pinned deployable image.
 
 
+### Inner Boot0 BSS and stack
+
+The embedded inner Boot0 is loaded at `0x20000`; startup at `0x22300` sets SP=`0x58000` and clears BSS `[0x2e1a8,0x2e810)` via helper `0x22340`. This range is within the H616-reference SRAM-C window and is separate from direct-SPL BSS `[0x30000,0x306c0)`. The inner-Boot0 stack low-water remains unknown and the outer selector's inner-Boot0/SPL2 selection is unresolved.
+
+### H616 mux reference only
+
+Linux's H616 SRAM support reuses the A64 SRAM-C descriptor: SYS_CFG base `0x03000000`, offset `0x4`, bit 24, value 1 for CPU and 0 for DE2. The same driver maps H616 VE SRAM via SYS_CFG offset `0x0`, bit 0, value 1 for CPU and 0 for VE. H616 User Manual §3.5 states SRAM-C requires AHB1 clock selection and the relevant module bus gate. A SUN50IW9P1 T507 DTS reference has an `sram_ctrl` block at `0x03000000`. This supports only a family/H616 candidate mapping, not H700 register semantics or current state. H700 Boot0/BL31 access to `0x03000004[24]` and associated gating remain unproven. Do not read/write this register as part of diagnostics until audited.
+
 ## Boot0 / BL31 additional SRAM-C users
 
 The exact primary outer Boot0 capture sets SP to `0x57000` at outer entry `0x20400`; it saves CPU state into helper data staged at `[0x52000,0x52048)`, then the `0x50000` trampoline restores that state and branches to `0x20000`. If inner Boot0 is selected, its `0x21300` entry body matches the standalone secondary Boot0 except for five data/checksum bytes; its startup stub sets SP to `0x58000`. Runtime selection is unresolved, and neither Boot0 stack extent is known.
