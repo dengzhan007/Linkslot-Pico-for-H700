@@ -74,6 +74,14 @@ def check(manifest):
         if item.get("kind") == "image-relative":
             if "symbol" not in item:
                 errors.append("%s: image-relative range needs a symbol" % name)
+            # Image-relative payload objects belong to the declared second-stage
+            # window, not to the separate 32 KiB BL33 loader slot. They have no
+            # absolute extent here, so validate their parent before skipping the
+            # sibling-range geometry checks below.
+            if item.get("container") != window.get("name"):
+                errors.append(
+                    "%s: image-relative payload container must be %r"
+                    % (name, window.get("name")))
             unknown = True
             continue
         if "base" not in item or "bytes" not in item:
