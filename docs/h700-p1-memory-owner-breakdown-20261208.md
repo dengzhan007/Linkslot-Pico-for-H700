@@ -247,6 +247,27 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 
 没有发现能把“控制流交接”提升为“物理内存释放”的证据，也没有发现能证明三个活动区间具备排他 owner 的完整来源链。各部分结论之间没有可用于批准内存的矛盾；主要缺口是运行期硬件状态没有被观察或资格化。
 
+### 1A. Pairwise range-conflict matrix（2026-12-09，23-stage map）
+
+按 stage map 中所有有确定 base/bytes 的 `load` / `runtime` / `staging` / `window` 范围执行两两半开区间相交计算，结果共 9 组 overlap，均有明确 phase/reuse declaration；没有未声明 overlap：
+
+| 相交组 | 相交范围 / 大小 | 解释 |
+|---|---:|---|
+| outer Boot0 ↔ inner Boot0 | `[0x20000,0x30000)` / 64 KiB | selector 选择后的镜像覆盖，互斥阶段 |
+| outer Boot0 ↔ stock SPL2 | `[0x20000,0x2c000)` / 48 KiB | stock SPL2 覆盖 outer image，互斥阶段 |
+| outer Boot0 ↔ direct SPL text | `[0x20060,0x2b288)` / 45,608 B | project direct-SPL 替换 Boot0 low-memory image，互斥阶段 |
+| outer Boot0 ↔ direct SPL BSS | `[0x30000,0x306c0)` / 1,728 B | 新增 `spl-bss` runtime range；SPL BSS 在 Boot0 transfer 后初始化，顺序复用 |
+| inner Boot0 ↔ stock SPL2 | `[0x20000,0x2c000)` / 48 KiB | alternative selector result，互斥阶段 |
+| inner Boot0 ↔ direct SPL text | `[0x20060,0x2b288)` / 45,608 B | alternative selector result，互斥阶段 |
+| stock SPL2 ↔ direct SPL text | `[0x20060,0x2b288)` / 45,608 B | alternative boot profile，互斥阶段 |
+| Boot0 saved-state ↔ SPL early malloc-f | `[0x52000,0x52048)` / 72 B | helper 先由 trampoline 消费，之后 early malloc arena 才建立 |
+| second-stage loader ↔ payload runtime | `[0x50000000,0x50200000)` / 2 MiB | 同一窗口先由 BL33 loader 写入/校验，再跳转给 payload 执行；顺序阶段，不是并发写者 |
+
+**没有地址相交但仍需审查的并发活动：** BL33 slot `[0x4a000000,0x4a008000)` 与 second-stage window 不重叠；但 BL33 loader 在写 second-stage 时仍从 BL33 slot 执行并使用其 BSS/stack。TOC package `[0x42e00000,0x42f40000)` 与 BL33/second-stage 也不重叠；不过 SPL ERET 后无 owner-transfer/free 证据，不能因此释放 TOC。
+
+**未进入 pairwise range checker 的 stack anchors：** early SP `0x508c0` 与 relocated SP `0x4fcffec0` 都只有 top、没有 extent。early stack 的 2,172 B 是到已消费 trampoline 的阶段边界；下一段已知 live SPL BSS 为 `[0x30000,0x306c0)`，距 SP 131,584 B。relocated stack 向低地址可朝 BL33/TOC 范围延伸，但没有固定 bound。两者都不能由当前 pairwise checker 宣称无冲突。
+
+**结果：** P3 boot contract #52 / run `48207701253` 的 mutation suite 通过，checker `errors=[]`、`verdict=incomplete`。这说明所有已建模范围相交均有阶段证据、BSS 不再漏建模；不表示 23 个 stage 的 owner/cacheability/permissions、secure-world、CPU1–CPU3 或其他 bus master 已闭合。
 ### 2. Stage map v7 / checker 的实际含义
 
 - 当前 map 有 23 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；23 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。H700 P3 boot contract #52 / run `48207701253` 的 checker report `errors=[]`、`verdict=incomplete`，符合预期：静态结构/phase reuse 通过，但未知物理属性不被误判为通过。
