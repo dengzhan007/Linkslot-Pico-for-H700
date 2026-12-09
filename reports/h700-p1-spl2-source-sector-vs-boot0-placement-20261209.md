@@ -48,11 +48,11 @@ The Linux inventory reports whole-card `/dev/mmcblk0` capacity `30,375,936` sect
 
 **Still unknown:** actual historical outer-selector branch; whether SPL2 was attempted and failed before a reset into inner Boot0; runtime OCR and EXT_CSD sentinel state; the uncaptured 608 KiB of raw fallback source; whether the host descriptor uses an undocumented non-whole-card namespace; and whether any different header/source path was selected. A watchdog-reset-to-inner-Boot0 explanation is plausible because the outer selector commits the GP14/GP15 attempt pair before SPL2, but it is not proven by the available capture. Do not state that this reset occurred.
 
-## 6. Next static work
+## 6. Remaining static work
 
-1. Trace all stores/clears of the GP14/GP15 attempt pair in the captured inner Boot0 and TOC1 monitor/BL31/BL33 code to determine whether a successful boot clears the marker and whether the marker is one-shot.
-2. Cross-check the host descriptor's card capacity and device registration against the Linux whole-disk capacity, while preserving the distinction between matching controller identity and proving physical namespace identity.
-3. Keep runtime branch outcome UNKNOWN unless a historical read-only runtime capture exists. No device action is required for these static steps.
+1. GP14/GP15 direct-clear tracing across captured inner Boot0, TOC1 monitor and packaged U-Boot is complete; no direct clear path was found. The exact vendor kernel source/config and any BL33/non-standard clear path remain unavailable. See [GP14/GP15 marker clear-path audit](h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md).
+2. Controller identity and card-level descriptor construction are traced: SPL2 uses controller index 0 at `0x04020000`, and Linux maps that controller as `sdc0`/`mmcblk0`; the Linux whole-card capacity is 30,375,936 sectors and p1 starts at LBA 73,728. The SPL2 runtime CSD-derived capacity was not captured, so exact capacity equality remains unverified.
+3. Keep historical outer-selector outcome UNKNOWN. A FIT load from sector 80 is contradicted under the same-card mapping; the raw fallback's 768 KiB extent is only partially verified. Do not claim the WDT-reset/inner-Boot0 sequence occurred without historical runtime evidence. No device action is required.
 
 ## 7. Safety disposition
 
