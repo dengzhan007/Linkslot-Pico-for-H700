@@ -141,3 +141,8 @@ This records the Boot0 saved-state → SPL early malloc sequential reuse and pre
     DMA                          = disabled
 
 No device action was performed: no card write, power-on, MMIO, FEL, DMA or payload execution.
+
+
+## 2026-12-09 matched BL31 DE/VE BGR address scan
+
+A targeted word-aligned AArch64 scan of the matched 107,216-byte vendor `monitor.bin` (SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`) found no direct immediate construction or exact literal for DE BGR `0x0300160c` / VE BGR `0x0300169c`, and no unsigned-immediate LDR/STR or ADD-immediate directly expressing offsets `0x60c/0x69c`. The `0x69c` MOVZ hits at `0x4800d96c` and `0x4800db24` form `0x4800069c` image-RAM pointers after their paired MOVK, not peripheral addresses. This does not exclude table-driven or register-offset accesses, nor prove BL31 never programs these gates. Keep gate/reset state unknown; do not infer it from SYS_CFG SRAM selector writes. See [targeted BL31 BGR address scan](../reports/h700-p1-bl31-de-ve-bgr-address-scan-20261209.md).
