@@ -64,7 +64,7 @@ This path has a stronger entry-chain result.
 - The selected branch at `0x48003844` calls wrapper `0x48002438`.
 - Wrapper `0x48002438` calls `0x48001b74`, which performs the second selector-set sequence at `0x48001c20`–`0x48001c30`.
 
-Therefore the second set path is **not a direct BL31 cold-boot initialization path**; it is reachable through the registered `arm_svc` runtime SMC handler when the incoming FID equals `0x8000ff14` and the handler's dispatch checks pass. A separate BL33 trace now confirms that stock U-Boot contains a real client stub for this FID and that one caller is present in a function-pointer array passed to a generic initcall runner. The top-level invocation path for that runner remains unresolved, so a cold-boot U-Boot call is plausible but not proven. See [BL33 SMC FID 0x8000ff14 initcall trace](h700-p1-bl33-smc-ff14-initcall-trace-20261209.md). This remains static evidence only; no runtime SMC invocation was observed.
+The BL31 path is a registered `arm_svc` runtime SMC handler, but its BL33 client is now traced into the normal U-Boot post-relocation startup path. The U-Boot continuation invokes an initcall runner on a 33-entry function list containing the caller of FID `0x8000ff14`. That caller issues the SMC only if global `0x4a0000e0` is zero; the matched image initializes this word to zero, but a setter to `0x13` exists and its reachability is not closed. Earlier initcalls may also abort the sequence. On the BL31 side, helper `0x48001b74` first checks the return from `0x48000b98` (bit 31 set exits before the selector stores), then checks/polls status before reaching the stores at `0x48001c2c/0x48001c30`. Thus this is a **normal cold-boot candidate path, conditional on U-Boot's global gate/initcall success and BL31 status checks**, not a proven unconditional write. See [BL33 SMC FID 0x8000ff14 initcall trace](h700-p1-bl33-smc-ff14-initcall-trace-20261209.md). No runtime SMC or MMIO readback was observed.
 
 **Classification:** descriptor-to-handler registration and SMC-FID dispatch are statically established; runtime invocation is not observed.
 
@@ -74,13 +74,13 @@ Therefore the second set path is **not a direct BL31 cold-boot initialization pa
 |---|---|---|
 | `0x48001790` set path via `0x48002878` | Direct call edge; callback pointer at `0x48016610`; adjacent reset-related strings; table consumer not found | Likely operation callback, exact trigger unknown; not proven cold boot or PSCI |
 | `0x480018d8` clear path via `0x480026c4` | Direct call edge; callback pointer at `0x48016620`; table consumer not found | Lifecycle unknown; cannot label suspend/resume without the dispatcher |
-| `0x48001b74` set path via `0x48002438` | Registered `arm_svc` handler `0x480035d0`; FID `0x8000ff14` dispatch | Runtime SMC service path; not normal cold-boot setup |
+| `0x48001b74` set path via `0x48002438` | Registered `arm_svc` handler; BL33 post-relocation initcall client reaches FID `0x8000ff14`; global gate and BL31 status checks apply | Normal cold-boot candidate path, conditional; actual hardware execution not observed |
 
-No call path from the BL31 reset/entry path to either operation-table callback was established. Conversely, because the operation table's consumer is unresolved, the static analysis does not prove those callbacks are never reached during boot. No path was conclusively classified as a PSCI suspend/resume callback in this pass.
+No call path from the BL31 reset/entry path to the first set/clear pointer-block functions was established. Their consumer remains unresolved, so their boot/lifecycle classification is open. The second set path is now traced to a BL33 post-relocation initcall, conditional on the global gate and status checks described above. No path was conclusively classified as a PSCI suspend/resume callback in this pass.
 
 ## 6. Implications for direct-SPL
 
-- Direct-SPL bypasses the matched stock BL31 runtime-service registration and therefore does not inherit the `arm_svc` SMC path described in §4.
+- Direct-SPL bypasses stock BL33's post-relocation initcall path and the matched BL31 `arm_svc` runtime-service registration; it does not inherit this conditional selector-set path.
 - Direct-SPL also bypasses any BL31-only operation-table callbacks **if** their consumer is indeed in BL31; however, that consumer and lifecycle are not closed here.
 - The selector values after direct-SPL remain unknown. No assumption of CPU ownership is valid.
 - Do not add SYS_CFG writes to direct-SPL based on this trace. Do not infer H700 mux semantics from H616 references.
@@ -91,7 +91,7 @@ No call path from the BL31 reset/entry path to either operation-table callback w
 1. Resolve the pointer block at `0x480165f8`: find the section/registration metadata or consumer that iterates it; determine whether it is reset ops, PM ops, or another operation list.
 2. Trace the top-level call/indirect dispatch that reaches functions `0x48002878` and `0x480026c4`.
 3. Only after that, classify whether the set/clear pair is cold-reset, warm-reset, suspend/resume, or another transition.
-4. BL33-side analysis now confirms a client stub and an initcall-list entry that reaches SMC FID `0x8000ff14`; resolve the top-level entry path to wrapper `0x4a00f2fc` / block `0x4a000f8c`, determine whether that initcall sequence is part of normal cold boot, and inspect the static assignments to argument global `0x4a09d05c`. No device-side SMC invocation has been observed.
+4. Resolve all assignments/reachability for BL33 global `0x4a0000e0` (the SMC skip gate), verify whether earlier initcalls can abort before `0x4a00f1bc`, and trace the BL31 status-return conditions in `0x48001b74` for SMC args `(0,0)`. No device-side SMC invocation has been observed.
 5. Keep H700 SRAM-C mux/gate semantics unresolved pending H700-specific evidence.
 
 ## 8. Evidence limits
