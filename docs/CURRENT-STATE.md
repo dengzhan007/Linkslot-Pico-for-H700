@@ -558,3 +558,9 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - The consumer checks interval overlap. The overlap branch `0x48006434` calls `0x4800aa30` to zero-fill a per-record buffer using the parsed size, then continues record-state handling. The exact meaning of that buffer and its later consumer are not identified.
 - This proves the +0xa8 secure-memory enumeration table is used by a downstream interval-overlap check in the matched BL31. It does not prove runtime parser invocation, final FDT/reserved-memory behavior, descriptor values, or hardware SMC DRAM/master attribution.
 - Details: [SPL2 EL3 cache lifecycle and SMC descriptor audit](h700-p1-spl2-el3-cache-lifecycle-20261209.md) and [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Host-only; no hardware I/O.
+
+
+### SPL2 cache-maintenance visibility qualification
+
+- The stock SPL2 `DC CISW` loop is a set/way clean+invalidate over CLIDR-visible data/unified cache levels. Under the AArch64 cache-maintenance model, set/way clean is defined to the next cache level; the code and current artifact do not establish that this reaches PoC if an outer/system cache exists. DSB completion does not extend the maintenance point.
+- Thus the stock path provides stronger CPU-cache cleanup than the candidate direct-SPL path, but it is not a proven PoC flush. Candidate PoC/dirty-line visibility remains BLOCKED.
