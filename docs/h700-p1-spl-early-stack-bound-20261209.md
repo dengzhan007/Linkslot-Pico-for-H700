@@ -128,6 +128,19 @@ The timeout print is called after the per-iteration `mmc_send_status` frame has 
 
 **Updated comparison:** the existing SD/MMC initialization timeout-recovery path remains the largest quantified path at **1,024 B**, exceeding the new vendor checkpoint timeout path by 64 B. The 1,024 B figure remains a known path sum, not a global maximum or safe stack capacity.
 
+### Live SPL stack at direct ERET
+
+The conditional vendor-handoff route is now composed through its terminal handoff:
+
+`board_init_f` → `baseos_early_mmc` → `baseos_vendor_handoff` → `baseos_direct_handoff` → `h700_el3_enter_a32` → `ERET`.
+
+- `baseos_direct_handoff` is a four-byte tail branch; `h700_el3_enter_a32` only writes VBAR_EL1, SCR_EL3, SPSR_EL3 and ELR_EL3, then DSB/ISB/ERET. Neither allocates a stack frame.
+- The three caller frames remain live at ERET: `board_init_f` 32 B + `baseos_early_mmc` 64 B + `baseos_vendor_handoff` 112 B = **208 B**.
+- Using the already-derived early SP at `0x508c0`, the conditional ERET path's SP is therefore `0x507f0`. This is the live frame depth at the handoff boundary, not the path's earlier high-water and not proof that the abandoned stack range is reusable.
+- The maximum known path before handoff remains 1,024 B. The 960 B checkpoint timeout/error path is the largest quantified path inside `baseos_vendor_handoff`.
+
+The separate preloader banner uses `puts → serial_puts → _serial_puts → _serial_putc`; it runs before MMC initialization registers the cyclic callback. Its LF therefore does not add the later MMC cyclic callback stack. Post-registration early logging paths in this ELF use the already-bounded `printf/_vprintf` route.
+
 ## Diagnostic .su evidence is not interchangeable with production
 
 The paired snapshot-halt diagnostic artifact #16237694260 (same run #168) contains 114 `.su` files / 1,048 function records. It reports `baseos_vendor_handoff=32 B`. However, the diagnostic ELF itself has a 32 B prologue, while the paired production ELF #168 has a 112 B prologue for the same symbol. The snapshot-halt source variant changes the handoff function's control-flow/body and therefore changes its frame.
