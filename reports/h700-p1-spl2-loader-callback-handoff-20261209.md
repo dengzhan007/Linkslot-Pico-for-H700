@@ -52,3 +52,8 @@ Do not mark the allocator arena reusable at handoff until its retained-pointer g
 No stage-map range was changed. No allocator expansion, SRAM-C paint/canary, DMA, MMIO, register write, firmware modification, image build/write, hardware test, or payload execution occurred.
 
 `H700_MEMORY_LAYOUT_APPROVED=false`; `NO_SAFE_PAINT_RANGE_PROVEN`; all P1 memory-ownership safety gates remain closed.
+
+
+## Correction — 2026-12-09 read callback resolution
+
+The earlier wording that described the callback as being read from object offset `+0x20` was incorrect. `+0x20` supplies the block-length field. The actual `spl_load_info.read` callback is the fixed local function `0x25948`, paired with the block descriptor as `priv`. It converts byte offsets/counts to block units and invokes the descriptor's `block_read` pointer at `priv+0x88`; the descriptor-construction path initializes that pointer to `0x28470`. See [the corrected callback-chain report](h700-p1-spl2-read-callback-chain-correction-20261209.md). This resolves the immediate callback target as a block-device read path, but not the selected physical device, final controller implementation, historical header branch, or actual copied byte extent.
