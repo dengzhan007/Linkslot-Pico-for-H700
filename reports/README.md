@@ -617,3 +617,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — SPL2 FIT source-buffer pointer lifetime
 
 - [`h700-p1-spl2-fit-source-pointer-lifetime-20261209.md`](h700-p1-spl2-fit-source-pointer-lifetime-20261209.md) — traces the FIT source buffer from its monotonic allocation in the stock SPL2 arena through parser return and image entry. The parser-local source pointer is not stored into a global or `spl_image_info`; component load/entry and `fdt_addr` are distinct fields. The generic loader does not read `fdt_addr` after parser return and invokes only the entry field. This closes the captured SPL2 software-reader/pointer-reachability boundary, **not** physical release: no free, zero, cursor reset or owner-transfer occurs. Stock-SPL2 profile only; no direct-SPL stage-map change.
+
+
+### 2026-12-09 — SPL2 `gd->fdt_blob` fallback provenance
+
+- [`h700-p1-spl2-gd-fdt-blob-provenance-20261209.md`](h700-p1-spl2-gd-fdt-blob-provenance-20261209.md) — establishes that SPL2 copies the old context's `0x508d0` word into new GD field `0x4fcffed0`, then reads it as `gd->fdt_blob` in the FDT fallback. SPL2 propagates/consumes the pointer but does not establish its original producer (outer Boot0, prior loader or stale DRAM remain unknown). The fallback null-checks, reads totalsize and copies; pointer bounds and an independent size bound remain unproven. Stock-SPL2 profile only; no direct-SPL gate change.
