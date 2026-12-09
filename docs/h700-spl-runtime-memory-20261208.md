@@ -64,11 +64,11 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
     gap                     [0x4fe00000, 0x50000000)  0x200000 bytes
     second-stage             [0x50000000, 0x50200000)  0x200000 bytes
 
-The SPL stack grows downward from 0x4fcffec0, away from the second-stage window. The relocated 1 MiB malloc pool ends at 0x4fe00000, leaving a 2 MiB gap before second-stage. Thus the source-backed SPL stack/GD/malloc allocations do not overlap the active 2 MiB payload window.
+In that standard fallback profile, the SPL stack grows downward from 0x4fcffec0, away from the second-stage window. The relocated 1 MiB malloc pool ends at 0x4fe00000, leaving a 2 MiB gap before second-stage. Thus those alternate-profile SPL stack/GD/malloc allocations do not overlap the 2 MiB payload window; they are not allocations made by the current direct-SPL control flow.
 
 ### What this does not prove
 
-- The relocated stack has a known top but no fixed size/guard in the captured SPL config. Its downward growth is toward lower DRAM ranges: BL33 slot ends at 0x4a008000 (distance from SP 0x05cf7ec0); TOC package ends at 0x42f40000 (distance 0x0cdbfec0). These are large gaps, not a stack bound. Keep both ranges' owner/lifetime review incomplete.
+- In the alternate standard `board_init_r` profile, the relocated stack has a known top but no fixed size/guard in the captured SPL config. Its downward growth is toward lower DRAM ranges: BL33 slot ends at 0x4a008000 (distance from SP 0x05cf7ec0); TOC package ends at 0x42f40000 (distance 0x0cdbfec0). These are large gaps, not a stack bound. Do not treat this as an active allocation in the current direct-SPL profile.
 - No conclusion about CPU1–CPU3, secure-world, DMA/IOMMU, other bus masters, cacheability or permissions.
 - CONFIG_SYS_MALLOC_LEN=0x4020000 is not the active SPL pool: this SPL config enables CONFIG_SPL_SYS_MALLOC_SIMPLE and does not set CONFIG_SPL_SYS_MALLOC; the linked SPL ELF contains malloc_simple and no mem_malloc_init / sbrk symbols. Do not misread the full U-Boot malloc length as a 64 MiB SPL reservation.
 - Post-boot Linux memblock no-overlap evidence remains only a later OS snapshot, not a substitute for this pre-handoff source map.
