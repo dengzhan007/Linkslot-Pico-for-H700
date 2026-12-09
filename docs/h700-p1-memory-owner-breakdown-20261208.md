@@ -535,3 +535,55 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 - `0x251a4` 将旧 context 的 0x138 bytes 复制到新 GD `0x4fcffec0`，然后 caller 把 `x18` 切换到新 GD。FDT fallback 在 `0x2559c` 读取的是新 GD `+0x10`（`0x4fcffed0`），其值来自旧 context `0x508d0`。
 - 因而 SPL2 并非完全没有 pointer provenance：它**继承并复制**旧 context 字段，然后消费该值；对 captured outer Boot0 的交叉扫描也只找到 `0x3659c/0x365b4` 两次读取，没有 `[x18,#0x10]` 直接写入；因此 outer Boot0 与 SPL2 都没有证明最初 producer，BROM/更早初始化或 stale DRAM 仍 UNKNOWN。fallback 只做 null check、读取 pointer+4 的 totalsize 并 memcpy；该 pointer 的有效范围和独立 size bound 未证明，也不能断言历史启动实际进入 fallback。
 - 详见 reports 分支 [gd->fdt_blob provenance report](../reports/h700-p1-spl2-gd-fdt-blob-provenance-20261209.md)。仅限 stock SPL2 profile，不新增 stage-map range，不改变 P1 gate。
+
+
+## 2026-12-09 第 7 部分补充：direct-SPL 安全控制器与 SRAM-C 访问者复核
+
+### 1. 当前 production direct-SPL ELF #171：DMA / IOMMU / security-controller
+
+- 固定输入为 direct SPL build audit #171 / run 48220501916，commit 8248b8aa877d015b69ec1ac9f05b9f5e83230da9；ELF SHA-256 bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1，raw SPL SHA-256 808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999。
+- spl.config 明确未启用 CONFIG_DMA、CONFIG_DMA_LEGACY、CONFIG_IOMMU；CONFIG_DMA_ADDR_T_64BIT=y 只是类型宽度选项，不是 DMA 子系统启用。
+- 最终 ELF 无 DMA/IOMMU/TZPC/SPC/SMC/security-setup 实现符号；sunxi_sram_init、gtbus_init、clock_init_sec 均为 RET stub。针对 DMA 0x03002000/0x03002020、IOMMU 0x030f0000、SPC 0x03008000、SMC 0x03007000 的直接地址构造/内存操作扫描没有发现候选配置路径；最终 ELF 无 relocation。
+- 当前活动 early clock path 确实会写若干 PRCM/CCU 地址（包括 0x07010310、0x03001500/1510/151c/1520/1540、0x03001524、0x0300190c），但这些不是 DMA/IOMMU/SPC/SMC 的配置证据。
+- 这只支持“当前 direct-SPL 不链接/不启用已审计 DMA/IOMMU 子系统，MMC 仍走 PIO”的有限结论；不能排除 BootROM/Boot0/secure firmware、其他 master 或继承状态对 DRAM 的访问。
+
+来源：[direct-SPL DMA/IOMMU linkage audit](../reports/h700-p1-direct-spl-dma-iommu-linkage-audit-20261209.md)。
+
+### 2. DE/VE BGR 与 SRAM-C mux：跨阶段负扫描和正写入证据
+
+- 当前 production direct-SPL #171 的活动 clock-init call path 已定位；该路径的 sunxi_sram_init、gtbus_init、clock_init_sec 均为 RET stub。对 H616 参考候选 DE BGR 0x0300160c、VE BGR 0x0300169c 未发现直接构造/写入证据。
+- captured outer Boot0、embedded inner Boot0、SPL2 的 targeted BGR 扫描也没有找到这两个地址的直接写入；SPL2 early clock path 所见是 PRCM/CCU UART/PLL 设置，不包含上述 BGR 地址。所有这些都是有覆盖边界的静态负证据，不是完整 CFG 或硬件 idle 证明。
+- 对 matched vendor BL31 的更细调用图审计**修正了此前“BL31 未发现 SRAM-C mux 写”的旧结论**：BL31 确有三组 SYS_CFG 写入序列：
+  - set：0x03000000 <- 1、0x03000004 <- 0x01000000，直接 caller 位于 0x48002878 内，但其顶层消费者未解决；
+  - clear：两字均写 0，直接 caller 位于 0x480026c4 内，生命周期未分类；
+  - second set：同样写入 set 值，经过注册的 arm_svc SMC handler FID 0x8000ff14。BL33 client 位于正常 post-relocation initcall path，但调用受可变 global gate、initcall 成功和 BL31 status checks 限制，未观察到实际 SMC/MMIO。
+- 上述 bit0/bit24 对 SRAM selector 的语义仍是 H616 reference-only；H700 专属 TRM/位域/复位默认值未取得。direct-SPL 绕过 matched BL31 与 stock BL33 initcall 路径，不能继承这些条件性写入，也不得把它们照搬到 direct-SPL。
+- stock BL33 不访问 0x03000000/+4；它的数据表有 DE/VE clock descriptors（含 0x60c/0x69c），但直接 BGR store 未定位。不能据 descriptor 存在就认定 DE/VE 已被 gate，也不能据 BGR 负扫描就认定引擎 idle。
+
+来源：[direct-SPL CCU/BGR audit](../reports/h700-p1-direct-spl-ccu-bgr-audit-20261209.md)、[Boot0/SPL2 BGR scan](../reports/h700-p1-boot0-spl2-bgr-scan-20261209.md)、[BL31 SYS_CFG selector callgraph](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md)、[stock BL33 SRAM-C register trace](../reports/h700-p1-stock-uboot-sram-c-register-trace-20261209.md)。
+
+### 3. SRAM-C 地址几何不能当作 H700 可用内存
+
+- 最新 SRAM-C audit 将 [0x28000,0x58000) 作为 H616 reference geometry；仓库没有 H700 专属 SRAM-C mapping、mux register/bitfield 或 live mux readback。
+- SPL production ELF 的 .rodata/.data 与 .bss 部分落在该参考范围；early stack top 0x508c0 向下，已量化路径最低 SP 0x503e0。候选 guard [0x50044,0x503e0) 只有“当前已知路径未触达”的地址几何，不是已证明可写区间。
+- Boot0 使用 trampoline [0x50000,0x50044) 与 saved-state [0x52000,0x52048)；两者的阶段顺序复用已证明，但不构成安全 paint 许可。vendor BL31 standby helper 的栈可进入更高 SRAM-C 区域；direct-SPL 不运行该 BL31，但不能凭绕过 BL31 推断 H700 mux/VE/DE alias 已自动切换。
+- H616 参考资料提示 SRAM-C 与 VE/DE 存在借用/别名关系；H700 等价性、mux 当前状态、CPU 连续访问能力、secure attribution、VE/DE quiescence 与其他 master quiescence 均未证明。
+- 最终判定：NO_SAFE_PAINT_RANGE_PROVEN。任何 SRAM-C paint/canary/stack guard 写入仍禁止。
+
+来源：[SRAM-C ownership / alias / mux / stack-paint audit](../reports/h700-p1-sram-c-owner-stack-paint-audit-20261209.md)。
+
+### 4. SPL2 alternate profile 的边界修正
+
+- stock SPL2 clean-cold profile 的 [0x4fd00000,0x4fe00000) 是其正常 1 MiB bump allocator；这与 direct-SPL 中不可达的标准 board_init_r relocated allocator 同地址但属于不同 profile/phase。
+- SPL2 在特定 header fallback 条件下会构造 spl_image_info，load/entry 为 0x4a000000、declared size 为 768 KiB；这只是条件式 image metadata，不是 768 KiB reservation，也不证明实际写入。不得据此扩大当前 direct-SPL 的 BL33 active range。
+- 同一 stock SPL2 审计还确认 stock p4 是 Android boot image v2，p4 内没有 FIT；因此 p4 本身不能触发 SPL2 FIT configuration 的 FDT fallback。SPL2 实际 FIT source namespace/历史分支仍 UNKNOWN。以上仅属 stock SPL2 alternate profile，不改变当前 direct-SPL active stage map。
+
+来源：[SPL2 arena audit](../reports/h700-p1-spl2-4a000000-arena-audit-20261209.md)、[stock boot p4/FIT audit](../reports/h700-p1-stock-boot-p4-fit-audit-20261209.md)。
+
+### 5. 本部分结论
+
+- 新证据增强了 direct-SPL “DMA/IOMMU 未启用、当前 early path 没有已识别 DE/VE BGR 配置”的静态判断。
+- 新证据也纠正了旧的 BL31 SYS_CFG 负结论：matched BL31 存在 set/clear 写入，但其中两条生命周期未分类，一条经 SMC 的 cold-boot client 仍是条件式、未实测；direct-SPL 不经过这些路径。
+- **没有任何新证据证明 active DRAM 三个区间的排他物理 owner、cacheability、权限或安全域归属。** SRAM-C 也没有 H700 mux/alias/CPU-access 证明，不能批准 paint。
+- P1 memory gate、H700_MEMORY_LAYOUT_APPROVED=false、NO_SAFE_PAINT_RANGE_PROVEN、DMA disabled 与 payload execution authorization 均保持不变。
+
