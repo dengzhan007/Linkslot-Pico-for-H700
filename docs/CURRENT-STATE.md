@@ -745,3 +745,8 @@ Correction: the FIT component working destination is rounded **up**, not down, t
 ## 2026-12-09 spl_image_info field-name correction
 
 Correction: in the pinned U-Boot v2026.10 `struct spl_image_info` layout with FIT enabled, offset `+0x20` is `fdt_addr`, not a generic image pointer. `boot_device` is `+0x28`, `offset` `+0x2c`, and `size` `+0x30`. The FIT report and current-state summary now use the correct field name; runtime value and use remain open.
+
+
+## 2026-12-09 FIT component property-source refinement
+
+The pinned SPL2 property strings and helper call sites identify the FIT component metadata used by the loader: `load` at `0x25d18`, `entry` at `0x25d28`, `data-offset` at `0x25d88`, `data-position` at `0x25dd0`, and `data-size` at `0x25e18`. The component destination comes from the FIT `load` property; if absent, SPL2 falls back to an existing `spl_image_info.load_addr` at `+0x10`, and errors if neither exists. The FIT `entry` property populates `spl_image_info.entry_point` at `+0x18`. The FIT-enabled `+0x20` field is `fdt_addr`, not a generic image pointer. This makes the destination metadata-driven, but the runtime FIT values remain unavailable.
