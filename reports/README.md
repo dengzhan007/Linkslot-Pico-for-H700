@@ -2,6 +2,12 @@
 
 ## Index
 
+
+### 2026-12-09 — direct-SPL DMA/IOMMU linkage and stock BL33 DE/VE clock-table corrections
+
+- [`h700-p1-direct-spl-dma-iommu-linkage-audit-20261209.md`](h700-p1-direct-spl-dma-iommu-linkage-audit-20261209.md) — production direct-SPL #171 has DMA/IOMMU subsystems disabled and no linked DMA/IOMMU/TZPC/SPC/SMC setup symbols or direct references to the reviewed controller apertures; bounded negative evidence only.
+- [`h700-p1-bl33-de-ve-clock-consumer-20261209.md`](h700-p1-bl33-de-ve-clock-consumer-20261209.md) — follow-up classifies the 512 `{r_offset, r_info=0x17}` records as ELF32 `R_ARM_RELATIVE` relocations, not a clock registry. All 110 T2 descriptor pointer fields are relocation targets; T2 consumer and cold-boot reachability remain unknown.
+
 ### 2026-12-09 — matched BL31 targeted DE/VE BGR address scan
 
 - [`h700-p1-bl31-de-ve-bgr-address-scan-20261209.md`](h700-p1-bl31-de-ve-bgr-address-scan-20261209.md) — a targeted little-endian AArch64 scan of the pinned 107,216-byte RG34XX vendor monitor found no direct immediate construction or literal for DE BGR `0x0300160c` / VE BGR `0x0300169c`, and no direct `0x60c/0x69c` ADD/LDR/STR immediate access. Two `0x69c` MOVZ hits resolve to image-RAM pointers, not MMIO. This does not exclude descriptor/table-driven or register-offset accesses and does not prove BL31 never configures the gates. P1 remains blocked.
