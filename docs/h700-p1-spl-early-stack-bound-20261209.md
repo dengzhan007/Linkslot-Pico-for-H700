@@ -199,7 +199,7 @@ If the MMC write-timeout `printf` emits LF while the cyclic callback exceeds 5,0
 
 `board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `baseos_checkpoint` 48 + `mmc_bwrite` 176 + `mmc_poll_for_busy` 64 + outer `printf` 176 + outer `_vprintf` 144 + `schedule` 80 + warning `printf` 176 + warning `_vprintf` 144 = **1,216 B at warning-printf entry**; while outputting CR, `_serial_putc` adds a transient 32 B frame, so the path high-water is **1,248 B**.
 
-This is a **conditional timing/error path**, not a measured event. The 1,024 B SD/MMC initialization recovery path remains the largest unconditional quantified path; 1,248 B is the largest currently identified conditional high-water path unless the callback's 5 ms bound can be proven from the exact exception/timer contract.
+This is a **conditional timing/error path**, not a measured event. The 1,024 B SD/MMC initialization recovery path remains the largest non-warning quantified error/recovery path; 1,248 B is the largest currently identified conditional high-water path unless the callback's 5 ms bound can be proven from the exact exception/timer contract.
 
 ### Non-returning early hook: relocated SPL stack is inactive in this profile
 
@@ -274,7 +274,7 @@ Therefore the 1,248 B path's 924 B distance above the consumed Boot0 trampoline 
 
 ## What remains unproven
 
-- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest unconditional path is 1,024 B; a conditional schedule-warning nesting path is 1,248 B high-water (1,216 B at warning-printf entry).
+- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest non-warning error/recovery path is 1,024 B; a conditional schedule-warning nesting path is 1,248 B high-water (1,216 B at warning-printf entry).
 - A fixed early-stack lower bound/extent or guard. The config gives a top anchor, not a reserved stack interval; address-gap calculations are not a guard.
 - Hardware stack-paint/high-water for the exact production SPL. No runtime measurement was made.
 - Asynchronous EL3/SError/abort behavior and any exception context not represented by the disabled standard SPL IRQ/exception-vector configuration.
@@ -287,7 +287,7 @@ The current-profile call graph resolves its active indirect targets and excludes
 
 1. Independent local-Agent report is reconciled. Its 1,040 B `mmc_set_mod_clk` proposal is 864 B after removing scheduler/callback frames that are not active before the sole cyclic registration point. Keep its MMC-only 1,104/1,184 B branches excluded from the current SD profile; reopen only if the boot medium/profile changes.
 2. The exact crt0/config review is complete: `CONFIG_SPL_STACK` is only an initial top; no nonzero SPL stack-paint limit, stack usage reporting, or stack protector is enabled. Do not infer a lower bound from the consumed Boot0 trampoline or next mapped BSS.
-3. The largest unconditional path is 1,024 B; the largest identified conditional high-water path is 1,248 B if the registered MMC callback exceeds 5 ms while the outer checkpoint-timeout `printf` remains active. The timer is counter-based and the callback has no loop/MMIO, but inherited IRQ/FIQ mask state is not proven. Keep this timing/exception condition open.
+3. The largest non-warning recovery path is 1,024 B; the largest identified conditional high-water path is 1,248 B if the registered MMC callback exceeds 5 ms while the outer checkpoint-timeout `printf` remains active. The timer is counter-based and the callback has no loop/MMIO, but inherited IRQ/FIQ mask state is not proven. Keep this timing/exception condition open.
 4. Next useful closure step is a separately built, non-production diagnostic that paints and scans a source-reviewed SRAM interval immediately before direct ERET. First establish the interval's complete prior-stage and hardware ownership; do not choose a paint range solely from address gaps. The diagnostic must not enable DMA, allocator, cache/MMU changes, security writes or payload execution.
 5. A device high-water capture requires a separate replaceable test TF and explicit go-ahead for that exact diagnostic image. Until then, keep stack extent/guard and silicon high-water unknown. Keep the P4 SVC stack audit separate (8,960 B reserve / 3,140 B enumerated path); never add SPL and P4 frames across ERET.
 6. P1 remains BLOCKED until the stack gate and all relevant memory-owner/cache/security gates are closed.
