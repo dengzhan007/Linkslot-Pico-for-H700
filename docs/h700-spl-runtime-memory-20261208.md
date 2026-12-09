@@ -46,6 +46,10 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - A separate second-stage build-split run `48177045203` reported 3,636 B raw and `_end=0x50001e78`; it is not the same build provenance/toolchain invocation as #167. For cross-artifact P1 geometry, use the matched #167 build outputs above. The #167 artifact did not separately retain the second-stage raw file/hash, so these second-stage byte counts are CI log evidence, not a hash-pinned deployable image.
 
 
+## SRAM-C reference limitation for early-stack growth
+
+The repository checker `scripts/audit-m1-spl-sram-layout.py` pins the H616-family DTSI SRAM-C node at `[0x28000,0x58000)`. This reference range contains the Boot0 trampoline `[0x50000,0x50044)`, early-stack top `0x508c0`, and the 1,248 B path low-SP `0x503e0`. It is useful address geometry, not a verified H700 silicon ownership map. The consumed Boot0 trampoline establishes sequential reuse only for its exact 0x44-byte extent. No adjacent SRAM-C bytes are approved for stack guard, canary, paint or scratch. H700 SRAM aliasing, security attribution, BootROM/secure reservations and other-master access remain unknown.
+
 ## 3. Standard U-Boot post-DRAM relocation profile (inactive in current direct-SPL)
 
 **Control-flow correction from production audit #170:** `board_init_f` at VMA `0x20460` calls `baseos_early_mmc` at `0x23488`. The exact function has no `ret` instruction: all exits are WFI loops, or the conditional `baseos_vendor_handoff` call followed by WFI. The continuation in `board_init_f` after this call is therefore unreachable in the current candidate. The `spl_relocate_stack_gd` function exists in the ELF, but is not called from the `board_init_f` direct-call/tail-branch graph; `board_init_r` and the crt0 relocation sequence after `board_init_f` return are not reached. The standard relocated allocations below are retained as an alternate profile, not current direct-SPL runtime owners.
