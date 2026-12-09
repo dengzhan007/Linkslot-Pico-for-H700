@@ -63,9 +63,57 @@ The MMC-v4 `mmc_startup_v4` frame is 624 B, but its own entry checks `IS_SD(mmc)
 The production `.su` inventory contains six functions marked `dynamic`, but none is in the direct-BL reachable set rooted at `board_init_f` (116 functions traversed). This is a useful exclusion result, not a proof against an unresolved indirect edge reaching one of them.
 ## Other early path and unresolved call edges
 
-The direct ELF also contains the vendor handoff / DRAM-init path. Its major static frames include `baseos_vendor_handoff` 112 B, `sunxi_board_init` 32 B, `sunxi_dram_init` 112 B, `mctl_auto_detect_dram_size` 112 B and `mctl_core_init` 96 B. `udelay` enters `schedule`, which contains an indirect cyclic-callback invocation; the MMC card-detect callback is registered after successful MMC init. The callback currently resolves to `mmc_cyclic_cd_poll` and then `mmc_getcd`, but callback timing/error branches and all console-output callback edges have not yet been exhaustively incorporated into a whole-program bound.
 
-Other unresolved items include failure/panic formatting paths, indirect console output in `_vprintf`, any remaining indirect targets in the early reachable graph, and stack consumption by exceptions/interrupts. The 1,024 B path is therefore a proven reachable lower bound on the maximum, not a safe stack capacity or complete maximum.
+## 2026-12-09 production console / cyclic / DRAM / panic path closure
+
+Re-opened the exact production artifact from direct-SPL audit #170 (run `48211193150`, artifact #16241950109). Artifact identity matches the production baseline: raw SPL 49,152 B, SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`; production ELF SHA-256 `bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1`; map SHA-256 `c025fcf566a06b7df8d9f9f620764722e2c875497a9d26e204fb767c3b42c54f`.
+
+### Console output and newline-triggered scheduler
+
+The production ELF resolves the active early-console path:
+
+`printf` → `_vprintf` → `putc_normal` → `putc` → `serial_putc` → `get_current` → `_serial_putc` → `ns16550_putc`.
+
+- `printf` frame = 176 B; `_vprintf` = 144 B; `putc_normal` / `putc` = 0 B.
+- `serial_putc` = 32 B and `get_current` = 16 B, but both frames are popped before the selected serial driver's indirect putc callback is entered.
+- `_serial_putc` = 32 B. For LF it first emits CR, then restores its own frame and tail-branches to `ns16550_putc(LF)`; therefore its frame is not live when LF invokes the scheduler.
+- `ns16550_putc` has no stack frame. LF tail-branches to `schedule`; CR does not.
+- Thus ordinary `printf` newline output enters `schedule` while the `printf` and `_vprintf` frames remain live, but the serial wrapper frames above do not overlap the scheduler frame.
+
+### Cyclic callback and scheduler re-entry
+
+- The only production `cyclic_register` call in the early MMC path registers `mmc_cyclic_cd_poll` (32 B).
+- The callback calls `mmc_getcd` (32 B). In this exact board profile, `board_mmc_getcd` returns -1 and `sunxi_mmc_ops.getcd` is NULL; `mmc_getcd` therefore takes the constant-present fallback. The callback does not enter `mmc_deinit`.
+- `schedule` frame = 80 B. Its `GD_FLG_SCHED_RUNNING` test occurs before the prologue; a nested LF emitted by the scheduler's own warning `printf` returns without allocating a second scheduler frame.
+- The resolved normal `printf` → LF → scheduler → MMC cyclic callback path is **464 B**: 176 + 144 + 80 + 32 + 32.
+- The scheduler's conditional >5 ms callback-warning path is also bounded at **464 B**: schedule 80 + callback 32 + mmc_getcd 32 + printf 176 + _vprintf 144. Its newline-triggered recursive schedule is stopped by the re-entry guard.
+- `ns16550_getc` also calls `schedule` while polling, but serial input is not called from the `board_init_f` early boot path; it is not included in the startup call-path totals.
+
+### DRAM and panic paths
+
+The exact production ELF and .su records establish these additional nested paths (each includes the board-init / early caller frames shown):
+
+| Reachable path | Frame sum |
+|---|---:|
+| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → newline `printf` 176 → `_vprintf` 144 → `schedule` 80 → `mmc_cyclic_cd_poll` 32 → `mmc_getcd` 32 | **880 B** |
+| `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_auto_detect_dram_size` 112 → `mctl_core_init` 96 → `udelay` 48 → `schedule` 80 → cyclic callback 64 | **544 B** |
+| `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_calc_size` 32 → newline `printf` 176 → `_vprintf` 144 → `schedule` 80 → cyclic callback 64 | **640 B** |
+| `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `panic` 144 → `vprintf` 96 → `_vprintf` 144 → newline `schedule` 80 → cyclic callback 64 | **672 B** |
+
+The DRAM `mctl_core_init` delay calls use `udelay`, which calls `schedule`; the callback remains active because MMC initialization and callback registration precede `sunxi_board_init`. `mctl_calc_size` emits `printf`, so its LF path also reaches the callback. The panic sum is conservative for a newline-containing panic format; if the format has no LF, `panic_finish` emits the LF after `vprintf` returns, producing a smaller path.
+
+The exact active generic-timer implementation of `get_ticks` is a zero-frame leaf. A separate weak `lib/time.c` .su record names another `get_ticks` with 16 B, but that implementation is not selected in the linked ELF; do not add 16 B to the MMC path.
+
+### Updated known-path comparison
+
+- The existing SD/MMC timeout-recovery path remains **1,024 B** and is still the largest currently quantified path.
+- The resolved MMC newline path is 880 B; the DRAM/panic paths above are at most 672 B.
+- The 1,024 B figure remains a statically reachable path sum, not measured high-water, safe stack capacity, or a global maximum.
+
+### Exception/interrupt scope
+
+The exact production `spl.config` has `CONFIG_IRQ` disabled and `CONFIG_ARMV8_SPL_EXCEPTION_VECTORS` disabled. This means the standard SPL IRQ/exception stack path is not configured in this build. It does not prove that all asynchronous EL3/SError/abort conditions are impossible; no hardware exception high-water claim is made.
+
 ## Diagnostic .su evidence is not interchangeable with production
 
 The paired snapshot-halt diagnostic artifact #16237694260 (same run #168) contains 114 `.su` files / 1,048 function records. It reports `baseos_vendor_handoff=32 B`. However, the diagnostic ELF itself has a 32 B prologue, while the paired production ELF #168 has a 112 B prologue for the same symbol. The snapshot-halt source variant changes the handoff function's control-flow/body and therefore changes its frame.
@@ -91,8 +139,8 @@ CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actio
 
 ## What remains unproven
 
-- Maximum nested stack depth from the first SPL instruction through all reachable early MMC, DRAM and vendor handoff paths.
-- Complete indirect-call targets, including block-device callbacks and any runtime-selected callbacks.
+- Maximum nested stack depth from the first SPL instruction through all reachable early MMC, DRAM and vendor-handoff paths; the MMC newline/cyclic path and DRAM/panic paths are now bounded individually, but vendor-handoff nesting is not yet fully composed.
+- Remaining indirect-call targets in the early reachable graph, especially block-device callbacks and runtime-selected callbacks outside the now-resolved MMC/console paths.
 - Whole-program recursion/cycle bounds and compiler-generated helper edges.
 - Stack guard / lower bound and silicon high-water.
 - Whether all possible board-init and failure/recovery paths are represented by the source-grounded call graph.
