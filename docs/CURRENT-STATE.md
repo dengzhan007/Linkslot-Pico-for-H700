@@ -735,3 +735,8 @@ Correction to the earlier allocator note: `0x25600` is a non-zeroing allocation 
 ## 2026-12-09 SPL2 FIT source buffer vs component destinations
 
 The FIT/FDT path reads header `totalsize`, rounds the read length to the block size, then allocates a 64-byte-rounded source blob through `0x25600` from the SPL2 arena `[0x4fd00000,0x4fe00000)`. This is a parser/source buffer, not the final image destination. FIT component parsing in `0x25304` obtains a component load address from existing image-info state or FIT-node metadata, validates bounds (including a 128 MiB cap), issues a block read to an aligned working destination, checks the returned byte count, and moves the component to its exact image address. Image-info fields include load address `+0x10`, entry point `+0x18`, and image pointer `+0x20`; final entry invocation is `0x24f50`. Actual FIT node values and post-parse pointer reachability remain runtime-dependent. Detailed report: [SPL2 FIT source-buffer and image-destination trace](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/h700-p1-spl2-fit-buffer-and-image-destination-trace-20261209.md). No stage-map or safety-gate change.
+
+
+## 2026-12-09 FIT destination alignment correction
+
+Correction: the FIT component working destination is rounded **up**, not down, to a 64-byte boundary before the aligned block read; the component is then moved to the exact image address to account for the leading displacement. The detailed report carries this correction. No ownership or safety-gate change.
