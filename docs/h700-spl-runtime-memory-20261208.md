@@ -50,6 +50,10 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 
 The embedded inner Boot0 is loaded at `0x20000`; startup at `0x22300` sets SP=`0x58000` and clears BSS `[0x2e1a8,0x2e810)` via helper `0x22340`. This range is within the H616-reference SRAM-C window and is separate from direct-SPL BSS `[0x30000,0x306c0)`. The inner-Boot0 stack low-water remains unknown and the outer selector's inner-Boot0/SPL2 selection is unresolved.
 
+### Direct v2 diagnostic access evidence
+
+The v2 diagnostic SPL ELF (`d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`) has text `[0x20060,0x2b140)`, BSS `[0x30000,0x306c0)`, and early-stack anchor `0x508c0`; its raw SPL SHA-256 is `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`. The actual RG34XX UART report confirms it reached checkpoint31 after BSS initialization, early stack use and UART output. Thus CPU access to the actual BSS range and the used early-stack subrange was operational in this diagnostic boot. This is stronger than H616-only inference for those exact addresses, but does not prove exclusive ownership, all SRAM-C addresses, mux register values, VE/DE arbitration, or paint-range safety.
+
 ### H616 mux reference only
 
 Linux's H616 SRAM support reuses the A64 SRAM-C descriptor: SYS_CFG base `0x03000000`, offset `0x4`, bit 24, value 1 for CPU and 0 for DE2. The same driver maps H616 VE SRAM via SYS_CFG offset `0x0`, bit 0, value 1 for CPU and 0 for VE. H616 User Manual §3.5 states SRAM-C requires AHB1 clock selection and the relevant module bus gate. A SUN50IW9P1 T507 DTS reference has an `sram_ctrl` block at `0x03000000`. This supports only a family/H616 candidate mapping, not H700 register semantics or current state. H700 Boot0/BL31 access to `0x03000004[24]` and associated gating remain unproven. Do not read/write this register as part of diagnostics until audited.
