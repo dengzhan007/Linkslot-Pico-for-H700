@@ -50,26 +50,37 @@ The Thumb wrapper at `0x4a00f2fc` loads `0x4a09e5e4` from its literal at file of
 
 Thus the list is not merely a random collection of function addresses: it is passed to a generic initcall-sequence runner. If this wrapper is invoked, entry `0x4a00f1bc` is among the functions the runner processes (subject to earlier initcall failure/abort behavior).
 
-## 4. What remains unclosed: whether this initcall wrapper runs on the normal cold-boot path
+## 4. The initcall wrapper is reached from the normal post-relocation startup continuation
 
-The wrapper `0x4a00f2fc` is reached by an ARM-state block at `0x4a000f8c` which loads its function pointer from literal `0x4a000fcc` and tail-branches through `BX lr`. However:
+The earlier interpretation of `0x4a000f8c` as an unreferenced block was incorrect. The startup function at `0x4a000f40`, called by ARM `BL` at `0x4a00093c`, constructs the return continuation explicitly:
 
-- No direct ARM/Thumb branch or exact data-pointer reference to entry `0x4a000f8c` was found in this pass.
-- The nearby startup function at `0x4a000f40`, called from `0x4a00093c`, branches to `0x4a00136c`; that branch skips the `0x4a000f8c` block. It therefore does not establish that the initcall wrapper is entered on this startup path.
-- The function-pointer table is consumed by the generic runner once `0x4a00f2fc` is invoked, but the top-level caller that invokes the wrapper remains unresolved.
+- At `0x4a000f78`, `ADD lr,pc,#12` sets LR to `0x4a000f8c`.
+- At `0x4a000f7c`, it loads the relocation offset from `[r9,#0x54]`; at `0x4a000f80`, it adds that offset to LR.
+- At `0x4a000f84`, it loads the relocation destination from `[r9,#0x38]`, then branches at `0x4a000f88` to `0x4a00136c`.
+- The helper at `0x4a00136c` copies the image and applies relocation fixups, then returns through LR. Execution therefore resumes at the relocated continuation corresponding to `0x4a000f8c`.
+- That continuation runs its initialization calls and tail-calls `0x4a00f2fc` through the literal function pointer at `0x4a000fcc` (`BX lr` at `0x4a000fbc`).
 
-## 5. Revised conclusion
+Consequently, the wrapper that invokes the initcall runner is part of the normal U-Boot post-relocation startup path, not an unreferenced optional block. The table at `0x4a09e5e4` is therefore a normal boot-time initcall sequence in the matched BL33 image.
 
-This materially changes the evidence boundary:
+## 5. Conditional SMC call gate in the initcall entry
 
-- **Confirmed:** BL33 has a real SMC `0x8000ff14` stub; one function in BL33's initcall pointer array calls it; that array is passed to a generic initcall-sequence runner by wrapper `0x4a00f2fc`.
-- **Not confirmed:** that `0x4a00f2fc` / its caller `0x4a000f8c` is entered on the normal cold-boot path, that the initcall sequence completes on RG34XX, or that the SMC is actually issued on the device.
-- Therefore it is no longer safe to describe the BL31 `0x8000ff14` path as necessarily post-boot-only. It is a runtime SMC interface that BL33 may invoke from an initcall sequence; whether that sequence runs during this device's cold boot remains open.
-- This does not prove any H700 SRAM-C mux semantics, live selector values, DE/VE BGR gate state, or hardware ownership. Do not copy selector writes into direct-SPL.
+The function `0x4a006c48` calls helper `0x4a0027a4` at `0x4a006c4a`. That helper reads the word at global address `0x4a0000e0`; the following `CBNZ r0` at `0x4a006c4e` skips the SMC call if the value is nonzero. If it is zero, `0x4a006c50` calls `0x4a006c3c`, which loads the same global value and tail-branches to the FID stub.
 
-## 6. Next closure
+- The matched image's initial word at file offset `0xe0` is zero.
+- The identified setter at `0x4a002798` stores its input to `[0x4a000000,#0xe0]`; one call site at `0x4a003658` passes `0x13`. No direct branch or exact data-pointer reference to the code at `0x4a003656` was found in this pass, so its execution on the normal path is not established. Other indirect/runtime writes are not excluded.
+- Therefore the initcall's SMC call is gated by the runtime value of `0x4a0000e0`; the file-initialized zero makes the call path open by default, but does not prove the runtime value at that point.
 
-1. Resolve the top-level caller/entry path to `0x4a000f8c` or otherwise identify the wrapper's registration mechanism.
-2. Identify the initcall list and stage (pre-relocation, post-relocation, board-init, or optional path) from the code that invokes `0x4a00f2fc`.
-3. Trace the runtime value of `0x4a09d05c` only from static initialization/assignments; do not infer runtime values from its file-initialized zero.
-4. Reconcile with the BL31 FID `0x8000ff14` handler and retain the no-device-execution boundary.
+## 6. Revised conclusion
+
+- **Confirmed statically:** the normal U-Boot post-relocation startup continuation invokes the initcall runner on the 33-entry list at `0x4a09e5e4`; one entry (`0x4a00f1bc`) reaches a real BL33 SMC stub for FID `0x8000ff14`.
+- **Conditional:** the initcall entry calls the SMC only if global `0x4a0000e0` is zero. The image-initialized value is zero; a setter to `0x13` exists but its caller/reachability is not established.
+- **Not observed:** no runtime SMC call or hardware-side execution was observed on the RG34XX. Initcall runner may stop on an earlier failing entry, and the BL31 handler itself has additional hardware/status checks before reaching its selector stores.
+- Thus the BL31 FID `0x8000ff14` route is **potentially part of normal cold boot**, not necessarily post-boot-only. The static code path to the client is established, while the global gate and BL31 status conditions remain runtime-dependent.
+- This does not prove H700 SRAM-C mux semantics, live selector values, DE/VE BGR gate state, or hardware ownership. Do not copy selector writes into direct-SPL.
+
+## 7. Next closure
+
+1. Trace all assignments to global `0x4a0000e0` and determine whether the `0x13` setter at `0x4a003656` is reachable in the normal initcall sequence.
+2. Determine whether earlier entries in the 33-function initcall list can abort before `0x4a00f1bc`.
+3. In BL31, trace the helper/status conditions inside `0x48001b74` for SMC args `(arg1=0,arg2=0)`; its selector stores occur only on the success path.
+4. Retain the no-device-execution boundary; no runtime state or MMIO readback is available.
