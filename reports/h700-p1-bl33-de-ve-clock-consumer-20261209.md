@@ -174,7 +174,39 @@ The follow-up disassembly trace identified the actual AArch32 relocation routine
 
 All 110 T2 descriptor base addresses are present as `r_offset` targets in this relocation table because their first word is the same pointer `0x4a0ed29c`. That pointer target itself lies inside the relocation table: at file offset `0xed29c` it decodes as relocation record index 3,788, `{r_offset=0x4a0306bc, r_info=0x17}`. The relocation routine copies only through `0x4a0e5c38`; the target at `0x4a0ed29c` is outside the copied prefix and is relocation metadata, not a copied static data object. If relocated, the T2 pointer is adjusted to the corresponding offset in the destination's BSS/un-copied tail, not to a persistent descriptor table. The original image's startup helper also calls the Thumb `memset` at `0x4a000fe0` with fill 0 over the source range `[0x4a0e5c38,0x4a133008)` (length `0x4d3d0`), which includes the original relocation table after it has been consumed.
 
-**Result:** the earlier possibility that the 512 `{pointer,0x17}` records form a linker-list registry consumed through section symbols is closed for this specific region. They are `.rel.dyn` relocation records. The T2 array is copied data with no code reference found; its common first-word pointer does not resolve to a persistent copied data table. This is strong evidence that T2 is not the live DE/VE clock descriptor registry. It does **not** prove that BL33 has no other DE/VE clock-control path, and the relocation helper's cold-boot reachability / actual relocation delta remain outside this table-level finding.
+**Result:** the earlier possibility that the 512 `{pointer,0x17}` records form a linker-list registry is closed for this specific region: they are `.rel.dyn` relocation records. This does **not** mean T2 is unused. A subsequent wrapper-offset trace (Section 5.2) identifies the actual T2 wrapper array and its registration through the separate 98-entry clock-name table. The common first-word pointer `0x4a0ed29c` points into `.rel.dyn` and is not the ops-table pointer used by clock registration. The prior conclusion that no T2 consumer exists is superseded.
+
+
+## 5.2. T2 wrapper registration and DE clock-enable MMIO path
+
+The earlier scan used the descriptor start address as the record base and therefore missed the 12-byte wrapper header. The correct layout is:
+
+- **110 wrapper objects** occupy [0x4a0a0af0, 0x4a0a29e0), stride 0x48.
+- Each wrapper contains a 12-byte header; its T2-style descriptor begins at wrapper + 0x0c and is 0x3c bytes. The first descriptor is at 0x4a0a0afc; the final descriptor is at 0x4a0a29a4. The next, separate 13-entry PLL table begins exactly at wrapper-array end 0x4a0a29e0.
+- The 98-entry clock-name table occupies [0x4a0a2e78, 0x4a0a3620), stride 0x14; each entry's +0x10 points to a wrapper base. The de entry is index 10 at 0x4a0a2f40, pointing to wrapper 0x4a0a1288 (wrapper index 27; descriptor 0x4a0a1294). The ve entry is index 16 at 0x4a0a2fb8, pointing to wrapper 0x4a0a2998 (wrapper index 109; descriptor 0x4a0a29a4).
+- Clock init at 0x4a0175e0 iterates the 13-entry PLL table and registers it through 0x4a015c7c; it separately iterates all 98 name-table entries and calls 0x4a0163a4. That routine reads the wrapper pointer, prepares per-clock parent/flags data, rebases the wrapper's CCU offsets using base 0x03001000, and calls 0x4a016860. The latter allocates a runtime clock object and 0x4a0164d4 links it into the global clock list. Thus the T2 wrapper array is genuinely registered; the 512-record .rel.dyn subrange is not its registry.
+- The default clock-ops table is at 0x4a075410; its enable callback slot at +0x08 is Thumb function pointer 0x4a01608d (code at 0x4a01608c). The DE wrapper's descriptor +0x34 is zero, so registration selects this default ops table.
+- Display code at 0x4a023ec6 sets the DE clock parent using 0x4a0167cc/0x4a0167b8, then calls 0x4a01668a to enable the clock handle at [r6+0x14]. 0x4a01668a tail-calls 0x4a016450; that function increments the clock use count, resolves/enables parents, then invokes the ops callback at ops+8 with the wrapper pointer. The separate display init path at 0x4a01fe80 also requests the clock named de through 0x4a01fb68.
+
+For the DE wrapper (0x4a0a1288), registration rebases the relevant fields to:
+
+| Wrapper field | Derived value | Meaning in callback |
+|---|---:|---|
+| +0x1c | 0x03001600 | DE bus/gate register |
+| +0x20 | 0x0300160c | DE BGR register |
+| +0x24 | 0x0300160c | DE BGR register |
+| +0x28 | 0 | no fourth register |
+| +0x2c..+0x2f | 0x1f, 0x10, 0x00, 0x00 | bit indices 31, 16, 0, 0 |
+
+With DE wrapper flags +0x08=0 and optional pointer +0x38=0, the default enable callback takes its no-optional-pointer path and performs three read-modify-write operations, each with DMB SY barriers:
+
+1. Set bit 16 at 0x0300160c.
+2. Set bit 0 at 0x0300160c.
+3. Set bit 31 at 0x03001600.
+
+**This confirms a stock BL33 DE clock-enable MMIO path**, rather than merely a descriptor or clock-name reference. It does not by itself prove the DE engine is programmed to fetch a framebuffer or perform DMA. The display driver's cold-boot/initcall reachability and subsequent DE engine programming remain separate questions.
+
+The VE wrapper is also present in the 98-entry table and its rebased fields point to 0x03001690/0x0300169c; its descriptor carries a nonzero custom pointer at wrapper+0x40 that resolves to the string pll_cpu, not the default ops table. The VE registration is confirmed, but the corresponding enable callback/actual VE MMIO path is **not** claimed here.
 
 ## 6. Cold-boot reachability
 
@@ -193,7 +225,7 @@ Not proven. There is no symbol table in this image (raw `u-boot.bin`), so names 
 2. No proof that `0x4a0175e0` is called on the cold path (no symbol/`init_sequence` decode performed).
 3. No proof that the display driver runs at all in this boot configuration (splash may be disabled).
 4. No proof of the runtime value of the base global at the time any enable would run.
-5. The former `{pointer,0x17}` candidate at `0xfa300` is now identified as a subrange of the full `.rel.dyn` relocation table, not a separate linker-list section. The T2 records have no code reference; their shared pointer targets relocation metadata outside the copied image. **The linker-list hypothesis for this region is closed; a different T2 consumer remains unobserved.**
+5. The former `{pointer,0x17}` candidate at `0xfa300` remains a subrange of `.rel.dyn`, not a linker-list. Its relocation references explain pointer fixups; the actual T2 consumer is the wrapper/name-table registration path in Section 5.2.
 
 ## 7. direct-SPL bypass and unknown state
 
