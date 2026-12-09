@@ -1,5 +1,13 @@
 # 当前状态（唯一事实源）
 
+## 2026-12-09 production SPL stack-path update
+
+CI #170 / run `48211193150` exact production artifact has been rechecked. The early console chain is resolved through `printf → _vprintf → putc_normal → putc → serial_putc → _serial_putc → ns16550_putc`; LF reaches `schedule`, whose only early cyclic registration is `mmc_cyclic_cd_poll → mmc_getcd`. The exact MMC profile has `board_mmc_getcd=-1` and `sunxi_mmc_ops.getcd=NULL`, so the callback takes the constant-present path; scheduler re-entry is stopped before a second frame is allocated.
+
+New exact production frame sums: MMC newline/cyclic path 880 B; DRAM `udelay→schedule→cyclic` path 544 B; DRAM `mctl_calc_size→printf→schedule→cyclic` path 640 B; DRAM panic-format path 672 B. The previously established SD/MMC timeout-recovery path remains the largest currently quantified path at 1,024 B. This is still only a static path sum, not a global maximum, safe capacity or runtime high-water. The linked generic-timer `get_ticks` is a zero-frame leaf; do not add the 16 B from an unselected weak implementation.
+
+The production config has `CONFIG_IRQ=n` and `CONFIG_ARMV8_SPL_EXCEPTION_VECTORS=n`; no standard SPL IRQ stack is configured, but asynchronous EL3/SError/abort behavior is not thereby proven impossible. Vendor-handoff nesting, remaining indirect edges, stack guard and hardware high-water remain open. See [production SPL stack-bound audit](h700-p1-spl-early-stack-bound-20261209.md). No device I/O or image operation.
+
 ## 路线状态澄清（2026-12-08）
 
 最小镜像/启动链路线没有被推翻。P0 bounded watchdog 验证及此前最小 LK 镜像构建/启动工作仍是有效的阶段性证据；`bootable=false` / `hardware_qualified=false` 表示当前候选尚未完成完整硬件资格化，不代表此前测试失败。继续按“最小可诊断 LK → 完整运行时 → Linkslot 集成”推进。当前暂停的是扩大 payload/allocator/DMA 使用范围，直到 P1 内存所有权与 cache/MMU 属性安全门关闭。另：T113/H6 配置对 `dram_region_mbytes` 的注释/单位存在命名歧义，不能仅凭字段名把 0x50 换算成 80 MiB carveout；详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。匹配 RG34XX 的 BL31 二进制现已静态追踪到 secure-memory descriptor parser：它通过 runtime SMC FID `0x80000095`/`0xC0000095` 注册 callback，枚举 SMC descriptor 并构建软件 range table；这不是 H700 parser 源码、不是本机 runtime invocation，也不是已应用的 DRAM attribution。A733/sun60iw2 日志只能作为格式旁证，不可借用其地址或运行时结论。
