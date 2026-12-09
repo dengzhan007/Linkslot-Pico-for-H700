@@ -133,7 +133,7 @@ The largest newly quantified vendor-handoff path is the checkpoint write timeout
 
 The timeout print is called after the per-iteration `mmc_send_status` frame has returned, so it is not added to that status-command branch. The alternative `mmc_bwrite → mmc_poll_for_busy → udelay → schedule` path is smaller. The TOC `mmc_bread` error-print path under the vendor-handoff outer frames is 816 B. Without the >5 ms warning print, the conditional vendor-handoff DRAM paths are 752 B (`udelay`), 848 B (`mctl_calc_size` printf) and 880 B (panic formatting). If the callback-warning print is taken while those frames are live, the corresponding nested paths are 1,008 B, 1,104 B and 1,136 B.
 
-**Updated comparison:** 1,024 B is the largest unconditional quantified path. The conditional checkpoint-timeout + scheduler-warning path is 1,216 B if the cyclic callback exceeds 5 ms; this is the largest identified conditional path. Neither figure is a global maximum, measured high-water or safe stack capacity.
+**Updated comparison:** 1,024 B is the largest non-warning recovery path. The conditional checkpoint-timeout + scheduler-warning path is 1,216 B at warning-printf entry and 1,248 B character-output high-water if the cyclic callback exceeds 5 ms; this is the largest identified conditional high-water. Neither figure is a global maximum, measured high-water or safe stack capacity.
 
 ### Live SPL stack at direct ERET
 
@@ -224,7 +224,7 @@ The remaining early board-init paths that precede MMC callback registration are 
 | `board_init_f` 32 → `_serial_puts` 32 → LF `schedule` 80 | **144 B** | preloader banner is emitted before MMC cyclic registration; `serial_puts` / `_serial_putc` frames are popped before the LF-triggered scheduler |
 | vendor outer frames 208 → `sunxi_board_init` 32 → `gpio_direction_output` 16 → `sunxi_gpio_set_cfgpin` 16 | **272 B** | GPIO set-value sibling path is the same bound; GPIO request is a zero-frame no-op |
 
-The early clock/I2C initialization `schedule` calls occur before `mmc_init` registers the cyclic callback, so no MMC callback frame is added there. GPIO setup is direct and has no indirect driver callback in this linked SPL. These checks remain below both the 1,024 B unconditional path and the 1,216 B conditional scheduler-warning path.
+The early clock/I2C initialization `schedule` calls occur before `mmc_init` registers the cyclic callback, so no MMC callback frame is added there. GPIO setup is direct and has no indirect driver callback in this linked SPL. These checks remain below both the 1,024 B non-warning recovery path and the 1,248 B conditional scheduler-warning high-water.
 
 ### Early-stack address geometry for current quantified paths
 
@@ -264,7 +264,7 @@ The exact SPL config sets `CONFIG_SPL_STACK=0x52a00`, `CONFIG_SPL_SYS_MALLOC_F_L
 
 This reserves GD and early malloc above the stack top; it does **not** reserve a fixed lower stack interval. The weak `board_init_f_init_stack_protection_addr` / `board_init_f_init_stack_protection` hooks are only used when `CONFIG_SPL_SYS_REPORT_STACK_F_USAGE` is enabled; that option is absent. Their 4-byte stubs are not linked into the final ELF. There is no stack-paint high-water marker or configured guard in this build. `CONFIG_SPL_STACK_R=y` describes the later relocated fallback stack, which is unreachable in this direct-SPL control flow and does not provide a bound for the active early stack.
 
-Therefore the 1,216 B path's 956 B distance above the consumed Boot0 trampoline is only a geometric margin to a prior-stage object, not a guard or formal lower bound. The 128,832 B distance to the next currently mapped live SPL BSS is also not a reservation: intervening SRAM ownership/reservations and the exact permitted overwrite/reuse boundary are not comprehensively established. Keep early stack extent/guard **unknown**.
+Therefore the 1,248 B path's 924 B distance above the consumed Boot0 trampoline is only a geometric margin to a prior-stage object, not a guard or formal lower bound. The 128,832 B distance to the next currently mapped live SPL BSS is also not a reservation: intervening SRAM ownership/reservations and the exact permitted overwrite/reuse boundary are not comprehensively established. Keep early stack extent/guard **unknown**.
 
 ## What remains unproven
 
@@ -279,7 +279,7 @@ The current-profile call graph resolves its active indirect targets and excludes
 
 ## Next action
 
-1. Independent local-Agent report is reconciled. Its 1,040 B `mmc_set_mod_clk` proposal is 896 B after removing scheduler/callback frames that are not active before the sole cyclic registration point. Keep its MMC-only 1,104/1,184 B branches excluded from the current SD profile; reopen only if the boot medium/profile changes.
+1. Independent local-Agent report is reconciled. Its 1,040 B `mmc_set_mod_clk` proposal is 864 B after removing scheduler/callback frames that are not active before the sole cyclic registration point. Keep its MMC-only 1,104/1,184 B branches excluded from the current SD profile; reopen only if the boot medium/profile changes.
 2. The exact crt0/config review is complete: `CONFIG_SPL_STACK` is only an initial top; no nonzero SPL stack-paint limit, stack usage reporting, or stack protector is enabled. Do not infer a lower bound from the consumed Boot0 trampoline or next mapped BSS.
 3. The largest unconditional path is 1,024 B; the largest identified conditional high-water path is 1,248 B if the registered MMC callback exceeds 5 ms while the outer checkpoint-timeout `printf` remains active. The timer is counter-based and the callback has no loop/MMIO, but inherited IRQ/FIQ mask state is not proven. Keep this timing/exception condition open.
 4. Next useful closure step is a separately built, non-production diagnostic that paints and scans a source-reviewed SRAM interval immediately before direct ERET. First establish the interval's complete prior-stage and hardware ownership; do not choose a paint range solely from address gaps. The diagnostic must not enable DMA, allocator, cache/MMU changes, security writes or payload execution.
