@@ -249,7 +249,7 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 
 ### 2. Stage map v7 / checker 的实际含义
 
-- 当前 map 有 23 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；23 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。
+- 当前 map 有 23 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；23 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。H700 P3 boot contract #52 / run `48207701253` 的 checker report `errors=[]`、`verdict=incomplete`，符合预期：静态结构/phase reuse 通过，但未知物理属性不被误判为通过。
 - TOC package 与 BL33 slot 显式标记 active_in_direct_spl；second-stage 由 payload_window 指向 second-stage，并通过 second-stage / second-stage-runtime 的不同 phase 与 reuse_group 表达 loader-write→payload-execution。不能把这两个 phase 当作并发写者，也不能把 phase 分离当作物理释放证明。
 - checker 的 ACTORS 仅覆盖 BROM/Boot0/SPL/BL33-loader/payload/BL31 等已建模软件 actor；不建模 CPU1–CPU3、secure-world 并行访问、DMA/display/VE、IOMMU stream/master。故 checker 的“无错误”只验证 schema、范围几何与已声明 phase reuse；由于 unknown 字段，预期 verdict 仍为 incomplete，不能解释为硬件 owner 已闭合。
 - payload target 仍是 4 MiB，而当前 window 只有 2 MiB，payload_target_status 仍 blocked。
