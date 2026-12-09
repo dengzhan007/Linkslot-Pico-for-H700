@@ -52,7 +52,7 @@ Thus the list is not merely a random collection of function addresses: it is pas
 
 ## 4. The initcall wrapper is reached from the normal post-relocation startup continuation
 
-The earlier interpretation of `0x4a000f8c` as an unreferenced block was incorrect. The startup function at `0x4a000f40`, called by ARM `BL` at `0x4a00093c`, constructs the return continuation explicitly:
+The earlier interpretation of `0x4a000f8c` as an unreferenced block was incorrect. The image entry at `0x4a000000` branches to `0x4a000640`; that startup block branches to `0x4a000900`, whose early startup path calls `0x4a000f40` at `0x4a00093c`. The startup function at `0x4a000f40` constructs the return continuation explicitly:
 
 - At `0x4a000f78`, `ADD lr,pc,#12` sets LR to `0x4a000f8c`.
 - At `0x4a000f7c`, it loads the relocation offset from `[r9,#0x54]`; at `0x4a000f80`, it adds that offset to LR.
@@ -60,7 +60,7 @@ The earlier interpretation of `0x4a000f8c` as an unreferenced block was incorrec
 - The helper at `0x4a00136c` copies the image and applies relocation fixups, then returns through LR. Execution therefore resumes at the relocated continuation corresponding to `0x4a000f8c`.
 - That continuation runs its initialization calls and tail-calls `0x4a00f2fc` through the literal function pointer at `0x4a000fcc` (`BX lr` at `0x4a000fbc`).
 
-Consequently, the wrapper that invokes the initcall runner is part of the normal U-Boot post-relocation startup path, not an unreferenced optional block. The table at `0x4a09e5e4` is therefore a normal boot-time initcall sequence in the matched BL33 image.
+Consequently, the wrapper that invokes the initcall runner is part of the normal U-Boot entry → early startup → relocation → post-relocation path, not an unreferenced optional block. The table at `0x4a09e5e4` is therefore a normal boot-time initcall sequence in the matched BL33 image.
 
 ## 5. Conditional SMC call gate in the initcall entry
 
