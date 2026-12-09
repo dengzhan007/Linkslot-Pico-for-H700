@@ -92,7 +92,7 @@ The production ELF resolves the active early-console path:
 - The callback calls `mmc_getcd` (32 B). In this exact board profile, `board_mmc_getcd` returns -1 and `sunxi_mmc_ops.getcd` is NULL; `mmc_getcd` therefore takes the constant-present fallback. The callback does not enter `mmc_deinit`.
 - `schedule` frame = 80 B. Its `GD_FLG_SCHED_RUNNING` test occurs before the prologue; a nested LF emitted by the scheduler's own warning `printf` returns without allocating a second scheduler frame.
 - The resolved normal `printf` → LF → scheduler → MMC cyclic callback path is **464 B**: 176 + 144 + 80 + 32 + 32.
-- The scheduler's conditional >5 ms callback-warning path is also bounded at **464 B**: schedule 80 + callback 32 + mmc_getcd 32 + printf 176 + _vprintf 144. Its newline-triggered recursive schedule is stopped by the re-entry guard.
+- The scheduler's conditional >5 ms callback-warning print itself is **400 B**: schedule 80 + warning `printf` 176 + `_vprintf` 144. The cyclic callback has already returned before the warning is printed, so its 64 B is not simultaneously live. If the callback exceeds 5 ms while an outer `printf` is still active, both outer and warning `printf` frames remain live; see the conditional 1,216 B checkpoint path below.
 - `ns16550_getc` also calls `schedule` while polling, but serial input is not called from the `board_init_f` early boot path; it is not included in the startup call-path totals.
 
 ### DRAM and panic paths
@@ -101,12 +101,12 @@ The exact production ELF and .su records establish these additional nested paths
 
 | Reachable path | Frame sum |
 |---|---:|
-| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → newline `printf` 176 → `_vprintf` 144 → `schedule` 80 → `mmc_cyclic_cd_poll` 32 → `mmc_getcd` 32 | **880 B** |
+| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → error `printf` 176 → `_vprintf` 144 | **736 B** | `mmc_init` registers the cyclic callback at `0x28a0c` only on its success path; internal error-print branches precede/skip registration, so no cyclic callback frame is live |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_auto_detect_dram_size` 112 → `mctl_core_init` 96 → `udelay` 48 → `schedule` 80 → cyclic callback 64 | **544 B** |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_calc_size` 32 → newline `printf` 176 → `_vprintf` 144 → `schedule` 80 → cyclic callback 64 | **640 B** |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `panic` 144 → `vprintf` 96 → `_vprintf` 144 → newline `schedule` 80 → cyclic callback 64 | **672 B** |
 
-The DRAM `mctl_core_init` delay calls use `udelay`, which calls `schedule`; the callback remains active because MMC initialization and callback registration precede `sunxi_board_init`. `mctl_calc_size` emits `printf`, so its LF path also reaches the callback. The panic sum is conservative for a newline-containing panic format; if the format has no LF, `panic_finish` emits the LF after `vprintf` returns, producing a smaller path.
+The DRAM `mctl_core_init` delay calls use `udelay`, which calls `schedule`; the callback is active because MMC initialization and callback registration precede `sunxi_board_init`. `mctl_calc_size` emits `printf`, so its LF path also reaches the callback. The panic sum is conservative for a newline-containing panic format; if the format has no LF, `panic_finish` emits the LF after `vprintf` returns, producing a smaller path.
 
 The exact active generic-timer implementation of `get_ticks` is a zero-frame leaf. A separate weak `lib/time.c` .su record names another `get_ticks` with 16 B, but that implementation is not selected in the linked ELF; do not add 16 B to the MMC path.
 
@@ -176,6 +176,18 @@ The invalid `twsi_get_base` bus-ID printf branch would add a separate error path
 
 **Current-profile result:** active early serial, MMC, cyclic, block-device, I2C and PMIC indirect edges are resolved. This does not claim alternate stdio configurations, MMC/eMMC profiles or arbitrary corrupted callback state are covered. The direct-call graph and callback resolution are static evidence, not silicon high-water.
 
+### Conditional scheduler-warning nesting: 1,216 B path
+
+The exact #171 ELF shows that `schedule` measures each cyclic callback and, if it exceeds 5,000 µs, prints a warning with `printf` before returning. The warning format string has no newline, so it does not start another scheduler frame. The callback has already returned before the warning print; do not add callback frames to the warning-print stack.
+
+The current MMC callback is short: `mmc_cyclic_cd_poll` (32 B) calls `mmc_getcd` (32 B); `board_mmc_getcd` is a weak stub returning -1, the linked `sunxi_mmc_ops.getcd` slot is NULL, and `mmc_getcd` therefore returns present (1). The callback has no loop or MMIO operation in this profile. However, the build does not establish a hard no-preemption/timer-stall bound: `save_boot_params_ret` executes `MSR DAIFClr, #0x4` (clears the asynchronous-abort mask) and does not establish the inherited IRQ/FIQ mask state. The >5 ms warning branch is therefore not formally excluded by current evidence.
+
+If the MMC write-timeout `printf` emits LF while the cyclic callback exceeds 5,000 µs, the outer `printf/_vprintf` remains live while `schedule` prints its warning. The path is:
+
+`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `baseos_checkpoint` 48 + `mmc_bwrite` 176 + `mmc_poll_for_busy` 64 + outer `printf` 176 + outer `_vprintf` 144 + `schedule` 80 + warning `printf` 176 + warning `_vprintf` 144 = **1,216 B**.
+
+This is a **conditional timing/error path**, not a measured event. The 1,024 B SD/MMC initialization recovery path remains the largest unconditional quantified path; 1,216 B is the largest currently identified conditional path unless the callback's 5 ms bound can be proven from the exact exception/timer contract.
+
 ### Non-returning early hook: relocated SPL stack is inactive in this profile
 
 The exact production #170 disassembly changes the interpretation of the standard SPL post-DRAM relocation objects:
@@ -208,7 +220,7 @@ The early SP anchor is `0x508c0`. The largest currently quantified path is 1,024
 - distance above the already-consumed Boot0 trampoline end `0x50044`: `0x47c` = 1,148 B;
 - distance above the end of the next currently mapped live SPL BSS `0x306c0`: `0x1fe00` = 130,560 B.
 
-The 960 B conditional checkpoint path reaches `0x50500`; the direct-ERET live SP is `0x507f0` after earlier deep frames have unwound. These are geometry checks for quantified paths only. The trampoline is sequentially consumed, and the BSS distance is not a configured stack limit. No fixed early stack extent, guard, or runtime paint/high-water is present in the evidence.
+The 960 B checkpoint path reaches `0x50500`; the 1,216 B conditional scheduler-warning path reaches `0x50400`; the direct-ERET live SP is `0x507f0` after earlier deep frames have unwound. These are geometry checks for quantified paths only. The trampoline is sequentially consumed, and the BSS distance is not a configured stack limit. No fixed early stack extent, guard, or runtime paint/high-water is present in the evidence.
 
 ## Diagnostic .su evidence is not interchangeable with production
 
@@ -235,7 +247,7 @@ CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actio
 
 ## What remains unproven
 
-- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest quantified path is 1,024 B.
+- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest unconditional path is 1,024 B; a conditional schedule-warning nesting path is 1,216 B.
 - A fixed early-stack lower bound/extent or guard. The config gives a top anchor, not a reserved stack interval; address-gap calculations are not a guard.
 - Hardware stack-paint/high-water for the exact production SPL. No runtime measurement was made.
 - Asynchronous EL3/SError/abort behavior and any exception context not represented by the disabled standard SPL IRQ/exception-vector configuration.
@@ -248,7 +260,7 @@ The current-profile call graph resolves its active indirect targets and excludes
 
 1. Obtain the local Agent's independent artifact/call-path review and reconcile any differences against #170.
 2. Continue checking early-stack reservation/guard semantics in the exact SPL crt0/linker/config path; do not infer a stack limit from the next mapped BSS address.
-3. Keep the 1,024 B known path as a lower bound until all alternate/error paths and exception behavior are either excluded by exact profile evidence or bounded.
+3. Keep 1,024 B as the largest unconditional path and 1,216 B as the largest identified conditional path until the scheduler callback's 5 ms timing/exception assumptions and all alternate/error paths are either excluded by exact profile evidence or bounded.
 4. Keep the P4 SVC stack audit separate (its own 8,960 B reserve and 3,140 B largest enumerated path); do not add SPL and P4 frames across the ERET stack switch.
 5. Keep P1 blocked until stack extent/guard and all relevant memory-owner/cache/security gates are closed.
 
