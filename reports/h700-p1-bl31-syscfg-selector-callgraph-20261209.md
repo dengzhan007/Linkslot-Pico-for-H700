@@ -64,7 +64,7 @@ This path has a stronger entry-chain result.
 - The selected branch at `0x48003844` calls wrapper `0x48002438`.
 - Wrapper `0x48002438` calls `0x48001b74`, which performs the second selector-set sequence at `0x48001c20`–`0x48001c30`.
 
-Therefore the second set path is **not a demonstrated cold-boot initialization path**. It is reachable through the registered `arm_svc` runtime SMC handler when the incoming FID equals `0x8000ff14` and the handler's dispatch checks pass. This is a static call/dispatch chain; no runtime SMC invocation was performed or observed.
+Therefore the second set path is **not a direct BL31 cold-boot initialization path**; it is reachable through the registered `arm_svc` runtime SMC handler when the incoming FID equals `0x8000ff14` and the handler's dispatch checks pass. A separate BL33 trace now confirms that stock U-Boot contains a real client stub for this FID and that one caller is present in a function-pointer array passed to a generic initcall runner. The top-level invocation path for that runner remains unresolved, so a cold-boot U-Boot call is plausible but not proven. See [BL33 SMC FID 0x8000ff14 initcall trace](h700-p1-bl33-smc-ff14-initcall-trace-20261209.md). This remains static evidence only; no runtime SMC invocation was observed.
 
 **Classification:** descriptor-to-handler registration and SMC-FID dispatch are statically established; runtime invocation is not observed.
 
