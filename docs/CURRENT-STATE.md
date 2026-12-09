@@ -72,7 +72,7 @@ Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monito
 
 **2026-12-09 latest stage-map validation：** 新增 `spl-bss` runtime range `[0x30000,0x306c0)`，checker 要求其与 `spl.bss_base/bss_bytes` 一致；mutation tests 覆盖缺失/错配 BSS。H700 P3 boot contract #52 / run `48207701253` success（四项 BSS/stack anchor tests 均 PASS）；P3 #51 / run `48207667292`、boot audit tools #2745 / run `48207667236` success；direct SPL build audit #168 / run `48207589943` 与 payload binding #44 / run `48207589874` success。Stage map 23/23 cacheability/permissions 仍 unknown，checker verdict 仍 incomplete；这些是 host CI，不是设备资格验证。
 
-五部分交叉审计已完成，P1 **仍未关闭**。stage-map v7 有 23 个 stage，owner unknown 9 / writer unknown 5 / reader unknown 4；23/23 cacheability 与 permissions unknown；无 approved stage。checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU、display/VE/其他 bus master。新的 snapshot-halt 诊断只采样 CPU0 的五个 EL1 translation/control registers，不证明副核、安全归属、物理 owner 或其他 master。下一步为独立 test-TF image packaging 与 preflight；不猜 MMIO、不开放 allocator、不启用 DMA。所有硬件 gate 保持 false。详见 [P1 五部分审计与 gate 决议](h700-p1-memory-owner-breakdown-20261208.md)。
+五部分交叉审计已完成，P1 **仍未关闭**。stage-map v7 有 23 个 stage，owner unknown 9 / writer unknown 5 / reader unknown 4；23/23 cacheability 与 permissions unknown；无 approved stage。checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU、display/VE/其他 bus master。新的 snapshot-halt 诊断只采样 CPU0 的五个 EL1 translation/control registers，不证明副核、安全归属、物理 owner 或其他 master。下一步继续 host-side active-range conflict matrix 与物理 owner/cache/PoC 缺口闭合；当前没有新的实机测试需求，不猜 MMIO、不开放 allocator、不启用 DMA。所有硬件 gate 保持 false。详见 [P1 五部分审计与 gate 决议](h700-p1-memory-owner-breakdown-20261208.md)。
 
 ## 2026-12-08 P1 memory-owner 第 4 部分最新结论
 
