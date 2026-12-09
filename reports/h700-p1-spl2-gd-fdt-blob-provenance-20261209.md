@@ -15,21 +15,23 @@ No device access, MMIO, media operation, firmware modification, image build/writ
 
 The SPL2 continuation at `0x24ad8` loads stack top `0x52a00`, then calls `0x25c50`. That helper subtracts `0x2138` and aligns down to 16 bytes, yielding context base `0x508c0`. The caller sets both `sp` and `x18` to this address.
 
-The initialization helper `0x25c60` is called with `x0=x18`. It computes `x18+0x140` and zeroes `0x138` bytes, i.e. `[0x50a00,0x50b38)`. It then stores the allocator base/limit/cursor in the context at offsets `+0x110/+0x118/+0x11c`. This initialization does **not** clear the first 0x140 bytes of the context, including `x18+0x10` (address `0x508d0`).
+The initialization helper `0x25c60` is called with the initial context base `x18=0x508c0`. It computes `x18+0x140` and zeroes `0x138` bytes, i.e. `[0x50a00,0x50b38)`. It does **not** clear the first 0x140 bytes, including the old-context field at `0x508d0`.
+
+The subsequent allocator/GD setup at `0x251a4` sets allocator fields in the old context, chooses new GD base `0x4fcffec0` (arena base `0x4fd00000 - 0x140`), and calls `0x26c08` as a copy with destination `0x4fcffec0`, source `0x508c0`, length `0x138`. It returns the new base; the caller then switches `x18` to `0x4fcffec0`. Consequently the FIT fallback's later `[x18,#0x10]` load reads `0x4fcffed0`, whose value was copied from the pre-existing old-context word at `0x508d0`.
 
 ## 2. `gd->fdt_blob` access
 
 The FIT/FDT component fallback at `0x25548` first attempts the selected FDT image-node path. On a negative result from helper `0x251e4`, it:
-- loads the pointer from `[x18,#0x10]` at `0x2559c`;
+- loads the pointer from the new `gd->fdt_blob` field `[x18,#0x10]` at `0x2559c` (field address `0x4fcffed0`);
 - checks only whether that pointer is zero at `0x255a0`;
 - if nonzero, reads the FDT totalsize word at pointer+4 at `0x255a4`;
-- reloads the same pointer at `0x255b4` and passes it with the totalsize to the memory-copy helper `0x26c08` at `0x255b8`.
+- reloads the same pointer at `0x255b4` and passes it with the totalsize to memory-copy helper `0x26c08` at `0x255b8`.
 
-This matches the previously identified `gd->fdt_blob` fallback field. In the captured SPL2 disassembly, the only direct `[x18,#0x10]` references are these two loads; no direct store to this field was found. The SPL2 initialization path also leaves that field outside its zeroed range.
+The value is not produced by the new-context initialization: it is copied from the old context word `0x508d0` by the 0x138-byte bulk copy in `0x251a4`. No direct assignment to old-context `+0x10` was found in the SPL2 image. Thus the SPL2 binary **propagates an inherited pointer value** into the new GD; it does not establish who first populated `0x508d0`.
 
 ## 3. Provenance and validation limits
 
-The captured SPL2 therefore **consumes but does not establish the producer** of `gd->fdt_blob`. Its value must come from pre-existing context memory / an earlier stage or remain stale/unknown; this image alone does not distinguish those cases. The context address calculation and the partial initialization are not proof that the pointer is valid.
+The captured SPL2 therefore **copies and consumes but does not establish the original producer** of `gd->fdt_blob`. The pointer value originates in the pre-existing old-context word at `0x508d0`, is copied to `0x4fcffed0`, and is then consumed by the FDT fallback. Whether outer Boot0, an earlier loader, or stale DRAM first populated `0x508d0` remains UNKNOWN. The copy and context setup are not proof that the pointer is valid.
 
 The fallback has a null check and reads totalsize from the supplied pointer. This trace did not find a pointer-range check against a known DRAM interval or an independent bound on the copied totalsize before `0x26c08`. Do not infer that a non-null pointer is valid, that the fallback is reached on stock cold boot, or that a copy actually occurs. The helper `0x251e4` can return negative for more than one parse/lookup failure, so the trigger is broader than a proven absent-`fdt` property.
 
