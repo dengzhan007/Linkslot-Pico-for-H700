@@ -101,7 +101,7 @@ The exact production ELF and .su records establish these additional nested paths
 
 | Reachable path | Frame sum |
 |---|---:|
-| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → error `printf` 176 → `_vprintf` 144 | **736 B** | `mmc_init` registers the cyclic callback at `0x28a0c` only on its success path; internal error-print branches precede/skip registration, so no cyclic callback frame is live |
+| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → error `printf` 176 → `_vprintf` 144 → `serial_putc` 32 → `_serial_putc` 32 | **800 B** | error-print paths bypass the sole `cyclic_register` call; `schedule` sees an empty list and returns before allocating its 80 B frame |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_auto_detect_dram_size` 112 → `mctl_core_init` 96 → `udelay` 48 → `schedule` 80 → cyclic callback 64 | **544 B** |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_calc_size` 32 → newline `printf` 176 → `_vprintf` 144 → `schedule` 80 → cyclic callback 64 | **640 B** |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `panic` 144 → `vprintf` 96 → `_vprintf` 144 → newline `schedule` 80 → cyclic callback 64 | **672 B** |
@@ -177,6 +177,18 @@ The invalid `twsi_get_base` bus-ID printf branch would add a separate error path
 
 **Current-profile result:** active early serial, MMC, cyclic, block-device, I2C and PMIC indirect edges are resolved. This does not claim alternate stdio configurations, MMC/eMMC profiles or arbitrary corrupted callback state are covered. The direct-call graph and callback resolution are static evidence, not silicon high-water.
 
+### Reconciliation of the independent local-Agent report
+
+The report `reports/h700-spl-production-stack-path-audit-20261209.md` (reports branch, commit `e00b47aa608986f9833abdea47499944a4d4a839`) independently decoded the same #170 production ELF/map/raw hashes. Its 1,024 B SD/MMC recovery path is confirmed. It also proposed a 1,040 B `mmc_set_ios → sunxi_mmc_set_ios_legacy → mmc_set_mod_clk → printf → schedule → cyclic` path. Rechecking the exact CFG shows that the proposed 1,040 B sum incorrectly adds the cyclic callback and the 80 B scheduler frame:
+
+- The ELF has exactly one `cyclic_register` call, at `0x28a0c`. On that branch, `mmc_init` sets the return value and branches to its epilogue at `0x28658`; it returns. This block is not a predecessor of the later `mmc_set_ios` call at `0x28c60`.
+- The `0x28c60` mode-retry/error path therefore runs before registration. No earlier cyclic callback registration exists in this ELF.
+- `schedule` checks `gd->cyclic_list` at `0x25620` and returns at `0x25724` before its 80 B prologue if the list is empty. Thus neither the 80 B schedule frame nor the 64 B callback frame is live on this path.
+- Corrected conditional path sum is **896 B**: board_init_f 32 + baseos_early_mmc 64 + mmc_init 320 + sunxi_mmc_set_ios_legacy 48 + mmc_set_mod_clk 48 + printf 176 + _vprintf 144 + serial_putc 32 + _serial_putc 32. The printf branch itself is guarded by the clock-divider checks at `0x29578/0x29580`; whether it is taken for the selected SD clock remains conditional. Even if taken, it does not exceed 1,024 B.
+- The same CFG correction applies to pre-registration `mmc_init` error prints: the complete serial path is **800 B**, not 880/944 B. The latter figures incorrectly retain schedule/callback frames when the cyclic list is empty.
+
+This does not invalidate the independent report's useful findings: exact 1,024 B recovery path, MMC-only 1,104/1,184 B branches (excluded from current SD profile), and the need to retain alternate-profile caveats. It also does not displace the separate **1,216 B** checkpoint-timeout + scheduler-warning path: that path occurs after successful `mmc_init`, so the cyclic callback is registered and the scheduler prologue is active. The local report did not include this later timing/error nesting case.
+
 ### Conditional scheduler-warning nesting: 1,216 B path
 
 The exact #171 ELF shows that `schedule` measures each cyclic callback and, if it exceeds 5,000 µs, prints a warning with `printf` before returning. The warning format string has no newline, so it does not start another scheduler frame. The callback has already returned before the warning print; do not add callback frames to the warning-print stack.
@@ -245,6 +257,14 @@ The direct-SPL build driver now accepts `--stack-usage`, which injects GCC `-fst
 The instrumentation is reporting-only. The new CI artifact must still prove that the raw SPL hash remains the known production hash above; if the raw differs, the new `.su` data must not be paired with the old production ELF.
 
 CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48211193150) completed successfully. Its artifact #16241950109 contains 111 production SPL `.su` files / 1,047 function records, plus 22 separate P4 shim object `.su` files (133 `.su` files across both build products). The CI log confirms `production_spl_stack_usage_files=111`; do not describe 133 as the SPL-only count.
+
+### Early-stack reservation and guard semantics
+
+The exact SPL config sets `CONFIG_SPL_STACK=0x52a00`, `CONFIG_SPL_SYS_MALLOC_F_LEN=0x2000`, and does not set `SYS_REPORT_STACK_F_USAGE`, `SIZE_LIMIT_PROVIDE_STACK` or `SYS_STACK_F_CHECK_BYTE`; `CONFIG_STACKPROTECTOR` is disabled. The production `_main` loads the configured top into SP, calls `board_init_f_alloc_reserve`, then sets SP to its return value. The exact function subtracts `0x2138` and aligns down, yielding `0x508c0`; `board_init_f_init_reserve` places 0x140 B GD at `[0x508c0,0x50a00)` and the 0x2000 B early malloc-f arena at `[0x50a00,0x52a00)`.
+
+This reserves GD and early malloc above the stack top; it does **not** reserve a fixed lower stack interval. The weak `board_init_f_init_stack_protection_addr` / `board_init_f_init_stack_protection` hooks are only used when `SYS_REPORT_STACK_F_USAGE` is enabled; that option is absent. Their 4-byte stubs are not linked into the final ELF. There is no stack-paint high-water marker or configured guard in this build. `CONFIG_SPL_STACK_R=y` describes the later relocated fallback stack, which is unreachable in this direct-SPL control flow and does not provide a bound for the active early stack.
+
+Therefore the 1,216 B path's 956 B distance above the consumed Boot0 trampoline is only a geometric margin to a prior-stage object, not a guard or formal lower bound. The 128,832 B distance to the next currently mapped live SPL BSS is also not a reservation: intervening SRAM ownership/reservations and the exact permitted overwrite/reuse boundary are not comprehensively established. Keep early stack extent/guard **unknown**.
 
 ## What remains unproven
 
