@@ -60,7 +60,7 @@ The v2 diagnostic SPL ELF (`d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b
 
 ### H616 mux reference only
 
-Linux's H616 SRAM support reuses the A64 SRAM-C descriptor: SYS_CFG base `0x03000000`, offset `0x4`, bit 24, value 1 for CPU and 0 for DE2. The same driver maps H616 VE SRAM via SYS_CFG offset `0x0`, bit 0, value 1 for CPU and 0 for VE. H616 User Manual §3.5 states SRAM-C requires AHB1 clock selection and the relevant module bus gate. A SUN50IW9P1 T507 DTS reference has an `sram_ctrl` block at `0x03000000`. This supports only a family/H616 candidate mapping, not H700 register semantics or current state. H700 Boot0/BL31 access to `0x03000004[24]` and associated gating remain unproven. Do not read/write this register as part of diagnostics until audited.
+Linux's H616 SRAM support reuses the A64 SRAM-C descriptor: SYS_CFG base `0x03000000`, offset `0x4`, bit 24, value 1 for CPU and 0 for DE2. The same driver maps H616 VE SRAM via SYS_CFG offset `0x0`, bit 0, value 1 for CPU and 0 for VE. H616 User Manual §3.5 states SRAM-C requires AHB1 clock selection and the relevant module bus gate. The KNULLI H700 RG34XX boot-package DTS at commit `57afa662009641d181f57241bcc480119b131530` declares `sram_ctrl` at `0x03000000`, SRAM A1 `[0x20000,0x28000)` and SRAM A2 `[0x100000,0x114000)`, but no SRAM-C node or mux bits. A SUN50IW9P1 T507 DTS independently uses the same control-block base. This confirms the H700 board-package control-block base only; it does not establish SRAM-C range, mux semantics or current state. H700 Boot0/BL31 access to `0x03000004[24]` and associated gating remain unproven. Do not read/write this register as part of diagnostics until audited.
 
 ## Boot0 / BL31 additional SRAM-C users
 
