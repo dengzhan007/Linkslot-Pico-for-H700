@@ -25,7 +25,8 @@ The linked SPL ELF confirms SYS_INIT_SP_ADDR=0x52a00 (literal at VMA 0x23fc8). b
     initial SP top       0x52a00
     early malloc-f       [0x50a00, 0x52a00)   0x2000 bytes
     early GD             [0x508c0, 0x50a00)   0x0140 bytes
-    early stack SP       0x508c0              grows downward; extent unknown\n    SPL BSS              [0x30000, 0x306c0)   0x06c0 bytes; next mapped live range below stack
+    early stack SP       0x508c0              grows downward; extent unknown
+    SPL BSS              [0x30000, 0x306c0)   0x06c0 bytes; next mapped live range below stack
 
 board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocation to 0x140, and sets early malloc_base=0x50a00. [U-Boot board_init_f_alloc_reserve](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/init/board_init.c#L81-L92) and [board_init_f_init_reserve](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/init/board_init.c#L137-L175) define the layout; [malloc_simple](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/malloc_simple.c#L19-L36) allocates upward from gd->malloc_base.
 
