@@ -18,7 +18,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 - 详细证据与边界见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)；无新实机操作。
 
 
-## 2026-12-08 snapshot-halt 实机测试授权已取得
+## 2026-12-08 snapshot-halt v1 实机测试授权已取得（已消费）
 
 - 用户已明确授权：将本节精确 SHA 的诊断镜像写入**独立、可替换 test TF**，进行首次 RG34XX snapshot-halt 观测。授权仅覆盖这一次受限诊断；原系统卡不得写入、修改或用作测试卡。
 - 镜像 SHA-256：`5faee4af48e3273df32a2b56d67c110892385592d6c3117652b55184e1dbf46b`；压缩镜像 SHA-256：`76aeec598872725a739f816637a0ad76977ede5b6bfe97ebd5e6246fe9aaaa8a`。文件大小 1,498,415,104 bytes；仅 primary eGON LBA 16–271（128 KiB）与 pinned source image 不同。
@@ -28,7 +28,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 - 首测执行边界：写入前核对下载文件 SHA；只向独立 test TF 写入完整 raw image；确认写盘工具目标盘容量/盘符无误；首次上电捕获 UART 115200 日志和现象，等待约 30 秒即可结束观察；若无输出/挂起，手动断电，取出测试卡，恢复原系统卡。不要反复重启或尝试其他镜像。
 - 观察结果回传后只分析快照字段和 halt 位置；P1 memory owner/cacheability/permissions、secondary cores、TrustZone、IOMMU 与其他 bus master 仍需独立证据。
 
-## 2026-12-08 snapshot-halt 首次实机观测：未取得寄存器快照
+## 2026-12-08 snapshot-halt v1 首次实机观测：未取得寄存器快照（已由 v2 取代）
 
 - 用户确认独立 test TF 已成功写入并完成校验；首次启动 UART 采集共收到 107 bytes，包含两次 SPL banner。不是串口静默，但未出现 `EL1ENTRY`，没有 SCTLR/TTBR0/TTBR1/TCR/MAIR 值。
 - 结果定性：`SPL_OUTPUT_PRESENT_SNAPSHOT_NOT_OBSERVED`。只能证明启动早期串口曾输出，不能证明 snapshot logger 已执行，不能推断 CPU0 的 MMU/cache/page-table 状态，也不能将 P1 标为通过。
@@ -36,7 +36,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 - 因此“`sunxi_board_init()` 后 UART 状态变化/输出路径失效”仅是待检查假设，不是根因结论。下一步先做 host-side 源码/最终 ELF 控制流与 console 生命周期审计，核实 checkpoint 31 前后所有可能早退路径及 UART clock/pin/console 是否被改动；不要立即重刷或反复上电。
 - 当前测试卡保持原样，原系统 TF 未动。已有授权只覆盖 SHA `5faee4af...` 的这次观察；任何修改 logger 位置或重构后的新镜像都必须重新给出 SHA、preflight 和风险边界，再请求单独实机授权。P1 gate、payload/allocator/DMA 安全限制不变。
 
-## 2026-12-08 snapshot-halt test-TF image 已完成 host-side packaging
+## 2026-12-08 snapshot-halt v1 test-TF image 已完成 host-side packaging（历史产物）
 
 - H700 snapshot-halt test image workflow #12 / run `48058668981` @ `0d05dc68` **success**；artifact `16166441613`（`h700-snapshot-halt-test-image`，约 107.3 MB zip）。
 - Packager unit tests、pinned BaseOS source artifact SHA、两个 SPL artifact 下载、源镜像结构验证、诊断 SPL 输入绑定、镜像生成、LBA16-only byte comparison、输出 GPT/secondary Boot0/p4 firmware/BOL4 完整性检查、压缩与 SHA256SUMS 生成均通过。
@@ -45,7 +45,7 @@ stage map v7 与最终 SPL ELF 确认当前 direct-SPL 只复制 TOC 的 u-boot 
 - **资格边界不变：** `device_io_performed=false`、`original_card_modified=false`、`payload_execution_authorized=false`、`hardware_qualified=false`、`bootability=not-tested-on-silicon`。该镜像不是安装包或发布镜像；有效 primary 若在硅片上挂起，不保证自动 fallback，可能需要手动断电/取出测试卡。
 - 下一步进入一次明确的硬件观测授权门：向用户提供精确 image SHA 与 preflight 摘要，请用户确认使用**独立、可替换 test TF**；原系统卡保持原样。首次测试只观察 pre-TOC snapshot/halt 行为，不执行 TOC package read、BL33 copy 或 payload；不以本次 host CI 通过宣称 P1 memory/cache/MMU gate 已关闭。
 
-## 2026-12-08 snapshot-halt test-TF image packaging 实施进度
+## 2026-12-08 snapshot-halt v1 image packaging 实施进度（历史记录）
 
 - 已新增 host-only packager `scripts/build-h700-snapshot-halt-test-image.py` 与单元测试 `scripts/test-h700-snapshot-halt-test-image.py`。设计约束：只替换 pinned source image 的 primary eGON 区域 LBA 16 起 256 sectors（128 KiB）；将 48 KiB diagnostic SPL 补零并重封 eGON length/checksum；验证 ELF/map/raw/audit/build-inputs 的 SHA 绑定、Boot0 内嵌参数匹配、production 与 diagnostic package SHA 一致、production TOC FNV 通过且 diagnostic 在 TOC read 前停止；构建后逐字节比较 LBA16 以外的整张镜像，并复核 GPT、secondary Boot0、p4 firmware、BOL4 均未变化。
 - 已新增 workflow `.github/workflows/h700-snapshot-halt-test-image.yml`，从已通过的 direct-SPL run `48053836340` 与 BaseOS artifact `14609459432` 取固定输入，输出 zip、preflight、source/output reports 和 SHA256SUMS。该 workflow 不含块设备访问或写卡步骤。
