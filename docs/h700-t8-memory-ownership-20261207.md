@@ -181,7 +181,7 @@ stage map v7 的 `runtime_layout` 固定旧 minimal-LK reference provenance，`p
 
 ## 9. SPL runtime stack / allocator source map（2026-12-08）
 
-Run #122 + pinned U-Boot v2026.10 source 已闭合 early GD/malloc 与标准 `board_init_r` 备用 profile 的 relocated GD/malloc 精确区间；但 production audit #170 的 non-returning `baseos_early_mmc` 使当前 direct-SPL 不会进入 `board_init_r` 或 `spl_relocate_stack_gd`。stage map v7 保留 relocated GD/malloc/stack anchor 供备用 profile 几何审计，并标记 `active_in_direct_spl=false`。Boot0 saved-state 与 early malloc-f 的 0x48-byte overlap 是 transfer 前后顺序复用；备用 post-DRAM malloc pool 结束于 0x4fe00000，与 0x50000000 second-stage 之间有 2 MiB gap。当前唯一活动的 SPL stack-top anchor 是 early SP `0x508c0`，其 extent/guard 仍 unknown。见
+Run #122 + pinned U-Boot v2026.10 source 已闭合 early GD/malloc 与标准 `board_init_r` 备用 profile 的 relocated GD/malloc 精确区间；但 production audit #170 的 non-returning `baseos_early_mmc` 使当前 direct-SPL 不会进入 `board_init_r` 或 `spl_relocate_stack_gd`。stage map v7 保留 relocated GD/malloc/stack anchor 供备用 profile 几何审计，并标记 `active_in_direct_spl=false`。Boot0 saved-state 与 early malloc-f 的 0x48-byte overlap 是 transfer 前后顺序复用；备用 post-DRAM malloc pool 结束于 0x4fe00000，与 0x50000000 second-stage 之间有 2 MiB gap。当前唯一活动的 SPL stack-top anchor 是 early SP `0x508c0`，其 extent/guard 仍 unknown。见 [H700 SPL runtime memory map](h700-spl-runtime-memory-20261208.md)。
 
 
 ## 2026-12-08 P1 第 6 部分：将 BL31 secure-map 线索从 direct-SPL 活动阻断中剥离
