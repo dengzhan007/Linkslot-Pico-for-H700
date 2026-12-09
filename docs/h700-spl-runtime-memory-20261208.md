@@ -158,3 +158,6 @@ The follow-up report is [h700-p1-bl31-syscfg-selector-callgraph-20261209.md](../
 - The second set helper `0x48001b74` is reached through the registered `arm_svc` runtime handler `0x480035d0`, specifically SMC FID `0x8000ff14` → `0x48002438` → `0x48001b74`. This is a runtime SMC route, not proof of cold-boot initialization.
 
 Therefore no normal cold-boot selector initialization is proven, but the unresolved table consumer prevents a proof of absence. Direct-SPL selector state remains unknown. Do not copy these writes into direct-SPL or infer H700 mux ownership from H616 references.
+
+
+**Evidence refinement:** the pointer cluster at `0x480165f8` contains values equal to code addresses `0x48002878` and `0x480026c4`, but a full-image exact-value scan found no pointer to the cluster base and no other exact references to those callback addresses; targeted ADRP/ADD scans also found no code reference to the cluster. It is therefore **not a proven dispatch table** and may be unconsumed metadata. Nearby reset strings are not a call edge. This further limits lifecycle classification; keep both paths unknown.
