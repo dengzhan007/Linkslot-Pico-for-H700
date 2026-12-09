@@ -54,7 +54,7 @@ For a 512-byte block size, the candidates are **LBA 64 (byte offset 0x8000)** or
 
 At `0x25b48`, the selected sector offset is shifted left by the block descriptor's `log2blksz`, producing a byte offset. The FIT parser at `0x25728` passes that offset to `spl_load_info.read`. The adapter at `0x25948` shifts the byte offset right by `log2blksz` and invokes `priv+0x88` (the established block-read adapter `0x28470`).
 
-`0x28470` checks `start_sector + count <= block_device_capacity`, then passes the same start sector to the lower controller path. No partition-start addition is visible in this adapter. Thus LBA 64/80 is an absolute sector number within the selected block descriptor's address space, not a GPT-partition-relative sector.
+`0x28470` checks `start_sector + count <= block_device_capacity`. However, its subsequent dispatch at `0x28450` passes the destination pointer and count to a lower function pointer; the saved start-sector register is not visibly included in the standard argument registers at that dispatch. The exact mechanism by which the start sector reaches the MMC command path is therefore **not closed by this trace**. No GPT partition-start addition is visible in `0x28470`, but that absence alone is insufficient to prove absolute-user-area LBA semantics or exclude a lower-layer namespace/offset mechanism. LBA 64/80 must therefore be read as the candidate sector input presented to `0x28470`, not as a proven physical card LBA.
 
 ## 2. Mapping against the existing RG34XX inventory
 
@@ -78,7 +78,9 @@ The GPT map and Boot0 capture are sourced from `reports/rg34xx-inventory-2026120
 | Captured header contributes a base of 64 sectors; its boot-mode adjustment is zero | **CONFIRMED** | Header values `0x20010=0xc000`, `0x20028=0` |
 | `device_object+0x85` represents EXT_CSD[179] `PARTITION_CONFIG`; bits [5:3] are `BOOT_PARTITION_ENABLE` | **STRONGLY SUPPORTED** | Sentinel initialization, conditional copy from 512-byte EXT_CSD buffer offset 179, and low-bit partition-access mutation at `0x28a00` |
 | Final offset is LBA 64 or LBA 80 for 512-byte blocks | **CONDITIONAL** | eMMC boot-partition enable state and block size; no-EXT_CSD sentinel maps to the +16 case |
-| These are GPT-partition-relative LBAs | **REJECTED** | Callback passes sector through without a partition-start addition |
+| The sector input is passed to `0x28470` in block units | **CONFIRMED** | `0x25948` shifts byte offset/length by `log2blksz` before invoking the callback |
+| The sector input is an absolute user-area LBA with no hidden namespace/offset | **UNKNOWN** | `0x28470` checks start+count, but its later dispatch does not visibly forward the start sector in standard argument registers |
+| A GPT partition-start addition occurs in `0x28470` | **NOT OBSERVED** | No such addition appears in this function; lower-layer transfer semantics remain unresolved |
 | Under the same SDHC medium/no-EXT_CSD assumption, candidate is LBA 80 | **CONDITIONAL (most likely)** | Linux inventory says controller 0 medium is SDHC; sentinel `0xff` maps boot-partition-enable bits 7 to zero, selecting +16 |
 | Block descriptor namespace is exactly Linux whole-disk `mmcblk0` | **CONDITIONAL** | Controller base matches `sdc0/mmcblk0`, but descriptor namespace is not explicitly identified |
 | The candidate LBA 64/80 contains a FIT in the whole-disk user-area interpretation | **NOT SUPPORTED** | Both candidates map inside captured Boot0 bytes; no FDT magic occurs from either location onward |
@@ -89,7 +91,7 @@ The GPT map and Boot0 capture are sourced from `reports/rg34xx-inventory-2026120
 
 The p4 audit remains valid: p4 is Android boot image v2 and contains no FIT. This report narrows the SPL2 source calculation to raw sectors 64/80 in its block descriptor address space; it does **not** identify a FIT-bearing GPT partition. The current whole-user-area interpretation points back into the Boot0 capture, where no FIT is present. Do not label p4, p1, p2, or p3 as the FIT source based on current evidence.
 
-The remaining static question is whether the boot-device object and block descriptor are configured for a distinct hardware/media namespace before `0x25c40` runs, and whether the outer selector can actually select this SPL2 candidate in the stock path. Resolve only from existing Boot0/SPL2 code and archived artifacts. If no producer for a distinct namespace exists in the captured code, retain the discrepancy as UNKNOWN rather than inventing a partition offset.
+The remaining static questions are (1) how the start-sector value held by `0x28470` reaches the lower MMC command/transfer operation, (2) whether the block descriptor selects a distinct hardware/media namespace, and (3) whether the outer selector can actually select this SPL2 candidate in the stock path. Resolve only from existing Boot0/SPL2 code and archived artifacts. Until the start-sector propagation is closed, do not label LBA 64/80 as absolute card LBAs or as partition-relative LBAs; retain the transfer mapping as UNKNOWN rather than inventing an offset.
 
 ## 5. Safety disposition
 
