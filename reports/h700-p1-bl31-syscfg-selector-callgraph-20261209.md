@@ -23,7 +23,7 @@ This report traces the three previously identified SYS_CFG selector sequences. I
 
 All three instruction sequences are direct, static evidence of writes to the two SYS_CFG words. They do not prove the selected SRAM owner on H700: the meaning of bit 0 / bit 24 remains H616-reference-only until H700-specific semantics are confirmed.
 
-## 2. First set path: operation-table callback, consumer not closed
+## 2. First set path: function pointer in unresolved data block
 
 Call chain established:
 
@@ -37,11 +37,11 @@ The exact function address `0x48002878` also appears as a 64-bit function pointe
 - `0x480026c4` at file offset `0x16620`
 - `0x480025a0`, `0x48002574`, `0x48002544`, and other callbacks
 
-The adjacent strings include `ERROR: Sunxi System Reset` and `Sunxi System Reset: operation not handled.` This makes a reset/operation callback table a plausible interpretation, but **the table's consumer and registration path were not closed**: no direct code reference to the table base or an indirect dispatch through these entries was established in this pass. Do not promote the adjacency into proof that the callback is exclusively a reset path.
+The adjacent strings include `ERROR: Sunxi System Reset` and `Sunxi System Reset: operation not handled.` This makes a reset/operation callback table one possible interpretation, but it is not established. A full-image exact-value scan found no pointer to the block base and no code reference to the listed callback values; the targeted ADRP/ADD scan also found no code reference to this block. The consumer/registration path is therefore unresolved, and the block could be metadata or an unconsumed/orphaned pointer cluster. Do not promote adjacency to the reset strings into proof of a reset path.
 
-**Classification:** instruction-level write; direct caller established; function-pointer table membership established; table consumer / top-level trigger unresolved. No evidence that normal cold-boot initialization must call it.
+**Classification:** instruction-level write; direct caller established; one code-pointer value present in an unresolved data block; data-block consumer / top-level trigger unresolved. No evidence that normal cold-boot initialization must call it.
 
-## 3. Clear path: second operation-table callback, consumer not closed
+## 3. Clear path: function pointer in the same unresolved data block
 
 Call chain established:
 
@@ -49,9 +49,9 @@ Call chain established:
 
 The call is inside function `0x480026c4`. Immediately before it, that function calls `0x48002f9c` and `0x48002c78`; after it, the function restores its saved registers and tail-branches to `0x48002680`.
 
-The exact function address `0x480026c4` is also present in the pointer block at file offset `0x16620`, adjacent to the pointer to `0x48002680` and the other operation-like function pointers described above. As with the first path, the pointer table's consumer is not established. The fact that this function clears the same two words is instruction-level evidence; whether it is a suspend/resume cleanup, reset transition, or another operation remains unresolved.
+The exact function address `0x480026c4` is also present as a 64-bit code-pointer value at file offset `0x16620`, adjacent to the pointer to `0x48002680` and other code-pointer values. As with the first path, the block's consumer is not established; no code reference to the block base or exact function-pointer values was found. The fact that this function clears the same two words is instruction-level evidence; whether it is a suspend/resume cleanup, reset transition, or another operation remains unresolved.
 
-**Classification:** instruction-level clear; direct caller established; callback-table membership established; lifecycle classification unresolved.
+**Classification:** instruction-level clear; direct caller established; one code-pointer value present in an unresolved data block; lifecycle classification unresolved.
 
 ## 4. Second set path: registered ARM SMC runtime service
 
@@ -96,4 +96,4 @@ No call path from the BL31 reset/entry path to either operation-table callback w
 
 ## 8. Evidence limits
 
-The trace is based on instruction-level disassembly, direct branch/call xrefs, and literal pointer matches. It is not dynamic execution. The function-pointer block is not treated as a proven dispatch table merely because it contains code addresses. The adjacent reset-related strings are supporting context only, not a call edge. No claim is made that the BL31 cold-boot path necessarily executes any of the three selector sequences.
+The trace is based on instruction-level disassembly, direct branch/call xrefs, and literal pointer matches. It is not dynamic execution. The pointer block is not treated as a proven dispatch table merely because it contains code addresses. Full-image exact-value and targeted ADRP/ADD scans found no reference to its base or these function-pointer values. The adjacent reset-related strings are supporting context only, not a call edge. No claim is made that the BL31 cold-boot path necessarily executes any of the three selector sequences.
