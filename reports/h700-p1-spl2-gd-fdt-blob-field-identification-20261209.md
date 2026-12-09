@@ -4,7 +4,7 @@
 
 The earlier reports called address `0x508d8` a “stack slot” because SPL2 sets both `sp` and `x18` to `0x508c8`. That description is inaccurate and is superseded here.
 
-The code uses `x18` as the U-Boot global-data pointer (`gd`) on AArch64. Under the pinned U-Boot v2026.10 layout at commit `5508406582f6f7120dce0c4b3059819a41788db2`, the first fields of `struct global_data` are:
+The code uses `x18` in the AArch64 U-Boot global-data register role (`gd`). However, the exact vendor `struct global_data` layout has not been recovered. The pinned U-Boot v2026.10 layout at commit `5508406582f6f7120dce0c4b3059819a41788db2` places `fdt_blob` at +0x10, but the older upstream v2024.10 layout does **not**: there +0x10 is `baudrate`, and `fdt_blob` occurs much later. Therefore the v2026.10 match is a candidate layout, not proof of the vendor field name/offset.
 
 | Offset | Field | Type |
 |---:|---|---|
@@ -15,12 +15,12 @@ The code uses `x18` as the U-Boot global-data pointer (`gd`) on AArch64. Under t
 
 The architecture header explicitly binds AArch64 `gd` to register `x18`. The first four fields remain in this order with or without `CONFIG_XPL_BUILD`; XPL only changes later fields. The observed SPL2 use of `x18` at offsets `+0x20`, `+0x30`, `+0x48`, and later global-data offsets is consistent with a global-data base, not an ordinary stack pointer.
 
-Therefore:
+Therefore the safe wording is:
 
-- `x18 = 0x508c8` is the SPL2 global-data base.
-- `x18+0x10 = 0x508d8` is the `gd->fdt_blob` field.
-- It is **not** a stack-local variable or a normal stack slot.
-- `sp` is also initialized to `0x508c8`, but that register alias does not change the semantic identity of `x18+0x10`.
+- `x18 = 0x508c8` is used as the SPL2 `gd`/context base under the AArch64 U-Boot register convention.
+- `x18+0x10 = 0x508d8` is a context field consumed as an FDT-blob pointer by the no-`fdt` fallback.
+- Calling it specifically `gd->fdt_blob` is conditional on the vendor global-data layout matching the newer upstream layout; that has not yet been proven.
+- It is not justified to call it a normal stack-local variable merely because `sp` is initialized to the same numeric base.
 
 ## SPL2 producer/consumer evidence
 
@@ -37,12 +37,17 @@ The no-`fdt` FIT fallback at `0x2559c–0x255d8` treats `gd->fdt_blob` as an FDT
 
 ## What remains unresolved
 
-The field identity is strongly supported by the register convention, exact initial global-data field offsets in the pinned U-Boot header, and its consumer semantics. The vendor SPL2 may be based on a different U-Boot revision/configuration, so this is a structure-layout match, not a claim that the exact vendor source revision has been recovered.
+The FDT-pointer consumer semantics are directly visible in SPL2. The `gd` interpretation is supported by the AArch64 U-Boot register convention and the way `x18` is used throughout the image. But the exact field identity is unresolved: v2026.10 upstream places `fdt_blob` at +0x10, whereas v2024.10 upstream places it elsewhere. The vendor may use a custom/reordered structure or a later U-Boot baseline; neither is proven from this binary alone.
 
-No producer for `gd->fdt_blob` has been found in the captured SPL2 image. The outer Boot0's normal SPL2 selection/copy/handoff path does not target `0x508d8`; it copies SPL2 to `0x20000), uses a trampoline at `0x50000), and context at `0x52000). This does not establish whether DRAM initialization, a prior boot-time memory fill, or an unobserved dynamic write populated the field before SPL2 starts.
+No producer for the context FDT pointer at `x18+0x10` has been found in the captured SPL2 image. The outer Boot0's normal SPL2 selection/copy/handoff path does not target `0x508d8`; it copies SPL2 to `0x20000), uses a trampoline at `0x50000), and context at `0x52000). This does not establish whether DRAM initialization, a prior boot-time memory fill, or an unobserved dynamic write populated the field before SPL2 starts.
 
 The fallback's validity therefore remains unproven. Before dereferencing it, the code should ideally validate the pointer, FDT magic, totalsize bounds, source range and destination non-overlap. The current static trace does not establish that such validation is present on the fallback branch.
 
 ## Safety disposition
 
-This correction does not approve the fallback path, any memory range, or any write. It removes an incorrect “stack slot” characterization and reclassifies the question as the initialization and validation of `gd->fdt_blob`. All P1 memory-layout, ownership, cache/security and safe-paint gates remain closed. No hardware access, MMIO, register write, firmware modification, image build/write, SRAM-C paint/canary, DMA, allocator expansion or payload execution occurred.
+This correction does not approve the fallback path, any memory range, or any write. It removes an incorrect “stack slot” characterization and reclassifies the question as the initialization and validation of the context FDT pointer at `x18+0x10`; its exact structure field name remains unverified. All P1 memory-layout, ownership, cache/security and safe-paint gates remain closed. No hardware access, MMIO, register write, firmware modification, image build/write, SRAM-C paint/canary, DMA, allocator expansion or payload execution occurred.
+
+
+## Additional correction — vendor global_data layout is not established
+
+A version cross-check found an important limitation: upstream U-Boot v2026.10 places `fdt_blob` at `global_data+0x10` (after `bd` and `new_gd`), but upstream v2024.10 places `baudrate` at `+0x10` and `fdt_blob` later in the structure. The captured binary filename suggests a 2024-era SPL2, but that filename is not a source revision identifier and the vendor may have backported or reordered fields. Therefore this report no longer claims that `x18+0x10` is definitively named `gd->fdt_blob`. What is proven from the instructions is narrower: AArch64 `x18` is used as a global-data/context base; offset `+0x10` is loaded and consumed as an FDT blob pointer in the fallback; no store to that offset is present in the SPL2 image. The exact field name/layout and upstream vendor source revision remain unresolved.
