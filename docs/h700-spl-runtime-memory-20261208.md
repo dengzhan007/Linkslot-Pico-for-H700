@@ -46,6 +46,10 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - A separate second-stage build-split run `48177045203` reported 3,636 B raw and `_end=0x50001e78`; it is not the same build provenance/toolchain invocation as #167. For cross-artifact P1 geometry, use the matched #167 build outputs above. The #167 artifact did not separately retain the second-stage raw file/hash, so these second-stage byte counts are CI log evidence, not a hash-pinned deployable image.
 
 
+### Outer-capsule SPL2 candidate
+
+The embedded SPL2 candidate occupies `[0x20000,0x2c000)`, overlapping H616-reference SRAM-C at `[0x28000,0x2c000)`. Its AArch64 startup at `0x24ad8` loads stack top `0x52a00`, aligns/reserves GD and early malloc, then clears BSS `[0x30000,0x304f0)` at `0x24b18–0x24b30`. This is the normal-cold candidate selected by the outer capsule only when its runtime RTC/attempt/WDT conditions permit; the exact captured branch is not known. It is not the standalone v2 diagnostic SPL and not the inner-Boot0 fallback.
+
 ### Inner Boot0 BSS and stack
 
 The embedded inner Boot0 is loaded at `0x20000`; startup at `0x22300` sets SP=`0x58000` and clears BSS `[0x2e1a8,0x2e810)` via helper `0x22340`. This range is within the H616-reference SRAM-C window and is separate from direct-SPL BSS `[0x30000,0x306c0)`. The inner-Boot0 stack low-water remains unknown and the outer selector's inner-Boot0/SPL2 selection is unresolved.
