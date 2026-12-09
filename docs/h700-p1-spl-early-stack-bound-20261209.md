@@ -264,6 +264,18 @@ The repository's pinned source-layout checker `scripts/audit-m1-spl-sram-layout.
 
 This is **not yet an H700 physical-ownership proof**. The H616 User Manual describes SRAM C as borrowing 128 KiB from VE and 64 KiB from DE, and says SRAM C is switched to system use only in special scenes such as boot/standby; the required switch and bus gating must be enabled. A 2026 upstream Linux H616 SRAM patch further documents SRAM C as an alias of VE/DE storage and says CPU accesses can read zero / ignore writes when CPU access is disabled. The DTSI/manual are H616 references, not verified H700 silicon evidence. They do not resolve H700 aliasing, active mux/gating state, secure/non-secure accessibility, BootROM/secure firmware reservations, other bus-master access, or the complete lifetime of SRAM C. The consumed 68-byte trampoline proves sequential reuse of only `[0x50000,0x50044)`; it does not grant the adjacent 924-byte interval. The address interval is a candidate for further audit, not an approved paint/canary range. References: H616 User Manual v1.0 §3.1/§3.5; upstream Linux H616 SRAM support patch series (2026-03-24).
 
+### Inner Boot0 adds a live BSS range inside SRAM-C
+
+The exact primary capture's embedded inner Boot0 is loaded at `0x20000`. Its startup stub at `0x22300` sets SP=`0x58000`, calls the zeroing helper at `0x22340`, and that helper clears `[0x2e1a8,0x2e810)` (0x668 bytes), from literals at `0x2235c/0x22360`. This BSS is wholly inside the H616-reference SRAM-C interval. It is a distinct inner-Boot0 stage object, not the later direct-SPL BSS `[0x30000,0x306c0)`; the two do not overlap. Its stack low-water is not bounded here, and the outer selector's runtime choice between inner Boot0 and SPL2 remains unknown.
+
+### H616 SRAM-C mux reference (not H700 qualification)
+
+The H616 Linux SRAM driver maps SRAM-C using the A64 SRAM-C descriptor: SYS_CFG base `0x03000000`, register offset `0x4`, bit 24, with register value 1 mapping to CPU and 0 mapping to DE2. The same driver separately describes H616 VE SRAM at SYS_CFG+`0x0`, bit 0, with value 1 mapping to CPU and 0 to VE. H616 User Manual §3.5 says SRAM-C use requires switching the SRAM clock to AHB1 and opening the relevant module bus gate. A T507/SUN50IW9P1 DTS reference exposes an `sram_ctrl` block at `0x03000000`, which is family-level corroboration of the control-block base only.
+
+This yields a concrete **H616 reference candidate** for the SRAM-C mux: `0x03000004[24]` (CPU=1 / DE2=0). It does not establish H700 register semantics, reset value, current bit value, gate/reset dependencies, or which stage configures it. The H700 Boot0 and matched BL31 static audits reviewed so far have not yet produced a source-proven read/write chain for this bit. Do not add an MMIO read/write to the diagnostic plan until the H700 register semantics and exact access path are established.
+
+References: [H616 User Manual v1.0 §3.5](https://linux-sunxi.org/images/1/1d/H616_User_Manual_V1.0.pdf#page=133); [Linux H616 SRAM patch 6/7](https://patchwork.armbian.eu/project/patchwork/patch/20260324164357.1607247-7-wens@kernel.org/); [Linux sunxi_sram.c](https://github.com/torvalds/linux/blob/master/drivers/soc/sunxi/sunxi_sram.c); [SUN50IW9P1 T507 DTS reference](https://github.com/qiaoweibiao/T507_Kernel/blob/main/arch/arm64/boot/dts/sunxi/sun50iw9p1.dtsi).
+
 ### Boot0 and BL31 are additional SRAM-C lifetime owners
 
 The exact RG34XX primary outer Boot0 capture has two stack anchors in the same H616-reference SRAM-C window:
