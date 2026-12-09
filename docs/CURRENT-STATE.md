@@ -550,3 +550,11 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - Critical separation: this is the deployed stock SPL2/native chain, not the Linkslot direct-SPL candidate. The candidate's A64 path has no equivalent clean/disable helper, and its A32 FEL RMR hook has no explicit cache clean. Do not transfer the stock SPL2 guarantee to the candidate.
 - Arm architecture documents RMR warm-reset semantics and SCTLR_EL3 M/C/I reset values, but cache-array state at reset is implementation-defined and may require an implementation-specific initialization sequence. Thus RMR + disabled M/C/I controls do not prove PoC visibility or absence of dirty/stale cache lines. See [SPL2 EL3 cache lifecycle audit](h700-p1-spl2-el3-cache-lifecycle-20261209.md).
 - Candidate PoC/dirty-line visibility, memory ownership, SPC/UART0 permission, DRAM/master attribution, secondary-core hold-off and IOMMU/DMA gates remain BLOCKED. Host-only; no hardware I/O or register writes.
+
+
+## 2026-12-09 P1: BL31 secure-memory descriptor downstream consumer
+
+- Full matched-BL31 disassembly identifies a direct consumer at PC `0x480063dc`: it builds a candidate interval from parsed base/size fields and scans 15 `(base,size)` secure-memory descriptors beginning at `0x4803cc38` (size qwords at `0x4803cc40 + n*0x10), ending before `0x4803cd30`.
+- The consumer checks interval overlap. The overlap branch `0x48006434` calls `0x4800aa30` to zero-fill a per-record buffer using the parsed size, then continues record-state handling. The exact meaning of that buffer and its later consumer are not identified.
+- This proves the +0xa8 secure-memory enumeration table is used by a downstream interval-overlap check in the matched BL31. It does not prove runtime parser invocation, final FDT/reserved-memory behavior, descriptor values, or hardware SMC DRAM/master attribution.
+- Details: [SPL2 EL3 cache lifecycle and SMC descriptor audit](h700-p1-spl2-el3-cache-lifecycle-20261209.md) and [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Host-only; no hardware I/O.
