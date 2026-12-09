@@ -546,12 +546,14 @@
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
-      "source": "CONFIG_SPL_STACK_R_ADDR=0x4fe00000 and CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000; spl_relocate_stack_gd disassembly at VMA 0x2462c sets malloc_base 0x4fd00000, subtracts 0x140 for new gd and copies sizeof(gd_t)=0x138. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
-      "lifetime_detail": "post-DRAM stack relocation global_data until direct handoff",
+      "source": "CONFIG_SPL_STACK_R_ADDR=0x4fe00000 and CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000; spl_relocate_stack_gd disassembly at VMA 0x2462c sets malloc_base 0x4fd00000, subtracts 0x140 for new gd and copies sizeof(gd_t)=0x138. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460; current production audit #170 / run 48211193150 ELF SHA-256 bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1: board_init_f calls baseos_early_mmc, which has no RET instruction; spl_relocate_stack_gd is outside the board_init_f direct-call/tail-branch graph",
+      "lifetime_detail": "standard U-Boot board_init_r fallback profile only; current direct-SPL board_init_f calls non-returning baseos_early_mmc, so spl_relocate_stack_gd and board_init_r are unreachable",
       "additional_readers": [
         "payload"
       ],
-      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects."
+      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects.",
+      "profile": "standard-spl-board-init-r",
+      "active_in_direct_spl": false
     },
     {
       "name": "spl-relocated-malloc-simple",
@@ -567,19 +569,21 @@
       "cacheability": "unknown",
       "permissions": "unknown",
       "approved": false,
-      "source": "CONFIG_SPL_STACK_R_ADDR=0x4fe00000 and CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000; spl_relocate_stack_gd at VMA 0x2462c sets malloc_base=0x4fd00000 and malloc_limit=0x100000; common/malloc_simple.c allocates upward from malloc_base. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
-      "lifetime_detail": "post-DRAM SPL simple malloc arena through direct handoff",
+      "source": "CONFIG_SPL_STACK_R_ADDR=0x4fe00000 and CONFIG_SPL_STACK_R_MALLOC_SIMPLE_LEN=0x100000; spl_relocate_stack_gd at VMA 0x2462c sets malloc_base=0x4fd00000 and malloc_limit=0x100000; common/malloc_simple.c allocates upward from malloc_base. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460; current production audit #170 / run 48211193150 ELF SHA-256 bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1: board_init_f calls baseos_early_mmc, which has no RET instruction; spl_relocate_stack_gd is outside the board_init_f direct-call/tail-branch graph",
+      "lifetime_detail": "standard U-Boot board_init_r fallback profile only; current direct-SPL never returns from baseos_early_mmc and does not establish the relocated simple-malloc arena",
       "additional_readers": [
         "payload"
       ],
-      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects."
+      "additional_reader_condition": "Conditional: only the second-stage --payload diagnostic/demo build links h700_service.c and exposes H700_CMD_MEM_READ; the --bl33 P4 shim does not. A valid command can issue raw 32-bit reads from this range; this is not a background read or writer, and MMIO reads may have hardware side effects.",
+      "profile": "standard-spl-board-init-r",
+      "active_in_direct_spl": false
     },
     {
       "name": "spl-relocated-stack-top",
       "kind": "anchor",
       "base": "0x4fcffec0",
       "confidence": "observed-source",
-      "source": "spl_relocate_stack_gd returns new_gd/start_addr_sp=0x4fcffec0; arch/arm/lib/crt0_64.S calls it and sets SP to the returned x0 before clearing BSS and entering board_init_r. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
+      "source": "spl_relocate_stack_gd returns new_gd/start_addr_sp=0x4fcffec0; arch/arm/lib/crt0_64.S calls it and sets SP to the returned x0 before clearing BSS and entering board_init_r. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460; current production audit #170 / run 48211193150 ELF SHA-256 bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1: board_init_f calls baseos_early_mmc, which has no RET instruction; spl_relocate_stack_gd is outside the board_init_f direct-call/tail-branch graph",
       "owner": "spl",
       "writer": "spl",
       "reader": "spl",
@@ -590,7 +594,9 @@
       "approved": false,
       "growth": "down",
       "extent": "unknown",
-      "lifetime_detail": "post-DRAM SPL stack; no fixed stack extent/guard is encoded by this config"
+      "lifetime_detail": "standard U-Boot board_init_r fallback profile only; crt0 stack relocation follows board_init_f return, which is prevented by non-returning baseos_early_mmc in current direct-SPL",
+      "profile": "standard-spl-board-init-r",
+      "active_in_direct_spl": false
     }
   ],
   "memory_layout_approved": false
