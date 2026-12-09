@@ -782,9 +782,9 @@ Selector details: if bit 16 of status word `0x070001f8` is set, outer Boot0 vali
 Earlier notes called `0x508d8` a stack slot because SPL2 initializes both `sp` and `x18` to `0x508c8`. This is inaccurate. On AArch64 U-Boot, `x18` is the global-data pointer (`gd`). In the pinned U-Boot v2026.10 `struct global_data` layout, `bd` is at +0x00, `new_gd` at +0x08, and `fdt_blob` at +0x10. Thus `x18=0x508c8` is the global-data base and `0x508d8` is `gd->fdt_blob`; the coincident `sp` value does not make it a stack local. SPL2 reads this field at `0x2559c/0x255b4` on the no-`fdt` fallback and no store to `[x18,#0x10]` appears in the captured SPL2 image. The fallback treats it as an FDT pointer, reads totalsize at +4, and copies that many bytes. Producer and pointer/length/destination validation remain unproven. This supersedes the earlier stack-slot interpretation and inner-Boot0 stack-distance comparison. Detailed report: [SPL2 gd->fdt_blob field identification](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/h700-p1-spl2-gd-fdt-blob-field-identification-20261209.md).
 
 
-## 2026-12-09 qualification: x18+0x10 field name depends on vendor global_data layout
+## 2026-12-09 field-layout qualification superseded
 
-Correction to the immediately preceding note: the binary proves that `x18+0x10` is consumed as an FDT-blob pointer in the no-`fdt` fallback and that the SPL2 image contains no store to that offset. It does not by itself prove the C field name is `gd->fdt_blob`. Upstream U-Boot v2026.10 places `fdt_blob` at +0x10, but upstream v2024.10 places `baudrate` there and `fdt_blob` later. The vendor SPL2 source revision and exact `global_data` layout are unknown. Until that is recovered, use “context FDT-pointer field at x18+0x10”; the earlier “stack slot” label remains incorrect, but the exact field-name claim is conditional.
+The following v2024.10 layout caveat is obsolete for the captured SPL2: the payload identifies itself as U-Boot SPL 2026.10, and the matching v2026.10 AArch64 layout confirms `x18+0x10 == gd->fdt_blob`. See the version/layout confirmation section below.
 
 
 ## 2026-12-09 SPL2 FDT-pointer provenance: copied, not cleared
