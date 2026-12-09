@@ -128,3 +128,10 @@ Therefore **sector-to-command-argument propagation is CONFIRMED**. The runtime v
 ### Address-scaling field producer
 
 A further pass over SD-card initialization resolves the field's producer. The SPL2 path issues CMD8 and ACMD41 (`0x29`), stores the OCR response at device-object `+0x4c`, extracts OCR bit 30 at `0x28cd0` / `0x29158`, and stores it at `+0x2c`. This is SD OCR CCS: CCS=1 selects block addressing (command argument is the sector number); CCS=0 selects byte addressing (command argument is sector × block size). The Linux inventory identifies the card as SDHC, consistent with CCS=1, but the historical SPL2 OCR response was not captured. The SD protocol path plus the RG34XX no-eMMC/TF-boot board baseline makes TF1 the likely medium for controller 0; exact board pin/connector mapping remains unproven. Do not promote likely TF1 mapping or the inventory's SDHC state into a captured SPL2 runtime read.
+
+
+## 9. Cross-report media contradiction
+
+The companion [SPL2 source-sector vs primary Boot0 placement report](h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md) now ties the candidate source to the archived whole-card capture. The inventory collector reads primary Boot0 from LBA 16 for 256 sectors, so candidate sector 80 is byte offset `0x8000` inside that image. The primary Boot0 bytes from that offset to EOF contain neither FDT magic nor U-Boot legacy image magic. The only captured SPL2 host-init call passes controller index 0; it creates the MMC object's embedded block descriptor for controller base `0x04020000`, with no partition descriptor construction or GPT start addition observed in this path.
+
+Under the same whole-card namespace, successful FIT/raw-U-Boot loading from sector 80 is contradicted. This does not prove the historical outer selector branch: a prior SPL2 attempt followed by WDT reset and inner-Boot0 recovery is plausible given the GP14/GP15 attempt-pair handshake, but remains unobserved. Keep historical SPL2 branch outcome UNKNOWN.
