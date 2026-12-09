@@ -583,3 +583,5 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 - [`h700-p1-spl2-read-callback-chain-correction-20261209.md`](h700-p1-spl2-read-callback-chain-correction-20261209.md) — corrects the earlier field-offset interpretation and closes the immediate read callback: `spl_load_info.read=0x25948`, which calls the block descriptor's `block_read=0x28470`. The selected device/interface and exact successful copy extent remain unresolved.
 
 - [`h700-p1-spl2-gd-fdt-blob-version-layout-confirmation-20261209.md`](h700-p1-spl2-gd-fdt-blob-version-layout-confirmation-20261209.md) — extracts the SPL2's own `U-Boot SPL 2026.10` build string and confirms upstream v2026.10 AArch64 `gd=x18`, with `gd->fdt_blob` at +0x10. Producer/value remain unresolved; no direct SPL2 store was found.
+
+- [`h700-p1-spl2-early-gd-initialization-audit-20261209.md`](h700-p1-spl2-early-gd-initialization-audit-20261209.md) — traces the SPL2 startup/early board-init path against the confirmed v2026.10 `gd` layout. No direct +0x10 store or identifiable `fdtdec_setup()` call was found; old `gd->fdt_blob` is copied unchanged during relocation. Pre-SPL2 value remains unknown.
