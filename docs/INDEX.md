@@ -222,3 +222,8 @@ payload_execution_authorized = false   (全局门)
 
 
 **P1 BL31 SYS_CFG callgraph (2026-12-09):** 三组 selector 写入的直接调用链已进一步追踪。第二组 set 可闭合到已注册的 `arm_svc` runtime handler，SMC FID `0x8000ff14` → `0x48002438` → `0x48001b74`，属于运行时 SMC 路径。第一组 set 和 clear 分别来自 `0x48002878` / `0x480026c4`，两者出现在同一函数指针块，但其 consumer 未闭合；附近 reset 字符串不足以证明它们就是 reset/PSCI callback。冷启动是否调用仍未证实，direct-SPL selector state 保持 unknown。详见 [BL31 SYS_CFG selector callgraph](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md)。P1 仍 BLOCKED。
+
+
+## 2026-12-09 BL33-side SMC FID 0x8000ff14 caller trace
+
+The matched stock U-Boot BL33 contains a real SMC stub for FID `0x8000ff14`: Thumb stub `0x4a03a820` loads the FID and tail-branches through a veneer to A32 `SMC #0` at `0x4a000b5c`. A function `0x4a00f1bc` calls that stub through `0x4a006c48 -> 0x4a006c3c`; its function pointer is an entry in a 33-function pointer array at `0x4a09e5e4`. Wrapper `0x4a00f2fc` passes that array to generic initcall runner `0x4a064064`, whose error string identifies it as an initcall sequence. However, the wrapper's top-level caller `0x4a000f8c` has no closed normal cold-boot entry path in this pass. Therefore BL33 may invoke the SMC from an initcall sequence, but actual cold-boot invocation/completion remains unproven. Do not classify the BL31 FID `0x8000ff14` route as necessarily post-boot-only, and do not claim it runs during cold boot. Full report: [BL33 SMC FID 0x8000ff14 initcall trace](../reports/h700-p1-bl33-smc-ff14-initcall-trace-20261209.md).
