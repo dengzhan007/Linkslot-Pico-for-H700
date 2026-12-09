@@ -28,6 +28,9 @@ PROFILE_EXPECTATIONS = {
     "monitor-slot": ("vendor-handoff", False),
     "dtbo-slot": ("vendor-handoff", False),
     "dtb-slot": ("vendor-handoff", False),
+    "spl-relocated-gd": ("standard-spl-board-init-r", False),
+    "spl-relocated-malloc-simple": ("standard-spl-board-init-r", False),
+    "spl-relocated-stack-top": ("standard-spl-board-init-r", False),
 }
 REQUIRED += ("writer", "reader", "executor")
 
