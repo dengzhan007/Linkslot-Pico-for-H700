@@ -531,7 +531,7 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 
 - 原始 matched-BL31 callback disassembly 已复核：SID bit 0=1 使用 indexed SMC `+0xa0/+0xa4`；SID bit 0=0 使用绝对地址窗口 `0x03007100–0x030071ff`，即 SMC base `0x03007000 + 0x100`。此前专题报告中的 “SMC +0x7100” 是偏移写法错误，已更正为绝对地址 / `+0x100`。
 - bit-0-clear 的 slot-3 save loop 以 `0x10` stride 读取每组四个 32-bit words，覆盖 256-byte window 并保存到 buffer；slot-5 restore path 将保存表中的选定值写回同一窗口。两种 SID 分支均用于 PSCI suspend/resume 状态保存/恢复，但不能证明两套寄存器语义或效果完全等价。
-- `+0xa8` 独立序列仍未分类；H700 SMC register definitions、实际 SID branch、目标机 suspend invocation 均未证实。该静态结果不建立 cold-boot DRAM/master attribution，不改变任何 P1 gate。Host-only，无硬件 I/O。
+- `+0xa8` 独立序列已由完整匹配 BL31 二进制细化：位于 helper `0x480072e8`，该 helper 构建 `0x4803cc38` secure-memory range descriptor 表并打印 `NOTICE: sec mem ...`；SID bit0=1 分支通过 +0xa8/+0xa0/+0xa4 查询额外范围。它是 secure-memory descriptor enumeration，不是已证实的 SMC DRAM/master attribution 写入。dispatcher `0x480060a8` 和 parser/event callers `0x48006924/0x48006990` 已映射，但完整 callback 注册、primary-entry reachability、目标运行时分支和 descriptor consumer 仍未知。Host-only，无硬件 I/O。
 
 
 ## 2026-12-09 refinement: EL1 cache/MMU state at first P4 UART access
@@ -540,3 +540,13 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - Production `baseos_vendor_handoff()` follows the same pre-checkpoint31 path, then reads/verifies/copies the TOC item. Full production ELF has no writes to `SCTLR_EL1/TCR_EL1/TTBR0_EL1/TTBR1_EL1/MAIR_EL1`; the direct ERET stub writes only `VBAR_EL1/SCR_EL3/SPSR_EL3/ELR_EL3`. The P4 shim's first UART accesses precede its own SCTLR.M/C clear.
 - Thus the v2 observed `SCTLR_EL1=0x00c50838` (M/C/I=0) and `TCR_EL1=0` are now a **high-confidence inferred inherited state** at ERET / first P4 UART, not a direct sample at those exact instructions. TTBR/MAIR remain inactive while M=0. This supersedes the earlier blanket statement that these values must not be transferred to the direct-SPL path; the transfer is now supported by matching pinned build inputs and the no-write interval.
 - This does not establish `SCTLR_EL3`, PoC/dirty-line state, cache-maintenance correctness, DRAM ownership, or Non-secure UART0 permission. P1 remains blocked; no hardware operation or register write was performed. Details: [EL3→AArch32 cache/MMU contract audit](h700-p1-el3-a32-cache-contract-20261208.md).
+
+
+## 2026-12-09 P1: captured stock SPL2 EL3 cache lifecycle
+
+- Re-downloaded exact Boot0 read-only source capture artifact `15578122281` from run `46827522608`: outer 128 KiB SHA `bf886995...`; inner Boot0 SHA `b6edbf39...`; embedded 48 KiB SPL2 at VMA `0x20000` SHA `cdfc6d480a257c5ccc3f5826c4e6cbcf499163c57119390e8bebeba6964a8570`.
+- SPL2's statically decoded vendor-BL31 handoff path calls `0x24834` to build EL3 page tables and enable SCTLR_EL3 M/C/I (OR `0x1005`), then calls `0x24918` before programming RVBAR/RMR. The teardown helper runs set/way `DC CISW` clean+invalidate over data/unified cache levels, clears SCTLR_EL3 M/C/I, then TLBI ALLE3 / IC IALLU / DSB / ISB before `RMR_EL3=3`.
+- This proves a **static stock SPL2 cache clean/disable sequence** before its vendor-BL31 warm-reset handoff; it does not prove the outer selector chose this path on the recorded boot or that the code executed on silicon.
+- Critical separation: this is the deployed stock SPL2/native chain, not the Linkslot direct-SPL candidate. The candidate's A64 path has no equivalent clean/disable helper, and its A32 FEL RMR hook has no explicit cache clean. Do not transfer the stock SPL2 guarantee to the candidate.
+- Arm architecture documents RMR warm-reset semantics and SCTLR_EL3 M/C/I reset values, but cache-array state at reset is implementation-defined and may require an implementation-specific initialization sequence. Thus RMR + disabled M/C/I controls do not prove PoC visibility or absence of dirty/stale cache lines. See [SPL2 EL3 cache lifecycle audit](h700-p1-spl2-el3-cache-lifecycle-20261209.md).
+- Candidate PoC/dirty-line visibility, memory ownership, SPC/UART0 permission, DRAM/master attribution, secondary-core hold-off and IOMMU/DMA gates remain BLOCKED. Host-only; no hardware I/O or register writes.
