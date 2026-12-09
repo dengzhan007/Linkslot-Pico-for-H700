@@ -65,7 +65,40 @@ The EL3 stub then writes VBAR_EL1, SCR_EL3=0x31, SPSR_EL3=0x1d3, ELR_EL3, barrie
 
 This creates a narrow but real timing contract: after the pre-ERET kick, the shim must reach the payload service loop before the 16-second watchdog deadline. The current source/host stack audits do not prove a worst-case upper bound for SD/FAT mount, file read, CRC, and jump below 16 seconds. Do not infer a reset occurred; no runtime watchdog capture is present.
 
-## 6. P1 disposition
+## 6. Host-only timing-bound audit (2026-12-10)
+
+**Verdict: no defensible end-to-end upper bound below 16 s can be derived from the current source.** Several wait paths are not globally deadline-bounded, and the existing load meter starts too late to represent shim-entry-to-payload time.
+
+### 6.1 Unbounded waits before the loader
+
+- `platform/h700/boot/shim/h700_shim_start.S` polls UART0 TX-ready at `0x0500007c` in an unconditional branch loop before setting SP, clearing SCTLR.M/C, or entering C. No timeout or WDT reload exists in this entry loop. A UART that never reports ready can therefore consume the watchdog window without reaching SD initialization.
+- The later `h700_shim_early_putc` path is also used for entry markers and has no watchdog feed. UART output is part of handoff latency, not just passive diagnostics.
+
+### 6.2 CNTPCT timeout dependency
+
+- `sd_time_init()` samples CNTPCT, spins 200,000 NOPs, and selects mode 1 if the counter changed; otherwise it selects the software-microsecond fallback.
+- In mode 1, `sd_delay_us()` waits in `while ((sd_cntpct() - start) < ticks)`. The mode is not revalidated. If CNTPCT advances during the probe but later stalls, this delay loop never exits. MMC command/reset/clock timeout loops also rely on the same `time_ms()` source and cannot recover from a frozen counter.
+- The software fallback is a fixed NOP loop (`microseconds * 12 + 12`), not a calibrated wall-clock guarantee. It cannot provide a formal 16-second bound without a qualified minimum CPU rate and compiler/build-specific timing proof.
+
+### 6.3 Per-operation timeouts are not a boot deadline
+
+- SD identify uses 100 ms controller-reset, 500 ms command, 3,000 ms OCR and 2,000 ms card-busy timeout parameters; clock-update calls use 100 ms. OCR timeout is checked after a CMD55/ACMD41 pair, each command having its own 500 ms timeout, so the 3,000 ms OCR value is not a strict total wall-clock cap.
+- The PIO reader uses 500 ms FIFO, 500 ms command, 2,000 ms data and 500 ms recovery timeout values. The default `SHIM_FAT_MULTIBLOCK_SECTORS=1` means one CMD17 transfer per sector. These are local operation limits, not a single deadline covering all sector reads, FAT traversal, CRC and jump.
+- The FAT directory walker caps cluster-chain hops against `total_clusters`, GPT entry arrays are capped at 128 entries, and the payload loader bounds the destination to the 2 MiB window and reads in 64 KiB chunks. Those finite structural limits do not establish a time bound because each underlying block read has only local timeout handling and the time source itself is not fail-safe.
+
+### 6.4 Existing load meter omits material work
+
+`shim_counted_read_at()` starts `g_meter` only on the loader's first `read_at`. Before that point, `h700_shim_platform_open()` has already performed SD identification, clock setup, block-device setup, FAT mount, a diagnostic `fat_open()`, then `h700_shim_fat_source_open()` (which opens the file again), an independent FAT-entry sector read, and an additional 64-byte header read. The loader subsequently reads the header again and performs header/payload CRC. Consequently `SHIM_LOAD_COUNTS` measures only the loader read/CRC interval; it excludes shim entry/UART, SD identify, mount, both file-open paths and pre-loader probes.
+
+### 6.5 Required evidence to close the timing contract
+
+A valid closure needs one of:
+1. a source-level global deadline propagated through UART, SD identify, clock update, FAT mount/open, every block read, CRC and jump, with a monotonic timer whose failure mode is bounded; or
+2. a measured current-image end-to-end timing capture with timer monotonicity and watchdog margin established under worst-case supported card/read conditions, plus an explicit product payload-size ceiling.
+
+The current source has neither. The 3,912-byte demo artifact and loader-only meter are not substitutes for a complete-path worst-case measurement. Do not claim the path fits 16 s, do not infer a watchdog reset, and do not add reload writes as a workaround without separate review and authorization.
+
+## 7. P1 disposition
 
 - This finding classifies the existing MMIO write; it does not add or execute any register write.
 - Existing P0 v1/v2/v3 silicon reports establish a ~16.8 s timeout window and prove that the keyed 0x14af strobe extends the watchdog window on RG34XX. They do not measure the current direct-SPL pre-ERET duration or the current P4 shim-to-payload duration.
