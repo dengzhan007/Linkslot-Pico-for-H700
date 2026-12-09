@@ -525,3 +525,10 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - Further source cross-check identifies SID word `0x030060a0` bit 0 as strongly correlated with Allwinner `SID_SECURE_MODE` / secure-boot status (FEL/vendor Boot0 references; a 2026 Linux mailing-list report identifies the same word on A733; TF-A's current platform docs list H700 under `sun50i_h616`). H616 manual itself does not document this SID field, so retain this as strong family-level correlation rather than a H700 raw-register proof.
 - In matched BL31 suspend/resume callbacks, bit 0 selects between indexed SMC `+0xa0/+0xa4` and an alternate SMC window beginning at absolute `0x03007100` (`SMC +0x100`). The earlier `SUNXI_SECURE_ATTR=0` is consistent with bit clear, but its exact ioctl source is not in the current artifact; it is not a verified raw SID read.
 - Do not conflate SID secure-mode bit with the separate SPC fuse condition mentioned by TF-A's SPC erratum warning. SPC erratum applicability remains unresolved. No device read was done. P1 gates remain BLOCKED.
+
+
+## 2026-12-09 SMC alternate-window offset/layout correction
+
+- 原始 matched-BL31 callback disassembly 已复核：SID bit 0=1 使用 indexed SMC `+0xa0/+0xa4`；SID bit 0=0 使用绝对地址窗口 `0x03007100–0x030071ff`，即 SMC base `0x03007000 + 0x100`。此前专题报告中的 “SMC +0x7100” 是偏移写法错误，已更正为绝对地址 / `+0x100`。
+- bit-0-clear 的 slot-3 save loop 以 `0x10` stride 读取每组四个 32-bit words，覆盖 256-byte window 并保存到 buffer；slot-5 restore path 将保存表中的选定值写回同一窗口。两种 SID 分支均用于 PSCI suspend/resume 状态保存/恢复，但不能证明两套寄存器语义或效果完全等价。
+- `+0xa8` 独立序列仍未分类；H700 SMC register definitions、实际 SID branch、目标机 suspend invocation 均未证实。该静态结果不建立 cold-boot DRAM/master attribution，不改变任何 P1 gate。Host-only，无硬件 I/O。
