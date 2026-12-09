@@ -249,7 +249,7 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 
 ### 2. Stage map v7 / checker 的实际含义
 
-- 当前 map 有 22 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；22 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。
+- 当前 map 有 23 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；23 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。
 - TOC package 与 BL33 slot 显式标记 active_in_direct_spl；second-stage 由 payload_window 指向 second-stage，并通过 second-stage / second-stage-runtime 的不同 phase 与 reuse_group 表达 loader-write→payload-execution。不能把这两个 phase 当作并发写者，也不能把 phase 分离当作物理释放证明。
 - checker 的 ACTORS 仅覆盖 BROM/Boot0/SPL/BL33-loader/payload/BL31 等已建模软件 actor；不建模 CPU1–CPU3、secure-world 并行访问、DMA/display/VE、IOMMU stream/master。故 checker 的“无错误”只验证 schema、范围几何与已声明 phase reuse；由于 unknown 字段，预期 verdict 仍为 incomplete，不能解释为硬件 owner 已闭合。
 - payload target 仍是 4 MiB，而当前 window 只有 2 MiB，payload_target_status 仍 blocked。
@@ -278,7 +278,7 @@ DMA                         = disabled
 ### 第 5 部分验收
 
 - [x] 汇总前四部分已证明事实与剩余 unknown，不把阶段切换当作内存释放。
-- [x] 核对 stage-map v7 的 22 个 stage、unknown 字段与 2 MiB / 4 MiB mismatch。
+- [x] 核对 stage-map v7 的 23 个 stage、unknown 字段与 2 MiB / 4 MiB mismatch。
 - [x] 明确 checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU 与其他 bus master。
 - [x] 评估现有 pre-BL33 snapshot 的观测边界。
 - [x] 作出 gate 决议：P1 保持 blocked，不刷写、不启动、不执行 payload。
