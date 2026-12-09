@@ -179,10 +179,12 @@ Further source cross-check narrows the SID branch condition:
 
 ### 4.6 Secure-memory descriptor table consumer traced
 
-A further full-image disassembly pass found a direct consumer of the table built by helper `0x480072e8`:
+A further full-image disassembly pass found a direct consumer of the table built by helper `0x480072e8`, and traced the callback registration to the runtime SMC dispatcher:
 
 - At `0x480063dc`, BL31 forms a candidate interval from a parsed base/size pair: base `0x40000000 + input_base`, inclusive end `base + size - 1`.
 - It scans 15 `(base,size)` descriptors beginning at `0x4803cc38`: base qwords at `0x4803cc38 + n*0x10`, size qwords at `0x4803cc40 + n*0x10`, with the size scan ending before `0x4803cd30`.
+- Callback ownership is now traced: parser callback table base `0x4801a258` is registered by `0x4800461c` into global `0x4803cbf8`; its entry at `0x4801a280` points to parser callback `0x480065d4`, which reaches dispatcher `0x480060a8` and secure-memory helper `0x480072e8`.
+- The registration path is reached from SMC dispatcher `0x480035d0`: both function-ID encodings `0x80000095` (SMC32 fast) and `0xC0000095` (SMC64 fast) route through `0x48003c54` to `0x480024e0`, which registers the callback table. This places the parser/helper in a runtime SMC service subsystem, not the primary cold-boot security setup. The actual client call and subsequent parser event execution on RG34XX remain unobserved.
 - It performs interval-overlap comparisons against each descriptor. On the overlap branch at `0x48006434`, it calls `0x4800aa30` to zero-fill a per-record buffer using the parsed size, then continues record-state handling. The exact higher-level meaning of that buffer and the later consumer are not yet identified.
 
 This confirms the SMC-derived secure-memory descriptor table is consumed by a later interval-overlap check in the matched BL31. It still does not establish live descriptor values, parser callback invocation on RG34XX, final FDT/reservation semantics, or a hardware SMC DRAM/master attribution write. Do not equate a software overlap table with live hardware permission state.
