@@ -67,7 +67,7 @@ The #170 ELF traversal and linked callback objects resolve the active early-prof
 
 The stdio-device `fputs`/`fflush` callbacks and `putc`'s stdio mux are gated by `GD_FLG_DEVINIT`, which is clear before direct ERET. The no-default-serial fallback has a static recursion cycle, but the linked default-console function returns non-NULL `eserial1_device`, so that failure path is not taken in this build.
 
-A `board_init_f` traversal following direct `BL` calls and unconditional function-tail `B` branches reaches 141 function symbols and identifies 26 indirect `BLR/BR` sites. All six production `.su` records marked `dynamic` (`_do_help`, `fs_devread`, `fs_devwrite`, `fdtdec_add_aliases_for_id`, `himport_r`, `print_buffer`) are outside this reachable set. This is a static current-profile result; alternate stdio/MMC configurations and arbitrary corrupted callback state are not covered.
+A syntactic `board_init_f` traversal following direct `BL` calls and unconditional function-tail `B` branches includes 141 function symbols and identifies 26 indirect `BLR/BR` sites. This is an over-approximation: it includes the `board_init_f` continuation after `baseos_early_mmc`, even though that callee has no `RET` and never returns. A path-sensitive pass removes that dead continuation; `spl_relocate_stack_gd` and `board_init_r` remain unreachable. All six production `.su` records marked `dynamic` (`_do_help`, `fs_devread`, `fs_devwrite`, `fdtdec_add_aliases_for_id`, `himport_r`, `print_buffer`) are outside this reachable set. This is a static current-profile result; alternate stdio/MMC configurations and arbitrary corrupted callback state are not covered.
 ## 2026-12-09 production console / cyclic / DRAM / panic path closure
 
 Re-opened the exact production artifact from direct-SPL audit #170 (run `48211193150`, artifact #16241950109). Artifact identity matches the production baseline: raw SPL 49,152 B, SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`; production ELF SHA-256 `bf36cf9e4b1ee06a71ef48666ce861062358d2b87fcf3a7b8774c164d64436d1`; map SHA-256 `c025fcf566a06b7df8d9f9f620764722e2c875497a9d26e204fb767c3b42c54f`.
@@ -173,6 +173,17 @@ The conditional vendor-handoff `sunxi_board_init` path also performs AXP PMIC ac
 The invalid `twsi_get_base` bus-ID printf branch would add a separate error path, but the linked adapter supplies bus ID 2 and this branch is excluded for the active board profile. TWI wait/reinit/stop delay paths are all bounded through `udelay → schedule`; none exceed the 704 B normal PMIC path.
 
 **Current-profile result:** active early serial, MMC, cyclic, block-device, I2C and PMIC indirect edges are resolved. This does not claim alternate stdio configurations, MMC/eMMC profiles or arbitrary corrupted callback state are covered. The direct-call graph and callback resolution are static evidence, not silicon high-water.
+
+### Non-returning early hook: relocated SPL stack is inactive in this profile
+
+The exact production #170 disassembly changes the interpretation of the standard SPL post-DRAM relocation objects:
+
+- `board_init_f` at `0x20460` unconditionally calls `baseos_early_mmc` at `0x23488`.
+- The exact `baseos_early_mmc` function contains no `RET` instruction. Its control-flow exits are WFI loops, or a conditional call to `baseos_vendor_handoff` followed by WFI.
+- Therefore the continuation in `board_init_f` after `baseos_early_mmc` is not reached in this candidate. The call graph's unconditional tail-`B` over-approximation had included that dead continuation.
+- `spl_relocate_stack_gd` is present in the ELF, but no direct call or active indirect target from this early control flow reaches it. `board_init_r` and the `crt0_64.S` relocation sequence after `board_init_f` returns are not reached.
+
+Consequently, `spl-relocated-gd`, `spl-relocated-malloc-simple` and `spl-relocated-stack-top` describe the standard U-Boot `board_init_r` fallback profile only. They are now marked `profile=standard-spl-board-init-r`, `active_in_direct_spl=false` in the stage map, with checker expectations and mutation coverage. The current direct-SPL candidate uses the SRAM early GD/malloc/stack; it does not establish the 1 MiB relocated simple-malloc arena. These inactive ranges remain in the map for alternate-profile geometry and are not thereby approved for reuse.
 
 ### Early-stack address geometry for the current known maximum
 
