@@ -592,3 +592,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — SPL2 FIT source-offset attribution
 
 - [`h700-p1-spl2-fit-source-offset-attribution-20261209.md`](h700-p1-spl2-fit-source-offset-attribution-20261209.md) — traces the SPL2 FIT source-offset input from the eGON header and MMC EXT_CSD `PARTITION_CONFIG` field. The captured header yields a 64-sector base; a zero/no-EXT_CSD boot-partition-enable state adds 16 sectors, making sector 80 the most likely input for the inventory's SDHC medium (sector 64 remains possible for another MMC state). The `spl_load_info` adapter converts byte offsets to block units and passes them to `0x28470`, but the saved start-sector value is not visibly forwarded by its later dispatch; absolute-LBA/namespace semantics therefore remain unresolved. Under a same-user-area/no-extra-offset interpretation, sector 80 overlaps captured Boot0 bytes, which contain no FIT. Runtime SPL2 selection is also unproven.
+
+
+### 2026-12-09 — outer Boot0 inner/SPL2 selection path
+
+- [`h700-p1-outer-boot0-spl2-selection-path-20261209.md`](h700-p1-outer-boot0-spl2-selection-path-20261209.md) — traces the AArch32 outer Boot0 selector at `0x204e0`. Both the inner Boot0 component (`0x21000`, 64 KiB) and SPL2 (`0x31000`, 48 KiB) pass their embedded FNV-1a checks against the captured bytes. The selector has an explicit SPL2 branch gated by hardware-visible status/handshake predicates; failure/default paths retain inner Boot0. The trampoline at `0x50000` copies the selected component to `0x20000` and jumps there. Runtime predicate values and actual branch outcome remain unknown.
