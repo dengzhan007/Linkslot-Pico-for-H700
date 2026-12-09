@@ -188,3 +188,8 @@ A further full-image disassembly pass found a direct consumer of the table built
 - It performs interval-overlap comparisons against each descriptor. On the overlap branch at `0x48006434`, it calls `0x4800aa30` to zero-fill a per-record buffer using the parsed size, then continues record-state handling. The exact higher-level meaning of that buffer and the later consumer are not yet identified.
 
 This confirms the SMC-derived secure-memory descriptor table is consumed by a later interval-overlap check in the matched BL31. It still does not establish live descriptor values, parser callback invocation on RG34XX, final FDT/reservation semantics, or a hardware SMC DRAM/master attribution write. Do not equate a software overlap table with live hardware permission state.
+
+
+## 2026-12-09 shared ARM SMC dispatcher cross-reference
+
+A separate callgraph trace found that the same registered `arm_svc` handler at `0x480035d0` also dispatches vendor SMC FID `0x8000ff14` to `0x48002438 -> 0x48001b74`, which sets SYS_CFG selector words `0x03000000=1` and `0x03000004=0x01000000`. This is a distinct runtime SMC path from the secure-memory descriptor parser route for FID `0x80000095/0xC0000095`; do not conflate their arguments, semantics, or hardware effects. Neither handler's client invocation on RG34XX was observed. Full selector callgraph: [BL31 SYS_CFG selector trace](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md).
