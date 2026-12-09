@@ -94,3 +94,10 @@ The remaining static question is whether the boot-device object and block descri
 ## 5. Safety disposition
 
 No stage-map range changes. No device reads, writes, MMIO, DMA, SRAM paint/canary, memory expansion, boot configuration changes, firmware modification, or payload execution. This report does not prove runtime FIT reachability and does not open any hardware authorization gate.
+
+
+## 6. Callback registration and runtime selection boundary
+
+The generic loader loop at `0x24fd4` walks 24-byte loader records and invokes the function pointer at record offset `+0x10` when the candidate boot-device code matches record offset `+0x08`. The records at `0x2b710`, `0x2b728`, and `0x2b740` each point to `0x25c40`, with device codes 1, 2, and 3 respectively. This confirms that `0x25c40` is a registered MMC loader callback for those boot-device classes; it does not prove that the current device's runtime candidate list selects one of them. The candidate list at `0x2a7b0` is initialized with `0xdeadbeef` sentinels and populated/consumed through runtime setup, so the selected device code remains runtime-dependent.
+
+This is consistent with the key distinction: **callback presence and a statically derived source offset do not prove that the callback ran on the stock boot that produced the captured Linux system**. The outer Boot0 selector's actual choice between inner Boot0 and the SPL2 trampoline remains unobserved. Therefore the LBA 80 / no-FIT contradiction is evidence against the assumed active path, not proof that stock boot uses this SPL2 FIT callback.
