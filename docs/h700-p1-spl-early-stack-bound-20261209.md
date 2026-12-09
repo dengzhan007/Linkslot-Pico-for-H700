@@ -141,6 +141,15 @@ The conditional vendor-handoff route is now composed through its terminal handof
 
 The separate preloader banner uses `puts → serial_puts → _serial_puts → _serial_putc`; it runs before MMC initialization registers the cyclic callback. Its LF therefore does not add the later MMC cyclic callback stack. Post-registration early logging paths in this ELF use the already-bounded `printf/_vprintf` route.
 
+### Early-stack address geometry for the current known maximum
+
+The early SP anchor is `0x508c0`. The largest currently quantified path is 1,024 B, so its static lowest SP is `0x504c0` (assuming the audited `board_init_f` entry SP). At that point:
+
+- distance above the already-consumed Boot0 trampoline end `0x50044`: `0x47c` = 1,148 B;
+- distance above the end of the next currently mapped live SPL BSS `0x306c0`: `0x1fe00` = 130,560 B.
+
+The 960 B conditional checkpoint path reaches `0x50500`; the direct-ERET live SP is `0x507f0` after earlier deep frames have unwound. These are geometry checks for quantified paths only. The trampoline is sequentially consumed, and the BSS distance is not a configured stack limit. No fixed early stack extent, guard, or runtime paint/high-water is present in the evidence.
+
 ## Diagnostic .su evidence is not interchangeable with production
 
 The paired snapshot-halt diagnostic artifact #16237694260 (same run #168) contains 114 `.su` files / 1,048 function records. It reports `baseos_vendor_handoff=32 B`. However, the diagnostic ELF itself has a 32 B prologue, while the paired production ELF #168 has a 112 B prologue for the same symbol. The snapshot-halt source variant changes the handoff function's control-flow/body and therefore changes its frame.
