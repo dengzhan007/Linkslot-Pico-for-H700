@@ -47,6 +47,20 @@ This is a statically reachable failure/recovery path, not a measured device high
 
 The MMC-v4 `mmc_startup_v4` frame is 624 B, but its own entry checks `IS_SD(mmc)` and returns before allocating that frame for an SD card. The 608 B `mmc_read_and_compare_ext_csd` frame is likewise part of the MMC EXT_CSD path, not the SD initialization path. These large `.su` values must not be blindly summed into the SD path; conversely, they remain relevant if the selected device is ever changed to eMMC/MMC.
 
+### Indirect-edge resolution status
+
+| Indirect dispatch | Exact ELF / pinned source target | Status |
+|---|---|---|
+| `mmc_send_cmd` tail branch through `mmc_ops.send_cmd` | `sunxi_mmc_send_cmd_legacy` from `sunxi_mmc_ops` | Resolved; included in 1,024 B path |
+| `mmc_set_ios` tail branch through `mmc_ops.set_ios` | `sunxi_mmc_set_ios_legacy` | Resolved; separate clock-update path |
+| `mmc_get_op_cond` `ops->init` | `sunxi_mmc_core_init` | Resolved; its `udelay` reaches `schedule` |
+| `mmc_get_op_cond` `ops->getcd` | NULL in `sunxi_mmc_ops`; `board_mmc_getcd` returns -1 | Resolved to constant-present fallback |
+| `baseos_checkpoint` block write/read pointers | `mmc_bwrite` / `mmc_bread`, installed by `mmc_create` | Resolved; their stack frames are 176 B / 144 B |
+| `schedule` cyclic-list callback | `mmc_cyclic_cd_poll` registered by `mmc_init`; then `mmc_getcd` | Resolved for current early path; callback's simple presence check is bounded, but timing/interrupt interactions remain outside this proof |
+| `_vprintf` output callback | early SPL console / serial output chain | Partially resolved by the paired diagnostic console audit; production newline-triggered `schedule` nesting and all mux configurations still need a unified bound |
+| `__mmc_switch` command callback | MMC-only EXT_CSD branch | Not part of the SD-card path; retain as a separate profile if the boot device changes to eMMC/MMC |
+
+The production `.su` inventory contains six functions marked `dynamic`, but none is in the direct-BL reachable set rooted at `board_init_f` (116 functions traversed). This is a useful exclusion result, not a proof against an unresolved indirect edge reaching one of them.
 ## Other early path and unresolved call edges
 
 The direct ELF also contains the vendor handoff / DRAM-init path. Its major static frames include `baseos_vendor_handoff` 112 B, `sunxi_board_init` 32 B, `sunxi_dram_init` 112 B, `mctl_auto_detect_dram_size` 112 B and `mctl_core_init` 96 B. `udelay` enters `schedule`, which contains an indirect cyclic-callback invocation; the MMC card-detect callback is registered after successful MMC init. The callback currently resolves to `mmc_cyclic_cd_poll` and then `mmc_getcd`, but callback timing/error branches and all console-output callback edges have not yet been exhaustively incorporated into a whole-program bound.
