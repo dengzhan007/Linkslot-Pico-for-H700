@@ -66,3 +66,8 @@ A plausible sequence is: clean-cold selector commits the pair and starts SPL2; S
 ## 7. Safety disposition
 
 Host-only analysis of archived disassemblies and inventory text, plus public reference source/docs. No device access, MMIO, register write, DMA, SRAM-C paint/canary, firmware modification, image write, or payload execution. No hardware gate is opened.
+
+
+## Public vendor-source availability check
+
+The current KNULLI RG34XX developer documentation states that Anbernic has not published the RG34XX stock kernel or U-Boot source and that KNULLI ships those components as binaries extracted from stock firmware: https://knulli.org/devices/anbernic/rg34xx/ (see “Extracting the kernel and bootloader”). This is consistent with the absence of an exact source tree matching the captured Linux 4.9.170 build ID. It does not prove that no third-party mirror exists, but it means an official vendor-source search cannot currently close the GP14/GP15 kernel-clear question. The captured binary and live-DTB evidence remain the authoritative available inputs unless a matching source tree is supplied or independently located.
