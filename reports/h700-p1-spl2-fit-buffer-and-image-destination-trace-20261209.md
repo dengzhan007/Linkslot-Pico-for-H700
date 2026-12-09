@@ -43,7 +43,7 @@ The component path writes image-info fields including:
 
 - `+0x10`: load address used by the component loader.
 - `+0x18`: entry point derived from image metadata.
-- `+0x20`: image pointer/working image address recorded by the loader path.
+- `+0x20`: `fdt_addr` in the pinned U-Boot `spl_image_info` layout when FIT loading is enabled; this field is written by the SPL2 FIT/OS loader path. It is not a generic image-pointer field.
 
 The generic loader success path later passes this image-info object through the post-load helpers and invokes the 64-bit entry point loaded from `+0x18` at `0x24f50` using `blr`.
 
@@ -69,3 +69,8 @@ No stage-map change. The FIT source allocation is a proven SPL2 arena actor, but
 ## Correction — component working destination alignment (2026-12-09)
 
 The prior wording said the working destination was rounded down. That was incorrect. Instructions `0x2549c–0x254a8` load the FIT-derived destination, add `0x3f`, and mask with `~0x3f`, which rounds the working read destination **up** to a 64-byte boundary. After the aligned read, `0x26c74` moves the component bytes to the exact image address, accounting for the leading displacement. No runtime destination value is inferred. This correction changes no ownership or safety conclusion.
+
+
+## Correction — `spl_image_info+0x20` field identity (2026-12-09)
+
+The earlier label “image pointer” for offset `+0x20` was incorrect. In the pinned U-Boot v2026.10 `include/spl.h` layout at commit `5508406582f6f7120dce0c4b3059819a41788db2`, when FIT loading is enabled, `+0x20` is `fdt_addr`. The following fields are `boot_device` at `+0x28`, `offset` at `+0x2c`, and `size` at `+0x30`. The report now names `+0x20` as `fdt_addr`; its concrete runtime value and use remain to be established. This correction changes no ownership or safety conclusion.
