@@ -73,3 +73,8 @@ The prior “stack slot” terminology is incorrect. SPL2 uses `x18` as U-Boot A
 ## Further correction — do not treat the +0x10 field name as proven
 
 The previous note correctly superseded the “stack slot” label, but it overstated the exact structure field identity. Upstream U-Boot v2026.10 has `global_data.fdt_blob` at +0x10; upstream v2024.10 has `baudrate` at +0x10 and `fdt_blob` later. The vendor source revision/layout is not recovered. The instruction-level fact is that `x18+0x10` is consumed as an FDT-blob pointer in the fallback and has no in-image SPL2 store. Call it the **context FDT-pointer field** until the vendor global_data layout is established. The address is not a normal stack-local variable merely because SP shares the base value.
+
+
+## Superseding startup-relocation correction (2026-12-09)
+
+The earlier statement that the pointer field was “not initialized in SPL2” needs a precise qualification. SPL2 does not directly write `[x18,#0x10]`, but it relocates global data by copying the initial 0x138-byte context block from `0x508c8` to `0x4fcffec0` via `0x26c08` (memcpy). The earlier memset at `0x25c60` clears `[0x50a08,0x50b40)`, not the old context or its +0x10 field. Thus the later FDT fallback reads the inherited copy of old address `0x508d8` at `0x4fcffed0`. Its initial value/producer remains unresolved. See [SPL2 global-data relocation and FDT-pointer provenance](h700-p1-spl2-gd-relocation-copy-provenance-20261209.md). This explicitly withdraws the intermediate claim that the field was cleared to NULL.
