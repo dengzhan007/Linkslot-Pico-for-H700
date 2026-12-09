@@ -28,6 +28,30 @@ Production ELF prologue sizes directly decoded from the exact #168 ELF:
 
 The relevant production path includes `board_init_f -> preloader_console_init`, then `board_init_f -> baseos_early_mmc`. The MMC path contains `mmc_initialize`, `mmc_init`, block reads and indirect block-device callbacks. The vendor handoff path calls `sunxi_board_init`, reads the TOC package via `mmc_bread`, parses/copies the selected u-boot item, then calls the direct handoff. The above four frames are anchors, not the total nested path.
 
+## Production direct-call path found in the exact ELF
+
+The production SPL `.su` records and disassembly establish this reachable SD-card path:
+
+`board_init_f` (32 B) → `baseos_early_mmc` (64 B) → `mmc_init` (320 B) → `sd_get_capabilities` (448 B) → `mmc_send_cmd` (0 B) → `sunxi_mmc_send_cmd_legacy` (96 B) → `mmc_update_clk` (32 B) → `get_timer` (32 B).
+
+**Known nested stack depth on this path: 1,024 B.**
+
+Evidence:
+- `board_init_f` calls `baseos_early_mmc` in the exact production ELF; `baseos_early_mmc` calls `mmc_init` after `mmc_initialize` and device lookup.
+- `mmc_init`'s SD initialization path calls `sd_get_capabilities`; its 448 B frame is visible in the production `.su` file and ELF prologue (`sub sp, sp, #0x1c0`).
+- `mmc_send_cmd` dispatches through `mmc->cfg->ops->send_cmd`. The pinned sunxi MMC driver installs `sunxi_mmc_send_cmd_legacy` in `sunxi_mmc_ops`; its frame is 96 B.
+- The driver has a timeout/error path that calls `mmc_update_clk`; its frame is 32 B and it calls `get_timer`, whose frame is 32 B.
+- The board's `board_mmc_init` creates MMC port 0 with `sunxi_mmc_init(0)`; the U-Boot v2026.10 board source describes port 0 as typically the SD card slot.
+
+This is a statically reachable failure/recovery path, not a measured device high-water mark. The ordinary command-success path omits the `mmc_update_clk` recovery frame and is 992 B on the same enclosing path. Both figures exclude any asynchronous exception/interrupt stack contribution.
+
+The MMC-v4 `mmc_startup_v4` frame is 624 B, but its own entry checks `IS_SD(mmc)` and returns before allocating that frame for an SD card. The 608 B `mmc_read_and_compare_ext_csd` frame is likewise part of the MMC EXT_CSD path, not the SD initialization path. These large `.su` values must not be blindly summed into the SD path; conversely, they remain relevant if the selected device is ever changed to eMMC/MMC.
+
+## Other early path and unresolved call edges
+
+The direct ELF also contains the vendor handoff / DRAM-init path. Its major static frames include `baseos_vendor_handoff` 112 B, `sunxi_board_init` 32 B, `sunxi_dram_init` 112 B, `mctl_auto_detect_dram_size` 112 B and `mctl_core_init` 96 B. `udelay` enters `schedule`, which contains an indirect cyclic-callback invocation; the MMC card-detect callback is registered after successful MMC init. The callback currently resolves to `mmc_cyclic_cd_poll` and then `mmc_getcd`, but callback timing/error branches and all console-output callback edges have not yet been exhaustively incorporated into a whole-program bound.
+
+Other unresolved items include failure/panic formatting paths, indirect console output in `_vprintf`, any remaining indirect targets in the early reachable graph, and stack consumption by exceptions/interrupts. The 1,024 B path is therefore a proven reachable lower bound on the maximum, not a safe stack capacity or complete maximum.
 ## Diagnostic .su evidence is not interchangeable with production
 
 The paired snapshot-halt diagnostic artifact #16237694260 (same run #168) contains 114 `.su` files / 1,048 function records. It reports `baseos_vendor_handoff=32 B`. However, the diagnostic ELF itself has a 32 B prologue, while the paired production ELF #168 has a 112 B prologue for the same symbol. The snapshot-halt source variant changes the handoff function's control-flow/body and therefore changes its frame.
@@ -49,7 +73,7 @@ The direct-SPL build driver now accepts `--stack-usage`, which injects GCC `-fst
 
 The instrumentation is reporting-only. The new CI artifact must still prove that the raw SPL hash remains the known production hash above; if the raw differs, the new `.su` data must not be paired with the old production ELF.
 
-CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48211193150) is the first run with this instrumentation and is pending at the time of this report.
+CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48211193150) completed successfully. Its artifact #16241950109 contains 111 production SPL `.su` files / 1,047 function records, plus 22 separate P4 shim object `.su` files (133 `.su` files across both build products). The CI log confirms `production_spl_stack_usage_files=111`; do not describe 133 as the SPL-only count.
 
 ## What remains unproven
 
