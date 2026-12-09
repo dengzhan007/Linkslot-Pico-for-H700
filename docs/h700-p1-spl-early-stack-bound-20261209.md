@@ -187,6 +187,19 @@ The exact production #170 disassembly changes the interpretation of the standard
 
 Consequently, `spl-relocated-gd`, `spl-relocated-malloc-simple` and `spl-relocated-stack-top` describe the standard U-Boot `board_init_r` fallback profile only. They are now marked `profile=standard-spl-board-init-r`, `active_in_direct_spl=false` in the stage map, with checker expectations and mutation coverage. The current direct-SPL candidate uses the SRAM early GD/malloc/stack; it does not establish the 1 MiB relocated simple-malloc arena. These inactive ranges remain in the map for alternate-profile geometry and are not thereby approved for reuse.
 
+### Board pre-initialization and GPIO path cross-check
+
+The remaining early board-init paths that precede MMC callback registration are also bounded below the known maximum:
+
+| Path | Frame sum | Notes |
+|---|---:|---|
+| `board_init_f` 32 → `clock_init` 16 → `clock_init_safe` 32 → `clock_h6_set_cpu_pll` 32 → `udelay` 48 → `schedule` 80 | **240 B** | before MMC cyclic registration |
+| `board_init_f` 32 → `i2c_init_bus` 48 → `twsi_i2c_init` 48 → `__twsi_i2c_set_bus_speed` 32 → `udelay` 48 → `schedule` 80 | **288 B** | adapter init before MMC cyclic registration |
+| `board_init_f` 32 → `preloader_console_init` 16 → `eserial1_init` 16 | **64 B** | serial init tail-dispatches after `serial_init` restores its frame; no delay callback |
+| vendor outer frames 208 → `sunxi_board_init` 32 → `gpio_direction_output` 16 → `sunxi_gpio_set_cfgpin` 16 | **272 B** | GPIO set-value sibling path is the same bound; GPIO request is a zero-frame no-op |
+
+The early clock/I2C initialization `schedule` calls occur before `mmc_init` registers the cyclic callback, so no MMC callback frame is added there. GPIO setup is direct and has no indirect driver callback in this linked SPL. These checks do not change the 1,024 B largest quantified path.
+
 ### Early-stack address geometry for the current known maximum
 
 The early SP anchor is `0x508c0`. The largest currently quantified path is 1,024 B, so its static lowest SP is `0x504c0` (assuming the audited `board_init_f` entry SP). At that point:
