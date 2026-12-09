@@ -545,6 +545,9 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 ### 2026-12-09 — SPL2 global-data relocation and FDT-pointer provenance
 
+- [`h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md`](h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md) — outer Boot0's bounded normal SPL2 selector/handoff writes only the payload destination, trampoline, saved context, marker and its bounded stack; none overlaps source field `0x508d8`. No producer identified; ROM/earlier platform initialization and unrelated paths remain open.
+
+
 - [`h700-p1-spl2-gd-relocation-copy-provenance-20261209.md`](h700-p1-spl2-gd-relocation-copy-provenance-20261209.md) — traces the initial context at `0x508c8`, the allocator's 0x138-byte memcpy to `0x4fcffec0`, and the inherited FDT-pointer field copy from `0x508d8` to `0x4fcffed0`. The earlier memset clears a different range. Pointer producer/value and non-NULL FDT validation remain unresolved.
 
 ### 2026-12-09 — SPL2 context FDT-pointer field identification (supersedes stack-slot label)
