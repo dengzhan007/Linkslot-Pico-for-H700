@@ -428,6 +428,40 @@ def check(manifest):
         entries.append({"name": name, "kind": stage["kind"],
                         "base": base, "bytes": size})
 
+    # The SPL linker map exposes BSS separately from the load image. Keep it
+    # as an explicit runtime range so stack-growth and overlap reviews can see it.
+    named_stages = {
+        stage.get("name"): stage
+        for stage in (manifest.get("stages") or [])
+        if isinstance(stage, dict)
+    }
+    spl_stage = named_stages.get("spl")
+    spl_bss = named_stages.get("spl-bss")
+    if not isinstance(spl_stage, dict):
+        errors.append("spl-bss: parent SPL load stage is missing")
+    elif not isinstance(spl_bss, dict):
+        errors.append("spl-bss: explicit SPL BSS runtime range is required")
+    else:
+        try:
+            expected_base = to_int(spl_stage.get("bss_base"), "spl.bss_base")
+            expected_bytes = to_int(spl_stage.get("bss_bytes"), "spl.bss_bytes")
+            actual_base = to_int(spl_bss.get("base"), "spl-bss.base")
+            actual_bytes = to_int(spl_bss.get("bytes"), "spl-bss.bytes")
+            if (actual_base, actual_bytes) != (expected_base, expected_bytes):
+                errors.append("spl-bss: runtime range must match the SPL ELF BSS metadata")
+            if (spl_bss.get("kind") != "runtime"
+                    or spl_bss.get("owner") != "spl"
+                    or spl_bss.get("writer") != "spl"
+                    or spl_bss.get("reader") != "spl"
+                    or spl_bss.get("executor") != "none"):
+                errors.append("spl-bss: actor/kind contract must describe SPL-owned BSS")
+            if (spl_bss.get("reuse_group") != spl_stage.get("reuse_group")
+                    or spl_bss.get("phase") != spl_stage.get("phase")
+                    or not spl_bss.get("reuse_evidence")):
+                errors.append("spl-bss: low-memory Boot0 phase reuse evidence is required")
+        except ValueError as exc:
+            errors.append(str(exc))
+
     memory_ranges = sorted(
         (e for e in entries if e["kind"] in ("load", "runtime")),
         key=lambda e: e["base"])
