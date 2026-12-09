@@ -21,7 +21,7 @@ SPL2 entry setup at `0x24ad8–0x24aec`:
 
 Therefore:
 
-- `x18 = 0x52a00 - 0x2138 = 0x508c0`.
+- `x18 = (0x52a00 - 0x2138) & ~0xf = 0x508c0` (the final 16-byte alignment is material).
 - The alternate FDT source slot `[x18,#0x10]` is address `0x508d0`.
 
 At `0x25c60`, SPL2 clears only `[x18+0x140, x18+0x278)` (0x138 bytes) and stores the allocator metadata pointer at `[x18+0x110]`. This does not clear `[x18+0x10]`. A scan of the complete pinned SPL2 disassembly found no store to `[x18,#0x10]`; the slot is read only in the no-`fdt` fallback at `0x2559c/0x255b4`.
