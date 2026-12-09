@@ -541,14 +541,14 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 ### 2026-12-09 — Outer Boot0 stage relocation and handoff
 
-- [`h700-p1-outer-boot0-stage-relocation-handoff-20261209.md`](h700-p1-outer-boot0-stage-relocation-handoff-20261209.md) — traces the two validated conditional stage sources: inner Boot0 `0x21000`/64 KiB and SPL2 `0x31000`/48 KiB, both copied to `0x20000` by a relocated trampoline before CPU-state restore and branch to `0x20000`. Explicit writes are limited to stage destination, trampoline `[0x50000,0x50044)`, context `[0x52000,0x52048)`, and marker `0x20028`; none covers SPL2 fallback slot `0x508d8`. Whole-call-chain stack high-water remains open.
+- [`h700-p1-outer-boot0-stage-relocation-handoff-20261209.md`](h700-p1-outer-boot0-stage-relocation-handoff-20261209.md) — traces the two validated conditional stage sources: inner Boot0 `0x21000`/64 KiB and SPL2 `0x31000`/48 KiB, both copied to `0x20000` by a relocated trampoline before CPU-state restore and branch to `0x20000`. Explicit writes are limited to stage destination, trampoline `[0x50000,0x50044)`, context `[0x52000,0x52048)`, and marker `0x20028`; none covers SPL2 fallback slot `0x508d0`. Whole-call-chain stack high-water remains open.
 
 ### 2026-12-09 — SPL2 global-data relocation and FDT-pointer provenance
 
-- [`h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md`](h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md) — outer Boot0's bounded normal SPL2 selector/handoff writes only the payload destination, trampoline, saved context, marker and its bounded stack; none overlaps source field `0x508d8`. No producer identified; ROM/earlier platform initialization and unrelated paths remain open.
+- [`h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md`](h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md) — outer Boot0's bounded normal SPL2 selector/handoff writes only the payload destination, trampoline, saved context, marker and its bounded stack; none overlaps source field `0x508d0`. No producer identified; ROM/earlier platform initialization and unrelated paths remain open.
 
 
-- [`h700-p1-spl2-gd-relocation-copy-provenance-20261209.md`](h700-p1-spl2-gd-relocation-copy-provenance-20261209.md) — traces the initial context at `0x508c8`, the allocator's 0x138-byte memcpy to `0x4fcffec0`, and the inherited FDT-pointer field copy from `0x508d8` to `0x4fcffed0`. The earlier memset clears a different range. Pointer producer/value and non-NULL FDT validation remain unresolved.
+- [`h700-p1-spl2-gd-relocation-copy-provenance-20261209.md`](h700-p1-spl2-gd-relocation-copy-provenance-20261209.md) — traces the initial context at `0x508c0`, the allocator's 0x138-byte memcpy to `0x4fcffec0`, and the inherited FDT-pointer field copy from `0x508d0` to `0x4fcffed0`. The earlier memset clears a different range. Pointer producer/value and non-NULL FDT validation remain unresolved.
 
 ### 2026-12-09 — SPL2 context FDT-pointer field identification (supersedes stack-slot label)
 
@@ -556,7 +556,7 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 ### 2026-12-09 — Boot0 → SPL2 FDT fallback stack-slot provenance
 
-- [`h700-p1-boot0-spl2-stack-slot-provenance-20261209.md`](h700-p1-boot0-spl2-stack-slot-provenance-20261209.md) — derives SPL2 `x18=0x508c8` and fallback slot `0x508d8`; inner Boot0 starts SVC stack at `0x58000`, placing the slot 30,504 bytes below it. Boot0 BSS clear excludes the slot and no direct absolute reference was found. This is not a whole-call-chain stack high-water proof; indirect/deep-stack writes and exact Boot0→SPL2 transfer remain open.
+- [`h700-p1-boot0-spl2-stack-slot-provenance-20261209.md`](h700-p1-boot0-spl2-stack-slot-provenance-20261209.md) — derives SPL2 `x18=0x508c0` and fallback slot `0x508d0`; inner Boot0 starts SVC stack at `0x58000`, placing the slot 30,512 bytes below it. Boot0 BSS clear excludes the slot and no direct absolute reference was found. This is not a whole-call-chain stack high-water proof; indirect/deep-stack writes and exact Boot0→SPL2 transfer remain open.
 
 ### 2026-12-09 — SPL2 FDT address producer/consumer trace
 
