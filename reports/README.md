@@ -607,3 +607,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — SPL2 source-sector vs primary Boot0 placement
 
 - [`h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md`](h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md) — reconciles the candidate SPL2 source sector 80 with the inventory's exact `dd` offsets: primary Boot0 is whole-card LBA 16–271, so sector 80 is byte offset `0x8000` inside that Boot0 image. No FDT or legacy U-Boot image magic appears from that point to EOF. SPL2 initializes controller index 0, builds its card-level block descriptor and sends SD CMD8/ACMD41. Under a same-whole-card namespace, a successful FIT/raw image load from sector 80 is contradicted; historical selector outcome remains unknown, and watchdog-reset recovery into inner Boot0 is only a hypothesis.
+
+
+### 2026-12-09 — GP14/GP15 attempt-marker clear-path audit
+
+- [`h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md`](h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md) — traces outer Boot0's exact GP14/GP15 read/write accessors and hash/`BSP1` commit sequence. No direct GP14/GP15 access pattern is found in captured inner Boot0, TOC1 monitor or packaged U-Boot disassemblies. Linux 4.9.170 runtime config/RTC GPR properties and BL33 clear behavior remain unavailable; sticky-marker/WDT fallback is plausible but unproven. H616 RTC map is used only as a reference, not H700 proof.
