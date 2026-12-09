@@ -41,7 +41,7 @@ Reference: [Allwinner H616 User Manual, RTC register list and GP register descri
 
 ## 4. Linux RTC driver evidence and limits
 
-The archived RG34XX inventory reports Linux `4.9.170` and contains the filtered symbol `sunxi_rtc_shutdown`, but no `sunxi_reboot_callback`, `bootup_extend`, or GPR-specific symbols in the filtered symbol list. The symbol `sunxi_rtc_shutdown` alone does not establish any GP14/GP15 write.
+The archived RG34XX inventory reports Linux `4.9.170` and contains the filtered symbol `sunxi_rtc_shutdown`. Important limitation: `kernel-driver-provenance.txt` obtains this symbol list with an `awk` filter matching only `(axp|pm_power_off|pm_power_off_prepare|sys_off|power_off|poweroff|shutdown)`; it does not search `reboot` or GPR names. Therefore absence of `sunxi_reboot_callback` or GPR symbols in that file is **not evidence** that those symbols are absent from the kernel. The `sunxi_rtc_shutdown` symbol alone does not establish any GP14/GP15 write.
 
 The public Allwinner H6 Linux 4.9 reference driver `drivers/rtc/rtc-sunxi.c` uses `gpr_offset`, `gpr_len`, and `gpr_cur_pos` under `CONFIG_SUNXI_BOOTUP_EXTEND` to store a reboot reason in one configured GPR. Its H616 example DTS uses `gpr_offset=0x100`, `gpr_len=8`, `gpr_cur_pos=6`; this example would not touch GP14/GP15. This is an upstream-family reference only: the exact RG34XX vendor kernel source, compile-time config and live RTC node properties were not recovered from the inventory artifact.
 
