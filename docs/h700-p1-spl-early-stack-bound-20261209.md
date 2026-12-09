@@ -112,9 +112,10 @@ The exact active generic-timer implementation of `get_ticks` is a zero-frame lea
 
 ### Updated known-path comparison
 
-- The existing SD/MMC timeout-recovery path remains **1,024 B** and is still the largest currently quantified path.
-- The resolved MMC newline path is 880 B; the DRAM/panic paths above are at most 672 B.
-- The 1,024 B figure remains a statically reachable path sum, not measured high-water, safe stack capacity, or a global maximum.
+- The SD/MMC timeout-recovery path is **1,024 B**, the largest unconditional quantified path.
+- The MMC error-print path inside `mmc_init` is 736 B; the cyclic callback is registered only on the success return path at `0x28a0c`, so earlier error prints do not add the callback frame.
+- A conditional schedule-warning nesting path reaches **1,216 B** if the MMC cyclic callback exceeds 5 ms while the outer checkpoint-timeout `printf` is still active; the exact nested frames are detailed below.
+- These are static path sums, not measured high-water, safe stack capacity, or a global maximum.
 
 ### Exception/interrupt scope
 
@@ -130,9 +131,9 @@ The largest newly quantified vendor-handoff path is the checkpoint write timeout
 
 `board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `baseos_checkpoint` 48 + `mmc_bwrite` 176 + `mmc_poll_for_busy` 64 + `printf` 176 + `_vprintf` 144 + `schedule` 80 + `mmc_cyclic_cd_poll` 32 + `mmc_getcd` 32 = **960 B**.
 
-The timeout print is called after the per-iteration `mmc_send_status` frame has returned, so it is not added to that status-command branch. The alternative `mmc_bwrite → mmc_poll_for_busy → udelay → schedule → cyclic` path is smaller. The TOC `mmc_bread` error-print path under the vendor-handoff outer frames is 816 B. The conditional vendor-handoff DRAM paths are 752 B (`udelay`), 848 B (`mctl_calc_size` printf) and 880 B (panic formatting), all below the 960 B checkpoint timeout path.
+The timeout print is called after the per-iteration `mmc_send_status` frame has returned, so it is not added to that status-command branch. The alternative `mmc_bwrite → mmc_poll_for_busy → udelay → schedule` path is smaller. The TOC `mmc_bread` error-print path under the vendor-handoff outer frames is 816 B. Without the >5 ms warning print, the conditional vendor-handoff DRAM paths are 752 B (`udelay`), 848 B (`mctl_calc_size` printf) and 880 B (panic formatting). If the callback-warning print is taken while those frames are live, the corresponding nested paths are 1,008 B, 1,104 B and 1,136 B.
 
-**Updated comparison:** the existing SD/MMC initialization timeout-recovery path remains the largest quantified path at **1,024 B**, exceeding the new vendor checkpoint timeout path by 64 B. The 1,024 B figure remains a known path sum, not a global maximum or safe stack capacity.
+**Updated comparison:** 1,024 B is the largest unconditional quantified path. The conditional checkpoint-timeout + scheduler-warning path is 1,216 B if the cyclic callback exceeds 5 ms; this is the largest identified conditional path. Neither figure is a global maximum, measured high-water or safe stack capacity.
 
 ### Live SPL stack at direct ERET
 
@@ -143,7 +144,7 @@ The conditional vendor-handoff route is now composed through its terminal handof
 - `baseos_direct_handoff` is a four-byte tail branch; `h700_el3_enter_a32` only writes VBAR_EL1, SCR_EL3, SPSR_EL3 and ELR_EL3, then DSB/ISB/ERET. Neither allocates a stack frame.
 - The three caller frames remain live at ERET: `board_init_f` 32 B + `baseos_early_mmc` 64 B + `baseos_vendor_handoff` 112 B = **208 B**.
 - Using the already-derived early SP at `0x508c0`, the conditional ERET path's SP is therefore `0x507f0`. This is the live frame depth at the handoff boundary, not the path's earlier high-water and not proof that the abandoned stack range is reusable.
-- The maximum known path before handoff remains 1,024 B. The 960 B checkpoint timeout/error path is the largest quantified path inside `baseos_vendor_handoff`.
+- The largest unconditional path before handoff is 1,024 B. The largest identified conditional path inside `baseos_vendor_handoff` is 1,216 B if the cyclic callback exceeds 5 ms during the checkpoint timeout warning path.
 
 The separate preloader banner uses `puts → serial_puts → _serial_puts → _serial_putc`; it runs before MMC initialization registers the cyclic callback. Its LF therefore does not add the later MMC cyclic callback stack. Post-registration early logging paths in this ELF use the already-bounded `printf/_vprintf` route.
 
@@ -211,16 +212,16 @@ The remaining early board-init paths that precede MMC callback registration are 
 | `board_init_f` 32 → `_serial_puts` 32 → LF `schedule` 80 | **144 B** | preloader banner is emitted before MMC cyclic registration; `serial_puts` / `_serial_putc` frames are popped before the LF-triggered scheduler |
 | vendor outer frames 208 → `sunxi_board_init` 32 → `gpio_direction_output` 16 → `sunxi_gpio_set_cfgpin` 16 | **272 B** | GPIO set-value sibling path is the same bound; GPIO request is a zero-frame no-op |
 
-The early clock/I2C initialization `schedule` calls occur before `mmc_init` registers the cyclic callback, so no MMC callback frame is added there. GPIO setup is direct and has no indirect driver callback in this linked SPL. These checks do not change the 1,024 B largest quantified path.
+The early clock/I2C initialization `schedule` calls occur before `mmc_init` registers the cyclic callback, so no MMC callback frame is added there. GPIO setup is direct and has no indirect driver callback in this linked SPL. These checks remain below both the 1,024 B unconditional path and the 1,216 B conditional scheduler-warning path.
 
-### Early-stack address geometry for the current known maximum
+### Early-stack address geometry for current quantified paths
 
-The early SP anchor is `0x508c0`. The largest currently quantified path is 1,024 B, so its static lowest SP is `0x504c0` (assuming the audited `board_init_f` entry SP). At that point:
+The early SP anchor is `0x508c0`. The largest unconditional path is 1,024 B, reaching SP `0x504c0`. The 1,216 B conditional scheduler-warning path reaches SP `0x50400` (assuming the audited `board_init_f` entry SP). At the conservative conditional low SP `0x50400`:
 
-- distance above the already-consumed Boot0 trampoline end `0x50044`: `0x47c` = 1,148 B;
-- distance above the end of the next currently mapped live SPL BSS `0x306c0`: `0x1fe00` = 130,560 B.
+- distance above the already-consumed Boot0 trampoline end `0x50044`: `0x3bc` = 956 B;
+- distance above the end of the next currently mapped live SPL BSS `0x306c0`: `0x1f740` = 128,832 B.
 
-The 960 B checkpoint path reaches `0x50500`; the 1,216 B conditional scheduler-warning path reaches `0x50400`; the direct-ERET live SP is `0x507f0` after earlier deep frames have unwound. These are geometry checks for quantified paths only. The trampoline is sequentially consumed, and the BSS distance is not a configured stack limit. No fixed early stack extent, guard, or runtime paint/high-water is present in the evidence.
+The 960 B checkpoint path reaches `0x50500`; the 1,024 B unconditional path reaches `0x504c0`; the direct-ERET live SP is `0x507f0` after earlier deep frames have unwound. These are geometry checks for quantified paths only. The trampoline is sequentially consumed, and the BSS distance is not a configured stack limit. No fixed early stack extent, guard, or runtime paint/high-water is present in the evidence.
 
 ## Diagnostic .su evidence is not interchangeable with production
 
