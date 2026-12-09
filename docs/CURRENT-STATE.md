@@ -583,3 +583,6 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - Parser callback `0x480065d4` reaches dispatcher `0x480060a8`, which calls secure-memory helper `0x480072e8`; the helper's table is consumed by interval-overlap code `0x480063dc`.
 - This classifies the +0xa8 path as a **runtime SMC service/parser path**, not the BL31 primary cold-boot security setup. The actual SMC client invocation and parser event execution on the target remain unobserved. It does not prove SMC DRAM/master attribution writes or active hardware policy.
 - Details: [SPL2 EL3 cache lifecycle and SMC descriptor audit](h700-p1-spl2-el3-cache-lifecycle-20261209.md), [NS security setup gap](h700-p1-ns-security-setup-gap-20261209.md). Host-only; no hardware I/O.
+
+
+**当前任务 1 下一步（host-only）：** 独立闭合 H700 SRAM-C / early-stack 物理 owner 与 alias/mux/gating。仓库 checker 和 H616 DTSI/手册给出同系列参考 `[0x28000,0x58000)`，但 H616 文档称 SRAM C 借用 VE/DE 存储并需切换到 system；不能据此批准 H700 的 `[0x50044,0x503e0)` canary/paint guard 或 `[0x503e0,0x508c0)` stack measurement 区间。先完成 Boot0/ROM/SPL/BL31 对 SRAM-C 的读写、寄存器切换、其他 master 访问者与 lifetime 证据，再决定是否存在可批准的诊断区间。当前不实现、不构建、不写卡、不做 MMIO；P1 所有硬件 gate 保持 false。
