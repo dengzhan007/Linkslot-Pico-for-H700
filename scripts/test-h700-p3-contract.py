@@ -49,6 +49,13 @@ def main():
         "manifest is honestly incomplete",
         [sys.executable, MEMORY_TOOL, "--manifest", MEMORY], 5)
 
+    wrong_payload_container = mutate(
+        MEMORY, lambda d: d["ranges"][1].update({"container": "bl33-slot"}))
+    failures += expect(
+        "image-relative payload must be contained by the second-stage window",
+        [sys.executable, MEMORY_TOOL, "--manifest", wrong_payload_container], 3)
+    os.unlink(wrong_payload_container)
+
     overlapping = mutate(
         MEMORY, lambda d: d["ranges"][6].update({"base": "0x50200000"}))
     failures += expect(
