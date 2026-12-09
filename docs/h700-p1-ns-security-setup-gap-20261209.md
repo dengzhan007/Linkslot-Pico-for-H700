@@ -145,3 +145,18 @@ Re-downloaded the exact matched BL31 static-audit artifact #15577419190 and insp
 - The first two sequences are included in a callback-oriented disassembly section labelled `ops_slot_5_raw` / `ops_slot_3_raw`; they are not part of the previously traced primary-entry security-setup routine. The artifact's primary-entry reachability analysis therefore does not establish that these SMC operations execute during cold boot. The third sequence also lacks a proven primary-entry caller.
 
 This changes the characterization from isolated possible SMC references to **coherent SMC table/indexed-register handling in non-primary callback-oriented code**, while leaving exact register semantics and runtime invocation unproven. It is a useful lead for DRAM/master attribution analysis, not a pass: no claim is made that the SMC currently configures a particular DRAM range or master, and no gate is opened.
+
+
+### 4.5 Callback ownership resolved: the SMC table path is suspend/resume, not cold boot
+
+The exact matched binary's legacy PSCI table and dispatcher mapping in `PSCI-CPU-ON.md` identify slot 3 as `affinst_suspend` and slot 5 as `affinst_suspend_finish`. The callback disassembly now lets us classify the SMC sequences more precisely:
+
+- **Suspend save (slot 3, entry `0x48002878`)**: after checking SID `0x030060a0` bit 0, the branch at `0x480028d4` enters the indexed SMC read path. It selects indices through SMC `+0xa0`, reads SMC `+0xa4`, and stores the returned words into the buffer based at `0x48180000` (loop body `0x48002914–0x48002944`). The alternate branch reads the corresponding state from a different register window beginning at SMC `+0x7100`.
+- **Resume restore (slot 5, entry `0x480026c4`)**: after the same SID bit-0 test, the branch at `0x4800271c` enters a loop that reads bytes from `0x48180000`, encodes index/data, and writes them through SMC `+0xa0` (`0x48002738–0x48002764`). It then proceeds through the remaining restore work; the tail calls include `0x48002f9c`, the security setup routine `0x48002c78`, and `0x480018d8` before returning through slot 4.
+- These callback identities are supported by the exact nine-entry legacy PSCI ops table at `0x480165f8`, its dispatcher offsets, and the callback report. They are **not** cold-boot BL31 primary-entry code. This resolves the main ambiguity from the previous section: the SMC indexed-register/table handling is part of the suspend/resume state-preservation path, conditional on SID bit 0.
+- The exact meaning of SID `+0xa0` bit 0, the semantic names of SMC `+0xa0/+0xa4/+0xa8`, the active SoC variant branch, and whether the target's runtime actually invokes this suspend/resume path remain unknown. The save/restore code is static evidence, not proof of a completed hardware suspend cycle.
+- The separate full-image sequence involving SMC `+0xa8` remains unclassified; it has no proven caller in the primary-entry or mapped slot-3/slot-5 path.
+
+### Updated interpretation
+
+The SMC accesses at `+0xa0/+0xa4` should no longer be described merely as generic unknown callback operations: they are **conditional PSCI suspend-state save / resume-state restore** in the matched vendor BL31. They do not demonstrate that SMC DRAM/master attribution is configured by the cold-boot path, nor do they supply the missing direct-SPL security initialization contract. Direct-SPL still bypasses BL31, and no SMC/SPC state may be assumed inherited.
