@@ -587,3 +587,15 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 - **没有任何新证据证明 active DRAM 三个区间的排他物理 owner、cacheability、权限或安全域归属。** SRAM-C 也没有 H700 mux/alias/CPU-access 证明，不能批准 paint。
 - P1 memory gate、H700_MEMORY_LAYOUT_APPROVED=false、NO_SAFE_PAINT_RANGE_PROVEN、DMA disabled 与 payload execution authorization 均保持不变。
 
+
+
+### 4.1 Outer Boot0 → inner Boot0 / SPL2 的实际写入边界
+
+- captured outer Boot0 的选择器只会二选一：inner Boot0 源 [0x21000,0x31000) → 目的 [0x20000,0x30000)，或 SPL2 源 [0x31000,0x3d000) → 目的 [0x20000,0x2c000)。两条不是同一次启动中的连续阶段；历史设备实际选择哪条仍未观测。
+- 外层明确复制的其他目的区间只有 trampoline [0x50000,0x50044) 和 saved CPU context [0x52000,0x52048)，随后在目的地址 0x20028 写 1-byte stage marker。以上均不覆盖 SPL2 后续消费的 context FDT-pointer field 0x508d0。
+- outer selector/handoff 的栈从 0x57000 向下；审计到的正常选择器调用链最大静态栈深为 80 B，最低约 0x56fb0，不触及 0x508d0。该界限只覆盖所审计选择器/handoff 路径，不是 outer Boot0 全程序栈高水位。
+- 因此，outer Boot0 的显式 copy destinations 与已审计 selector stack path 都没有为 SPL2 的 0x508d0 提供 producer。SPL2 仍将旧 context 的 +0x10 字段复制到新 GD 后作为 FDT pointer 使用；其初始值、最早 producer、有效范围和 fallback 历史可达性仍 UNKNOWN。
+- 这属于 stock Boot0/SPL2 alternate profile，不得加入当前 direct-SPL 活动区间；也不能把 inner Boot0 的 0x58000 stack 当作 SPL2 同一次启动的前序 stack，因为两者是互斥选择分支。
+
+来源：[outer Boot0 stage relocation/handoff](../reports/h700-p1-outer-boot0-stage-relocation-handoff-20261209.md)、[SPL2 context FDT-pointer provenance](../reports/h700-p1-spl2-gd-fdt-blob-provenance-20261209.md)。
+
