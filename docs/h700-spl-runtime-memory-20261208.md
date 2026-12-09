@@ -56,7 +56,7 @@ The embedded inner Boot0 is loaded at `0x20000`; startup at `0x22300` sets SP=`0
 
 ### Direct v2 diagnostic access evidence
 
-The v2 diagnostic SPL ELF (`d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`) has text `[0x20060,0x2b140)`, BSS `[0x30000,0x306c0)`, and early-stack anchor `0x508c0`; its raw SPL SHA-256 is `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`. The actual RG34XX UART report confirms it reached checkpoint31 after BSS initialization, early stack use and UART output. Thus CPU access to the actual BSS range and the used early-stack subrange was operational in this diagnostic boot. This is stronger than H616-only inference for those exact addresses, but does not prove exclusive ownership, all SRAM-C addresses, mux register values, VE/DE arbitration, or paint-range safety.
+The v2 diagnostic SPL ELF (`d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`) has text `[0x20060,0x2b140)`, BSS `[0x30000,0x306c0)`, and early-stack anchor `0x508c0`; its raw SPL SHA-256 is `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`. The actual RG34XX UART report confirms it reached checkpoint31 after BSS initialization, early stack use and UART output. The diagnostic snapshot call chain has 528 B of named nested frames; from SP anchor `0x508c0` its static span reaches `0x506b0`. Thus CPU access to BSS `[0x30000,0x306c0)` and stack subrange `[0x506b0,0x508c0)` was operational in this diagnostic boot; this is not a silicon high-water measurement. This is stronger than H616-only inference for those exact addresses, but does not prove exclusive ownership, all SRAM-C addresses, mux register values, VE/DE arbitration, or paint-range safety.
 
 ### H616 mux reference only
 
