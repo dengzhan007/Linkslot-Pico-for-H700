@@ -146,3 +146,15 @@ No device action was performed: no card write, power-on, MMIO, FEL, DMA or paylo
 ## 2026-12-09 matched BL31 DE/VE BGR address scan
 
 A targeted word-aligned AArch64 scan of the matched 107,216-byte vendor `monitor.bin` (SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`) found no direct immediate construction or exact literal for DE BGR `0x0300160c` / VE BGR `0x0300169c`, and no unsigned-immediate LDR/STR or ADD-immediate directly expressing offsets `0x60c/0x69c`. The `0x69c` MOVZ hits at `0x4800d96c` and `0x4800db24` form `0x4800069c` image-RAM pointers after their paired MOVK, not peripheral addresses. This does not exclude table-driven or register-offset accesses, nor prove BL31 never programs these gates. Keep gate/reset state unknown; do not infer it from SYS_CFG SRAM selector writes. See [targeted BL31 BGR address scan](../reports/h700-p1-bl31-de-ve-bgr-address-scan-20261209.md).
+
+
+## 2026-12-09 matched BL31 SYS_CFG selector callgraph trace
+
+The follow-up report is [h700-p1-bl31-syscfg-selector-callgraph-20261209.md](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md).
+
+- `0x48001790` selector-set helper is called at `0x48002998` from function `0x48002878`; that function pointer occurs at file offset `0x16610`.
+- `0x480018d8` selector-clear helper is called at `0x48002858` from function `0x480026c4`; that function pointer occurs at file offset `0x16620`.
+- Both callback-like functions occur in a pointer block at `0x480165f8`, adjacent to strings mentioning Sunxi System Reset. The block consumer is not closed; reset/PM table interpretation remains provisional, and neither path is classified as cold boot or PSCI suspend/resume.
+- The second set helper `0x48001b74` is reached through the registered `arm_svc` runtime handler `0x480035d0`, specifically SMC FID `0x8000ff14` → `0x48002438` → `0x48001b74`. This is a runtime SMC route, not proof of cold-boot initialization.
+
+Therefore no normal cold-boot selector initialization is proven, but the unresolved table consumer prevents a proof of absence. Direct-SPL selector state remains unknown. Do not copy these writes into direct-SPL or infer H700 mux ownership from H616 references.
