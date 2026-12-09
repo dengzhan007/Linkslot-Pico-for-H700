@@ -515,5 +515,5 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 ## 2026-12-09 matched BL31 SYS_CFG selector callgraph
 
-- [`h700-p1-bl31-syscfg-selector-callgraph-20261209.md`](h700-p1-bl31-syscfg-selector-callgraph-20261209.md) — traces the two selector-set paths and one clear path in the matched vendor monitor. One set path closes to registered `arm_svc` SMC FID `0x8000ff14`; the other set/clear callbacks sit in an unresolved function-pointer block adjacent to reset-related strings. No mandatory cold-boot path or PSCI suspend/resume classification is proven.
+- [`h700-p1-bl31-syscfg-selector-callgraph-20261209.md`](h700-p1-bl31-syscfg-selector-callgraph-20261209.md) — traces the two selector-set paths and one clear path in the matched vendor monitor. One set path closes to registered `arm_svc` SMC FID `0x8000ff14`; the other set/clear functions' addresses occur in an unresolved pointer block with no discovered consumer/xref. Adjacent reset strings do not prove table semantics. No mandatory cold-boot path or PSCI suspend/resume classification is proven.
 
