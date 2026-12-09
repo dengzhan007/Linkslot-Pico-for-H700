@@ -539,6 +539,10 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 - [`h700-p1-spl2-loader-callback-handoff-20261209.md`](h700-p1-spl2-loader-callback-handoff-20261209.md) — narrows the image path to runtime-indirect loader callbacks at `0x25b78` and `0x25c28`. The binary contains FIT and MMC loader strings, but the callback target, selected branch, actual copy extent, final handoff and FIT allocation lifetime are not yet proven. No memory range is approved for reuse.
 
 
+### 2026-12-09 — SPL2 FDT address producer/consumer trace
+
+- [`h700-p1-spl2-fdt-addr-producer-consumer-trace-20261209.md`](h700-p1-spl2-fdt-addr-producer-consumer-trace-20261209.md) — traces `spl_image_info.fdt_addr` production in `0x25548`: candidate address is `(primary.load_addr + primary.size + 7) & ~7`; selected config `fdt` property can resolve a separate FDT image, while the alternate path copies a context-provided blob to the candidate. The FIT parser buffer is not itself stored in `fdt_addr`; runtime values, context-pointer lifetime and next-stage consumer remain unknown.
+
 ### 2026-12-09 — SPL2 FIT source-buffer and image-destination trace
 
 - [`h700-p1-spl2-fit-buffer-and-image-destination-trace-20261209.md`](h700-p1-spl2-fit-buffer-and-image-destination-trace-20261209.md) — traces FDT `totalsize` to a 64-byte-rounded FIT source allocation in the SPL2 arena; distinguishes that parser buffer from FIT component reads directed to metadata/image-info-derived destinations. Component reads check the returned byte count; the FIT source read call site checks only nonzero. Runtime FIT values and final pointer reachability remain unknown.
