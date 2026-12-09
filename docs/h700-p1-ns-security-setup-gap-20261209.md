@@ -37,7 +37,7 @@ The routine's decoded stores are:
 | `0x48002c8c` loop | `0x03008004, 0x03008014, ... 0x030080d4` | `0xffffffff`, stride `0x10`, 14 stores | Matches H616-family SPC decode-port SET register layout |
 | `0x48002ca4` | `0x03001f00` | `0x7` | H616-family CCU security switch |
 | `0x48002cb0` | `0x07010290` | `0x7` | H616-family R_PRCM security switch; differs from upstream TF-A H616 source value `0x1` |
-| `0x48002cc0` | `0x03002020` | `0xfff` | H616-family DMA_SEC per-channel security attribution |
+| `0x48002cc0` | `0x03002020` | `0xfff` | H616-family DMA_SEC per-channel security attribution; per H616 manual bit semantics, bits 0–11 are set Non-secure and bits 12–15 are written 0 (Secure) |
 | `0x48002cd0` | `0x030080e0` | `0x1` | Additional SPC-aperture write; exact register semantics unclassified |
 
 These stores are **statically reachable from the matched BL31 first-entry path**. This is not a bus trace or live register readback; static reachability alone does not prove the stores completed on this boot.
