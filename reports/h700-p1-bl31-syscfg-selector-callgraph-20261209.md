@@ -91,7 +91,7 @@ No call path from the BL31 reset/entry path to either operation-table callback w
 1. Resolve the pointer block at `0x480165f8`: find the section/registration metadata or consumer that iterates it; determine whether it is reset ops, PM ops, or another operation list.
 2. Trace the top-level call/indirect dispatch that reaches functions `0x48002878` and `0x480026c4`.
 3. Only after that, classify whether the set/clear pair is cold-reset, warm-reset, suspend/resume, or another transition.
-4. Separately identify the caller side of SMC FID `0x8000ff14`; the BL31 binary proves the service handler, not that any particular BL33/Linux client invokes it on RG34XX.
+4. BL33-side analysis now confirms a client stub and an initcall-list entry that reaches SMC FID `0x8000ff14`; resolve the top-level entry path to wrapper `0x4a00f2fc` / block `0x4a000f8c`, determine whether that initcall sequence is part of normal cold boot, and inspect the static assignments to argument global `0x4a09d05c`. No device-side SMC invocation has been observed.
 5. Keep H700 SRAM-C mux/gate semantics unresolved pending H700-specific evidence.
 
 ## 8. Evidence limits
