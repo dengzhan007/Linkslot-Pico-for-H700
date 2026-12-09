@@ -45,3 +45,10 @@ This is a bounded static finding for the captured SPL2 image. The upstream sourc
 - Do not synthesize, seed, clear or probe this pointer; do not add an MMIO probe or alter the image to test it.
 
 `H700_MEMORY_LAYOUT_APPROVED=false`; `NO_SAFE_PAINT_RANGE_PROVEN`; DMA and allocator expansion remain disabled. No hardware or safety gate changes.
+
+
+## 5. Cross-check against captured outer Boot0
+
+The primary outer Boot0 AArch64 disassembly contains the same GD/FDT fallback structure at corresponding VMA offsets: it reads `[x18,#0x10]` at `0x3659c` and `0x365b4`, and its GD-copy helper at `0x361a4` has the same old-context → new-GD setup. A whole-image direct-reference scan of the captured outer Boot0 found no direct store to `[x18,#0x10]`; the only direct references are those two reads. The captured inner Boot0 AArch32/Thumb components do not contain this AArch64 GD path.
+
+This extends the producer exclusion across both captured AArch64 stages: **neither the captured outer Boot0 nor the captured SPL2 image directly initializes the old-context `+0x10` field**. The first producer is therefore outside these captured code paths (for example BROM/earlier initialization) or the field contains stale DRAM state. The available capture does not distinguish these possibilities. This remains a static direct-reference result, not proof that no alias-based or external write can occur.
