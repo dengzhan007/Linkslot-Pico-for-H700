@@ -267,11 +267,11 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 
 **未进入 pairwise range checker 的 stack anchors：** 当前 direct-SPL 活动 early SP `0x508c0` 只有 top、没有 extent；标准 `board_init_r` 备用 profile 的 relocated SP `0x4fcffec0` 也只有 top，但该 profile 在当前 direct-SPL 中不可达（`active_in_direct_spl=false`）。early stack 的 2,172 B 是到已消费 trampoline 的阶段边界；下一段已知 live SPL BSS 为 `[0x30000,0x306c0)`，距 SP 131,584 B。备用 relocated stack 向低地址可朝 BL33/TOC 范围延伸，但没有固定 bound。当前 active early stack 与备用 relocated stack 均不能由 pairwise checker 宣称具有安全 extent。
 
-**结果：** P3 boot contract #52 / run `48207701253` 的 mutation suite 通过，checker `errors=[]`、`verdict=incomplete`。这说明所有已建模范围相交均有阶段证据、BSS 不再漏建模；不表示 23 个 stage 的 owner/cacheability/permissions、secure-world、CPU1–CPU3 或其他 bus master 已闭合。
+**结果：** P3 boot contract #52 / run `48207701253` 的基础 mutation suite 通过；在 relocated SPL profile 修正后，P3 boot contract #55 / run `48220544119` 再次通过，包含三项 relocated GD/malloc/stack-top 必须 `active_in_direct_spl=false` 的 profile expectation 与 mutation test。checker `errors=[]`、`verdict=incomplete`。这说明所有已建模范围相交均有阶段证据、BSS 不再漏建模；不表示 23 个 stage 的 owner/cacheability/permissions、secure-world、CPU1–CPU3 或其他 bus master 已闭合。
 ### 2. Stage map v7 / checker 的实际含义
 
-- 当前 map 有 23 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；23 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。H700 P3 boot contract #52 / run `48207701253` 的 checker report `errors=[]`、`verdict=incomplete`，符合预期：静态结构/phase reuse 通过，但未知物理属性不被误判为通过。
-- TOC package 与 BL33 slot 显式标记 active_in_direct_spl；second-stage 由 payload_window 指向 second-stage，并通过 second-stage / second-stage-runtime 的不同 phase 与 reuse_group 表达 loader-write→payload-execution。不能把这两个 phase 当作并发写者，也不能把 phase 分离当作物理释放证明。
+- 当前 map 有 23 个 stage；owner 为 unknown 的 9 个、writer 为 unknown 的 5 个、reader 为 unknown 的 4 个；23 个 stage 的 cacheability 与 permissions 全部为 unknown；没有任何 stage 的 approved=true。H700 P3 boot contract #55 / run `48220544119` 的 checker/test report `errors=[]`、`verdict=incomplete`，并验证 relocated SPL alternate profile 不会被误标为 direct-SPL active，符合预期：静态结构/phase reuse 通过，但未知物理属性不被误判为通过。
+- TOC package 与 BL33 slot 显式标记 active_in_direct_spl；标准 `board_init_r` relocated GD、simple malloc、stack-top 标记 `profile=standard-spl-board-init-r`、`active_in_direct_spl=false`；second-stage 由 payload_window 指向 second-stage，并通过 second-stage / second-stage-runtime 的不同 phase 与 reuse_group 表达 loader-write→payload-execution。不能把这两个 phase 当作并发写者，也不能把 phase 分离当作物理释放证明。
 - checker 的 ACTORS 仅覆盖 BROM/Boot0/SPL/BL33-loader/payload/BL31 等已建模软件 actor；不建模 CPU1–CPU3、secure-world 并行访问、DMA/display/VE、IOMMU stream/master。故 checker 的“无错误”只验证 schema、范围几何与已声明 phase reuse；由于 unknown 字段，预期 verdict 仍为 incomplete，不能解释为硬件 owner 已闭合。
 - payload target 仍是 4 MiB，而当前 window 只有 2 MiB，payload_target_status 仍 blocked。
 
