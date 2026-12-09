@@ -53,15 +53,15 @@ References: [AllwinnerH6-Android Linux 4.9 RTC driver](https://github.com/Allwin
 
 **NOT FOUND:** no direct GP14/GP15 clear path in the captured inner Boot0, monitor, or packaged U-Boot disassemblies.
 
-**UNKNOWN:** whether the actual H700 Linux kernel or BL33 clears the pair; whether the H700 RTC register map/retention matches H616; whether the historical stock boot entered SPL2 and then reset; and whether the pair was nonzero when the captured Linux system was running.
+**UNKNOWN:** whether any non-standard kernel/BL33 code clears the pair; whether H700 RTC register retention exactly matches H616; whether the historical stock boot entered SPL2 and then reset; and whether the pair was nonzero when the captured Linux system was running.
 
 A plausible sequence is: clean-cold selector commits the pair and starts SPL2; SPL2 fails on its source-sector/Boot0-media contradiction; watchdog resets; next outer Boot0 sees nonzero GP14/GP15 and selects inner Boot0. The current artifacts do not prove that sequence, so it must remain a hypothesis.
 
 ## 6. Next static-only work
 
-1. Recover the exact H700/ RG34XX RTC node properties (`gpr_offset`, `gpr_len`, `gpr_cur_pos`) from the existing DTB artifact if the parsed inventory contains them; otherwise mark unavailable.
-2. Search the matching vendor kernel source/build tree (build ID `6065c1a7ae894047f0e902551811b39d0c5a11b5afd894083eae46497d56e12d`) for writes to GPR14/GPR15 and for `CONFIG_SUNXI_BOOTUP_EXTEND`.
-3. If matching kernel source is unavailable, leave clear-path ownership UNKNOWN; do not use live MMIO reads or device writes without separate authorization.
+1. Search the matching vendor kernel source/build tree (build ID `6065c1a7ae894047f0e902551811b39d0c5a11b5afd894083eae46497d56e12d`) for non-standard writes to GPR14/GPR15 and determine whether `CONFIG_SUNXI_BOOTUP_EXTEND` is enabled.
+2. Inspect the unavailable BL33 payload/source for any GP14/GP15 clear path if it becomes available as a small static artifact; do not request the full 64 MiB p4 image merely for this question.
+3. If matching source remains unavailable, leave non-standard clear-path ownership UNKNOWN; do not use live MMIO reads or device writes without separate authorization.
 
 ## 7. Safety disposition
 
