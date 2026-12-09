@@ -18,10 +18,19 @@
 
 | 区间 | 当前范围 | 软件访问证据 | 阶段边界 | 物理排他 owner |
 |---|---|---|---|---|
-| TOC package | `[0x42e00000, 0x42f40000)`，1.25 MiB | SPL 读取整个包做 FNV，遍历 TOC 元数据，并复制 u-boot item；final ELF 已定位 SPL 最后软件读取在 direct ERET 前 | SPL staging；ERET 后 SPL actor 不再读取，但缓冲区没有清零/释放/重分配证据 | **unknown** |
+| TOC package | `[0x42e00000, 0x42f40000)`，1,310,720 B (1.25 MiB) | #167 production ELF：`mmc_bread` 将 0xa00 sectors 读入整段；FNV 循环覆盖全 1,310,720 B；随后解析 header 与 4 个 TOC descriptors，仅 `u-boot` item 从 package offset 0x800 复制 32,768 B 到 `0x4a000000`。descriptor loop 对后续 monitor/DTBO/DTB 名称执行 `strcmp`，最后一次 package-backed access 是最后 descriptor 的名称比较；随后 checkpoint34、handoff MMIO 与 direct ERET | 最后软件读取在 ERET 前；ERET 后当前 SPL 控制流不再引用 package buffer。没有清零、free、重分配或显式 owner-transfer 操作 | **unknown** |
 | BL33 slot | `[0x4a000000, 0x4a008000)`，32 KiB | SPL 将 32 KiB u-boot item 写入；当前绑定的 P4 shim raw/ELF/map 精确描述内部 code/header/vector/BSS/stack | SPL load → BL33 shim；当前 shim `_end=0x4a007f88`，只余 120 B | **unknown** |
 | Second-stage window | `[0x50000000, 0x50200000)`，2 MiB | BL33 loader 分块写入并校验 payload；CRC 成功后跳转 | loader-write → payload-execution，stage map 已证明是顺序阶段，不是并发 writer | **unknown** |
 
+### TOC package 的精确访问终点（direct-SPL artifact #167）
+
+- 构建身份：H700 direct SPL build audit #167 / run `48177444100`，commit `48d45789eb1b11812455deccda2e96138d19d6eb`；production SPL ELF SHA-256 `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`，raw SPL SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`。binding manifest 将 TOC package 固定为 1,310,720 B、SHA-256 `d1f720cff681f584a93f250e375089e64e98fbf43956af07aa87b861b5286e0f`。
+- 最终 ELF 的 `baseos_vendor_handoff @ 0x23c60`：在 `0x23c90` 调用 `mmc_bread`，目标地址 `0x42e00000`、sector `0x8020`、count `0xa00`；`0x23cb4–0x23ce0` 对 `[0x42e00000,0x42f40000)` 每 4 B 读取并执行 FNV-1a；之后 `0x23d64` 起解析 TOC header，descriptor loop `0x23ddc–0x23e98` 读取 descriptor 并通过 `strcmp` 匹配 item 名称。
+- `u-boot` descriptor 匹配后，`0x23e04–0x23e1c` 将 package offset + `0x42e00000` 作为 source，复制 32,768 B 至 `0x4a000000`。四个 descriptor 均遍历；monitor、DTBO、DTB 仅解析/比较名称，不复制到其 vendor destination。
+- descriptor loop 结束后，`0x23da4` 调用 checkpoint34；之后只有 DMB、handoff 控制寄存器写入、调用 `baseos_direct_handoff`（`0x23c38`，最终跳至 EL3→A32 ERET stub）及 park loop。**因此 final ELF 可证明 SPL 的最后 package-backed software access 发生在 checkpoint34 之前、direct ERET 之前；不能据此证明 package buffer 的物理 lifetime 已结束或归还给 allocator。**
+- 当前 P4 shim 运行区为独立的 `[0x4a000000,0x4a008000)`；其 map 显示 `_end=0x4a007f88`。该 shim 的执行/BSS/stack 不与 TOC package 区间地址重叠，当前 shim source/ELF 没有 TOC buffer reader。second-stage demo 的条件式 MEM_READ aperture 仍可在被选择并收到命令时读取 TOC 区间；当前 `--bl33` shim 不链接该服务。
+- TOC package 与 SPL relocated GD `[0x4fcffec0,0x4fd00000)`、simple malloc `[0x4fd00000,0x4fe00000)`、second-stage `[0x50000000,0x50200000)`、BL33 slot `[0x4a000000,0x4a008000)` 在地址上不重叠。该几何事实不证明 Boot0/BROM、secure-world、CPU1–CPU3、DMA/其他 bus master 或 cache alias 不访问 TOC 区间，也不授权重用。
+- **判定：** TOC buffer 的 SPL 软件读取生命周期已闭合到 ERET 前；物理 owner-transfer、cache/PoC visibility、其他 master 与跨安全世界访问仍 unknown。不能把 TOC buffer 加入可分配池。
 ### 已证明的阶段复用（不等于物理 owner 批准）
 
 - Boot0 outer image、inner Boot0、stock SPL2 与 project direct-SPL 共用低地址 stage window `0x20000`，但属于互斥 selector/stage profile；stage-map v7 通过 `reuse_group`、`phase` 与来源证据表示。
