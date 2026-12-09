@@ -216,3 +216,6 @@ payload_execution_authorized = false   (全局门)
 > **已作废（2026-12-02）：** 本节旧结论“Milestone A 已达成且可复现”“16.739 s 复位即完成验收”及基于设备侧 `dd` 的重复启动建议，已被后续实机观察推翻或收紧。当前只能确认 BL33 入口可出字、watchdog armed 和 P0 v1 的 1/8 失败；A 仍未闭合。实际状态、安全门和下一步以 [CURRENT-STATE.md](CURRENT-STATE.md) 为准；2026-12-01 原始过程留在当日日志。RTC/GP 写入与拔电池路线已作废，不得复用。
 
 历史过程查 [journal](journal/)，技术结论查对应专项文档；不要从旧任务单继续派生工作。
+
+
+**P1 BL31 DE/VE BGR follow-up (2026-12-09):** 对匹配 vendor `monitor.bin` 做了定向 AArch64 地址生成扫描，未找到 DE/VE BGR 直接地址构造、`0x60c/0x69c` 立即数 LDR/STR 或 ADD 形式；两个 `0x69c` 命中实际构成 `0x4800069c` 镜像内存指针。此为定向阴性结果，不能排除表驱动/寄存器偏移/间接访问，不能据此断言 BL31 不配置 gate。详见 [BL31 DE/VE BGR address scan](../reports/h700-p1-bl31-de-ve-bgr-address-scan-20261209.md)。P1 仍 BLOCKED。
