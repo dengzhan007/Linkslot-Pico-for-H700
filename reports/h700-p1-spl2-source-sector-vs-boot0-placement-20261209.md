@@ -1,0 +1,55 @@
+# H700 SPL2 candidate source-sector vs captured Boot0 media placement (2026-12-09)
+
+## Executive result
+
+The archived SPL2 disassembly, the read-only inventory collector, and the captured primary Boot0 bytes now produce a strong conditional contradiction: under the single whole-card SD namespace used by the inventory's `mmcblk0`, the SPL2 clean-cold source calculation yields sector 80; the SD card's CCS bit selects block addressing; and sector 80 falls inside the primary Boot0 image itself, not in a FIT or U-Boot image. This means a successful FIT/raw U-Boot load from that sector is not supported under the same-media mapping. It does **not** prove which outer Boot0 branch ran on the historic boot.
+
+## 1. Source-sector candidate
+
+The pinned SPL2 helper at `0x203f8`:
+
+- Reads the eGON field at VMA `0x20010`; the captured value is `0xc000`.
+- Shifts by 9 to convert bytes to 512-byte sectors: `0xc000 / 512 = 96`.
+- Caps the result at the caller's `64`-sector limit, yielding sector 64.
+- Reads the boot-state byte at `0x20028`; captured value is zero, so the conditional `+0x1f0` adjustment is not taken.
+
+The separate MMC EXT_CSD helper reads bits [5:3] of the `PARTITION_CONFIG` field. The field is initialized to `0xff` and is only replaced from an EXT_CSD response; the SPL2 initialization path uses SD CMD8/ACMD41, not an eMMC EXT_CSD path. The sentinel's encoded value 7 is mapped to zero, causing the conditional `+16`-sector adjustment. Under these captured inputs the candidate is therefore sector 80.
+
+## 2. Addressing mode and command path
+
+The SD initialization path sends CMD8 and ACMD41 (`0x29`), stores the OCR response at device-object `+0x4c`, extracts OCR CCS bit 30, and stores it in the address-scaling field at `+0x2c`. The read path uses CCS=1 as block addressing (command argument = sector) and CCS=0 as byte addressing (command argument = sector × block size). The Linux inventory identifies the card as SDHC, consistent with CCS=1; the historic SPL2 OCR response itself was not captured.
+
+The start block retained by `0x28470` is placed into CMD17/CMD18 descriptor `+8`; `0x29d1c` writes it to controller argument register `base+0x1c` and starts the command at `base+0x18`. The block driver does not add a GPT partition-start value in this path.
+
+## 3. Controller and block-device construction
+
+The SPL2 main initialization calls the host constructor at `0x2a0a4` from `0x24c9c` with index 0. The constructed host record is based at `0x30000368`, uses controller base `0x04020000`, and creates the MMC object with its embedded block descriptor at object `+0xd8`. The loader obtains that descriptor and invokes its block-read method. No GPT partition enumeration or partition-specific block descriptor construction appears in this captured SPL2 initialization path. The controller base matches Linux `sdc0`; the SD CMD8/ACMD41 path, RG34XX no-eMMC board baseline, and TF boot make TF1 the likely medium, although exact board pin mapping remains unproven.
+
+## 4. Independent media-location evidence
+
+The inventory collector `scripts/collect-rg34xx-readonly-inventory.sh` explicitly captures:
+
+- Primary Boot0: `dd if=$DISK bs=512 skip=16 count=256` — whole-card LBA 16 through 271.
+- Secondary Boot0: `dd if=$DISK bs=512 skip=512 count=256` — whole-card LBA 512 through 767.
+
+The committed `boot0-primary.bin` is 131,072 bytes and hashes to `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`. Therefore whole-card LBA 80 corresponds to file offset `(80-16) × 512 = 0x8000` in that exact primary Boot0 capture.
+
+I independently scanned the primary Boot0 bytes from file offset `0x8000` to EOF. No FDT magic (`d00dfeed` in either byte order) or U-Boot legacy image magic (`27051956` in either byte order) occurs in that remaining region. This is consistent with the earlier p4 audit: p4 is a bare data partition without a FIT signature, and the primary Boot0 region itself is not a FIT source either.
+
+## 5. Consequence and bounded hypotheses
+
+**Confirmed:** candidate source sector calculation from the captured eGON/boot-state/EXT_CSD-sentinel values; SD OCR CCS producer; sector-to-command-argument propagation; primary Boot0 capture's whole-card LBA placement.
+
+**Strong conditional contradiction:** if SPL2 controller 0 is the same whole-card namespace as Linux `mmcblk0`, and the captured runtime inputs match the clean-cold candidate, sector 80 points into primary Boot0 bytes and cannot provide a FIT or legacy U-Boot header. A successful SPL2 load of the stock system from that source is therefore contradicted under this mapping.
+
+**Still unknown:** actual historical outer-selector branch; whether SPL2 was attempted and failed before a reset into inner Boot0; runtime OCR and EXT_CSD sentinel state; whether the host descriptor uses an undocumented non-whole-card namespace; and whether any different header/source path was selected. A watchdog-reset-to-inner-Boot0 explanation is plausible because the outer selector commits the GP14/GP15 attempt pair before SPL2, but it is not proven by the available capture. Do not state that this reset occurred.
+
+## 6. Next static work
+
+1. Trace all stores/clears of the GP14/GP15 attempt pair in the captured inner Boot0 and TOC1 monitor/BL31/BL33 code to determine whether a successful boot clears the marker and whether the marker is one-shot.
+2. Cross-check the host descriptor's card capacity and device registration against the Linux whole-disk capacity, while preserving the distinction between matching controller identity and proving physical namespace identity.
+3. Keep runtime branch outcome UNKNOWN unless a historical read-only runtime capture exists. No device action is required for these static steps.
+
+## 7. Safety disposition
+
+Host-only disassembly and already archived read-only inventory analysis. No device access, MMIO, register write, DMA, SRAM-C paint/canary, memory expansion, firmware change, boot configuration change, image write, or payload execution. No hardware gate is opened.
