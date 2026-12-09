@@ -29,7 +29,7 @@
 - `u-boot` descriptor 匹配后，`0x23e24–0x23e3c` 将 package offset + `0x42e00000` 作为 source，复制 32,768 B 至 `0x4a000000`。四个 descriptor 均遍历；monitor、DTBO、DTB 仅解析/比较名称，不复制到其 vendor destination。
 - descriptor loop 结束后，`0x23dac` 调用 checkpoint34；之后只有 DMB、handoff 控制寄存器写入、调用 `baseos_direct_handoff`（`0x23c38`，最终跳至 EL3→A32 ERET stub）及 park loop。**因此 final ELF 可证明 SPL 的最后 package-backed software access 发生在 checkpoint34 之前、direct ERET 之前；不能据此证明 package buffer 的物理 lifetime 已结束或归还给 allocator。**
 - 当前 P4 shim 运行区为独立的 `[0x4a000000,0x4a008000)`；其 map 显示 `_end=0x4a007f88`。该 shim 的执行/BSS/stack 不与 TOC package 区间地址重叠，当前 shim source/ELF 没有 TOC buffer reader。second-stage demo 的条件式 MEM_READ aperture 仍可在被选择并收到命令时读取 TOC 区间；当前 `--bl33` shim 不链接该服务。
-- TOC package 与 SPL relocated GD `[0x4fcffec0,0x4fd00000)`、simple malloc `[0x4fd00000,0x4fe00000)`、second-stage `[0x50000000,0x50200000)`、BL33 slot `[0x4a000000,0x4a008000)` 在地址上不重叠。该几何事实不证明 Boot0/BROM、secure-world、CPU1–CPU3、DMA/其他 bus master 或 cache alias 不访问 TOC 区间，也不授权重用。
+- TOC package 与标准 `board_init_r` 备用 profile 的 relocated GD `[0x4fcffec0,0x4fd00000)`、simple malloc `[0x4fd00000,0x4fe00000)`、second-stage `[0x50000000,0x50200000)`、BL33 slot `[0x4a000000,0x4a008000)` 在地址上不重叠。relocated GD/malloc 当前 `active_in_direct_spl=false`；该几何事实不证明 Boot0/BROM、secure-world、CPU1–CPU3、DMA/其他 bus master 或 cache alias 不访问 TOC 区间，也不授权重用。
 - **判定：** TOC buffer 的 SPL 软件读取生命周期已闭合到 ERET 前；物理 owner-transfer、cache/PoC visibility、其他 master 与跨安全世界访问仍 unknown。不能把 TOC buffer 加入可分配池。
 ### P4 BL33 slot 的实际占用与 second-stage 并发写入
 
@@ -64,7 +64,7 @@
 
 ### 补充：A32 Boot0/FEL stash 不属于活动 DRAM 区间
 
-- direct-SPL ELF 的 `fel_stash` 是 32-byte `.data` 对象，VMA `0x2b110`，位于 SPL 的低地址 SRAM/low-memory 映像区，低于 H700 DRAM base `0x40000000`，不与本报告的 TOC / BL33 / second-stage / relocated GD / malloc DRAM 区间重叠。
+- direct-SPL ELF 的 `fel_stash` 是 32-byte `.data` 对象，VMA `0x2b110`，位于 SPL 的低地址 SRAM/low-memory 映像区，低于 H700 DRAM base `0x40000000`，不与本报告的 TOC / BL33 / second-stage / 标准 `board_init_r` 备用 profile relocated GD/malloc DRAM 区间重叠。
 - A32 Boot0/FEL hook 在 DRAM 初始化前将 SP/LR/CPSR/SP_irq/SCTLR/VBAR context 保存到该 stash，选择 RVBAR 并写 `RMR_EL3=3`；`return_to_fel` 可在后续通过 `RMR_EL3=2` 读取 stash 并恢复 A32 context。
 - 因此该 hook 对 `fel_stash` 的访问是一个低 SRAM actor，不是 DRAM writer/reader；它不关闭其他 DRAM actor、cache visibility 或 CPU1–CPU3 闸门。hook 在 RMR 前未显式 clean cache，A32 Boot0/FEL 的缓存状态仍依赖 BootROM entry contract。
 
@@ -95,7 +95,7 @@
 
 
 - `config/h700-stage-map.json` schema v7，blob SHA `fe1a1caa371d8ec4996d5466ed92b2888246e866`。
-- [T8 memory ownership audit](h700-t8-memory-ownership-20261207.md)：TOC1 item offsets/length、Boot0/SPL2 阶段复用、P4 shim 内部 footprint、SPL early/relocated runtime ranges。
+- [T8 memory ownership audit](h700-t8-memory-ownership-20261207.md)：TOC1 item offsets/length、Boot0/SPL2 阶段复用、P4 shim 内部 footprint、SPL early runtime 与标准 `board_init_r` 备用 relocated runtime ranges。
 - [direct-SPL entry cache audit](h700-direct-spl-entry-cache-state-audit-20261208.md)：EL3 handoff 未建立 EL1 MMU/cache contract；P4 首笔 UART MMIO 先于 SCTLR M/C 清除。
 - [direct-SPL CPU startup audit](h700-direct-spl-cpu-startup-audit-20261208.md)：候选 SPL 未发现副核启动路径；H616 manual 默认 CPU[3:1] held-reset，候选只设置 CPU0 RVBAR 且 `smp_kick_all_cpus=ret`，因此预期仍 held-reset。H700 与 H616 reset default 的等价性、live status 尚未确认。
 
@@ -265,7 +265,7 @@ Closest public reference: [Allwinner H616 User Manual Rev.1.0](https://linux-sun
 
 **没有地址相交但仍需审查的并发活动：** BL33 slot `[0x4a000000,0x4a008000)` 与 second-stage window 不重叠；但 BL33 loader 在写 second-stage 时仍从 BL33 slot 执行并使用其 BSS/stack。TOC package `[0x42e00000,0x42f40000)` 与 BL33/second-stage 也不重叠；不过 SPL ERET 后无 owner-transfer/free 证据，不能因此释放 TOC。
 
-**未进入 pairwise range checker 的 stack anchors：** early SP `0x508c0` 与 relocated SP `0x4fcffec0` 都只有 top、没有 extent。early stack 的 2,172 B 是到已消费 trampoline 的阶段边界；下一段已知 live SPL BSS 为 `[0x30000,0x306c0)`，距 SP 131,584 B。relocated stack 向低地址可朝 BL33/TOC 范围延伸，但没有固定 bound。两者都不能由当前 pairwise checker 宣称无冲突。
+**未进入 pairwise range checker 的 stack anchors：** 当前 direct-SPL 活动 early SP `0x508c0` 只有 top、没有 extent；标准 `board_init_r` 备用 profile 的 relocated SP `0x4fcffec0` 也只有 top，但该 profile 在当前 direct-SPL 中不可达（`active_in_direct_spl=false`）。early stack 的 2,172 B 是到已消费 trampoline 的阶段边界；下一段已知 live SPL BSS 为 `[0x30000,0x306c0)`，距 SP 131,584 B。备用 relocated stack 向低地址可朝 BL33/TOC 范围延伸，但没有固定 bound。当前 active early stack 与备用 relocated stack 均不能由 pairwise checker 宣称具有安全 extent。
 
 **结果：** P3 boot contract #52 / run `48207701253` 的 mutation suite 通过，checker `errors=[]`、`verdict=incomplete`。这说明所有已建模范围相交均有阶段证据、BSS 不再漏建模；不表示 23 个 stage 的 owner/cacheability/permissions、secure-world、CPU1–CPU3 或其他 bus master 已闭合。
 ### 2. Stage map v7 / checker 的实际含义
