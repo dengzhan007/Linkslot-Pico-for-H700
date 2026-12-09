@@ -2,6 +2,11 @@
 
 ## Index
 
+### 2026-12-09 — matched BL31 targeted DE/VE BGR address scan
+
+- [`h700-p1-bl31-de-ve-bgr-address-scan-20261209.md`](h700-p1-bl31-de-ve-bgr-address-scan-20261209.md) — a targeted little-endian AArch64 scan of the pinned 107,216-byte RG34XX vendor monitor found no direct immediate construction or literal for DE BGR `0x0300160c` / VE BGR `0x0300169c`, and no direct `0x60c/0x69c` ADD/LDR/STR immediate access. Two `0x69c` MOVZ hits resolve to image-RAM pointers, not MMIO. This does not exclude descriptor/table-driven or register-offset accesses and does not prove BL31 never configures the gates. P1 remains blocked.
+
+
 ### 2026-12-02 — PSCI suspend-finish reinitializes GICv2; on-finish writes CCU/CPUX registers
 
 - [`p1-psci-gic-ccu-reinit-audit-20261202/`](p1-psci-gic-ccu-reinit-audit-20261202/README.md) — CI #640 pins the matched BL31 `pwr_domain_suspend_finish` GICv2 distributor path (`0x03021000`) and the separate `pwr_domain_on_finish` CCU/CPUX helper (`0x03001000`). The helper writes `0xffffffff` at `+0x80` (family-layout reserved gap), `0xa0a0a0a0` to `+0x400` (family-named `PLL1_TUN`, CPUX PLL tuning), then seven words at `+0x404..+0x41c` (family-layout reserved area). The corresponding family `clock_sun50iw9.c` has no PLL1_TUN programming reference, so its bit-level effect is unavailable. This source gap is pinned by CI #646 and artifact [#15597238301](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/46871415330/artifacts/15597238301). Exact H700 bit semantics and reserved-area effects remain unqualified; this is not an exact stock binary/source match. Both callback paths are request-driven, not initial-handoff evidence, and these stores are not DMA channel writes. Machine-readable summary: [`gic-ccu-reinit.json`](p1-psci-gic-ccu-reinit-audit-20261202/gic-ccu-reinit.json).
