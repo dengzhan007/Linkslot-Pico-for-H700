@@ -65,3 +65,12 @@ No function in this generic handoff sequence dereferences `fdt_addr` directly. T
 ## 5. Safety disposition
 
 No stage-map update or range approval. The formula is now known, but all operands are runtime metadata. The SPL2 arena, image destination, FDT destination, and other stage memory must remain excluded from reuse until actual values and lifetimes are proven. All P1 memory-layout/ownership/cache/security/safe-paint gates remain closed. No SRAM-C paint/canary, DMA, allocator expansion, MMIO, register write, firmware modification, image build/write, hardware test, or payload execution occurred.
+
+
+## Additional finding — alternate FDT source pointer is not initialized in the captured SPL2 path
+
+The SPL2 entry stack setup at `0x24ad8–0x24aec` derives `x18) from the fixed initial stack value `0x52a00` by subtracting `0x2148) and aligning to 16 bytes. The stack/context clear helper `0x25c60` clears only the region beginning at `x18+0x140` for `0x138` bytes. A full-image scan of the captured SPL2 disassembly finds no store to `[x18,#0x10]`; its value is read at `0x2559c/0x255b4` only on the alternate branch where the selected configuration's `fdt` property lookup fails. That branch treats the value as a pointer to a blob, reads its header size at `+4`, and copies it to the computed FDT candidate.
+
+This does **not** prove the pointer is uninitialized at runtime: earlier Boot0 code or inherited stack contents could have populated that address before SPL2 entry. It does establish that the pinned SPL2 image itself does not initialize or validate that pointer in the reviewed path. The no-`fdt` fallback is therefore an unresolved input-provenance and bounds-validation issue, not a proven safe copy. Do not treat it as a confirmed valid source buffer or infer its extent beyond the size field read from the pointed-to blob.
+
+Also, when a referenced FDT image is loaded, the local `spl_image_info` passed to `0x25304` has `load_addr` preseeded at local `sp+0x50`; the component loader may replace that field with the FIT node's explicit `load` property. The caller then copies this resulting field into the outer `fdt_addr`. Thus the stored `fdt_addr` reflects the actual selected component load address when that property overrides the candidate, rather than unconditionally retaining the original candidate.
