@@ -62,3 +62,23 @@ Also, the file `platform/h700/boot/diag/h700_el3_entry_snapshot.S` is explicitly
 ## Next host-only task
 
 Trace the exact RG34XX primary Boot0 selector and SPL2 entry, then compare the final direct-SPL ELF's pre-ERET setup against the shim's first accesses. Build an instruction-ordered state table (writer, register/operation, value/mask, execution phase, evidence, confidence). Stop at the first unsupported transition; do not propose speculative MMIO/security writes.
+
+
+## Follow-up 2026-12-09: checkpoint31 snapshot correlated to direct-SPL first EL1 access
+
+The earlier wording above was deliberately conservative but omitted an important build-identity/control-flow comparison. Re-inspection of the exact production and diagnostic artifacts refines the conclusion:
+
+- Direct production artifact from H700 direct SPL build audit #167 / run `48177444100`: SPL ELF SHA-256 `357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460`, raw SPL SHA-256 `808c15da43efcaadbba7ce7a7c157cfd70e64c1f33082629f4fb29ef0b53c999`.
+- Paired snapshot diagnostic artifact from the same workflow: ELF SHA-256 `d8ca660b55485ec80a00bbd06f39414ba0f861ffee01884edd5b81f1e7a43326`, raw SPL SHA-256 `3441213f60ea920cb6d3897ade78bbd00bcc4cbfbfde97a8f06f66ec1d2d73e7`.
+- The workflow pins the same BaseOS commit `cbe253a43f46cf551cc9a6c79a84015bde3686cf`, U-Boot v2026.10 archive SHA-256 `f943a88389c8fd70a6b0d061a88267465e143c7ca6ea2b75837ab20f5b60c739`, Boot0 SHA-256 `b6edbf39af0bf1f35a7e2fd991c8966b04d061e247c81985d2516f695464049b`, and TOC package SHA-256 `d1f720cff681f584a93f250e375089e64e98fbf43956af07aa87b861b5286e0f`.
+- In the diagnostic ELF, the snapshot call is immediately after `baseos_checkpoint(card, 31)` and before the TOC package read. The production ELF has the same `baseos_vendor_handoff()` path through checkpoint31; it then performs TOC read/FNV/item selection/copy and checkpoint34 before calling the direct-handoff stub.
+- Full production SPL disassembly contains no `MSR SCTLR_EL1`, `TCR_EL1`, `TTBR0_EL1`, `TTBR1_EL1`, or `MAIR_EL1` writes. The handoff stub writes only `VBAR_EL1`, `SCR_EL3`, `SPSR_EL3`, and `ELR_EL3`, then barriers and ERET. The first P4 AArch32 UART status/data accesses occur before the shim clears SCTLR.M/C.
+- Therefore the observed checkpoint31 values `SCTLR_EL1=0x00c50838` (M/C/I=0) and `TCR_EL1=0` are a **high-confidence inferred inherited state** at the direct-SPL ERET and first P4 UART access, subject to the stated exact-build/path correlation. This is not a direct sample at those later instruction boundaries. TTBR/MAIR remain inactive/uninterpretable as live translation roots while M=0.
+
+This refines (does not erase) the earlier distinction: the v2 logger is a diagnostic-only build and its UART output is Secure EL3, not a Non-secure EL1 UART test; however, its checkpoint31 EL1-register sample is now correlated to the production direct-SPL path by shared pinned inputs and the audited no-write interval.
+
+### Updated gate interpretation
+
+- EL1 stage-1 translation, EL1 D-cache enable, and EL1 I-cache enable are no longer wholly unknown at the first P4 UART access: they are **high-confidence inferred disabled** from the checkpoint31 observation plus the production ELF/stub audit.
+- This does **not** prove SCTLR_EL3 cache state, PoC visibility/dirty-line ownership, memory ownership, or cache maintenance correctness. It also does not prove Non-secure access to UART0/SPC/CCU. Those gates remain blocked.
+- No new hardware operation is needed for this refinement. No register was read or written on-device during this follow-up.
