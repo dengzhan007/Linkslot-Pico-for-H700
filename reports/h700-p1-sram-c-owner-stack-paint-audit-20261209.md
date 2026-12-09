@@ -217,3 +217,19 @@ VERDICT                            = NO_SAFE_PAINT_RANGE_PROVEN
 - `u-boot.bin`（1 MiB vendor BL33）的字面量命中多为数据噪声，未作为访问证据。
 - 未在 H700 上做任何寄存器读取；不存在 mux 状态快照。
 - 本文不构成硬件所有权、cacheability、权限或安全属性结论。
+
+---
+
+## 2026-12-09 correction: matched BL31 SYS_CFG selector writes (supersedes one §2 row)
+
+A later, instruction-level callgraph trace of the same pinned vendor BL31 found three SYS_CFG write sequences at `0x03000000` / `0x03000004`:
+
+- Set: `0x03000000 <- 1`, `0x03000004 <- 0x01000000` at `0x480018b4–0x480018cc`, called from function `0x48002878`; its top-level consumer/lifecycle remains unresolved.
+- Clear: both words set to zero at `0x480018e4–0x480018ec`, called from function `0x480026c4`; its top-level consumer/lifecycle remains unresolved.
+- Second set: same set values at `0x48001c20–0x48001c30`, reached through registered `arm_svc` SMC FID `0x8000ff14`. The matched BL33 client is in the normal post-relocation initcall path, but invocation is conditional on mutable U-Boot globals, initcall success and BL31 status checks; no runtime invocation or MMIO readback was observed.
+
+This **supersedes the §2 row stating “BL31 是否改变 mux：未发现 SRAMC mux 写”**. The corrected statement is: BL31 does write SYS_CFG `+0/+4`; under the H616/A64 reference mapping those values are consistent with selecting CPU ownership (bit0=1 and bit24=1), but H700-specific register semantics are not established. The first set/clear pair's lifecycle is unknown; the second set is a conditional normal-cold-boot candidate, not an observed write.
+
+The correction does not change the verdict. Direct-SPL bypasses the BL31 path; it must treat selector state as unknown. Even if the H616 reference polarity applies, no evidence establishes H700 equivalence, that the relevant path executes on every cold boot, DE/VE bus-gate/clock state, secure attribution, other-master quiescence, or exclusive owner/lifetime. `H700_SRAMC_MUX_STATE_PROVEN=false`, `SRAMC_EXCLUSIVE_OWNER_PROVEN=false`, `SAFE_PAINT_RANGE_PROVEN=false`, `STACK_PAINT_AUTHORIZED=false`, and `NO_SAFE_PAINT_RANGE_PROVEN` remain unchanged.
+
+Source: [matched BL31 SYS_CFG selector callgraph](h700-p1-bl31-syscfg-selector-callgraph-20261209.md); [stock BL33 SYS_CFG / CCMU trace](h700-p1-stock-uboot-sram-c-register-trace-20261209.md); [upstream Linux sunxi_sram.c](https://github.com/torvalds/linux/blob/master/drivers/soc/sunxi/sunxi_sram.c) and [H616 SRAM patch](https://patchwork.armbian.eu/project/patchwork/patch/20260324164357.1607247-7-wens%40kernel.org/) for reference semantics only. Host-only static correction; no hardware I/O or writes.
