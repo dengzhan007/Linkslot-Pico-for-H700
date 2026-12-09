@@ -539,6 +539,10 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 - [`h700-p1-spl2-loader-callback-handoff-20261209.md`](h700-p1-spl2-loader-callback-handoff-20261209.md) — narrows the image path to runtime-indirect loader callbacks at `0x25b78` and `0x25c28`. The binary contains FIT and MMC loader strings, but the callback target, selected branch, actual copy extent, final handoff and FIT allocation lifetime are not yet proven. No memory range is approved for reuse.
 
 
+### 2026-12-09 — SPL2 image-info handoff and raw-fallback extent
+
+- [`h700-p1-spl2-image-handoff-and-raw-extent-20261209.md`](h700-p1-spl2-image-handoff-and-raw-extent-20261209.md) — proves the loader's 80-byte `spl_image_info` is zero-initialized, so the raw fallback leaves `offset=0`; conditional nominal destination is `[0x4a000000,0x4a0c0000)` for a successful 512-byte-block read. Identifies `0x24f50` as the final `entry_point` consumer and confirms no allocator teardown at handoff. Runtime branch/read success and FIT pointer reachability remain open.
+
 ### 2026-12-09 — SPL2 MMC0 controller read-path trace
 
 - [`h700-p1-spl2-mmc0-controller-read-trace-20261209.md`](h700-p1-spl2-mmc0-controller-read-trace-20261209.md) — closes the registered block-device ID 0 and controller MMIO base `0x04020000`; operation dispatch reaches `0x29d1c`, a CPU/FIFO PIO transfer routine. The physical connector/media identity is deliberately not inferred. Raw fallback size is 768 KiB, but actual branch, source LBA, offset and successful write extent remain runtime-dependent.
