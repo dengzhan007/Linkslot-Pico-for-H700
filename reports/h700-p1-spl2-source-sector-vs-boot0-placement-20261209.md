@@ -32,7 +32,7 @@ The inventory collector `scripts/collect-rg34xx-readonly-inventory.sh` explicitl
 - Primary Boot0: `dd if=$DISK bs=512 skip=16 count=256` — whole-card LBA 16 through 271.
 - Secondary Boot0: `dd if=$DISK bs=512 skip=512 count=256` — whole-card LBA 512 through 767.
 
-The committed `boot0-primary.bin` is 131,072 bytes and hashes to `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`. Therefore whole-card LBA 80 corresponds to file offset `(80-16) × 512 = 0x8000` in that exact primary Boot0 capture.
+The committed `boot0-primary.bin` is 131,072 bytes and hashes to `bf886995745a0eb9b5030296f9f6163035e164b3a82183716e67ff876319289f`. Therefore whole-card LBA 80 corresponds to file offset `(80-16) × 512 = 0x8000` in that exact primary Boot0 capture. The secondary Boot0 capture is also 131,072 bytes at LBA 512–767 and hashes to `5f143679e0d2c5293d22fee47a47ea6c17120c7a19e6007247c8b13710aa5ef9`.
 
 I independently scanned the primary Boot0 bytes from file offset `0x8000` to EOF. No FDT magic (`d00dfeed` in either byte order) or U-Boot legacy image magic (`27051956` in either byte order) occurs in that remaining region. This is consistent with the earlier p4 audit: p4 is a bare data partition without a FIT signature, and the primary Boot0 region itself is not a FIT source either.
 
