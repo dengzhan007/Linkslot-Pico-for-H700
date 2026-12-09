@@ -519,3 +519,11 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 用户通过当前设备的 `/dev/sunxi_soc_info` 成功执行只读 ioctl 0x00，结果为 `SUNXI_SECURE_ATTR=0`、`errno=0`、`exit=0`。按已审计的 H700 系 Allwinner 驱动实现，该字段返回 `sunxi_soc_is_secure()`：0 表示 normal / not Secure Boot，非零表示 secure。由此，P1 第 4 部分中“secure-boot fuse/status UNKNOWN”的表述仅对该状态字段更新为**实机报告 0（未启用 Secure Boot）**。
 
 此结果不提供 SPC decode-port、CCU/R_PRCM、DMA/IOMMU、TZASC/DRAM attribution 或 CPU1–CPU3 状态；不能据此推导外设端口已对 Non-secure EL1 开放，也不能批准 TOC/BL33/second-stage 的排他 owner、cacheability、allocator 或 DMA。所有 P1 gate 维持 blocked。此前 NVMEM file offset 0xA0 的读数不是本结论的来源。
+
+
+## 2026-12-09 第 6 部分补充：SPL2 FIT source buffer 指针生命周期
+
+- 对 hash-pinned SPL2 的 FIT loader 做了 parser→generic loader→entry 的定向追踪。FIT source buffer 由 `0x25600` 从 stock SPL2 bump arena `[0x4fd00000,0x4fe00000)` 分配；parser `0x25670` 在本地 `x24` / stack slot 中持有 source pointer，解析配置和 image metadata，并通过独立的 FIT component loader 将 component 写到其 `load_addr`。
+- source pointer 未发现写入 global 或 `spl_image_info`。image-info 的 `+0x10/+0x18/+0x20` 分别是 component load address、entry point、FDT address；`fdt_addr` 不等于 FIT source buffer。parser 返回后 generic loader 只调用三个 RET stub，再从 `+0x18` 取 entry 并执行 `blr`；未发现回读 `+0x20` 或继续引用 FIT source pointer。
+- 因此 captured SPL2 的 FIT source buffer 软件 reader/pointer reachability 在 parser 返回前闭合；但 bump allocation 没有 free、清零、cursor reset 或 owner-transfer，仍消耗 SPL2 arena，**不能据此认定物理内存已释放或可复用**。
+- 这是 stock SPL2 clean-cold profile 的证据，不是当前 direct-SPL 活动区间；不新增 stage-map range，也不改变 `H700_MEMORY_LAYOUT_APPROVED=false`。详见 reports 分支 [FIT source pointer lifetime report](../reports/h700-p1-spl2-fit-source-pointer-lifetime-20261209.md)。
