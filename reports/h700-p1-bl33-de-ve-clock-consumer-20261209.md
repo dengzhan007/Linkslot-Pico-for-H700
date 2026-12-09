@@ -111,7 +111,7 @@ these two records is *not* established (see §5).
 
 A clock framework is present and does compute `CCU base + descriptor offset`:
 
-- **Clock init, `0x4a0175e0`**: loads literal `0x03001000` and stores it into global `0x4a0ed2f8`;
+- **Clock init, `0x4a0175e4`**: loads literal `0x03001000` and stores it into global `0x4a0ed2f8`;
   also stores `0x07010000` into `0x4a0ed2fc`. It then walks two tables — `0x4a0a29e0` with stride
   `0x48` for `0x3a8` bytes (13 records), clearing `[record+0x40]`, and `0x4a0a2e78` with stride
   `0x14` for `0x7a8` bytes (98 records), clearing `[[record+0x10]+0x44]`.
@@ -184,7 +184,7 @@ The earlier scan used the descriptor start address as the record base and theref
 - **110 wrapper objects** occupy [0x4a0a0af0, 0x4a0a29e0), stride 0x48.
 - Each wrapper contains a 12-byte header; its T2-style descriptor begins at wrapper + 0x0c and is 0x3c bytes. The first descriptor is at 0x4a0a0afc; the final descriptor is at 0x4a0a29a4. The next, separate 13-entry PLL table begins exactly at wrapper-array end 0x4a0a29e0.
 - The 98-entry clock-name table occupies [0x4a0a2e78, 0x4a0a3620), stride 0x14; each entry's +0x10 points to a wrapper base. The de entry is index 10 at 0x4a0a2f40, pointing to wrapper 0x4a0a1288 (wrapper index 27; descriptor 0x4a0a1294). The ve entry is index 16 at 0x4a0a2fb8, pointing to wrapper 0x4a0a2998 (wrapper index 109; descriptor 0x4a0a29a4).
-- Clock init at 0x4a0175e0 iterates the 13-entry PLL table and registers it through 0x4a015c7c; it separately iterates all 98 name-table entries and calls 0x4a0163a4. That routine reads the wrapper pointer, prepares per-clock parent/flags data, rebases the wrapper's CCU offsets using base 0x03001000, and calls 0x4a016860. The latter allocates a runtime clock object and 0x4a0164d4 links it into the global clock list. Thus the T2 wrapper array is genuinely registered; the 512-record .rel.dyn subrange is not its registry.
+- Clock init at 0x4a0175e4 iterates the 13-entry PLL table and registers it through 0x4a015c7c; it separately iterates all 98 name-table entries and calls 0x4a0163a4. That routine reads the wrapper pointer, prepares per-clock parent/flags data, rebases the wrapper's CCU offsets using base 0x03001000, and calls 0x4a016860. The latter allocates a runtime clock object and 0x4a0164d4 links it into the global clock list. Thus the T2 wrapper array is genuinely registered; the 512-record .rel.dyn subrange is not its registry.
 - The default clock-ops table is at 0x4a075410; its enable callback slot at +0x08 is Thumb function pointer 0x4a01608d (code at 0x4a01608c). The DE wrapper's descriptor +0x34 is zero, so registration selects this default ops table.
 - Display code at 0x4a023ec6 sets the DE clock parent using 0x4a0167cc/0x4a0167b8, then calls 0x4a01668a to enable the clock handle at [r6+0x14]. 0x4a01668a tail-calls 0x4a016450; that function increments the clock use count, resolves/enables parents, then invokes the ops callback at ops+8 with the wrapper pointer. The separate display init path at 0x4a01fe80 also requests the clock named de through 0x4a01fb68.
 
@@ -213,16 +213,16 @@ The VE wrapper is also present in the 98-entry table and its rebased fields poin
 Not proven. There is no symbol table in this image (raw `u-boot.bin`), so names such as
 `board_init_f`, `sunxi_clk_init` or `clk_enable` are descriptive only. What is established:
 
-- A clock-init routine exists at `0x4a0175e0` and seeds the CCU base global.
+- A clock-init routine exists at `0x4a0175e4` and seeds the CCU base global.
 - Display-side code that requests a “de” clock exists (`0x4a01ff4a` logs
   `fail to get clk for de`), and other display code logs `Set DE clk fail` (`0x4a023f44`),
   `fail enable mgr's clock!` (`0x4a023f52`) — so *someone* can request/enable DE clocks.
 - No path was traced from the ARM reset vector (`0x4a0006a0`) through `board_init_f` to
-  `0x4a0175e0`, to a T2 record, to `0x4a015864`/`0x4a0158c4`, to a write of `base+0x60c`.
+  `0x4a0175e4`, to a T2 record, to `0x4a015864`/`0x4a0158c4`, to a write of `base+0x60c`.
 
 **Missing indirect-call evidence (explicit):**
 1. No xref from any T2 record base to code, so the table→registry feed is missing.
-2. No proof that `0x4a0175e0` is called on the cold path (no symbol/`init_sequence` decode performed).
+2. No proof that `0x4a0175e4` is called on the cold path (no symbol/`init_sequence` decode performed).
 3. No proof that the display driver runs at all in this boot configuration (splash may be disabled).
 4. No proof of the runtime value of the base global at the time any enable would run.
 5. The former `{pointer,0x17}` candidate at `0xfa300` remains a subrange of `.rel.dyn`, not a linker-list. Its relocation references explain pointer fixups; the actual T2 consumer is the wrapper/name-table registration path in Section 5.2.
@@ -251,7 +251,7 @@ unknown.**
 | 4 | T1 is an IRQ-mute table, **not** a clock/BGR table | instruction-level |
 | 5 | T2 at `0x4a0a0afc` is 110 × `0x48`; DE #27 `0x4a0a1294`, VE #109 `0x4a0a29a4` | descriptor-level (bytes) |
 | 6 | DE record carries `0x600`/`0x60c`/`0x400`; VE carries `0x690`/`0x69c`/`0x300` | descriptor-level |
-| 7 | CCU base is `0x03001000` and is stored in global `0x4a0ed2f8` by `0x4a0175e0` | instruction-level |
+| 7 | CCU base is `0x03001000` and is stored in global `0x4a0ed2f8` by `0x4a0175e4` | instruction-level |
 | 8 | A clock registry at `0x4a015c7c` maps `desc[0x10]/[0x14]/[0x20]` to `base+offset` | instruction-level |
 | 9 | T2's field layout does **not** match that registry schema | instruction-level (arithmetic) |
 | 10 | No code xref to any T2 record base exists | static search exhausted |
