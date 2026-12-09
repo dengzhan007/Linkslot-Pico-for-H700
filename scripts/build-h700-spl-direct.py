@@ -800,6 +800,8 @@ def main(argv):
                         help="build a separate non-installable SPL with the pre-ERET EL1 snapshot logger")
     parser.add_argument("--entry-snapshot-halt", action="store_true",
                         help="build a diagnostic SPL that logs EL1 state then parks in EL3 without handoff")
+    parser.add_argument("--stack-usage", action="store_true",
+                        help="emit GCC -fstack-usage records for this exact build variant")
     args = parser.parse_args(argv)
     if args.entry_snapshot_halt:
         args.entry_snapshot_diagnostic = True
@@ -870,10 +872,10 @@ def main(argv):
             if payload[0] == "aarch64-linux-gnu-nm":
                 return original(["aarch64-linux-gnu-nm", *payload[1:]], **kwargs)
             shell_command = payload[2]
-            if args.entry_snapshot_diagnostic:
+            if args.stack_usage or args.entry_snapshot_diagnostic:
                 flag_anchor = "KCFLAGS='"
                 if shell_command.count(flag_anchor) != 1:
-                    raise RuntimeError("could not add -fstack-usage to the diagnostic SPL compile")
+                    raise RuntimeError("could not add -fstack-usage to the SPL compile")
                 shell_command = shell_command.replace(
                     flag_anchor, flag_anchor + "-fstack-usage ", 1)
                 build_script = out / "build.sh"
