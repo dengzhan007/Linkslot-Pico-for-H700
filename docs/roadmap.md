@@ -159,3 +159,12 @@ CPU 频率模式、Boost、120/60 Hz 场景切换和 LED 生命周期属于后�
 - **Next P1 work:** keep focus on the active direct-SPL intervals (TOC package, 32 KiB BL33 slot, second-stage window). Reconcile the exact EL3/NS handoff with H700-specific SPC/DRAM attribution evidence, then enumerate all active-range readers/writers and last-use/first-use boundaries. Do not reopen broad stock BL31/SPL2 tracing unless new direct-path evidence requires it.
 - **Gate:** stage-map v7 memory_layout_approved=false; candidate remains ineligible, not hardware-qualified, not bootable/installable; payload execution unauthorized; DMA disabled; no SRAM-C paint/canary or allocator expansion. No device action is requested by this reconciliation.
 
+
+
+### 2026-12-10 P1: direct-SPL watchdog lifecycle
+
+- Exact production build recipe pins BaseOS-MultiFrontend cbe253a43f46cf551cc9a6c79a84015bde3686cf and imports its build-early-mmc.py with ordinary non-persistent/non-raw mode. That builder inserts watchdog CFG=1, MODE=0xb1 and keyed CTRL reload 0x14af at the beginning of SPL board_init_f, before BSS clear and early MMC/DRAM work.
+- The direct TOC handoff patch issues another keyed CTRL reload 0x14af immediately before baseos_direct_handoff() / ERET. H616-family reference semantics identify this as a 16-second whole-system-reset watchdog (OSC24M/750; interval code 0xb = 512,000 cycles; CFG=1 whole-system reset). H700-specific TRM/live readback remains unavailable.
+- P4 shim SD/FAT/CRC path has no watchdog feed. The --payload product variant links payload V4, whose h700_service_step() polls/reloads at nominal 0.5-second intervals. Therefore the current contract requires shim-to-payload handoff before the 16-second deadline; no worst-case shim latency bound is currently proven.
+- Full details: [direct-SPL watchdog handoff contract](h700-p1-watchdog-handoff-contract-20261210.md). This classifies existing MMIO behavior only; no new register write or runtime action was added.
+- Next P1 subtask: derive a defensible upper bound for the complete P4 SD identify/mount/open/read/CRC/jump path against the 16-second window using existing timing instrumentation/CI artifacts; do not add watchdog writes unless separately reviewed and authorized. Memory ownership/security gates remain unchanged.
