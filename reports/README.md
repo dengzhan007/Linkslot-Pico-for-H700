@@ -597,3 +597,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — outer Boot0 inner/SPL2 selection path
 
 - [`h700-p1-outer-boot0-spl2-selection-path-20261209.md`](h700-p1-outer-boot0-spl2-selection-path-20261209.md) — traces the AArch32 outer Boot0 selector at `0x204e0`. Both the inner Boot0 component (`0x21000`, 64 KiB) and SPL2 (`0x31000`, 48 KiB) pass their embedded FNV-1a checks against the captured bytes. The selector has an explicit SPL2 branch gated by hardware-visible status/handshake predicates; failure/default paths retain inner Boot0. The trampoline at `0x50000` copies the selected component to `0x20000` and jumps there. Runtime predicate values and actual branch outcome remain unknown.
+
+
+### 2026-12-09 — SPL2 sector-to-MMC-command argument
+
+- [`h700-p1-spl2-sector-to-mmc-command-argument-20261209.md`](h700-p1-spl2-sector-to-mmc-command-argument-20261209.md) — proves the logical start block retained by `0x28470` is encoded into CMD17/CMD18 command descriptor `+8`; the `0x29d1c` controller routine writes that argument to `base+0x1c` and starts the command at `base+0x18`. The per-device `+0x2c` field selects block-address versus byte-address scaling (nonzero uses sector directly; zero multiplies by block size). Runtime field value, physical-media namespace, selected stock loader path and successful read remain unresolved.
