@@ -543,6 +543,10 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 - [`h700-p1-outer-boot0-stage-relocation-handoff-20261209.md`](h700-p1-outer-boot0-stage-relocation-handoff-20261209.md) — traces the two validated conditional stage sources: inner Boot0 `0x21000`/64 KiB and SPL2 `0x31000`/48 KiB, both copied to `0x20000` by a relocated trampoline before CPU-state restore and branch to `0x20000`. Explicit writes are limited to stage destination, trampoline `[0x50000,0x50044)`, context `[0x52000,0x52048)`, and marker `0x20028`; none covers SPL2 fallback slot `0x508d8`. Whole-call-chain stack high-water remains open.
 
+### 2026-12-09 — SPL2 global-data relocation and FDT-pointer provenance
+
+- [`h700-p1-spl2-gd-relocation-copy-provenance-20261209.md`](h700-p1-spl2-gd-relocation-copy-provenance-20261209.md) — traces the initial context at `0x508c8`, the allocator's 0x138-byte memcpy to `0x4fcffec0`, and the inherited FDT-pointer field copy from `0x508d8` to `0x4fcffed0`. The earlier memset clears a different range. Pointer producer/value and non-NULL FDT validation remain unresolved.
+
 ### 2026-12-09 — SPL2 context FDT-pointer field identification (supersedes stack-slot label)
 
 - [`h700-p1-spl2-gd-fdt-blob-field-identification-20261209.md`](h700-p1-spl2-gd-fdt-blob-field-identification-20261209.md) — corrects `x18+0x10): it is consumed as an FDT-blob pointer, but the vendor struct field name is not yet proven; not a normal stack local. SPL2 reads it on the no-`fdt` fallback and no SPL2 store to the field is present in the captured image; producer and validation remain unresolved.
