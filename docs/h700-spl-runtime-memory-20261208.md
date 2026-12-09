@@ -45,6 +45,8 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - A separate second-stage build-split run `48177045203` reported 3,636 B raw and `_end=0x50001e78`; it is not the same build provenance/toolchain invocation as #167. For cross-artifact P1 geometry, use the matched #167 build outputs above. The #167 artifact did not separately retain the second-stage raw file/hash, so these second-stage byte counts are CI log evidence, not a hash-pinned deployable image.
 
 
+## 3. Post-DRAM relocation: GD, simple malloc and stack
+
 [U-Boot spl_relocate_stack_gd](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/spl/spl.c#L920-L953) starts from CONFIG_SPL_STACK_R_ADDR=0x4fe00000. The final ELF disassembly at VMA 0x2462c confirms:
 
 1. subtract 0x100000 and set malloc_base=0x4fd00000, malloc_limit=0x100000;
