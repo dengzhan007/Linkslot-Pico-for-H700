@@ -68,3 +68,8 @@ No stage-map change or range approval. The alternate FDT source remains untruste
 ## Superseding correction — this is `gd->fdt_blob`, not a stack slot
 
 The prior “stack slot” terminology is incorrect. SPL2 uses `x18` as U-Boot AArch64 global-data pointer (`gd`); the pinned U-Boot v2026.10 `struct global_data` layout has `bd` at +0x00, `new_gd` at +0x08, and `fdt_blob` at +0x10. Thus `x18=0x508c8) is the gd base and `0x508d8` is `gd->fdt_blob`. `sp` happens to be initialized to the same numeric base, but this does not make the field a stack local. SPL2 reads `[x18,#0x10]` at `0x2559c/0x255b4` and no store to that field appears in the captured SPL2 image. The fallback interprets it as an FDT pointer, reads totalsize at +4, and copies that many bytes. Its producer and validation remain unresolved. See [SPL2 gd->fdt_blob field identification](h700-p1-spl2-gd-fdt-blob-field-identification-20261209.md). This supersedes the report's earlier stack-slot wording and the cross-image inner-Boot0 stack-distance interpretation.
+
+
+## Further correction — do not treat the +0x10 field name as proven
+
+The previous note correctly superseded the “stack slot” label, but it overstated the exact structure field identity. Upstream U-Boot v2026.10 has `global_data.fdt_blob` at +0x10; upstream v2024.10 has `baudrate` at +0x10 and `fdt_blob` later. The vendor source revision/layout is not recovered. The instruction-level fact is that `x18+0x10` is consumed as an FDT-blob pointer in the fallback and has no in-image SPL2 store. Call it the **context FDT-pointer field** until the vendor global_data layout is established. The address is not a normal stack-local variable merely because SP shares the base value.
