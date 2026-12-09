@@ -48,7 +48,7 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 
 ## SRAM-C reference limitation for early-stack growth
 
-The repository checker `scripts/audit-m1-spl-sram-layout.py` pins the H616-family DTSI SRAM-C node at `[0x28000,0x58000)`. This reference range contains the Boot0 trampoline `[0x50000,0x50044)`, early-stack top `0x508c0`, and the 1,248 B path low-SP `0x503e0`. It is useful address geometry, not a verified H700 silicon ownership map. The consumed Boot0 trampoline establishes sequential reuse only for its exact 0x44-byte extent. No adjacent SRAM-C bytes are approved for stack guard, canary, paint or scratch. H700 SRAM aliasing, security attribution, BootROM/secure reservations and other-master access remain unknown.
+The repository checker `scripts/audit-m1-spl-sram-layout.py` pins the H616-family DTSI SRAM-C node at `[0x28000,0x58000)`. This reference range contains the Boot0 trampoline `[0x50000,0x50044)`, early-stack top `0x508c0`, and the 1,248 B path low-SP `0x503e0`. The H616 User Manual describes SRAM C as borrowed from VE/DE and switched to system use only in special modes; upstream Linux H616 SRAM support notes the alias and that CPU reads/writes may be ineffective when CPU access is disabled. This is useful address geometry, not a verified H700 silicon ownership map or proof of the current H700 SRAM mux/gating state. The consumed Boot0 trampoline establishes sequential reuse only for its exact 0x44-byte extent. No adjacent SRAM-C bytes are approved for stack guard, canary, paint or scratch. H700 SRAM aliasing, security attribution, BootROM/secure reservations and other-master access remain unknown.
 
 ## 3. Standard U-Boot post-DRAM relocation profile (inactive in current direct-SPL)
 
