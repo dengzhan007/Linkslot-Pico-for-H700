@@ -531,4 +531,4 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 ### 2026-12-09 — SPL2 allocator and U-Boot fallback region
 
-- [`h700-p1-spl2-4a000000-arena-audit-20261209.md`](h700-p1-spl2-4a000000-arena-audit-20261209.md) — corrected classification: the normal captured SPL2 allocator is `[0x4fd00000,0x4fe00000)` (1 MiB), initialized at `0x251a4`; `0x4a000000` is a failure fallback/header base, and the 768 KiB `U-Boot` descriptor is conditional on two magic checks. The descriptor's semantic consumer and SPL2 handoff lifetime remain unresolved.
+- [`h700-p1-spl2-4a000000-arena-audit-20261209.md`](h700-p1-spl2-4a000000-arena-audit-20261209.md) — normal SPL2 allocator is `[0x4fd00000,0x4fe00000)` (1 MiB), initialized at `0x251a4`; `0x4a000000` is a conditional `spl_image_info` fallback with `load_addr=entry_point=0x4a000000` and declared size `0xc0000`, not a reservation. The header branch and SPL2 handoff lifetime remain unresolved.
