@@ -101,7 +101,7 @@ The exact production ELF and .su records establish these additional nested paths
 
 | Reachable path | Frame sum |
 |---|---:|
-| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → error `printf` 176 → `_vprintf` 144 → `serial_putc` 32 → `_serial_putc` 32 | **800 B** | error-print paths bypass the sole `cyclic_register` call; `schedule` sees an empty list and returns before allocating its 80 B frame |
+| `board_init_f` 32 → `baseos_early_mmc` 64 → `mmc_init` 320 → error `printf` 176 → `_vprintf` 144 → `_serial_putc` 32 | **768 B** | error-print paths bypass the sole `cyclic_register` call; `schedule` sees an empty list and returns before allocating its 80 B frame |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_auto_detect_dram_size` 112 → `mctl_core_init` 96 → `udelay` 48 → `schedule` 80 → cyclic callback 64 | **544 B** |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `mctl_calc_size` 32 → newline `printf` 176 → `_vprintf` 144 → `schedule` 80 → cyclic callback 64 | **640 B** |
 | `sunxi_board_init` 32 → `sunxi_dram_init` 112 → `panic` 144 → `vprintf` 96 → `_vprintf` 144 → newline `schedule` 80 → cyclic callback 64 | **672 B** |
@@ -112,8 +112,8 @@ The exact active generic-timer implementation of `get_ticks` is a zero-frame lea
 
 ### Updated known-path comparison
 
-- The SD/MMC timeout-recovery path is **1,024 B**, the largest unconditional quantified path.
-- The MMC error-print path inside `mmc_init` is 736 B; the cyclic callback is registered only on the success return path at `0x28a0c`, so earlier error prints do not add the callback frame.
+- The SD/MMC timeout-recovery path is **1,024 B**, the largest non-warning error/recovery path.
+- The MMC error-print path inside `mmc_init` is 768 B including the transient `_serial_putc` frame; the cyclic callback is registered only on the success return path at `0x28a0c`, so earlier error prints do not add the callback frame.
 - A conditional schedule-warning nesting path reaches **1,216 B at warning-printf entry and 1,248 B high-water** if the MMC cyclic callback exceeds 5 ms while the outer checkpoint-timeout `printf` is still active; the high-water includes transient `_serial_putc` 32 B during CR emission.
 - These are static path sums, not measured high-water, safe stack capacity, or a global maximum.
 
@@ -144,7 +144,7 @@ The conditional vendor-handoff route is now composed through its terminal handof
 - `baseos_direct_handoff` is a four-byte tail branch; `h700_el3_enter_a32` only writes VBAR_EL1, SCR_EL3, SPSR_EL3 and ELR_EL3, then DSB/ISB/ERET. Neither allocates a stack frame.
 - The three caller frames remain live at ERET: `board_init_f` 32 B + `baseos_early_mmc` 64 B + `baseos_vendor_handoff` 112 B = **208 B**.
 - Using the already-derived early SP at `0x508c0`, the conditional ERET path's SP is therefore `0x507f0`. This is the live frame depth at the handoff boundary, not the path's earlier high-water and not proof that the abandoned stack range is reusable.
-- The largest unconditional path before handoff is 1,024 B. The largest identified conditional path inside `baseos_vendor_handoff` is 1,216 B if the cyclic callback exceeds 5 ms during the checkpoint timeout warning path.
+- The largest non-warning error/recovery path before handoff is 1,024 B. The largest identified conditional high-water path inside `baseos_vendor_handoff` is 1,248 B if the cyclic callback exceeds 5 ms during the checkpoint timeout warning path.
 
 The separate preloader banner uses `puts → serial_puts → _serial_puts → _serial_putc`; it runs before MMC initialization registers the cyclic callback. Its LF therefore does not add the later MMC cyclic callback stack. Post-registration early logging paths in this ELF use the already-bounded `printf/_vprintf` route.
 
@@ -184,12 +184,12 @@ The report `reports/h700-spl-production-stack-path-audit-20261209.md` (reports b
 - The ELF has exactly one `cyclic_register` call, at `0x28a0c`. On that branch, `mmc_init` sets the return value and branches to its epilogue at `0x28658`; it returns. This block is not a predecessor of the later `mmc_set_ios` call at `0x28c60`.
 - The `0x28c60` mode-retry/error path therefore runs before registration. No earlier cyclic callback registration exists in this ELF.
 - `schedule` checks `gd->cyclic_list` at `0x25620` and returns at `0x25724` before its 80 B prologue if the list is empty. Thus neither the 80 B schedule frame nor the 64 B callback frame is live on this path.
-- Corrected conditional path sum is **864 B**: board_init_f 32 + baseos_early_mmc 64 + mmc_init 320 + sunxi_mmc_set_ios_legacy 48 + mmc_set_mod_clk 48 + printf 176 + _vprintf 144 + serial_putc 32 + _serial_putc 32. The printf branch itself is guarded by the clock-divider checks at `0x29578/0x29580`; whether it is taken for the selected SD clock remains conditional. Even if taken, it does not exceed 1,024 B.
+- Corrected conditional path sum is **864 B**: board_init_f 32 + baseos_early_mmc 64 + mmc_init 320 + sunxi_mmc_set_ios_legacy 48 + mmc_set_mod_clk 48 + printf 176 + _vprintf 144 + `_serial_putc` 32. `serial_putc` restores its 32 B frame before tail-branching to the driver. The printf branch itself is guarded by the clock-divider checks at `0x29578/0x29580`; whether it is taken for the selected SD clock remains conditional. Even if taken, it does not exceed 1,024 B.
 - The same CFG correction applies to pre-registration `mmc_init` error prints: the complete serial path is **768 B**, not 800/880/944 B. The earlier 800 B sum incorrectly counted both `serial_putc` and `_serial_putc` as simultaneously live; `serial_putc` restores its frame before tail-branching to the driver.
 
 This does not invalidate the independent report's useful findings: exact 1,024 B recovery path, MMC-only 1,104/1,184 B branches (excluded from current SD profile), and the need to retain alternate-profile caveats. It also does not displace the separate **1,216 B** checkpoint-timeout + scheduler-warning path: that path occurs after successful `mmc_init`, so the cyclic callback is registered and the scheduler prologue is active. The local report did not include this later timing/error nesting case.
 
-### Conditional scheduler-warning nesting: 1,216 B path
+### Conditional scheduler-warning nesting: 1,248 B high-water (1,216 B warning-entry snapshot)
 
 The exact #171 ELF shows that `schedule` measures each cyclic callback and, if it exceeds 5,000 µs, prints a warning with `printf` before returning. The warning format string ends in LF and therefore attempts scheduler re-entry; `GD_FLG_SCHED_RUNNING` is still set and the scheduler entry guard returns before allocating another 80 B frame. The callback has already returned before the warning print; do not add callback frames to the warning-print stack.
 
@@ -197,9 +197,9 @@ The current MMC callback is short: `mmc_cyclic_cd_poll` (32 B) calls `mmc_getcd`
 
 If the MMC write-timeout `printf` emits LF while the cyclic callback exceeds 5,000 µs, the outer `printf/_vprintf` remains live while `schedule` prints its warning. The path is:
 
-`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `baseos_checkpoint` 48 + `mmc_bwrite` 176 + `mmc_poll_for_busy` 64 + outer `printf` 176 + outer `_vprintf` 144 + `schedule` 80 + warning `printf` 176 + warning `_vprintf` 144 = **1,216 B**.
+`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `baseos_checkpoint` 48 + `mmc_bwrite` 176 + `mmc_poll_for_busy` 64 + outer `printf` 176 + outer `_vprintf` 144 + `schedule` 80 + warning `printf` 176 + warning `_vprintf` 144 = **1,216 B at warning-printf entry**; while outputting CR, `_serial_putc` adds a transient 32 B frame, so the path high-water is **1,248 B**.
 
-This is a **conditional timing/error path**, not a measured event. The 1,024 B SD/MMC initialization recovery path remains the largest unconditional quantified path; 1,216 B is the largest currently identified conditional path unless the callback's 5 ms bound can be proven from the exact exception/timer contract.
+This is a **conditional timing/error path**, not a measured event. The 1,024 B SD/MMC initialization recovery path remains the largest unconditional quantified path; 1,248 B is the largest currently identified conditional high-water path unless the callback's 5 ms bound can be proven from the exact exception/timer contract.
 
 ### Non-returning early hook: relocated SPL stack is inactive in this profile
 
@@ -268,7 +268,7 @@ Therefore the 1,216 B path's 956 B distance above the consumed Boot0 trampoline 
 
 ## What remains unproven
 
-- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest unconditional path is 1,024 B; a conditional schedule-warning nesting path is 1,216 B.
+- A **global** maximum across every possible early-SPL profile and failure condition. The current SD/direct-SPL profile's active MMC, console, cyclic, DRAM, panic, PMIC/I2C and conditional vendor-handoff paths are now individually bounded; the largest unconditional path is 1,024 B; a conditional schedule-warning nesting path is 1,248 B high-water (1,216 B at warning-printf entry).
 - A fixed early-stack lower bound/extent or guard. The config gives a top anchor, not a reserved stack interval; address-gap calculations are not a guard.
 - Hardware stack-paint/high-water for the exact production SPL. No runtime measurement was made.
 - Asynchronous EL3/SError/abort behavior and any exception context not represented by the disabled standard SPL IRQ/exception-vector configuration.
