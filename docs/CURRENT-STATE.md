@@ -532,3 +532,11 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 - 原始 matched-BL31 callback disassembly 已复核：SID bit 0=1 使用 indexed SMC `+0xa0/+0xa4`；SID bit 0=0 使用绝对地址窗口 `0x03007100–0x030071ff`，即 SMC base `0x03007000 + 0x100`。此前专题报告中的 “SMC +0x7100” 是偏移写法错误，已更正为绝对地址 / `+0x100`。
 - bit-0-clear 的 slot-3 save loop 以 `0x10` stride 读取每组四个 32-bit words，覆盖 256-byte window 并保存到 buffer；slot-5 restore path 将保存表中的选定值写回同一窗口。两种 SID 分支均用于 PSCI suspend/resume 状态保存/恢复，但不能证明两套寄存器语义或效果完全等价。
 - `+0xa8` 独立序列仍未分类；H700 SMC register definitions、实际 SID branch、目标机 suspend invocation 均未证实。该静态结果不建立 cold-boot DRAM/master attribution，不改变任何 P1 gate。Host-only，无硬件 I/O。
+
+
+## 2026-12-09 refinement: EL1 cache/MMU state at first P4 UART access
+
+- Recompared the paired artifacts from direct SPL build audit #167 / run `48177444100`: production and diagnostic variants share the pinned BaseOS commit, U-Boot archive, Boot0 and TOC package. The diagnostic logger samples EL1 registers immediately after checkpoint31; its halt variant does not continue to the handoff.
+- Production `baseos_vendor_handoff()` follows the same pre-checkpoint31 path, then reads/verifies/copies the TOC item. Full production ELF has no writes to `SCTLR_EL1/TCR_EL1/TTBR0_EL1/TTBR1_EL1/MAIR_EL1`; the direct ERET stub writes only `VBAR_EL1/SCR_EL3/SPSR_EL3/ELR_EL3`. The P4 shim's first UART accesses precede its own SCTLR.M/C clear.
+- Thus the v2 observed `SCTLR_EL1=0x00c50838` (M/C/I=0) and `TCR_EL1=0` are now a **high-confidence inferred inherited state** at ERET / first P4 UART, not a direct sample at those exact instructions. TTBR/MAIR remain inactive while M=0. This supersedes the earlier blanket statement that these values must not be transferred to the direct-SPL path; the transfer is now supported by matching pinned build inputs and the no-write interval.
+- This does not establish `SCTLR_EL3`, PoC/dirty-line state, cache-maintenance correctness, DRAM ownership, or Non-secure UART0 permission. P1 remains blocked; no hardware operation or register write was performed. Details: [EL3→AArch32 cache/MMU contract audit](h700-p1-el3-a32-cache-contract-20261208.md).
