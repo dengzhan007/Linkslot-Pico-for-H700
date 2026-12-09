@@ -599,3 +599,44 @@ The prior instruction to read NVMEM file offset 0xA0 was incorrect. Exact H700-f
 
 来源：[outer Boot0 stage relocation/handoff](../reports/h700-p1-outer-boot0-stage-relocation-handoff-20261209.md)、[SPL2 context FDT-pointer provenance](../reports/h700-p1-spl2-gd-fdt-blob-provenance-20261209.md)。
 
+
+
+## 2026-12-09 第 8 部分补充：stock outer-Boot0 / SPL2 alternate path 收敛（不并入 direct-SPL 活动集）
+
+本节只记录 stock Boot0/SPL2 的历史启动分支证据。它不是当前 Linkslot direct-SPL 的活动阶段，不得把 SPL2 的地址、allocator 或回退路径加进 config/h700-stage-map.json 的 direct-SPL active set。
+
+### 1. Outer Boot0 的 SPL2 选择器已经静态闭合，历史选择结果仍未知
+
+- 捕获的 outer Boot0 同时包含 inner Boot0（源 0x21000、0x10000）与 SPL2（源 0x31000、0xc000），两者 FNV-1a 校验均匹配嵌入值。
+- 选择器的状态谓词和两条分支已解码；成功路径会选择 SPL2，默认/失败路径保留 inner Boot0。运行时 0x700001f8、0x030090b8 及 GP14/GP15 的历史值没有采集，故不能声称该设备某次 stock boot 实际选择过 SPL2。
+- SPL2 选择路径会写 GP14=0x8fb6d562（inner Boot0 hash），再写 GP15=BSP1 并读回验证。捕获的 inner Boot0、BL31、BL33 未找到 GP14/GP15 直接 clear；标准 H6 4.9 RTC reboot notifier 若启用，按 live DTB 的 GPR offset/len/cur_pos 只指向 GP6，不是 GP14/15。非标准 kernel/BL33 clear producer 仍 unknown；“sticky marker 导致下一次 fallback 到 inner Boot0”只是可能解释，不是事实。
+- 来源：[outer selector](../reports/h700-p1-outer-boot0-spl2-selection-path-20261209.md)、[GP14/GP15 clear-path audit](../reports/h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md)。
+
+### 2. SPL2 的继承 FDT pointer 是独立的 stock 分支风险，不是 direct-SPL owner
+
+- 捕获的 SPL2 是 U-Boot SPL 2026.10，x18 作为 GD 基址；与匹配 v2026.10 layout 对照，x18+0x10 是 gd->fdt_blob。startup 未直接写该字段，global-data relocation 把旧 0x508d0 原样复制到 0x4fcffed0。
+- outer Boot0 已审计的正常 selector/handoff 路径只写 trampoline [0x50000,0x50044)、saved context [0x52000,0x52048)、SPL2 destination [0x20000,0x2c000) 与 marker 0x20028；其 selector stack 高水位约 80 B、最低约 0x56fb0。这些写入/栈路径不产生 0x508d0。最初 producer 和字段值仍 unknown，可能来自 BROM/更早初始化或 stale SRAM 内容。
+- SPL2 的 inherited-pointer fallback 不只在 fdt property 缺失时触发；malformed property、image-name/index 解析失败或找不到 FDT image node 等负返回也进入 fallback。fallback 只检查 pointer 非 NULL，再读取 pointer+4 的 totalsize 并 memcpy；没有可见 pointer-range、FDT magic、size cap 或 destination-overlap 验证。没有捕获设备 p4/FIT/config，因此不能断言历史 stock boot 进入此路径。
+- 来源：[GD field/layout](../reports/h700-p1-spl2-gd-fdt-blob-version-layout-confirmation-20261209.md)、[pre-SPL2 pointer origin](../reports/h700-p1-pre-spl2-context-fdt-pointer-origin-20261209.md)、[early GD init](../reports/h700-p1-spl2-early-gd-initialization-audit-20261209.md)、[fallback trigger semantics](../reports/h700-p1-spl2-fdt-fallback-trigger-semantics-20261209.md)。
+
+### 3. SPL2 FIT/read path：sector argument 已闭合，物理 source 仍有历史条件
+
+- 后续 sector-to-MMC command trace 已补齐此前 FIT source attribution 报告未闭合的间接边：spl_load_info.read 的 start sector 经 block adapter 保留并进入 CMD17/CMD18 descriptor +8，controller routine 再写到 base+0x1c；controller 0 使用 PIO FIFO，而非 DMA。故不能继续沿用早期报告中“sector 尚未进入 MMC command argument”的中间结论。
+- 按 captured eGON/boot-state 和 no-EXT_CSD sentinel 条件，候选 source sector 为 80；RG34XX 无 eMMC、TF1 启动、Linux inventory 的 SDHC 与 controller 0=sdc0/mmcblk0、card-level descriptor/no GPT partition offset 一起强烈支持 user-area LBA 80。该地址落在 primary Boot0 capture 内，稳定捕获字节没有 FDT/legacy U-Boot magic。因而在该 whole-TF1 namespace 条件下，FIT source 读入与已捕获 Boot0 bytes 存在强矛盾。
+- raw fallback 另声明从同一候选 sector 读取 768 KiB；其中 160 KiB 有稳定、hash-corroborated Boot0 bytes，余下 608 KiB 未从匹配原始数据覆盖。该 fallback 在结构上很不合理，但不能形式化排除。
+- 仍未知：outer selector 历史分支、历史 OCR/CCS 和真实 source namespace、实际读完成、raw fallback 余下 608 KiB，以及设备 p4 的 FIT/config。不要将“sector 80 指向 Boot0”升级为“已证明 SPL2 曾经启动并失败”。
+- 来源：[sector-to-command argument](../reports/h700-p1-spl2-sector-to-mmc-command-argument-20261209.md)、[source-sector vs Boot0 placement](../reports/h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md)、[FIT source attribution (intermediate trace)](../reports/h700-p1-spl2-fit-source-offset-attribution-20261209.md)。
+
+### 4. SPL2 arena 与 image handoff 的解释边界
+
+- SPL2 normal bump allocator 是 [0x4fd00000,0x4fe00000)。FIT source blob 分配在该 arena；0x25600 是 64-byte aligned、non-zeroing allocator wrapper，真正 zero-fill 在独立 helper 0x26098。FIT source read callsite 检查返回值非零；component read 路径检查返回长度达到请求长度。
+- FIT source pointer 在 parser 返回后未发现继续被 generic loader/entry path 引用；但 monotonic allocation 没有 free、cursor reset 或 owner-transfer。因此“软件 reader 不再引用”不等于“物理区间已释放”。
+- FIT component destination 来自 image metadata 的 load/entry，不能一概视为 arena 或 0x4a000000。raw fallback 的 load_addr=entry_point=0x4a000000、declared size 768 KiB 只在 fallback 分支被选中时成立。
+- 来源：[FIT allocator semantics](../reports/h700-p1-spl2-fit-buffer-allocator-semantics-20261209.md)、[FIT source/destination trace](../reports/h700-p1-spl2-fit-buffer-and-image-destination-trace-20261209.md)、[image handoff/raw extent](../reports/h700-p1-spl2-image-handoff-and-raw-extent-20261209.md)、[FIT source pointer lifetime](../reports/h700-p1-spl2-fit-source-pointer-lifetime-20261209.md)。
+
+### 5. 对当前 P1 的影响
+
+- 上述 outer Boot0/SPL2 发现用于历史/备用启动分支归因；不改变 direct-SPL 的活动 stage map，也不提供 active DRAM 的排他 owner、cacheability、permissions、secure attribution 或 H700 SRAM-C mux 证明。
+- 当前 direct-SPL 的 active owner gate 仍需独立闭合；H700_MEMORY_LAYOUT_APPROVED=false、candidate_eligible=false、hardware_qualified=false、bootable=false、payload_execution_authorized=false 保持不变。
+- 不因 stock SPL2 的静态矛盾而推断设备实际经历过 watchdog/reset，也不因此安排额外实机测试。当前工作继续优先 active direct-SPL 区间的 owner/attribute evidence。
+
