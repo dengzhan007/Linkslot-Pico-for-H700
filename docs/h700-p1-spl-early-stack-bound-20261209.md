@@ -258,6 +258,12 @@ The instrumentation is reporting-only. The new CI artifact must still prove that
 
 CI run [48211193150](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48211193150) completed successfully. Its artifact #16241950109 contains 111 production SPL `.su` files / 1,047 function records, plus 22 separate P4 shim object `.su` files (133 `.su` files across both build products). The CI log confirms `production_spl_stack_usage_files=111`; do not describe 133 as the SPL-only count.
 
+### SRAM address-window cross-check (reference only)
+
+The repository's pinned source-layout checker `scripts/audit-m1-spl-sram-layout.py` cross-checks U-Boot v2026.10's H616-family `sun50i-h616.dtsi` node `sram_c: sram@28000`, with reference range `[0x28000,0x58000)`. This places the observed Boot0 trampoline `[0x50000,0x50044)`, the direct-SPL early-stack anchor `0x508c0`, and the candidate lower-stack interval `[0x50044,0x503e0)` inside that H616 reference SRAM-C window.
+
+This is **not yet an H700 physical-ownership proof**. The DTSI is a same-family H616 reference, not a verified H700 silicon memory map; it does not resolve H700 aliasing, secure/non-secure accessibility, BootROM/secure firmware reservations, other bus-master access, or the complete lifetime of SRAM C. The consumed 68-byte trampoline proves sequential reuse of only `[0x50000,0x50044)`; it does not grant the adjacent 924-byte interval. The address interval is a candidate for further audit, not an approved paint/canary range.
+
 ### Early-stack reservation and guard semantics
 
 The exact SPL config sets `CONFIG_SPL_STACK=0x52a00`, `CONFIG_SPL_SYS_MALLOC_F_LEN=0x2000`, and `CONFIG_SPL_SYS_STACK_F_CHECK_BYTE=0xaa`, but does not enable `CONFIG_SPL_SYS_REPORT_STACK_F_USAGE` or provide a nonzero `CONFIG_SPL_SIZE_LIMIT_PROVIDE_STACK`; `CONFIG_STACKPROTECTOR` is disabled. The check-byte value is only a fill pattern and does not activate stack painting by itself. The production `_main` loads the configured top into SP, calls `board_init_f_alloc_reserve`, then sets SP to its return value. The exact function subtracts `0x2138` and aligns down, yielding `0x508c0`; `board_init_f_init_reserve` places 0x140 B GD at `[0x508c0,0x50a00)` and the 0x2000 B early malloc-f arena at `[0x50a00,0x52a00)`.
