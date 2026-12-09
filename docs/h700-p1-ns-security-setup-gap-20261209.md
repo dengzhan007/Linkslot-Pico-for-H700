@@ -192,7 +192,7 @@ This confirms the SMC-derived secure-memory descriptor table is consumed by a la
 
 ## 2026-12-09 shared ARM SMC dispatcher cross-reference
 
-A separate callgraph trace found that the same registered `arm_svc` handler at `0x480035d0` also dispatches vendor SMC FID `0x8000ff14` to `0x48002438 -> 0x48001b74`, which sets SYS_CFG selector words `0x03000000=1` and `0x03000004=0x01000000`. This is a distinct runtime SMC path from the secure-memory descriptor parser route for FID `0x80000095/0xC0000095`; do not conflate their arguments, semantics, or hardware effects. Neither handler's client invocation on RG34XX was observed. Full selector callgraph: [BL31 SYS_CFG selector trace](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md).
+A separate callgraph trace found that the registered `arm_svc` handler at `0x480035d0` dispatches vendor SMC FID `0x8000ff14` to `0x48002438 -> 0x48001b74`. The stock BL33 client is now traced from its normal post-relocation initcall sequence to the SMC instruction; it calls only if U-Boot global `0x4a0000e0` is zero. BL31 `0x48001b74` then performs helper/status checks before the SYS_CFG stores. This is a conditional cold-boot candidate path, but actual SMC issuance and selector writes were not observed on hardware. It is distinct from secure-memory descriptor parser FID `0x80000095/0xC0000095`; do not conflate their arguments, semantics, or effects. Full traces: [BL31 SYS_CFG selector trace](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md), [BL33 SMC initcall trace](../reports/h700-p1-bl33-smc-ff14-initcall-trace-20261209.md).
 
 
 ## 2026-12-09 BL33-side SMC FID 0x8000ff14 caller trace
