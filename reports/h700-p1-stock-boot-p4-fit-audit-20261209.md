@@ -179,8 +179,8 @@
 
 ### 5.4 什么仍然未知
 
-- **UNKNOWN** — SPL2 实际读取 FIT 的来源（分区与 512 字节扇区号）。仓库明确记录该值“runtime header selection, source LBA, offset, block-size value ... not observed”。若来源不是 p4，则第 5.3 节对 p4 的否定结论**不能**外推到真实 FIT。
-- **CONDITIONAL** — 若真实 FIT 位于别处（例如 boot_package / `p2` boot-resource / `special`），且其默认 configuration **没有** `fdt` 属性（Allwinner 常见形态是用 `loadables` 列 `monitor`/`dtbo`/`dtb`，而非 `fdt`），则 `0x251e4` 必返回负值、fallback **会**触发。此判断依赖尚未取得的 FIT 字节，**不成立为结论**。
+- **UNKNOWN / CONDITIONAL** — SPL2 FIT source 的物理 media namespace。后续反汇编已将候选输入缩小为 descriptor address space 内 sector 64/80；若为整卡 user-area，它们映射到 primary Boot0 文件偏移 `0x6000/0x8000`，该区域没有 FDT/FIT magic。SPL2 仅创建 controller 0 的 card-level descriptor，未见 GPT partition start 加法；但 descriptor 是否映射整卡 user-area 仍未证明。p4 无 FIT 的结论仍成立，但不能仅凭 p4 内容证明 SPL2 的真实读取来源。
+- **CONDITIONAL** — 若存在未识别的 boot-area/partition-relative descriptor namespace，且其中候选位置实际包含有效 FIT，则仍需解析其默认 configuration 的 `fdt` 属性。当前没有证据将 FIT source 指向 p2 或 `special`；不能因为 p4 无 FIT 就推定 FIT 在这些分区。即使 FIT 的 `fdt` 属性缺失，只有在 FIT header/config/image 解析成功后才会进入 `0x251e4` 的负返回分支。
 - **UNKNOWN** — `gd->fdt_blob` 的继承值（SPL2 内无 store，来源在 SPL2 之前）。
 - **UNKNOWN** — 运行期是否真的走到该分支。本报告**不**以“字符串或静态属性存在”宣称运行期可达（遵循审计纪律第 8 条）。
 
@@ -211,7 +211,7 @@ p4 中的 TOC1 残留（`monitor`/DTBO/DTB item）说明 stock 引导物料里�
 
 | 未确认项 | 标注 | 最小下一步证据 |
 |---|---|---|
-| SPL2 的 FIT 读取源（分区 + 扇区号） | UNKNOWN | 静态：追出块读扇区号的来源（Boot0/SPL2 header 字段）并落到具体分区；或对 boot_package 所在分区（`p2` boot-resource / `special`）做一次**只读** dump，验证其起始是否有 `d00dfeed` 且含 `/images` |
+| SPL2 的 FIT 读取源（物理介质 namespace） | UNKNOWN / CONDITIONAL | 后续 MMC trace 已将候选输入收敛为 block-descriptor address space 内的 sector 64/80；若该 descriptor 是整卡 user-area，二者都落在 primary Boot0 内且无 FIT/FDT magic。当前 SPL2 host-init 只构造 controller 0 的 card-level descriptor，未见 partition descriptor 或 GPT start 加法，但隐藏 boot-area/namespace 语义尚未排除。先闭合 descriptor 的物理 namespace；仅当证据指向 partition-relative source 时，才有必要只读采集对应分区（例如 p2），单独 dump p2 不能证明 SPL2 从那里读 FIT。|
 | stock FIT 是否存在、其 configuration 内容 | CONDITIONAL | 取得该 FIT 字节后解析：`default`、`firmware`、`kernel`、`fdt`、`loadables`、`ramdisk`；重点是 **有无 `fdt` 属性**及所引用的 image 节点是否可解析 |
 | `0x251e4` 各负返回路径的具体返回值 | CONDITIONAL | 对 `0x251e4` 做反汇编，枚举 `-1`/`-2`/`ENOENT`/`FDT_ERR_NOTFOUND` 分支并确认 `tbz w0,#31` 判据 |
 | `gd->fdt_blob` 的继承值 | UNKNOWN | SPL2 之前阶段的写入者或运行期读数；静态已排除正常 outer Boot0 handoff 写入 |
