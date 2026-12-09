@@ -528,3 +528,7 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ## 2026-12-09 matched BL33 SMC FID 0x8000ff14 initcall trace
 
 - [`h700-p1-bl33-smc-ff14-initcall-trace-20261209.md`](h700-p1-bl33-smc-ff14-initcall-trace-20261209.md) — confirms U-Boot BL33 has an actual SMC stub for FID `0x8000ff14`; one function in a 33-entry function-pointer list calls it, and that list is passed to a generic initcall runner. The wrapper is reached from the normal post-relocation startup continuation; the initcall's SMC is gated by global `0x4a0000e0`, its arg1 comes from mutable global `0x4a09d05c` populated from `[r9,#0x5c]`, and earlier initcalls/BL31 status checks gate the selector stores. This is a conditional cold-boot candidate, not hardware-observed.
+
+### 2026-12-09 — SPL2 allocator and U-Boot fallback region
+
+- [`h700-p1-spl2-4a000000-arena-audit-20261209.md`](h700-p1-spl2-4a000000-arena-audit-20261209.md) — corrected classification: the normal captured SPL2 allocator is `[0x4fd00000,0x4fe00000)` (1 MiB), initialized at `0x251a4`; `0x4a000000` is a failure fallback/header base, and the 768 KiB `U-Boot` descriptor is conditional on two magic checks. The descriptor's semantic consumer and SPL2 handoff lifetime remain unresolved.
