@@ -37,8 +37,9 @@ After the `0x25984` result returns, `0x25b18–0x25b24` adds either zero or 16 s
 
 - `0x25ad4` obtains a device-state value through `0x2599c` on one status path; another status path explicitly sets it to zero.
 - `0x2599c` extracts bits [5:3] from byte `device_object+0x85` and maps encoded value 7 to zero.
-- The device initialization path at `0x2889c` can populate byte `device_object+0x85` from byte `controller_state+0xb3`. The semantic meaning and runtime value of this field are not established by the captured static image.
-- `0x25b18` sets an adjustment flag when the extracted value is zero; `0x25b20` adds `flag << 4`.
+- The field is strongly identified as the MMC EXT_CSD `PARTITION_CONFIG` byte (EXT_CSD index 179): initialization at `0x29030` sets the byte to `0xff` as a sentinel; `0x2889c` conditionally replaces it with `controller_state+0xb3`; and partition-selection helper `0x28a00` preserves the upper bits while replacing the low three `PARTITION_ACCESS` bits. This matches EXT_CSD[179] `PARTITION_CONFIG` semantics. The extracted [5:3] bits are therefore `BOOT_PARTITION_ENABLE`.
+- When EXT_CSD is unavailable and the sentinel remains `0xff`, bits [5:3] are 7 and `0x25988` maps that value to zero. A zero boot-partition-enable value also yields zero. In either case, `0x25b18` sets the adjustment flag and `0x25b20` adds 16 sectors. A nonzero supported boot-partition-enable value can leave the base at 64 sectors.
+- The existing Linux inventory identifies controller 0's medium as SDHC, not eMMC. If the SPL2 controller path sees the same SDHC medium and retains the no-EXT_CSD sentinel, the expected candidate is **LBA 80**. This remains conditional because the SPL2 stage's actual selection and live card-state value were not captured.
 
 Therefore the computed FIT source offset is:
 
@@ -75,8 +76,10 @@ The GPT map and Boot0 capture are sourced from `reports/rg34xx-inventory-2026120
 |---|---|---|
 | SPL2 FIT loader computes a source offset from its own eGON header and a device-state byte | **CONFIRMED** | Instruction-level dataflow at `0x20390`, `0x203f8`, `0x202ac`, `0x25984`, `0x25b14–0x25b24` |
 | Captured header contributes a base of 64 sectors; its boot-mode adjustment is zero | **CONFIRMED** | Header values `0x20010=0xc000`, `0x20028=0` |
-| Final offset is LBA 64 or LBA 80 for 512-byte blocks | **CONDITIONAL** | Depends on runtime value of device-state bits [5:3] and the actual block size |
+| `device_object+0x85` represents EXT_CSD[179] `PARTITION_CONFIG`; bits [5:3] are `BOOT_PARTITION_ENABLE` | **STRONGLY SUPPORTED** | Sentinel initialization, conditional copy from 512-byte EXT_CSD buffer offset 179, and low-bit partition-access mutation at `0x28a00` |
+| Final offset is LBA 64 or LBA 80 for 512-byte blocks | **CONDITIONAL** | eMMC boot-partition enable state and block size; no-EXT_CSD sentinel maps to the +16 case |
 | These are GPT-partition-relative LBAs | **REJECTED** | Callback passes sector through without a partition-start addition |
+| Under the same SDHC medium/no-EXT_CSD assumption, candidate is LBA 80 | **CONDITIONAL (most likely)** | Linux inventory says controller 0 medium is SDHC; sentinel `0xff` maps boot-partition-enable bits 7 to zero, selecting +16 |
 | Block descriptor namespace is exactly Linux whole-disk `mmcblk0` | **CONDITIONAL** | Controller base matches `sdc0/mmcblk0`, but descriptor namespace is not explicitly identified |
 | The candidate LBA 64/80 contains a FIT in the whole-disk user-area interpretation | **NOT SUPPORTED** | Both candidates map inside captured Boot0 bytes; no FDT magic occurs from either location onward |
 | The actual stock runtime successfully parsed a FIT from this source | **UNKNOWN** | Captured artifact is a clean-cold SPL2 candidate; outer Boot0 branch selection and runtime device-state values were not sampled |
