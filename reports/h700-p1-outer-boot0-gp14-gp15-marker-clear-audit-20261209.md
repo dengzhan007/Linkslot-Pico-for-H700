@@ -2,7 +2,7 @@
 
 ## Executive result
 
-The outer Boot0's GP14/GP15 attempt pair is explicitly read, written and verified by its selector. The captured inner Boot0, TOC1 monitor and packaged U-Boot disassemblies contain no direct address-construction/reference pattern for these two registers. The captured Linux inventory identifies kernel 4.9.170 and a `sunxi_rtc_shutdown` symbol, but does not provide the runtime RTC GPR configuration or kernel source matching its build ID. Therefore **no marker-clear producer is confirmed**. A sticky marker causing a later inner-Boot0 fallback is plausible, not proven.
+The outer Boot0's GP14/GP15 attempt pair is explicitly read, written and verified by its selector. The captured inner Boot0, TOC1 monitor and packaged U-Boot disassemblies contain no direct address-construction/reference pattern for these two registers. The raw live DTB (SHA-256 `5128d62ff44a94df871e2f5a84d9a24e8ce2d6c24c57cf4883041d1cb7b19b37`) sets RTC GPR `offset=0x100`, `len=8`, `cur_pos=6`; if the vendor driver follows the public H6 4.9 reboot-notifier path and that option is enabled, it writes GP6, not GP14/15. The exact vendor kernel source/config and BL33 clear behavior remain unknown. Therefore **no marker-clear producer is confirmed**. A sticky marker causing a later inner-Boot0 fallback is plausible, not proven.
 
 ## 1. Exact outer Boot0 accessors
 
@@ -43,7 +43,7 @@ Reference: [Allwinner H616 User Manual, RTC register list and GP register descri
 
 The archived RG34XX inventory reports Linux `4.9.170` and contains the filtered symbol `sunxi_rtc_shutdown`. Important limitation: `kernel-driver-provenance.txt` obtains this symbol list with an `awk` filter matching only `(axp|pm_power_off|pm_power_off_prepare|sys_off|power_off|poweroff|shutdown)`; it does not search `reboot` or GPR names. Therefore absence of `sunxi_reboot_callback` or GPR symbols in that file is **not evidence** that those symbols are absent from the kernel. The `sunxi_rtc_shutdown` symbol alone does not establish any GP14/GP15 write.
 
-The public Allwinner H6 Linux 4.9 reference driver `drivers/rtc/rtc-sunxi.c` uses `gpr_offset`, `gpr_len`, and `gpr_cur_pos` under `CONFIG_SUNXI_BOOTUP_EXTEND` to store a reboot reason in one configured GPR. Its H616 example DTS uses `gpr_offset=0x100`, `gpr_len=8`, `gpr_cur_pos=6`; this example would not touch GP14/GP15. This is an upstream-family reference only: the exact RG34XX vendor kernel source, compile-time config and live RTC node properties were not recovered from the inventory artifact.
+The raw archived live DTB has been parsed directly (SHA-256 `5128d62ff44a94df871e2f5a84d9a24e8ce2d6c24c57cf4883041d1cb7b19b37`). RTC node `/soc@03000000/rtc@07000000` declares `compatible=allwinner,sunxi-rtc`, `reg=0x07000000/0x200`, `gpr_offset=0x100`, `gpr_len=8`, `gpr_cur_pos=6`. Under the public Allwinner H6 Linux 4.9 `CONFIG_SUNXI_BOOTUP_EXTEND` reference implementation, an enabled reboot notifier therefore targets GP6 (`0x07000118`), not GP14/15. This is an upstream-family inference only: the exact RG34XX vendor kernel source and compile-time option state were not recovered.
 
 References: [AllwinnerH6-Android Linux 4.9 RTC driver](https://github.com/AllwinnerH6-Android/linux-4.9/blob/h6-p/drivers/rtc/rtc-sunxi.c), [H616 DTS RTC node](https://github.com/AllwinnerH6-Android/linux-4.9/blob/h6-p/arch/arm64/boot/dts/sunxi/sun50iw6p1.dtsi).
 
@@ -53,7 +53,7 @@ References: [AllwinnerH6-Android Linux 4.9 RTC driver](https://github.com/Allwin
 
 **NOT FOUND:** no direct GP14/GP15 clear path in the captured inner Boot0, monitor, or packaged U-Boot disassemblies.
 
-**UNKNOWN:** whether any non-standard kernel/BL33 code clears the pair; whether H700 RTC register retention exactly matches H616; whether the historical stock boot entered SPL2 and then reset; and whether the pair was nonzero when the captured Linux system was running.
+**UNKNOWN:** whether any non-standard kernel/BL33 code clears the pair; whether the vendor kernel enables the standard GP6 reboot notifier; whether H700 RTC register retention exactly matches H616; whether the historical stock boot entered SPL2 and then reset; and whether the pair was nonzero when the captured Linux system was running.
 
 A plausible sequence is: clean-cold selector commits the pair and starts SPL2; SPL2 fails on its source-sector/Boot0-media contradiction; watchdog resets; next outer Boot0 sees nonzero GP14/GP15 and selects inner Boot0. The current artifacts do not prove that sequence, so it must remain a hypothesis.
 
