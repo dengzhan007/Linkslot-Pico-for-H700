@@ -71,6 +71,19 @@ A separate `sun50iw9p1` vendor U-Boot BSP reference (`BPI-M64-bsp-4.4`, commit `
 
 The H700 Batocera display patch assigns its DE33 display bus `allwinner,sram = <&sram_c 1>` (commit `b02c0925f646394680717531c25bbe43b30b0dec`). This confirms an H700-targeted Linux configuration treats SRAM-C as a DE resource; it does not show that the display engine is active during the early SPL window. The upstream Linux SRAM mapping table defines bit 24 polarity as CPU=0 / DE2=1, not the reverse. A `sun50iw9p1` vendor U-Boot reference clears bit 24 and disables VE/DE bus-gate/reset bits in `board_init()`, but the same BSP declares SRAM-C base `0x38000`; therefore it is not sufficient to establish the RG34XX H700 map. The H700-specific mux/current-state and early-stage gate status remain unknown.
 
+
+### Exact RG34XX stock BL33 / matched BL31 SYS_CFG trace (2026-12-09)
+
+The exact stock TOC1 U-Boot item (1 MiB, SHA-256 `4d60a22ff13eac00dba89e0ee7df52a49852c0d9d856bec545ce40126191d127`) was independently disassembled in `reports/h700-p1-stock-uboot-sram-c-register-trace-20261209.md`. BL33 has no code reference to SYS_CFG `0x03000000/0x03000004`, and no direct stores to DE/VE BGR `0x0300160c/0x0300169c`. DE/VE clock descriptor tables exist, so a table-driven DE BGR write remains possible but unproven. BL33 is not the SRAM-C setup owner.
+
+The matched vendor BL31 contains instruction-level SYS_CFG stores:
+- `0x480018c4`: `[0x03000000] <- 1`
+- `0x480018cc`: `[0x03000004] <- 0x01000000`
+- `0x480018e8/0x480018ec`: clear both words
+- `0x48001c2c/0x48001c30`: second set sequence
+
+Under H616/Linux reference semantics only, bit0=1 selects VE SRAM and bit24=1 selects DE2 for SRAM-C; do not describe these values as CPU ownership. H700 silicon semantics are still not established by an H700 TRM or live readback. The report statically locates code sequences but does not prove which sequence executes during this board's cold boot versus alternate/recovery/suspend paths. Direct-SPL bypasses BL31 and therefore cannot inherit these writes; treat both SRAM selectors as unknown/unconfigured, not as default CPU mapping. No SRAM-C paint/canary range is approved.
+
 ## Boot0 / BL31 additional SRAM-C users
 
 The exact primary outer Boot0 capture sets SP to `0x57000` at outer entry `0x20400`; it saves CPU state into helper data staged at `[0x52000,0x52048)`, then the `0x50000` trampoline restores that state and branches to `0x20000`. If inner Boot0 is selected, its `0x21300` entry body matches the standalone secondary Boot0 except for five data/checksum bytes; its startup stub sets SP to `0x58000`. Runtime selection is unresolved, and neither Boot0 stack extent is known.
