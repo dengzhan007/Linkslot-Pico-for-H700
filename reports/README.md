@@ -6,7 +6,7 @@
 ### 2026-12-09 — direct-SPL DMA/IOMMU linkage and stock BL33 DE/VE clock-table corrections
 
 - [`h700-p1-direct-spl-dma-iommu-linkage-audit-20261209.md`](h700-p1-direct-spl-dma-iommu-linkage-audit-20261209.md) — production direct-SPL #171 has DMA/IOMMU subsystems disabled and no linked DMA/IOMMU/TZPC/SPC/SMC setup symbols or direct references to the reviewed controller apertures; bounded negative evidence only.
-- [`h700-p1-bl33-de-ve-clock-consumer-20261209.md`](h700-p1-bl33-de-ve-clock-consumer-20261209.md) — follow-up identifies the complete `.rel.dyn` table at `0x4a0e5c38–0x4a0fd288` (11,978 `R_ARM_RELATIVE` entries); the 512-record window is only a subset, not a linker-list. All 110 T2 descriptor bases are relocation targets, but their common pointer `0x4a0ed29c` points into the un-copied relocation/BSS tail. The specific linker-list hypothesis is closed; no T2 code consumer or DE/VE BGR write is established.
+- [`h700-p1-bl33-de-ve-clock-consumer-20261209.md`](h700-p1-bl33-de-ve-clock-consumer-20261209.md) — follow-up identifies the complete `.rel.dyn` table (11,978 `R_ARM_RELATIVE` entries) and corrects the T2 layout to 110 wrappers with descriptors at +0x0c. A 98-entry clock-name table registers those wrappers; DE and VE entries resolve to their respective wrappers. Stock BL33's DE clock-enable callback performs RMW writes to `0x0300160c` (bits16/0) and `0x03001600` (bit31). This is static code-path evidence; actual cold-boot invocation and DE engine DMA remain unproven.
 
 ### 2026-12-09 — matched BL31 targeted DE/VE BGR address scan
 
