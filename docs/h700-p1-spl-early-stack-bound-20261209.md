@@ -279,11 +279,12 @@ The current-profile call graph resolves its active indirect targets and excludes
 
 ## Next action
 
-1. Obtain the local Agent's independent artifact/call-path review and reconcile any differences against #170.
-2. Continue checking early-stack reservation/guard semantics in the exact SPL crt0/linker/config path; do not infer a stack limit from the next mapped BSS address.
-3. Keep 1,024 B as the largest unconditional path and 1,216 B as the largest identified conditional path until the scheduler callback's 5 ms timing/exception assumptions and all alternate/error paths are either excluded by exact profile evidence or bounded.
-4. Keep the P4 SVC stack audit separate (its own 8,960 B reserve and 3,140 B largest enumerated path); do not add SPL and P4 frames across the ERET stack switch.
-5. Keep P1 blocked until stack extent/guard and all relevant memory-owner/cache/security gates are closed.
+1. Independent local-Agent report is reconciled. Its 1,040 B `mmc_set_mod_clk` proposal is 896 B after removing scheduler/callback frames that are not active before the sole cyclic registration point. Keep its MMC-only 1,104/1,184 B branches excluded from the current SD profile; reopen only if the boot medium/profile changes.
+2. The exact crt0/config review is complete: `CONFIG_SPL_STACK` is only an initial top; no nonzero SPL stack-paint limit, stack usage reporting, or stack protector is enabled. Do not infer a lower bound from the consumed Boot0 trampoline or next mapped BSS.
+3. The largest unconditional path is 1,024 B; the largest identified conditional path is 1,216 B if the registered MMC callback exceeds 5 ms while the outer checkpoint-timeout `printf` remains active. The timer is counter-based and the callback has no loop/MMIO, but inherited IRQ/FIQ mask state is not proven. Keep this timing/exception condition open.
+4. Next useful closure step is a separately built, non-production diagnostic that paints and scans a source-reviewed SRAM interval immediately before direct ERET. First establish the interval's complete prior-stage and hardware ownership; do not choose a paint range solely from address gaps. The diagnostic must not enable DMA, allocator, cache/MMU changes, security writes or payload execution.
+5. A device high-water capture requires a separate replaceable test TF and explicit go-ahead for that exact diagnostic image. Until then, keep stack extent/guard and silicon high-water unknown. Keep the P4 SVC stack audit separate (8,960 B reserve / 3,140 B enumerated path); never add SPL and P4 frames across ERET.
+6. P1 remains BLOCKED until the stack gate and all relevant memory-owner/cache/security gates are closed.
 
 ## Decision
 
