@@ -82,7 +82,8 @@ The function `0x4a006c48` calls helper `0x4a0027a4` at `0x4a006c4a`. That helper
 
 ## 7. Next closure
 
-1. Trace all assignments to global `0x4a0000e0` and determine whether the `0x13` setter at `0x4a003656` is reachable in the normal initcall sequence.
-2. Determine whether earlier entries in the 33-function initcall list can abort before `0x4a00f1bc`.
-3. In BL31, trace the helper/status conditions inside `0x48001b74` for SMC args `(arg1=0,arg2=0)`; its selector stores occur only on the success path.
-4. Retain the no-device-execution boundary; no runtime state or MMIO readback is available.
+1. Trace all assignments/reachability for gate global `0x4a0000e0` and determine whether the `0x13` setter at `0x4a003656` can execute before initcall entry `0x4a00f1bc`.
+2. Trace the runtime source of `[r9,#0x5c]` and all setters of SMC argument global `0x4a09d05c`; initcall entry `0x4a00f22c` copies this field before the SMC caller at index 25.
+3. Determine whether earlier entries in the 33-function initcall list can abort before `0x4a00f1bc`.
+4. In BL31, trace helper/status conditions inside `0x48001b74` for the runtime SMC args; selector stores occur only on the success path.
+5. Retain the no-device-execution boundary; no runtime state or MMIO readback is available.
