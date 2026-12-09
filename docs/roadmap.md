@@ -149,3 +149,13 @@ CPU 频率模式、Boost、120/60 Hz 场景切换和 LED 生命周期属于后�
 - P1 取得 DRAM 窗口的排他所有权证据（C 的二级代码要落在该窗口，目前只有 `0x7f000000` 4 KiB 的"可读写稳定"证据，不等于所有权）。
 
 **性能说明：** A 与 C 的差别仅为"多一次读 + 一次跳转"（毫秒级）；启动耗时主体是 2 MiB payload 的 PIO 读取，与 A/B/C 的选择无关。
+
+
+### 2026-12-09 P1/T8 evidence reconciliation — active direct-SPL vs stock alternate path
+
+- Stock outer-Boot0/SPL2 has now been traced as a separate alternate profile: outer selector branches and GP14/GP15 attempt marker are statically decoded; SPL2's inherited GD FDT pointer, fallback trigger, FIT arena, image destination and MMC sector-to-command path are documented. Historical selection and actual transfer remain unobserved. Candidate LBA 80 strongly conflicts with the captured primary Boot0 bytes under the supported TF1 user-area mapping; raw fallback coverage is incomplete. Do not infer that the historical device boot executed SPL2 or watchdog-reset into inner Boot0.
+- These stock findings are consolidated in [P1 memory-owner breakdown, §8](h700-p1-memory-owner-breakdown-20261208.md). They do not change stage-map v7 or the direct-SPL active memory set.
+- Current direct-SPL evidence remains bounded: CPU1–CPU3 are expected held-reset only under H616 reset-default reference plus the candidate's no-release path; production SPL #171 has DMA/IOMMU disabled and no identified SPC/SMC/security setup; no DE/VE BGR writes were found in the reviewed active early clock path. These findings do not establish H700 live reset state, DRAM security attribution, cacheability, physical exclusive ownership, or other-master quiescence.
+- **Next P1 work:** keep focus on the active direct-SPL intervals (TOC package, 32 KiB BL33 slot, second-stage window). Reconcile the exact EL3/NS handoff with H700-specific SPC/DRAM attribution evidence, then enumerate all active-range readers/writers and last-use/first-use boundaries. Do not reopen broad stock BL31/SPL2 tracing unless new direct-path evidence requires it.
+- **Gate:** stage-map v7 memory_layout_approved=false; candidate remains ineligible, not hardware-qualified, not bootable/installable; payload execution unauthorized; DMA disabled; no SRAM-C paint/canary or allocator expansion. No device action is requested by this reconciliation.
+
