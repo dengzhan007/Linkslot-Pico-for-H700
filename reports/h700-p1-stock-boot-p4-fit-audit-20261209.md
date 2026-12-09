@@ -151,7 +151,7 @@
 |---|---|
 | fallback 入口 `0x2559c`，判据为 `0x25598` 的 `tbz w0,#31,0x255d4`，即 `0x251e4` 返回**任意负值** | SPL2 FDT fallback trigger semantics |
 | `0x251e4` 负返回含义涵盖：缺 `fdt` 属性、属性畸形、index 无字符串、**引用节点无法解析** | 同报告（对照 U-Boot v2026.10 `spl_fit.c`） |
-| `x18+0x10` = `gd->fdt_blob`（`0x508d8`），SPL2 内**无直接 store**，由 `0x251a4` 原样 memcpy 到 `0x4fcffed0` | gd relocation / early gd init audit |
+| `x18+0x10` = `gd->fdt_blob`（`0x508d0`），SPL2 内**无直接 store**，由 `0x251a4` 原样 memcpy 到 `0x4fcffed0` | gd relocation / early gd init audit |
 | FIT 源缓冲经 `0x25600` 在 arena `[0x4fd00000,0x4fe00000)` 分配；**源 LBA / offset / block size 未观测** | FIT source-buffer trace、MMC0 read-path trace |
 | `0x25548` 先算候选 FDT 地址 `(load+size+7)&~7`，解析 config 的 `fdt` 属性，命中则经 `0x25304` 加载该 FDT image，否则从 `[x18,#0x10]` 复制 | FDT address producer/consumer trace |
 
@@ -202,7 +202,7 @@ p4 中的 TOC1 残留（`monitor`/DTBO/DTB item）说明 stock 引导物料里�
 | “No boot partition p4 image/FIT config is present in reports, so stock fallback reachability remains unverified”（CURRENT-STATE, 2026-12-09 fallback trigger correction） | 已取得 stock p4 并全量解析 | 已补上 p4 侧证据：**p4 无 FIT**；可达性仍未被证实，但已排除“p4 提供 FIT”这一分支 |
 | SPL2 `0x25548` 解析 config `fdt` 属性，缺失则复制 `[x18,#0x10]` | p4 无 configuration，`fdt` 属性无从谈起 | 与该路径描述**不冲突**；只是把“属性来自哪里”进一步限缩到 p4 之外 |
 | FIT 源 LBA/offset 未观测 | p4 若为源，则第 1 步即失败 | 强化了“源位置必须单独确立”的必要性 |
-| `gd->fdt_blob`（`0x508d8`）在 SPL2 内无 store、继承而来 | 与 p4 无关（p4 不参与 SPL2 的 gd 初始化） | 无交叉；仍是独立未知项 |
+| `gd->fdt_blob`（`0x508d0`）在 SPL2 内无 store、继承而来 | 与 p4 无关（p4 不参与 SPL2 的 gd 初始化） | 无交叉；仍是独立未知项 |
 | TOC1 item extents：u-boot `0x800/0x8000`、monitor `0x100800/0x1a2d0`、DTBO `0x11ac00/0x920`、DTB `0x11b800/0x23400` | p4 在 `0x800` 是 gzip kernel，不是 u-boot；DTBO `0x920` 与 p4 `0x281A400` 的 2,336 B 精确吻合 | **CONFIRMED**：TOC1 package 主体不在 p4；p4 只保留 monitor/DTBO/DTB 片段 |
 
 ---
