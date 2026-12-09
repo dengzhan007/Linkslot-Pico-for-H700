@@ -70,7 +70,7 @@ Knulli RG34XX boot-package 的 monitor.bin 与 reports 分支实机采集 monito
 
 ## 2026-12-08 P1 memory-owner 五部分静态审计结论
 
-五部分交叉审计已完成，P1 **仍未关闭**。stage-map v7 有 22 个 stage，owner unknown 9 / writer unknown 5 / reader unknown 4；22/22 cacheability 与 permissions unknown；无 approved stage。checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU、display/VE/其他 bus master。新的 snapshot-halt 诊断只采样 CPU0 的五个 EL1 translation/control registers，不证明副核、安全归属、物理 owner 或其他 master。下一步为独立 test-TF image packaging 与 preflight；不猜 MMIO、不开放 allocator、不启用 DMA。所有硬件 gate 保持 false。详见 [P1 五部分审计与 gate 决议](h700-p1-memory-owner-breakdown-20261208.md)。
+五部分交叉审计已完成，P1 **仍未关闭**。stage-map v7 有 23 个 stage，owner unknown 9 / writer unknown 5 / reader unknown 4；23/23 cacheability 与 permissions unknown；无 approved stage。checker 不覆盖 CPU1–CPU3、TrustZone attribution、IOMMU、display/VE/其他 bus master。新的 snapshot-halt 诊断只采样 CPU0 的五个 EL1 translation/control registers，不证明副核、安全归属、物理 owner 或其他 master。下一步为独立 test-TF image packaging 与 preflight；不猜 MMIO、不开放 allocator、不启用 DMA。所有硬件 gate 保持 false。详见 [P1 五部分审计与 gate 决议](h700-p1-memory-owner-breakdown-20261208.md)。
 
 ## 2026-12-08 P1 memory-owner 第 4 部分最新结论
 
@@ -158,7 +158,7 @@ GammaOS Pico 是裸机架构参考，不是完整 UI 移植目标。产品行为
 
 **Generation / MMC source：** T5 已把 generation drift 缩小到 policy serialization 或 input bytes；T6 找到公开版本串精确匹配的 MMC source candidate，但尚未与设备 Build ID 建立归属关系。DMA disabled。
 
-**当前阶段边界：** Milestone A 进行中，B/C 未开始。P1 memory-owner 五部分静态审计及冲突决议已完成，但 P1 blocker 未关闭；stage-map v7 的 22 个 stage 均未获 owner approval，cacheability/permissions 仍 unknown。实机 secure-status ioctl 报告 0（未启用 Secure Boot），不证明 SPC/DRAM attribution 或 CPU1–CPU3 状态。第 6 部分继续限定在 boot-package / stock DTB 的来源交叉取证；H700 官方 brief 仅证明模块存在，不提供寄存器级契约。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。不得把 host CI 写成硅片验证，也不得因 secure-status=0 或静态审计完整而打开硬件门。
+**当前阶段边界：** Milestone A 进行中，B/C 未开始。P1 memory-owner 五部分静态审计及冲突决议已完成，但 P1 blocker 未关闭；stage-map v7 的 23 个 stage 均未获 owner approval，cacheability/permissions 仍 unknown。实机 secure-status ioctl 报告 0（未启用 Secure Boot），不证明 SPC/DRAM attribution 或 CPU1–CPU3 状态。第 6 部分继续限定在 boot-package / stock DTB 的来源交叉取证；H700 官方 brief 仅证明模块存在，不提供寄存器级契约。详见 [P1 memory-owner breakdown](h700-p1-memory-owner-breakdown-20261208.md)。不得把 host CI 写成硅片验证，也不得因 secure-status=0 或静态审计完整而打开硬件门。
 
 ## 4. 未闭合阻断项
 
