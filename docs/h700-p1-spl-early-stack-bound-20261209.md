@@ -299,6 +299,22 @@ The matched BL31 monitor also contains a later SYSTEM_SUSPEND standby path that 
 
 These additional stage users mean a whole-window reservation cannot be assigned to SPL. They do not, by themselves, show that the early-stack candidate interval `[0x503e0,0x508c0)` is concurrently overwritten. Stack extents for Boot0 and BL31 standby remain unknown; no paint/canary interval is approved.
 
+### SRAM-C subrange owner/lifetime matrix
+
+The following table separates known objects from unowned-by-evidence gaps. Addresses are physical-looking linker/runtime addresses from the exact captures and builds; SRAM-C classification uses the H616 reference window only.
+
+| Interval | Known use / phase | Lifetime and unresolved owner |
+|---|---|---|
+| `[0x50000,0x50044)` | Outer Boot0 0x44-byte temporary trampoline | Consumed before transfer to `0x20000`; sequential reuse proven for this exact extent only. |
+| `[0x50044,0x503e0)` | 924 B candidate paint/canary interval below the current 1,248 B conditional SPL path | No source-proven owner or lifetime boundary; could be reached by earlier/later downward-growing Boot0/BL31 stacks. **Not approved.** |
+| `[0x503e0,0x508c0)` | Current direct-SPL stack high-water envelope (1,248 B conditional path) | Diagnostic v2 statically exercised `[0x506b0,0x508c0)` (528 B call chain); production high-water is still not measured on silicon. |
+| `[0x508c0,0x50a00)` | SPL early GD, 0x140 B | Live during direct-SPL early init. |
+| `[0x50a00,0x52a00)` | SPL early malloc-f pool, 0x2000 B | Live during direct-SPL early init. Boot0 saved-state helper `[0x52000,0x52048)` is sequentially reused after trampoline consumption. |
+| `[0x52a00,0x57000)` | No active direct-SPL reservation in this interval | Outer Boot0 SP top is `0x57000`; its downward-growing stack extent is unknown. |
+| `[0x57000,0x58000)` | Boot0 / BL31 stack-top neighborhood | Outer Boot0 SP=`0x57000`; conditional inner Boot0 SP=`0x58000`; BL31 standby SP=`0x57ff0`. All low-water extents unknown. |
+
+Other SRAM-C-resident code/data objects are phase-specific: inner Boot0 BSS `[0x2e1a8,0x2e810)`; outer-capsule SPL2 BSS `[0x30000,0x304f0)`; direct-SPL BSS `[0x30000,0x306c0)`; conditional BL31 standby image `[0x20000,0x29410)`. SPL2 and inner Boot0 are mutually exclusive outer-selector candidates; standalone v2 diagnostic eGON bypasses that selector. These are not concurrent owners by default, but each stage's transition/retention and non-CPU master interactions still require proof.
+
 ### Early-stack reservation and guard semantics
 
 The exact SPL config sets `CONFIG_SPL_STACK=0x52a00`, `CONFIG_SPL_SYS_MALLOC_F_LEN=0x2000`, and `CONFIG_SPL_SYS_STACK_F_CHECK_BYTE=0xaa`, but does not enable `CONFIG_SPL_SYS_REPORT_STACK_F_USAGE` or provide a nonzero `CONFIG_SPL_SIZE_LIMIT_PROVIDE_STACK`; `CONFIG_STACKPROTECTOR` is disabled. The check-byte value is only a fill pattern and does not activate stack painting by itself. The production `_main` loads the configured top into SP, calls `board_init_f_alloc_reserve`, then sets SP to its return value. The exact function subtracts `0x2138` and aligns down, yielding `0x508c0`; `board_init_f_init_reserve` places 0x140 B GD at `[0x508c0,0x50a00)` and the 0x2000 B early malloc-f arena at `[0x50a00,0x52a00)`.
