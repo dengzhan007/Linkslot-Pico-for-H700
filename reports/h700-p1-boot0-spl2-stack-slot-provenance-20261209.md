@@ -63,3 +63,8 @@ Thus the earlier possibility that Boot0 or inherited memory could have populated
 ## 5. Safety disposition
 
 No stage-map change or range approval. The alternate FDT source remains untrusted/unproven. All P1 memory-layout, ownership, cacheability, security, and safe-paint gates remain closed. No SRAM-C paint/canary, DMA, allocator expansion, MMIO, register write, firmware modification, image build/write, hardware test, or payload execution occurred.
+
+
+## Superseding correction — this is `gd->fdt_blob`, not a stack slot
+
+The prior “stack slot” terminology is incorrect. SPL2 uses `x18` as U-Boot AArch64 global-data pointer (`gd`); the pinned U-Boot v2026.10 `struct global_data` layout has `bd` at +0x00, `new_gd` at +0x08, and `fdt_blob` at +0x10. Thus `x18=0x508c8) is the gd base and `0x508d8` is `gd->fdt_blob`. `sp` happens to be initialized to the same numeric base, but this does not make the field a stack local. SPL2 reads `[x18,#0x10]` at `0x2559c/0x255b4` and no store to that field appears in the captured SPL2 image. The fallback interprets it as an FDT pointer, reads totalsize at +4, and copies that many bytes. Its producer and validation remain unresolved. See [SPL2 gd->fdt_blob field identification](h700-p1-spl2-gd-fdt-blob-field-identification-20261209.md). This supersedes the report's earlier stack-slot wording and the cross-image inner-Boot0 stack-distance interpretation.
