@@ -174,7 +174,8 @@ jobs:
             --archive /work/u-boot-v2026.10.tar.gz \
             --boot0 /work/after-dram-boot0.bin \
             --package /work/toc-project.bin \
-            --out /work/spl-direct
+            --out /work/spl-direct \
+            --stack-usage
 
       - name: Report the build logs on failure
         if: failure()
@@ -185,6 +186,16 @@ jobs:
               grep -E 'error:' "$log" | tail -n 2 | sed 's/^/::error::/'
             fi
           done
+
+      - name: Verify production SPL stack-usage inventory
+        run: |
+          set -euo pipefail
+          root=/work/spl-direct/u-boot-2026.10
+          count=$(find "$root" -path '*/spl/*' -name '*.su' -type f | wc -l)
+          test "$count" -gt 0
+          echo "production_spl_stack_usage_files=$count"
+          find "$root" -path '*/spl/*' -name '*.su' -type f -print | sort             > /work/spl-direct/stack-usage-files.txt
+          grep -E 'baseos_early_mmc|baseos_vendor_handoff|board\.su|spl\.su|mmc\.su'             /work/spl-direct/stack-usage-files.txt || true
 
       - name: Audit the direct SPL ELF
         run: |
@@ -435,6 +446,8 @@ jobs:
             /work/spl-direct/entry-console-audit.json
             /work/spl-direct/binding-manifest.json
             /work/spl-direct/spl.config
+            /work/spl-direct/stack-usage-files.txt
+            /work/spl-direct/u-boot-2026.10/spl/**/*.su
             /work/spl-direct/build-inputs.json
             /work/spl-direct/handoff.disasm.txt
             /work/spl-direct/handoff.o.cmd
