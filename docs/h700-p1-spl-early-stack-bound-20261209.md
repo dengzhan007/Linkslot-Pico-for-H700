@@ -196,6 +196,7 @@ The remaining early board-init paths that precede MMC callback registration are 
 | `board_init_f` 32 → `clock_init` 16 → `clock_init_safe` 32 → `clock_h6_set_cpu_pll` 32 → `udelay` 48 → `schedule` 80 | **240 B** | before MMC cyclic registration |
 | `board_init_f` 32 → `i2c_init_bus` 48 → `twsi_i2c_init` 48 → `__twsi_i2c_set_bus_speed` 32 → `udelay` 48 → `schedule` 80 | **288 B** | adapter init before MMC cyclic registration |
 | `board_init_f` 32 → `preloader_console_init` 16 → `eserial1_init` 16 | **64 B** | serial init tail-dispatches after `serial_init` restores its frame; no delay callback |
+| `board_init_f` 32 → `_serial_puts` 32 → LF `schedule` 80 | **144 B** | preloader banner is emitted before MMC cyclic registration; `serial_puts` / `_serial_putc` frames are popped before the LF-triggered scheduler |
 | vendor outer frames 208 → `sunxi_board_init` 32 → `gpio_direction_output` 16 → `sunxi_gpio_set_cfgpin` 16 | **272 B** | GPIO set-value sibling path is the same bound; GPIO request is a zero-frame no-op |
 
 The early clock/I2C initialization `schedule` calls occur before `mmc_init` registers the cyclic callback, so no MMC callback frame is added there. GPIO setup is direct and has no indirect driver callback in this linked SPL. These checks do not change the 1,024 B largest quantified path.
