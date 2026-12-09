@@ -1,0 +1,68 @@
+# H700 outer Boot0 GP14/GP15 attempt-marker clear-path audit (2026-12-09)
+
+## Executive result
+
+The outer Boot0's GP14/GP15 attempt pair is explicitly read, written and verified by its selector. The captured inner Boot0, TOC1 monitor and packaged U-Boot disassemblies contain no direct address-construction/reference pattern for these two registers. The captured Linux inventory identifies kernel 4.9.170 and a `sunxi_rtc_shutdown` symbol, but does not provide the runtime RTC GPR configuration or kernel source matching its build ID. Therefore **no marker-clear producer is confirmed**. A sticky marker causing a later inner-Boot0 fallback is plausible, not proven.
+
+## 1. Exact outer Boot0 accessors
+
+In `boot0-primary-outer.arm.disasm`:
+
+- `0x207c0` reads two words by calling `0x207f0` with selector `r1=0` and then `r1=1`.
+- `0x207f0` forms `0x07000138` for selector 0 and `0x0700013c` for selector 1, then reads the selected word.
+- `0x20810` uses the same selector/address formation and stores `r2` to the selected word.
+
+The selector path at `0x20634–0x20718` performs the marker transaction:
+
+1. After reading both words and confirming they are zero, it writes the inner-Boot0 FNV-1a hash `0x8fb6d562` to GP14 (`0x07000138`).
+2. It reads both words back and checks GP14 equals the hash while GP15 remains zero.
+3. It writes `BSP1` (`0x42535031`) to GP15 (`0x0700013c`).
+4. It reads both back and verifies the pair before returning SPL2 source `0x31000`.
+
+Failure paths after partial/full marker commit clear/stop the watchdog state but do not visibly clear GP14 or GP15. The success path also leaves the pair set as it transfers to SPL2.
+
+## 2. Cross-stage direct-reference scan
+
+I searched the archived disassembly set for the direct address constants and their AArch32 MOVW/MOVT construction pattern (`0x138` + `0x700`):
+
+- Primary inner Boot0 AArch32/Thumb/AArch64 listings: no matching direct access pattern found.
+- TOC1 monitor AArch64 listing: no matching direct access pattern found.
+- Packaged U-Boot AArch32 listing: no matching direct access pattern found.
+
+This is negative evidence only. A generic register accessor, pointer alias, or code not included in the artifact could still access the pair. The BL33 payload from p4 is not in this artifact and has not been analyzed here.
+
+## 3. RTC register-map cross-reference — reference only
+
+The H616 User Manual documents RTC GP_DATA_REGN at base `0x07000000` + offset `0x0100 + N*4`, with N=0..15. Under that H616 map, GP14 and GP15 are exactly `0x07000138` and `0x0700013c`; the manual states GP0..GP15 can retain values while RTC-VIO remains above 0.7 V. The same manual labels RTC offset `0x01f8` as `SP_STDBY_FLAG_REG`.
+
+This is a useful address-map match, not proof of H700 register semantics or RTC-VIO retention behavior. H700-specific register documentation or source remains authoritative.
+
+Reference: [Allwinner H616 User Manual, RTC register list and GP register description](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=282).
+
+## 4. Linux RTC driver evidence and limits
+
+The archived RG34XX inventory reports Linux `4.9.170` and contains the filtered symbol `sunxi_rtc_shutdown`, but no `sunxi_reboot_callback`, `bootup_extend`, or GPR-specific symbols in the filtered symbol list. The symbol `sunxi_rtc_shutdown` alone does not establish any GP14/GP15 write.
+
+The public Allwinner H6 Linux 4.9 reference driver `drivers/rtc/rtc-sunxi.c` uses `gpr_offset`, `gpr_len`, and `gpr_cur_pos` under `CONFIG_SUNXI_BOOTUP_EXTEND` to store a reboot reason in one configured GPR. Its H616 example DTS uses `gpr_offset=0x100`, `gpr_len=8`, `gpr_cur_pos=6`; this example would not touch GP14/GP15. This is an upstream-family reference only: the exact RG34XX vendor kernel source, compile-time config and live RTC node properties were not recovered from the inventory artifact.
+
+References: [AllwinnerH6-Android Linux 4.9 RTC driver](https://github.com/AllwinnerH6-Android/linux-4.9/blob/h6-p/drivers/rtc/rtc-sunxi.c), [H616 DTS RTC node](https://github.com/AllwinnerH6-Android/linux-4.9/blob/h6-p/arch/arm64/boot/dts/sunxi/sun50iw6p1.dtsi).
+
+## 5. Conclusion and boot-flow hypothesis
+
+**CONFIRMED:** outer Boot0 writes GP14=inner hash, then GP15=`BSP1`, and verifies both before selecting SPL2. Its own observed failure paths do not clear the pair.
+
+**NOT FOUND:** no direct GP14/GP15 clear path in the captured inner Boot0, monitor, or packaged U-Boot disassemblies.
+
+**UNKNOWN:** whether the actual H700 Linux kernel or BL33 clears the pair; whether the H700 RTC register map/retention matches H616; whether the historical stock boot entered SPL2 and then reset; and whether the pair was nonzero when the captured Linux system was running.
+
+A plausible sequence is: clean-cold selector commits the pair and starts SPL2; SPL2 fails on its source-sector/Boot0-media contradiction; watchdog resets; next outer Boot0 sees nonzero GP14/GP15 and selects inner Boot0. The current artifacts do not prove that sequence, so it must remain a hypothesis.
+
+## 6. Next static-only work
+
+1. Recover the exact H700/ RG34XX RTC node properties (`gpr_offset`, `gpr_len`, `gpr_cur_pos`) from the existing DTB artifact if the parsed inventory contains them; otherwise mark unavailable.
+2. Search the matching vendor kernel source/build tree (build ID `6065c1a7ae894047f0e902551811b39d0c5a11b5afd894083eae46497d56e12d`) for writes to GPR14/GPR15 and for `CONFIG_SUNXI_BOOTUP_EXTEND`.
+3. If matching kernel source is unavailable, leave clear-path ownership UNKNOWN; do not use live MMIO reads or device writes without separate authorization.
+
+## 7. Safety disposition
+
+Host-only analysis of archived disassemblies and inventory text, plus public reference source/docs. No device access, MMIO, register write, DMA, SRAM-C paint/canary, firmware modification, image write, or payload execution. No hardware gate is opened.
