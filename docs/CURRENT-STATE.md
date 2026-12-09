@@ -611,3 +611,15 @@ The diagnostic patcher source `scripts/patch-h700-spl-direct.py` defines the hal
 ## 2026-12-09 matched BL31 DE/VE BGR targeted scan
 
 A targeted instruction-word scan of the exact matched vendor BL31 (`monitor.bin`, 107,216 B, SHA-256 `676bc0206e3c9a7f229d93ea7f3286095f669940ad91f3c4f3d37bdb18696c31`) found no direct construction of DE BGR `0x0300160c` or VE BGR `0x0300169c`, no ADD-immediate or unsigned-immediate LDR/STR using offsets `0x60c/0x69c`, and no exact target address literal. The apparent `0x69c` immediates at `0x4800d96c` and `0x4800db24` are paired with `MOVK #0x480,LSL#16` to form image-RAM pointers, not MMIO. This is a targeted negative scan only: table-driven, register-offset, pointer-argument and other indirect accesses remain unclosed. It does **not** prove BL31 never programs DE/VE gates. Do not infer gate state from the independent SYS_CFG SRAM selector stores. P1 remains BLOCKED and no SRAM-C paint/canary is approved. See [targeted BL31 BGR address scan](../reports/h700-p1-bl31-de-ve-bgr-address-scan-20261209.md) on the reports branch.
+
+
+## 2026-12-09 matched BL31 SYS_CFG selector callgraph trace
+
+The exact vendor BL31 callgraph follow-up is recorded in [reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md](../reports/h700-p1-bl31-syscfg-selector-callgraph-20261209.md).
+
+- Selector set at `0x480018b4–0x480018cc` is directly called from `0x48002878` (`BL 0x48001790` at `0x48002998`). Function `0x48002878` appears as a pointer in a data block at `0x48016610`; nearby strings mention Sunxi System Reset, but the table consumer/dispatcher is not closed. Do not label it a cold-boot or PSCI path yet.
+- Selector clear at `0x480018e4–0x480018ec` is called from `0x480026c4` (`BL 0x480018d8` at `0x48002858`). That function also appears in the same pointer block at `0x48016620`. Its lifecycle remains unknown; suspend/resume is not proven.
+- Second selector set at `0x48001c20–0x48001c30` is reached through registered `arm_svc` handler `0x480035d0`: SMC FID `0x8000ff14` dispatches at `0x48003844` to wrapper `0x48002438`, then to `0x48001b74`. This is a runtime SMC path, not demonstrated cold-boot initialization; no runtime invocation was observed.
+- The function-pointer block at `0x480165f8` is not yet proven to be a reset/PM operation table because its consumer is unknown. Adjacent reset-related strings are context, not a call edge.
+
+No mandatory cold-boot SYS_CFG selector path has been demonstrated, but the unresolved operation-table consumer also prevents proving the callbacks are never reached during boot. Direct-SPL must treat selector/ownership state as unknown. No SYS_CFG initialization is authorized from this trace. P1 remains BLOCKED; no SRAM-C paint/canary, DMA, allocator or payload execution.
