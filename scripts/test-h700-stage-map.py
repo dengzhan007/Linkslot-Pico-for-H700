@@ -57,6 +57,20 @@ def main():
            and stack_top > bss_end
            and stack_top - bss_end == 0x20200)
 
+    relocated_names = ("spl-relocated-gd", "spl-relocated-malloc-simple",
+                       "spl-relocated-stack-top")
+    relocated = [next(s for s in base["stages"] if s["name"] == name)
+                 for name in relocated_names]
+    expect("post-DRAM relocated SPL allocations are inactive in direct-SPL",
+           all(s.get("profile") == "standard-spl-board-init-r"
+               and s.get("active_in_direct_spl") is False for s in relocated)
+           and run(base).returncode == 5)
+    active_relocated = json.loads(json.dumps(base))
+    next(s for s in active_relocated["stages"]
+         if s["name"] == "spl-relocated-stack-top")["active_in_direct_spl"] = True
+    expect("relocated SPL stack cannot be marked active in direct-SPL",
+           run(active_relocated).returncode == 3)
+
     missing_spl_bss = json.loads(json.dumps(base))
     missing_spl_bss["stages"] = [
         s for s in missing_spl_bss["stages"] if s["name"] != "spl-bss"]
