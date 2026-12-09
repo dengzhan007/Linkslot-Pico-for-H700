@@ -785,3 +785,8 @@ Earlier notes called `0x508d8` a stack slot because SPL2 initializes both `sp` a
 ## 2026-12-09 qualification: x18+0x10 field name depends on vendor global_data layout
 
 Correction to the immediately preceding note: the binary proves that `x18+0x10` is consumed as an FDT-blob pointer in the no-`fdt` fallback and that the SPL2 image contains no store to that offset. It does not by itself prove the C field name is `gd->fdt_blob`. Upstream U-Boot v2026.10 places `fdt_blob` at +0x10, but upstream v2024.10 places `baudrate` there and `fdt_blob` later. The vendor SPL2 source revision and exact `global_data` layout are unknown. Until that is recovered, use “context FDT-pointer field at x18+0x10”; the earlier “stack slot” label remains incorrect, but the exact field-name claim is conditional.
+
+
+## 2026-12-09 SPL2 FDT-pointer provenance: copied, not cleared
+
+Correction to the previous intermediate finding: the SPL2 global-data relocation helper `0x251a4` computes new base `0x4fcffec0` and calls `0x26c08(new_base, old_base=0x508c8, length=0x138)`. Disassembly of `0x26c08` confirms it is memcpy, not memset. The earlier `0x25c60` memset clears `[0x50a08,0x50b40)`, excluding old context field `0x508d8`. The field is therefore copied unchanged to `0x4fcffed0`, then read by FDT fallback at `0x2559c/0x255b4`. Its pre-SPL2 producer/value remains unknown. If NULL, the fallback skips FDT copy; if non-NULL, it reads totalsize at +4 and copies without visible pointer/range/magic/length/overlap validation. Detailed report: [SPL2 global-data relocation and FDT-pointer provenance](https://github.com/dengzhan007/Linkslot-Pico-for-H700/blob/reports/reports/h700-p1-spl2-gd-relocation-copy-provenance-20261209.md). The earlier claim that the field is zeroed is withdrawn.
