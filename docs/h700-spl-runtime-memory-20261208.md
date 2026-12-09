@@ -1,6 +1,6 @@
 # H700 SPL runtime stack / malloc memory map（2026-12-08）
 
-**结论：** direct-SPL 使用两组有来源的 SPL runtime allocations。pre-DRAM board_init_f 的 early GD/malloc 位于 SRAM；其中 8 KiB early malloc pool 与 Boot0 saved-state [0x52000,0x52048) 重叠，但 Boot0 trampoline 在跳转 SPL 前已消费该 helper，因此是可证明的顺序复用。DRAM relocation 后，SPL GD 为 [0x4fcffec0,0x4fd00000)，1 MiB simple malloc 为 [0x4fd00000,0x4fe00000)；second-stage 从 0x50000000 开始，与 malloc pool 相隔 2 MiB，SPL 栈向下增长、远离 second-stage。SPL stack 没有可从当前 config 证明的固定 extent/guard，所以不能据此排除它向下越过 BL33 slot 或 TOC package；这两个 owner gate 仍 incomplete。
+**结论：** direct-SPL 使用两组有来源的 SPL runtime allocations。pre-DRAM board_init_f 的 early GD/malloc 位于 SRAM；其中 8 KiB early malloc pool 与 Boot0 saved-state [0x52000,0x52048) 重叠，但 Boot0 trampoline 在跳转 SPL 前已消费该 helper，因此是可证明的顺序复用。DRAM relocation 后，SPL GD 为 [0x4fcffec0,0x4fd00000)，1 MiB simple malloc 为 [0x4fd00000,0x4fe00000)；second-stage 从 0x50000000 开始，与 malloc pool 相隔 2 MiB，SPL 栈向下增长、远离 second-stage。SPL early/relocated stack 都只有 top anchor，没有固定 extent/guard；relocated stack 向低地址仍朝 BL33/TOC 方向，两个 owner gate 仍 incomplete。early stack 的下一段已知 live SPL range 是 BSS `[0x30000,0x306c0)`，不是已经消费的 Boot0 trampoline。
 
 ## 1. 固定构建身份
 
@@ -25,7 +25,7 @@ The linked SPL ELF confirms SYS_INIT_SP_ADDR=0x52a00 (literal at VMA 0x23fc8). b
     initial SP top       0x52a00
     early malloc-f       [0x50a00, 0x52a00)   0x2000 bytes
     early GD             [0x508c0, 0x50a00)   0x0140 bytes
-    early stack SP       0x508c0              grows downward; extent unknown
+    early stack SP       0x508c0              grows downward; extent unknown\n    SPL BSS              [0x30000, 0x306c0)   0x06c0 bytes; next mapped live range below stack
 
 board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocation to 0x140, and sets early malloc_base=0x50a00. [U-Boot board_init_f_alloc_reserve](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/init/board_init.c#L81-L92) and [board_init_f_init_reserve](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/init/board_init.c#L137-L175) define the layout; [malloc_simple](https://github.com/u-boot/u-boot/blob/5508406582f6f7120dce0c4b3059819a41788db2/common/malloc_simple.c#L19-L36) allocates upward from gd->malloc_base.
 
@@ -36,9 +36,9 @@ board_init_f_init_reserve at VMA 0x250e8 uses sizeof(gd_t)=0x138, rounds allocat
 - The 0x48-byte Boot0 helper is wholly inside the later 8 KiB SPL pool (offset 0x1600 from pool base).
 - The outer Boot0 trampoline at 0x50000 consumes the saved-state helper, restores state, then branches to 0x20000; only after that transfer does SPL crt0 enter board_init_f and reserve the early pool. See [outer Boot0 selector audit](rg34xx-primary-boot0-outer-selector-audit-20261129.md#L29-L31).
 - Therefore the overlap is **sequential reuse**, not concurrent ownership. The stage map now records matching reuse_group, distinct phases and source evidence; mutation tests reject removal of that evidence.
-- The early stack top `0x508c0` is `0x87c` (2,172 B) above the old trampoline end `0x50044`. Artifact #167 diagnostic companion (`16224223616`) contains the exact `spl.config` and GCC `.su` inventory: the CR-only snapshot logger path has 528 B of named nested frames (`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 32 + logger 0 + `printf` 176 + `_vprintf` 144 + serial callback frames 80). This leaves 1,644 B of purely geometric difference to the trampoline, not an approved stack budget. The audit explicitly keeps `global_early_stack_maximum_proven=false`, `indirect_console_callback_paths_fully_accounted=false` and `silicon_early_stack_high_water_proven=false`; other board-init/DRAM paths are not closed. A downward-growing SPL stack may overwrite the already-consumed trampoline after transfer; no fixed early stack extent/guard is configured.
+- The early stack top `0x508c0` is `0x87c` (2,172 B) above the old trampoline end `0x50044`, but that trampoline has already been consumed before SPL stack use and is not a live collision boundary; it may be sequentially reused. Artifact #167 diagnostic companion (`16224223616`) contains the exact `spl.config` and GCC `.su` inventory: the CR-only snapshot logger path has 528 B of named nested frames (`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 32 + logger 0 + `printf` 176 + `_vprintf` 144 + serial callback frames 80). This path-specific sum is not a global stack maximum. The next currently mapped live SPL range below the stack is BSS `[0x30000,0x306c0)`, whose end is `0x20200` (131,584 B) below SP `0x508c0`; the SPL image text `[0x20060,0x2b288)` lies below that BSS. This is address geometry, not a formal stack budget: no fixed early stack extent/guard exists, and other SRAM reservations/call paths are not globally closed. The audit keeps `global_early_stack_maximum_proven=false`, `indirect_console_callback_paths_fully_accounted=false` and `silicon_early_stack_high_water_proven=false`.
 
-## 3. Post-DRAM relocation: GD, simple malloc and stack### Direct-SPL audit #167: exact P4 and second-stage build geometry
+### Direct-SPL audit #167: exact P4 and second-stage build geometry
 
 - H700 direct SPL build audit #167 / run `48177444100` built the P4 BL33 and second-stage products in the same workflow/toolchain step. BL33: `_end=0x4a007f88`, padded raw 32,768 B, unpadded load 21,756 B; BSS `[0x4a0054fc,0x4a005c88)`; stack `[0x4a005c88,0x4a007f88)` = 8,960 B. The same run's production-LTO analyzer enumerates 3,140 B max among audited call paths, leaving 5,820 B nominal reserve; global max and silicon high-water remain false.
 - Second-stage demo in that same step: raw load 3,912 B, `[0x50000000,0x50000f48)`; BSS `[0x50000f48,0x50000f88)` = 64 B; 4 KiB stack `[0x50000f88,0x50001f88)`; `_end=0x50001f88`, total static footprint 8,072 B. Loader's allowed window remains 2 MiB and accepts payloads up to that size; current demo's actual raw load is 3,912 B. The 2 MiB contract is not a reservation approval or allocator grant.
@@ -71,7 +71,7 @@ The SPL stack grows downward from 0x4fcffec0, away from the second-stage window.
 ## 4. Stage-map / CI changes
 
 - config/h700-stage-map.json is now h700-stage-map/v7.
-- Added exact runtime ranges for early GD, early malloc-f, relocated GD and relocated malloc-simple; added stack-top anchors with growth=down and extent=unknown.
+- Added exact runtime ranges for early GD, early malloc-f, SPL BSS, relocated GD and relocated malloc-simple; added stack-top anchors with growth=down and extent=unknown. `spl-bss` is cross-checked against the `spl` stage's ELF-derived `bss_base`/`bss_bytes` metadata.
 - tools/check-h700-stage-map.py now checks overlap across both load and runtime ranges. Reuse metadata is accepted only for those range kinds and still requires matching group, distinct phases and non-empty evidence.
 - H700 P3 boot contract #44 / run 47989330254 success; stage-map check and mutation suite pass. H700 direct SPL build audit #122 / run 47989330259 success; H700 payload binding #33 / run 47989330272 success.
 
