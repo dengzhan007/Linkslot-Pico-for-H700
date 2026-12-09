@@ -663,3 +663,10 @@ The matched stock U-Boot BL33 contains a real SMC stub for FID `0x8000ff14`: Thu
 - The active early clock functions write/read CCU/PRCM addresses including `0x03001500`, `0x03001510`, `0x0300151c`, `0x03001520`, `0x03001540`, `0x03001524`, and `0x0300190c`; no target DE/VE BGR write was found. Whole-ELF immediate-form scan found no direct `0x60c/0x69c/0x160c/0x169c` address construction, and no absolute literal for `0x0300160c` or `0x0300169c`.
 - This is bounded negative static evidence, not proof against register-offset/dynamic-base/data-driven accesses or earlier Boot0 state. The detailed artifact-pinned report is `reports/h700-p1-direct-spl-ccu-bgr-audit-20261209.md` on the reports branch.
 - Combined with the stock BL33 T2 descriptor consumer gap and the matched BL31 direct-address scan, DE/VE BGR state at the direct-SPL handoff remains UNKNOWN. No H700 semantics, readback, quiescence or exclusive SRAM-C owner is established; all memory/write gates remain closed.
+
+## 2026-12-09 Boot0 / SPL2 pre-SPL BGR scan
+
+- Extended the DE/VE BGR targeted scan to the archived outer Boot0 capture, its inner Boot0 recovery candidate, and embedded clean-cold SPL2. Capture hashes and stage VMAs are pinned in `reports/h700-p1-boot0-spl2-bgr-scan-20261209.md` (reports branch).
+- No exact absolute literal for `0x0300160c` or `0x0300169c`, and no direct immediate-form `0x60c/0x69c/0x160c/0x169c` operand, was found in the scanned images. SPL2 early clock init is statically called at `0x20490 -> 0x2095c`; its identified helpers access `0x03001500`/`0x030015xx` and PRCM, not the two BGR targets.
+- Outer Boot0 selection remains conditional: clean-cold can select SPL2, while resume/recovery can select inner Boot0. The historic capture's actual selector values were not observed. The scan is bounded negative evidence and does not exclude indirect/dynamic accesses or prove live gate/reset state.
+- Together with the production direct-SPL ELF and stock BL33/BL31 audits, no reviewed path currently proves DE/VE BGR configuration. Keep BGR state, SRAM-C exclusivity, and all memory-application gates UNKNOWN/BLOCKED.
