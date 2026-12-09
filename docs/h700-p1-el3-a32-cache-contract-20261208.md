@@ -28,16 +28,16 @@ The P4 shim at `platform/h700/boot/shim/h700_shim_start.S`:
 - Then clears `SCTLR.M` and `SCTLR.C`, executes ISB, prints `M`, installs its own VBAR, clears BSS, and enters C.
 - Does not explicitly clear `SCTLR.I`, invalidate I-cache, clean/invalidate D-cache, configure TTBCR/TTBR/TCR/MAIR, or establish an MPU/MMU mapping policy.
 
-This ordering means the first UART access is dependent on inherited address-translation and cache state, and happens before the shim has installed its own stack or normalised SCTLR. Clearing M/C afterward is not a substitute for the required cache-maintenance and ownership contract. The source comments already acknowledge this dependency; this audit makes it a formal P1 gate.
+This ordering places the first UART access before the shim installs its own stack or normalises SCTLR. The paired-artifact follow-up below now provides high-confidence evidence that EL1 M/C/I are already clear at this point; the first access is therefore not presently blocked on an unknown EL1 translation/cache-enable bit. Clearing M/C remains defensive normalisation, not a substitute for cache-maintenance, PoC visibility, ownership, or security-permission guarantees.
 
 ## Correct interpretation of the v2 snapshot result
 
 The v2 snapshot helper `platform/h700/boot/diag/h700_spl_entry_snapshot_printf.c` executes five AArch64 `MRS` instructions at the diagnostic SPL's EL3-side snapshot point. The observed values were:
 - `SCTLR_EL1 = 0x00c50838`: M=0, C=0, I=0.
-- `TCR_EL1 = 0).
+- `TCR_EL1 = 0`.
 - TTBR0/TTBR1 and MAIR were printed but do not prove an active translation regime.
 
-This is a valuable observation of the **v2 diagnostic SPL's snapshot point after DRAM initialisation**. It is not yet a direct measurement at the current direct-SPL candidate's first AArch32 instruction or at the P4 shim's first UART access. The diagnostic route and current candidate handoff are different code paths; do not transfer the snapshot values into the direct-SPL runtime contract as if they were sampled at the same point.
+This is a direct observation of the **v2 diagnostic SPL's checkpoint31 point after DRAM initialisation**, not a direct sample at the later ERET or first P4 UART instruction. The diagnostic-only variant halts at checkpoint31, while the production candidate continues through TOC read/copy and direct handoff. The two builds are not identical full runtime paths; whether the checkpoint sample can be carried forward must be established by paired build-input and no-write analysis, as done in the 2026-12-09 follow-up below.
 
 Also, the file `platform/h700/boot/diag/h700_el3_entry_snapshot.S` is explicitly a host-only ABI specimen and is not linked into production SPL/P4. It must not be cited as evidence that the deployed direct-SPL path captures or changes these registers.
 
@@ -56,12 +56,12 @@ Also, the file `platform/h700/boot/diag/h700_el3_entry_snapshot.S` is explicitly
 - Known: the direct handoff stub does not configure lower-EL SCTLR/translation/cache state.
 - Known: the P4 shim's first UART MMIO occurs before it clears M/C.
 - Observed on a different diagnostic path: at its post-DRAM snapshot point, M/C/I were clear and TCR was zero.
-- Unknown: exact inherited state at the current direct-SPL ERET and first A32 instruction; whether Boot0/SPL2 state makes the first UART access safe; full cache maintenance/ownership requirements.
+- Not directly sampled: exact register values at the ERET boundary and first A32 instruction. The paired-artifact follow-up below upgrades EL1 M/C/I and TCR to high-confidence inferred values at those points; full EL3 cache state, PoC/dirty-line visibility, ownership, and Non-secure UART permission remain unresolved.
 - No payload, allocator, BL33, DMA, or 4 MiB expansion gate is approved.
 
 ## Next host-only task
 
-Trace the exact RG34XX primary Boot0 selector and SPL2 entry, then compare the final direct-SPL ELF's pre-ERET setup against the shim's first accesses. Build an instruction-ordered state table (writer, register/operation, value/mask, execution phase, evidence, confidence). Stop at the first unsupported transition; do not propose speculative MMIO/security writes.
+Continue from the paired-artifact state table: trace Boot0/SPL2's EL3 cache state and dirty-line/PoC visibility into the direct-SPL handoff, and correlate it with the P4 shim's memory accesses. Keep EL1 M/C/I/TCR at the high-confidence inferred status recorded below; do not repeat the checkpoint31 comparison or request another device sample. Stop at unsupported transitions; do not propose speculative MMIO/security writes.
 
 
 ## Follow-up 2026-12-09: checkpoint31 snapshot correlated to direct-SPL first EL1 access
