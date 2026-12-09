@@ -625,3 +625,6 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 
 - Follow-up cross-scan: captured outer Boot0 AArch64 has corresponding reads at `0x3659c/0x365b4`, with no direct store to `[x18,#0x10]`; neither captured outer Boot0 nor SPL2 identifies the original producer. BROM/earlier initialization or stale DRAM remain unresolved.
+
+
+- [`h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md`](h700-p1-outer-boot0-gp14-gp15-marker-clear-audit-20261209.md) — added a public-source availability check: KNULLI's RG34XX developer documentation states Anbernic has not published the stock kernel/U-Boot source and uses extracted stock binaries. Exact vendor 4.9.170 source/config remains unavailable from the official release; third-party mirrors are not ruled out.
