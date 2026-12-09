@@ -622,3 +622,6 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 ### 2026-12-09 — SPL2 `gd->fdt_blob` fallback provenance
 
 - [`h700-p1-spl2-gd-fdt-blob-provenance-20261209.md`](h700-p1-spl2-gd-fdt-blob-provenance-20261209.md) — establishes that SPL2 copies the old context's `0x508d0` word into new GD field `0x4fcffed0`, then reads it as `gd->fdt_blob` in the FDT fallback. SPL2 propagates/consumes the pointer but does not establish its original producer (outer Boot0, prior loader or stale DRAM remain unknown). The fallback null-checks, reads totalsize and copies; pointer bounds and an independent size bound remain unproven. Stock-SPL2 profile only; no direct-SPL gate change.
+
+
+- Follow-up cross-scan: captured outer Boot0 AArch64 has corresponding reads at `0x3659c/0x365b4`, with no direct store to `[x18,#0x10]`; neither captured outer Boot0 nor SPL2 identifies the original producer. BROM/earlier initialization or stale DRAM remain unresolved.
