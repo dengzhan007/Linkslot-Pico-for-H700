@@ -175,6 +175,25 @@
       "reuse_evidence": "project direct-SPL profile is an alternative image layout at the same low-memory stage window, not concurrent with the stock Boot0-selected image; direct SPL audit baseline 924a8134"
     },
     {
+      "name": "spl-bss",
+      "kind": "runtime",
+      "base": "0x30000",
+      "bytes": "0x6c0",
+      "confidence": "observed-source",
+      "source": "H700 direct SPL audit #167 / run 48177444100 artifact 16224927419: audit.json and final SPL ELF/map report BSS [0x30000,0x306c0); spl.config CONFIG_SPL_BSS_START_ADDR=0x30000 and CONFIG_SPL_BSS_MAX_SIZE=0x4000; final SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
+      "owner": "spl",
+      "writer": "spl",
+      "reader": "spl",
+      "executor": "none",
+      "lifetime": "boot",
+      "cacheability": "unknown",
+      "permissions": "unknown",
+      "approved": false,
+      "reuse_group": "boot0-stage-window",
+      "phase": "project-direct-spl",
+      "reuse_evidence": "The direct-SPL BSS is initialized after the Boot0 selector transfers control to the project SPL; it reuses the outer Boot0 low-memory stage window in a distinct phase and does not execute concurrently with outer Boot0, inner Boot0 or stock SPL2."
+    },
+    {
       "name": "toc-package",
       "kind": "staging",
       "base": "0x42e00000",
@@ -500,7 +519,7 @@
       "kind": "anchor",
       "base": "0x508c0",
       "confidence": "observed-source",
-      "source": "SYS_INIT_SP_ADDR is 0x52a00 in the final SPL ELF; board_init_f_alloc_reserve subtracts 0x2138 and aligns down to 0x508c0; the early AArch64 stack grows down from this SP. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460",
+      "source": "SYS_INIT_SP_ADDR is 0x52a00 in the final SPL ELF; board_init_f_alloc_reserve subtracts 0x2138 and aligns down to 0x508c0; the early AArch64 stack grows down from this SP. U-Boot v2026.10 commit 5508406582f6f7120dce0c4b3059819a41788db2; direct-SPL run 47986510065 @ b46a750570031681fa337cd5a9b9578d0a797775; spl.config SHA-256 18ae725b6aa2ff46466fec6cd55e594bb8052e6975ea802e28ed01440c43d855; SPL ELF SHA-256 357f9c8e17731109e90c6591d6f3c21ad61abbe0a96da0f244876e88af11e460; next currently mapped live lower range is SPL BSS [0x30000,0x306c0), 0x20200 (131,584 B) below this SP; the 0x50000-0x50044 Boot0 trampoline is already consumed before SPL stack use",
       "owner": "spl",
       "writer": "spl",
       "reader": "spl",
@@ -511,7 +530,7 @@
       "approved": false,
       "growth": "down",
       "extent": "unknown",
-      "lifetime_detail": "pre-relocation board_init_f stack; no fixed SPL early stack limit is present in the captured config"
+      "lifetime_detail": "pre-relocation board_init_f stack; no fixed SPL early stack limit/guard; may reuse consumed Boot0 trampoline before reaching the next currently mapped live range spl-bss"
     },
     {
       "name": "spl-relocated-gd",
