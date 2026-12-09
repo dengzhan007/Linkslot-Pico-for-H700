@@ -42,9 +42,9 @@ The `0x29d1c` routine uses the host record's MMIO base (the value initialized to
 
 ## 3. Physical-media mapping remains deliberately unlabelled
 
-The controller address matches the RG34XX Linux inventory's `sdc0` node address (`0x04020000`). That inventory's historical interpretation called `sdc0` eMMC based on `removable=0`, while the project hardware baseline states that RG34XX has no eMMC. The static SPL2 address alone cannot settle that discrepancy, and the kernel's `removable` flag is not sufficient to override the board-level hardware fact.
+The controller address matches the RG34XX Linux inventory's `sdc0` node address (`0x04020000`), and Linux identifies the root device as `/dev/mmcblk0`. The project hardware baseline is user-confirmed: RG34XX has no eMMC and boots from its TF1 card. The inventory's earlier interpretation of `sdc0` as eMMC was based only on `removable=0`; that kernel flag is not reliable evidence of the physical medium and must not override the board-level fact.
 
-Therefore this report calls it **controller 0 / base 0x04020000** only. Do not label it eMMC or removable TF slot without a board-specific pin/connector mapping or stronger device-tree/board evidence.
+Combined, these facts make controller 0 the **strongly supported TF1 / Linux mmcblk0 path**, not an eMMC boot-area path. The SPL2 image itself still does not name a physical connector, so the exact historical connector identity remains an inference from the matching controller base and board topology, not a direct observation at SPL2 runtime.
 
 ## 4. Raw fallback read request: exact metadata, conditional transfer extent
 
