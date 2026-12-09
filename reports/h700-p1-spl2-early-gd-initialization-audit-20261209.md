@@ -4,7 +4,7 @@
 
 The SPL2's embedded build string identifies it as U-Boot SPL 2026.10. The matching upstream v2026.10 layout confirms `x18+0x10` is `gd->fdt_blob`.
 
-The startup/early-init path visible in the captured SPL2 disassembly does not directly initialize this field. The only direct accesses to `[x18,#0x10]` in the complete disassembly are the two fallback-path loads at `0x2559c` and `0x255b4`. No direct store was found. The normal global-data relocation copies the old value from `0x508d8` to `0x4fcffed0`.
+The startup/early-init path visible in the captured SPL2 disassembly does not directly initialize this field. The only direct accesses to `[x18,#0x10]` in the complete disassembly are the two fallback-path loads at `0x2559c` and `0x255b4`. No direct store was found. The normal global-data relocation copies the old value from `0x508d0` to `0x4fcffed0`.
 
 This makes the current static conclusion: **the initial `gd->fdt_blob` value is inherited from pre-SPL2 memory unless an unrecognized aliased/indirect write exists.** Its actual value remains unknown.
 
@@ -27,9 +27,9 @@ Sources:
 
 At `0x24ad8–0x24af0`:
 - Load stack anchor `0x52a00`.
-- `0x25c50` subtracts `0x2138` and aligns down to `0x508c8`.
-- Set `sp=x18=0x508c8`.
-- `0x25c60` clears `[0x50a08,0x50b40)`; it does not clear the global-data block or `gd->fdt_blob`.
+- `0x25c50` subtracts `0x2138` and aligns down to `0x508c0`.
+- Set `sp=x18=0x508c0`.
+- `0x25c60` clears `[0x50a00,0x50b38)`; it does not clear the global-data block or `gd->fdt_blob`.
 - `0x20460` is then called as the early board-init routine.
 
 The visible `0x20460` body:
@@ -42,8 +42,8 @@ The visible `0x20460` body:
 The identified global-data writes in this path target other members (for example `0x24f60` sets `gd->bd` at +0x00; `0x24f78` and `0x25170` set allocator/flag fields). No direct write to +0x10 appears.
 
 The later allocator setup at `0x251a4` performs:
-`memcpy(0x4fcffec0, 0x508c8, 0x138)`
-so `gd->fdt_blob` at `0x508d8` is copied unchanged to `0x4fcffed0`.
+`memcpy(0x4fcffec0, 0x508c0, 0x138)`
+so `gd->fdt_blob` at `0x508d0` is copied unchanged to `0x4fcffed0`.
 
 ## 3. Relation to upstream fdtdec_setup()
 
@@ -62,7 +62,7 @@ Upstream source:
 
 ## 4. Pre-SPL2 memory boundary
 
-Outer Boot0's normal SPL2-selection/handoff path previously audited does not write `0x508d8`. Its temporary stack, explicit trampoline/context copies, SPL2 destination and state marker do not overlap the field.
+Outer Boot0's normal SPL2-selection/handoff path previously audited does not write `0x508d0`. Its temporary stack, explicit trampoline/context copies, SPL2 destination and state marker do not overlap the field.
 
 The field is at an address within the SRAM-C interval described by H616 reference documentation (0x28000–0x57fff), if that map applies to H700. H616 documentation describes SRAM-C as shared/borrowed from VE and DE and switchable to CPU access; it does not establish H700's exact mux semantics or the power-on contents of this address. Outer Boot0's use of SP near `0x57000` shows that the relevant region must be CPU-accessible by that point in the observed path, but accessibility does not imply zero initialization.
 
