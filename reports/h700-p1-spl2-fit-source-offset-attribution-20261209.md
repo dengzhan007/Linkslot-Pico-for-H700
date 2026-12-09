@@ -116,3 +116,10 @@ The separate complete controller-registration/operation-table trace in [SPL2 MMC
 - This proves the block-read path reaches controller instance 0 and a concrete PIO transfer implementation. It does not identify the physical connector/card, nor does it by itself prove that the historical stock boot selected this loader callback or successfully loaded a FIT.
 
 The previous draft's claim that the lower target pointer at `0x03001860` was the unresolved final transfer dispatch is **superseded** by the operation-table trace above; do not use that earlier hypothesis as the current blocker. The unresolved items are now the runtime loader/device selection, the actual runtime header/offset inputs and transfer success, and the physical-media mapping of controller 0. The inventory's SDHC/controller evidence must not be relabelled eMMC solely from Linux `removable=0`.
+
+
+## 8. Superseding correction — source sector reaches the MMC command argument
+
+The dedicated [sector-to-MMC-command argument trace](h700-p1-spl2-sector-to-mmc-command-argument-20261209.md) closes the earlier concern that the sector stopped at the `0x28470` capacity check. The chunk loop retains the sector in `x22`; at `0x28548–0x2858c` it constructs CMD18 (or CMD17 for the one-block path), and stores the command argument derived from `x22` at command descriptor `+8`. The per-device field at descriptor `+0x2c` controls address scaling: nonzero selects the sector number directly; zero selects `block_size × sector`. The command operation table dispatches to `0x29d1c`, which loads descriptor `+8` and writes the value to controller register `base+0x1c` before starting the command at `base+0x18`.
+
+Therefore **sector-to-command-argument propagation is CONFIRMED**. The runtime value/meaning of the `+0x2c` field, actual source-sector base, controller's physical media namespace, runtime loader selection, and successful stock FIT read remain UNKNOWN/CONDITIONAL. Do not treat the candidate sector 80 as a proven physical-card LBA.
