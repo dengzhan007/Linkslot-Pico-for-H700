@@ -517,3 +517,8 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 - [`h700-p1-bl31-syscfg-selector-callgraph-20261209.md`](h700-p1-bl31-syscfg-selector-callgraph-20261209.md) — traces the two selector-set paths and one clear path in the matched vendor monitor. One set path closes to registered `arm_svc` SMC FID `0x8000ff14`; the other set/clear functions' addresses occur in an unresolved pointer block with no discovered consumer/xref. Adjacent reset strings do not prove table semantics. No mandatory cold-boot path or PSCI suspend/resume classification is proven.
 
+
+
+## 2026-12-09 matched BL33 SMC FID 0x8000ff14 initcall trace
+
+- [`h700-p1-bl33-smc-ff14-initcall-trace-20261209.md`](h700-p1-bl33-smc-ff14-initcall-trace-20261209.md) — confirms U-Boot BL33 has an actual SMC stub for FID `0x8000ff14`; one function in a 33-entry function-pointer list calls it, and that list is passed to a generic initcall runner. The wrapper's top-level cold-boot entry path remains unresolved, so boot-time invocation is plausible but not proven.
