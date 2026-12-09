@@ -606,7 +606,7 @@ The first full Slot/armGBA runtime rate capture is under [slot-refresh-audit/fps
 
 ### 2026-12-09 — SPL2 source-sector vs primary Boot0 placement
 
-- [`h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md`](h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md) — reconciles candidate SPL2 sector 80 with the inventory's exact `dd` offsets: primary Boot0 is whole-card LBA 16–271, so sector 80 is byte offset `0x8000` inside that image. No FDT or legacy U-Boot header appears there, contradicting a successful FIT/legacy-header load under a same-card namespace. The declared raw fallback is 768 KiB, beyond the 128 KiB Boot0 capture; its first 96 KiB is Boot0 data but the remaining extent was not captured, so raw fallback is not conclusively excluded. Historical selector outcome remains unknown; watchdog-reset recovery into inner Boot0 is only a hypothesis.
+- [`h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md`](h700-p1-spl2-source-sector-vs-boot0-placement-20261209.md) — reconciles candidate SPL2 sector 80 with exact `dd` offsets: primary Boot0 is LBA 16–271, so sector 80 is byte offset `0x8000` inside it. No FDT or legacy U-Boot header appears there. The 768 KiB raw fallback extent is LBA 80–1615; 224 KiB overlap directly inspected primary/secondary Boot0 captures (LBA 80–271 and 512–767), both with no FDT/legacy header; the remaining 544 KiB is uncaptured, so raw fallback is not conclusively excluded. Historical selector outcome remains unknown; watchdog-reset recovery into inner Boot0 is only a hypothesis.
 
 
 ### 2026-12-09 — GP14/GP15 attempt-marker clear-path audit
