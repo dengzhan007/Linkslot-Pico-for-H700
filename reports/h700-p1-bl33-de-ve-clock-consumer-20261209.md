@@ -160,6 +160,22 @@ fields, so they are treated as **adjacent tables that share the region**, not as
 
 **Evidence level for §5: static search exhausted (no consumer closed).**
 
+
+
+## 5.1. Relocation-table boundary closes the 512-entry linker-list hypothesis
+
+The follow-up disassembly trace identified the actual AArch32 relocation routine and the complete relocation-table bounds:
+
+- The helper at `0x4a00136c` computes `delta = relocaddr - 0x4a000000`.
+- It copies the image prefix `[0x4a000000, 0x4a0e5c38)` to the relocation destination in 8-byte chunks.
+- It then walks `Elf32_Rel` entries in the original image range `[0x4a0e5c38, 0x4a0fd288)`, advancing by 8 bytes. For entries where `r_info & 0xff == 23` (`R_ARM_RELATIVE`), it adds `delta` to `r_offset`, loads the 32-bit word at that relocated target, adds `delta` to the word, and stores it.
+- The complete table is `0x17650` bytes / **11,978 records**. An independent parse of the pinned 1 MiB binary finds all 11,978 entries have `r_info=0x17`; every `r_offset` is unique, 4-byte aligned, strictly increasing, and lies inside the copied prefix (`0x4a000660`–`0x4a0e5c2c`).
+- The previously isolated 512-record window `[0x4a0fa2c0,0x4a0fb2c0)` is merely a **subset** of this full `.rel.dyn` table, not a separate runtime registry or U-Boot linker-list table. Its records are relocation fixups.
+
+All 110 T2 descriptor base addresses are present as `r_offset` targets in this relocation table because their first word is the same pointer `0x4a0ed29c`. That pointer target itself lies inside the relocation table: at file offset `0xed29c` it decodes as relocation record index 3,788, `{r_offset=0x4a0306bc, r_info=0x17}`. The relocation routine copies only through `0x4a0e5c38`; the target at `0x4a0ed29c` is outside the copied prefix and is relocation metadata, not a copied static data object. If relocated, the T2 pointer is adjusted to the corresponding offset in the destination's BSS/un-copied tail, not to a persistent descriptor table. The original image's startup helper also calls the Thumb `memset` at `0x4a000fe0` with fill 0 over the source range `[0x4a0e5c38,0x4a133008)` (length `0x4d3d0`), which includes the original relocation table after it has been consumed.
+
+**Result:** the earlier possibility that the 512 `{pointer,0x17}` records form a linker-list registry consumed through section symbols is closed for this specific region. They are `.rel.dyn` relocation records. The T2 array is copied data with no code reference found; its common first-word pointer does not resolve to a persistent copied data table. This is strong evidence that T2 is not the live DE/VE clock descriptor registry. It does **not** prove that BL33 has no other DE/VE clock-control path, and the relocation helper's cold-boot reachability / actual relocation delta remain outside this table-level finding.
+
 ## 6. Cold-boot reachability
 
 Not proven. There is no symbol table in this image (raw `u-boot.bin`), so names such as
@@ -177,9 +193,7 @@ Not proven. There is no symbol table in this image (raw `u-boot.bin`), so names 
 2. No proof that `0x4a0175e0` is called on the cold path (no symbol/`init_sequence` decode performed).
 3. No proof that the display driver runs at all in this boot configuration (splash may be disabled).
 4. No proof of the runtime value of the base global at the time any enable would run.
-5. The `{pointer,0x17}` table at `0xfa300` that references T2 entries has no code xref of its own;
-   it may be a linker-list section consumed through section symbols, which this raw image does not expose.
-   **Evidence level: indirect call not closed.**
+5. The former `{pointer,0x17}` candidate at `0xfa300` is now identified as a subrange of the full `.rel.dyn` relocation table, not a separate linker-list section. The T2 records have no code reference; their shared pointer targets relocation metadata outside the copied image. **The linker-list hypothesis for this region is closed; a different T2 consumer remains unobserved.**
 
 ## 7. direct-SPL bypass and unknown state
 
