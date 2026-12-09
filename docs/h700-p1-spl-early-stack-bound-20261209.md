@@ -114,6 +114,20 @@ The exact active generic-timer implementation of `get_ticks` is a zero-frame lea
 
 The exact production `spl.config` has `CONFIG_IRQ` disabled and `CONFIG_ARMV8_SPL_EXCEPTION_VECTORS` disabled. This means the standard SPL IRQ/exception stack path is not configured in this build. It does not prove that all asynchronous EL3/SError/abort conditions are impossible; no hardware exception high-water claim is made.
 
+### Conditional vendor-handoff nesting and checkpoint block-I/O path
+
+The exact ELF also exposes a conditional path from `board_init_f` through `baseos_early_mmc` into `baseos_vendor_handoff`. The branch is taken only when the early handoff state flag is nonzero; the handoff function further checks EL3 and its mode field before calling `sunxi_board_init`. Its live outer frames are therefore `board_init_f` 32 B + `baseos_early_mmc` 64 B + `baseos_vendor_handoff` 112 B.
+
+The `baseos_checkpoint` indirect block callbacks are resolved to `mmc_bwrite` (176 B) and `mmc_bread` (144 B), installed by the MMC block-device creation path. A further indirect edge inside `mmc_poll_for_busy` is resolved from the exact linked `sunxi_mmc_ops` object at `0x2a278`: callback slot `+0x38` is NULL, so it uses `mmc_send_status`; the card-detect slot `+0x18` is also NULL. This prevents an unbounded board callback from being silently omitted in the current profile.
+
+The largest newly quantified vendor-handoff path is the checkpoint write timeout/error path:
+
+`board_init_f` 32 + `baseos_early_mmc` 64 + `baseos_vendor_handoff` 112 + `baseos_checkpoint` 48 + `mmc_bwrite` 176 + `mmc_poll_for_busy` 64 + `printf` 176 + `_vprintf` 144 + `schedule` 80 + `mmc_cyclic_cd_poll` 32 + `mmc_getcd` 32 = **960 B**.
+
+The timeout print is called after the per-iteration `mmc_send_status` frame has returned, so it is not added to that status-command branch. The alternative `mmc_bwrite → mmc_poll_for_busy → udelay → schedule → cyclic` path is smaller. The TOC `mmc_bread` error-print path under the vendor-handoff outer frames is 816 B. The conditional vendor-handoff DRAM paths are 752 B (`udelay`), 848 B (`mctl_calc_size` printf) and 880 B (panic formatting), all below the 960 B checkpoint timeout path.
+
+**Updated comparison:** the existing SD/MMC initialization timeout-recovery path remains the largest quantified path at **1,024 B**, exceeding the new vendor checkpoint timeout path by 64 B. The 1,024 B figure remains a known path sum, not a global maximum or safe stack capacity.
+
 ## Diagnostic .su evidence is not interchangeable with production
 
 The paired snapshot-halt diagnostic artifact #16237694260 (same run #168) contains 114 `.su` files / 1,048 function records. It reports `baseos_vendor_handoff=32 B`. However, the diagnostic ELF itself has a 32 B prologue, while the paired production ELF #168 has a 112 B prologue for the same symbol. The snapshot-halt source variant changes the handoff function's control-flow/body and therefore changes its frame.
