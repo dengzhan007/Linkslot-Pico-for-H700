@@ -35,7 +35,7 @@ This is negative evidence only. A generic register accessor, pointer alias, or c
 
 The H616 User Manual documents RTC GP_DATA_REGN at base `0x07000000` + offset `0x0100 + N*4`, with N=0..15. Under that H616 map, GP14 and GP15 are exactly `0x07000138` and `0x0700013c`; the manual states GP0..GP15 can retain values while RTC-VIO remains above 0.7 V. The same manual labels RTC offset `0x01f8` as `SP_STDBY_FLAG_REG`.
 
-This is a useful address-map match, not proof of H700 register semantics or RTC-VIO retention behavior. H700-specific register documentation or source remains authoritative.
+The archived live FDT declares compatibles `allwinner,h616` and `arm,sun50iw9p1`, so the H616 map is a relevant software-compatibility reference for this RG34XX image. It is still not a H700-specific silicon datasheet or proof that the exact retention threshold/behavior is identical; H700-specific register documentation or source remains authoritative.
 
 Reference: [Allwinner H616 User Manual, RTC register list and GP register description](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=282).
 
