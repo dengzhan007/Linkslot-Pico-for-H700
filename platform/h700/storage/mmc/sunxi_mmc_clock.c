@@ -2,6 +2,11 @@
 
 #include "sunxi_mmc_regs.h"
 
+static int io_aborted(const struct sunxi_mmc_io *io)
+{
+    return io->abort_requested != 0 && io->abort_requested(io->context) != 0;
+}
+
 static int io_valid(const struct sunxi_mmc_io *io)
 {
     return io != 0 &&
@@ -31,6 +36,8 @@ int sunxi_mmc_set_output_clock(const struct sunxi_mmc_io *io,
 
     if (!io_valid(io) || timeout_ms == 0u)
         return SUNXI_MMC_CLOCK_INVALID;
+    if (io_aborted(io))
+        return SUNXI_MMC_CLOCK_TIMEOUT;
 
     /*
      * Clear low-power and any stale DATA0 mask before starting a new update.
@@ -57,6 +64,11 @@ int sunxi_mmc_set_output_clock(const struct sunxi_mmc_io *io,
     for (;;) {
         uint32_t command_status;
 
+        if (io_aborted(io)) {
+            if (mask_data0)
+                clear_data0_mask(io);
+            return SUNXI_MMC_CLOCK_TIMEOUT;
+        }
         command_status = io->read32(io->context, SUNXI_MMC_REG_CMD);
         if ((command_status & SUNXI_MMC_CMD_START) == 0u)
             break;
