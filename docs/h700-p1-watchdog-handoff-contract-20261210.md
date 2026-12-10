@@ -69,16 +69,17 @@ This creates a narrow but real timing contract: after the pre-ERET kick, the shi
 
 **Verdict: no defensible end-to-end upper bound below 16 s can be derived from the current source.** Several wait paths are not globally deadline-bounded, and the existing load meter starts too late to represent shim-entry-to-payload time.
 
-### 6.1 Unbounded waits before the loader
+### 6.1 UART waits: bounded after the source fix
 
-- `platform/h700/boot/shim/h700_shim_start.S` polls UART0 TX-ready at `0x0500007c` in an unconditional branch loop before setting SP, clearing SCTLR.M/C, or entering C. No timeout or WDT reload exists in this entry loop. A UART that never reports ready can therefore consume the watchdog window without reaching SD initialization.
-- The later `h700_shim_early_putc` path is also used for entry markers and has no watchdog feed. UART output is part of handoff latency, not just passive diagnostics.
+- The first UART0 TX-ready poll in `platform/h700/boot/shim/h700_shim_start.S` now has a 65,535-iteration limit. If TX is not ready, the entry marker is skipped and execution continues to stack setup; it no longer blocks before C.
+- `h700_shim_early_putc` uses the same finite 65,535-iteration best-effort policy and drops a byte on timeout. The C `h700_uart0_putc_inherited()` helper already had a 100,000-iteration poll limit.
+- These are instruction-count bounds, not calibrated wall-clock bounds. They remove the infinite UART-ready loops but do not by themselves prove a watchdog margin.
 
-### 6.2 CNTPCT timeout dependency
+### 6.2 CNTPCT wait: bounded fallback after the source fix
 
-- `sd_time_init()` samples CNTPCT, spins 200,000 NOPs, and selects mode 1 if the counter changed; otherwise it selects the software-microsecond fallback.
-- In mode 1, `sd_delay_us()` waits in `while ((sd_cntpct() - start) < ticks)`. The mode is not revalidated. If CNTPCT advances during the probe but later stalls, this delay loop never exits. MMC command/reset/clock timeout loops also rely on the same `time_ms()` source and cannot recover from a frozen counter.
-- The software fallback is a fixed NOP loop (`microseconds * 12 + 12`), not a calibrated wall-clock guarantee. It cannot provide a formal 16-second bound without a qualified minimum CPU rate and compiler/build-specific timing proof.
+- `sd_time_init()` still samples CNTPCT and uses a finite 200,000-NOP probe to select the initial mode.
+- `sd_delay_us()` now caps each CNTPCT wait at 65,536 counter polls. If the counter does not reach the requested delta, it switches permanently to the software fallback and seeds the fallback microsecond epoch from the last CNTPCT value (`CNTPCT / 24`) so `time_ms()` does not jump backwards when the mode changes.
+- The fallback delay is still a fixed NOP loop (`microseconds * 12 + 12`). It is finite for the current small MMC delay arguments and allows timeout loops to make progress while the CPU continues executing, but it is not calibrated to wall time. A stopped counter therefore no longer creates an infinite `sd_delay_us()` loop, but it still does not provide a formal 16-second deadline or a proven worst-case duration.
 
 ### 6.3 Per-operation timeouts are not a boot deadline
 
