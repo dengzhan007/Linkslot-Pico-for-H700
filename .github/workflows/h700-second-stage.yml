@@ -54,7 +54,7 @@ jobs:
           echo "--- largest BL33 symbols ---"
           llvm-nm -S --size-sort build/second-stage/bl33/shim.elf | tail -n 40
           echo "--- largest map object contributions ---"
-          awk '$5 ~ /\\.o:/ {print $3, $5}' build/second-stage/bl33/shim.map \
+          awk '$5 ~ /[.]o:/ {print $3, $5}' build/second-stage/bl33/shim.map \
             | sort -k1,1nr | head -n 20 || true
       - uses: actions/upload-artifact@v4
         with:
