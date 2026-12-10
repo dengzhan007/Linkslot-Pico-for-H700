@@ -114,7 +114,6 @@ int main(void)
     probe.io.time_ms = fake_time;
     probe.io.delay_us = fake_delay;
     probe.io.read_barrier = fake_barrier;
-    probe.io.abort_requested = NULL;
     probe.io.emit = fake_emit;
     probe.io.puts = fake_puts;
     probe.mmc_base = H700_P3_SDC0_BASE;
