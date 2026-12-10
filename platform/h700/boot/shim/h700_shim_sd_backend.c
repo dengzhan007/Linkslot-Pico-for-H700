@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "h700_shim_boot.h"
+#include "h700_shim_deadline.h"
 #include "h700_meter.h"
 #include "h700_shim_layout.h"
 #include "h700_shim_fat_source.h"
@@ -125,33 +126,15 @@ static void sd_block_write32(void *context, uint32_t offset, uint32_t value)
 static volatile uint64_t g_fallback_us;
 static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
 static uint32_t g_cntfrq_hz;
-static uint32_t g_timer_valid;
-static uint64_t g_deadline_last_ticks;
-static uint32_t g_deadline_stagnant_reads;
+static struct h700_shim_deadline g_deadline;
 
 static uint64_t sd_cntpct(void);
 
 static int sd_deadline_expired(void *context)
 {
-    uint64_t now;
-    uint64_t elapsed;
-
     (void)context;
-    if (g_timer_valid == 0u || g_cntfrq_hz == 0u)
-        return 1;
-    now = sd_cntpct();
-    if (now == g_deadline_last_ticks) {
-        if (++g_deadline_stagnant_reads >= H700_SHIM_CNTPCT_SPIN_LIMIT) {
-            g_timer_valid = 0u;
-            return 1;
-        }
-    } else {
-        g_deadline_last_ticks = now;
-        g_deadline_stagnant_reads = 0u;
-    }
-    elapsed = now - g_entry_ticks;
-    return elapsed >= (uint64_t)H700_SHIM_BOOT_BUDGET_SECONDS *
-                      (uint64_t)g_cntfrq_hz;
+    return h700_shim_deadline_expired(&g_deadline, sd_cntpct(),
+                                     H700_SHIM_BOOT_BUDGET_SECONDS);
 }
 
 int h700_shim_deadline_expired(void)
@@ -204,16 +187,11 @@ static void sd_time_init(void)
     for (spin = 0u; spin < 200000u; ++spin)
         __asm__ volatile("nop");
     current = sd_cntpct();
-    g_deadline_last_ticks = current;
-    g_deadline_stagnant_reads = 0u;
-    /* Reject zero, implausible and non-advancing architectural timer states.
-     * The range is a sanity bound, not a substitute for H700 TRM evidence. */
-    g_timer_valid = (g_cntfrq_hz >= 1000000u &&
-                     g_cntfrq_hz <= 100000000u &&
-                     current != start &&
-                     current != g_entry_ticks) ? 1u : 0u;
-    g_time_mode = g_timer_valid != 0u ? 1u : 2u;
-    if (g_timer_valid == 0u)
+    /* Reject implausible or non-advancing architectural timer states. */
+    (void)h700_shim_deadline_init(&g_deadline, g_entry_ticks, start,
+                                  current, g_cntfrq_hz);
+    g_time_mode = g_deadline.valid != 0u ? 1u : 2u;
+    if (g_deadline.valid == 0u)
         g_fallback_us = 0u;
 }
 
@@ -246,7 +224,7 @@ static void sd_delay_us(void *context, uint32_t microseconds)
              * fallback is finite/progress-making, but not wall-clock
              * calibrated and cannot prove the 16-second watchdog budget. */
             g_fallback_us = sd_ticks_to_us(sd_cntpct());
-            g_timer_valid = 0u;
+            g_deadline.valid = 0u;
             g_time_mode = 2u;
         }
     }
@@ -419,7 +397,7 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     sd_time_init();
     sd_emit(0, "SHIM_TIME_MODE", g_time_mode);
     sd_emit(0, "SHIM_CNTFRQ_HZ", g_cntfrq_hz);
-    sd_emit(0, "SHIM_TIMER_VALID", g_timer_valid);
+    sd_emit(0, "SHIM_TIMER_VALID", g_deadline.valid);
     sd_emit(0, "SHIM_ENTRY_TO_OPEN_TICKS",
             (uint32_t)(sd_cntpct() - g_entry_ticks));
     if (sd_deadline_expired(0) != 0) {
