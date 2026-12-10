@@ -34,6 +34,8 @@
 /* Finite CPU-iteration escape if CNTPCT stops after the initial probe.
  * This is not a wall-clock calibration or a 16-second deadline. */
 #define H700_SHIM_CNTPCT_SPIN_LIMIT 65536u
+/* Provisional abort threshold; not a silicon watchdog qualification. */
+#define H700_SHIM_BOOT_BUDGET_SECONDS 14u
 
 static struct h700_shim_fat_volume g_volume;
 static struct h700_shim_fat_source g_source;
@@ -124,6 +126,23 @@ static volatile uint64_t g_fallback_us;
 static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
 static uint32_t g_cntfrq_hz;
 static uint32_t g_timer_valid;
+
+static int sd_deadline_expired(void *context)
+{
+    uint64_t elapsed;
+
+    (void)context;
+    if (g_timer_valid == 0u || g_cntfrq_hz == 0u)
+        return 1;
+    elapsed = sd_cntpct() - g_entry_ticks;
+    return elapsed >= (uint64_t)H700_SHIM_BOOT_BUDGET_SECONDS *
+                      (uint64_t)g_cntfrq_hz;
+}
+
+int h700_shim_deadline_expired(void)
+{
+    return sd_deadline_expired(0);
+}
 
 static uint64_t sd_cntpct(void)
 {
@@ -382,12 +401,17 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     sd_emit(0, "SHIM_TIMER_VALID", g_timer_valid);
     sd_emit(0, "SHIM_ENTRY_TO_OPEN_TICKS",
             (uint32_t)(sd_cntpct() - g_entry_ticks));
+    if (sd_deadline_expired(0) != 0) {
+        sd_puts("H700_SHIM_TIMER_INVALID_OR_DEADLINE\\n");
+        return -1;
+    }
 
     mmc_io.context = &g_mmc_base;
     mmc_io.read32 = sd_block_read32;
     mmc_io.time_ms = sd_time_ms;
     mmc_io.delay_us = sd_delay_us;
     mmc_io.read_barrier = sd_barrier;
+    mmc_io.abort_requested = sd_deadline_expired;
     mmc_io.write32 = sd_block_write32;
     ccu_io.context = &g_ccu_base;
     ccu_io.read32 = sd_block_read32;
