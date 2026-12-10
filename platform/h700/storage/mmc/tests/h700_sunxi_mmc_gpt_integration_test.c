@@ -136,7 +136,7 @@ int main(void)
     memset(&fake,0,sizeof(fake));
     make_gpt(&fake);
     io.context=&fake; io.read32=read32; io.write32=write32;
-    io.time_ms=time_ms; io.delay_us=delay_us; io.read_barrier=barrier;
+    io.time_ms=time_ms; io.delay_us=delay_us; io.read_barrier=barrier; io.abort_requested=NULL;
     memset(&card,0,sizeof(card));
     card.capacity.sector_count=SECTORS;
     card.capacity.block_addressed=true;
