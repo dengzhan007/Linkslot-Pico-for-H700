@@ -17,6 +17,7 @@ struct fake_mmc {
     unsigned delay_count;
     uint64_t now_ms;
     int hold_command_start;
+    int abort_now;
 };
 
 static uint32_t fake_read32(void *context, uint32_t offset)
@@ -72,6 +73,11 @@ static void fake_delay_us(void *context, uint32_t delay)
     fake->delay_count++;
 }
 
+static int fake_abort_requested(void *context)
+{
+    return ((struct fake_mmc *)context)->abort_now;
+}
+
 static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
 {
     struct sunxi_mmc_io io;
@@ -82,7 +88,7 @@ static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
     io.time_ms = fake_time_ms;
     io.delay_us = fake_delay_us;
     io.read_barrier = NULL;
-    io.abort_requested = NULL;
+    io.abort_requested = fake_abort_requested;
     return io;
 }
 
@@ -197,6 +203,16 @@ int main(void)
                SUNXI_MMC_CLOCK_INVALID, "null I/O rejected") ||
         !check(sunxi_mmc_set_output_clock(&io, true, true, 0u) ==
                SUNXI_MMC_CLOCK_INVALID, "zero timeout rejected"))
+        return EXIT_FAILURE;
+
+    reset_fake(&fake);
+    io = make_io(&fake);
+    fake.abort_now = 1;
+    result = sunxi_mmc_set_output_clock(&io, true, true, 5u);
+    if (!check(result == SUNXI_MMC_CLOCK_TIMEOUT,
+               "global abort stops clock update") ||
+        !check(fake.clkcr_write_count == 0u,
+               "global abort performs no clock register writes"))
         return EXIT_FAILURE;
 
     puts("PASS: H616 MMC clock-update mask, cleanup, and timeout paths");
