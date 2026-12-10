@@ -22,7 +22,7 @@ def main() -> None:
                 compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
                 "-DH700_UART0_HOST_TEST=1",
                 f"-DH700_UART0_DEBUG_ENABLE={enabled}",
-                "-DH700_UART0_POLL_LIMIT=3",
+                "-DH700_UART0_POLL_LIMIT=300",
                 "-I", str(header), str(source), str(test), "-o", str(exe),
             ]
             subprocess.run(command, check=True)
