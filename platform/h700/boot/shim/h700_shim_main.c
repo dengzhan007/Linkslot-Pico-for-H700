@@ -21,6 +21,12 @@ static void shim_puts(const char *text)
     }
 }
 
+/* Board hook: preserve the pre-CNTPCT entry sample for the board timer. */
+__attribute__((weak)) void h700_shim_platform_set_entry_ticks(uint64_t ticks)
+{
+    (void)ticks;
+}
+
 /* Board hook: fill the window and the source. Weak default: no source. */
 __attribute__((weak)) int h700_shim_platform_open(struct h700_shim_window *window,
                                                   struct h700_shim_source *source)
@@ -44,12 +50,13 @@ static void shim_report(void *context, const char *reason)
     shim_puts("\n");
 }
 
-void h700_shim_main(void)
+void h700_shim_main(uint64_t entry_ticks)
 {
     struct h700_shim_window window;
     struct h700_shim_source source;
     struct h700_shim_target target;
 
+    h700_shim_platform_set_entry_ticks(entry_ticks);
     shim_puts("H700_SHIM_ENTRY\n");
 
     if (h700_shim_platform_open(&window, &source) != 0) {
