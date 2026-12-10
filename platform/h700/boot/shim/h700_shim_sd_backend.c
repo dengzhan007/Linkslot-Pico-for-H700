@@ -613,26 +613,21 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     }
 
     /*
-     * Call fat_open directly before the wrapper: the wrapper turns every
-     * failure into -1, which hides whether the lookup, the size check or the
-     * directory walk is the one refusing.
+     * Open the payload once through the production source adapter. The FAT
+     * layer retains the detailed open result; a second diagnostic fat_open()
+     * would repeat the directory walk without adding new evidence.
      */
-    {
-        fat_file probe_file;
-        int probe_rc;
-
-        probe_file.size = 0u;
-        probe_rc = fat_open(&g_volume.volume, H700_SHIM_PAYLOAD_PATH, &probe_file);
-        sd_emit(0, "SHIM_RAW_OPEN", (uint32_t)probe_rc);
-        sd_emit(0, "SHIM_RAW_SIZE", probe_rc == 0 ? probe_file.size : 0u);
-        sd_emit(0, "SHIM_DATA_START", g_volume.volume.data_start);
-        sd_emit(0, "SHIM_ROOT_CLUS", g_volume.volume.root_cluster);
-    }
+    extern int fat_ro_open_rc;
+    result = h700_shim_fat_source_open(&g_source, &g_volume,
+                                       H700_SHIM_PAYLOAD_PATH);
+    sd_emit(0, "SHIM_RAW_OPEN", (uint32_t)fat_ro_open_rc);
+    sd_emit(0, "SHIM_RAW_SIZE", result == 0 ? g_source.file.size : 0u);
+    sd_emit(0, "SHIM_DATA_START", g_volume.volume.data_start);
+    sd_emit(0, "SHIM_ROOT_CLUS", g_volume.volume.root_cluster);
     if (sd_deadline_expired(0) != 0)
         return -1;
 
-    if (h700_shim_fat_source_open(&g_source, &g_volume,
-                                  H700_SHIM_PAYLOAD_PATH) != 0) {
+    if (result != 0) {
         extern unsigned fat_ro_raw_calls;
         extern unsigned fat_ro_read_calls, fat_ro_read_fails, fat_ro_read_last_lba;
         extern unsigned fat_ro_dir_cluster, fat_ro_dir_root_left;
