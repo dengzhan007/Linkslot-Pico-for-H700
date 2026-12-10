@@ -39,6 +39,7 @@ struct fake_mmc {
     int inject_r1_error;
     int busy_stuck;
     int write_command_seen;
+    int abort_now;
 };
 
 static void set_csd_bits(uint32_t words[4],
@@ -209,6 +210,11 @@ static void fake_init(struct fake_mmc *fake, int high_capacity)
         make_sdsc_csd(fake->csd);
 }
 
+static int fake_abort_requested(void *context)
+{
+    return ((struct fake_mmc *)context)->abort_now;
+}
+
 static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
 {
     struct sunxi_mmc_io io;
@@ -218,7 +224,7 @@ static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
     io.time_ms = fake_time_ms;
     io.delay_us = fake_delay_us;
     io.read_barrier = NULL;
-    io.abort_requested = NULL;
+    io.abort_requested = fake_abort_requested;
     return io;
 }
 
@@ -401,6 +407,25 @@ static int test_card_rejects_application_command(void)
     return 1;
 }
 
+static int test_global_abort_prevents_sd_commands(void)
+{
+    struct fake_mmc fake;
+    struct sunxi_mmc_io io;
+    struct sunxi_sd_init_host host;
+    struct sunxi_sd_card_info card;
+
+    fake_init(&fake, 1);
+    fake.abort_now = 1;
+    io = make_io(&fake);
+    host = make_host(&io, &fake);
+    CHECK(sunxi_sd_card_identify(&host, &card) ==
+              SUNXI_SD_INIT_CONTROLLER_TIMEOUT,
+          "global abort returns controller timeout");
+    CHECK(fake.command_count == 0u,
+          "global abort issues no SD identification command");
+    return 1;
+}
+
 static int test_busy_timeout_after_select(void)
 {
     struct fake_mmc fake;
@@ -428,6 +453,7 @@ int main(void)
         !test_ocr_timeout() ||
         !test_controller_command_timeout() ||
         !test_card_rejects_application_command() ||
+        !test_global_abort_prevents_sd_commands() ||
         !test_busy_timeout_after_select())
         return EXIT_FAILURE;
 
