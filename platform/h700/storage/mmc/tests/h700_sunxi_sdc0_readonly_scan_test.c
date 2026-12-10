@@ -357,6 +357,7 @@ static int test_complete_readonly_sdc0_gpt_scan(void)
     mmc_io.time_ms = fake_time_ms;
     mmc_io.delay_us = fake_delay_us;
     mmc_io.read_barrier = mmc_read_barrier;
+    mmc_io.abort_requested = NULL;
 
     pio_io.context = &fake;
     pio_io.read32 = pio_read32;
