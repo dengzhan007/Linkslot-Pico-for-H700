@@ -11,6 +11,8 @@ struct sunxi_mmc_io {
     uint64_t (*time_ms)(void *context);
     void (*delay_us)(void *context, uint32_t delay);
     void (*read_barrier)(void *context);
+    /* Optional global abort/deadline predicate; nonzero stops the operation. */
+    int (*abort_requested)(void *context);
 };
 
 enum sunxi_mmc_clock_result {
