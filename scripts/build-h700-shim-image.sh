@@ -46,7 +46,10 @@ fi
 # The deployed BL33 slot build excludes the bench-only observations so the
 # 32 KiB extent keeps its margin; bench builds stay available elsewhere.
 if [ "$VARIANT" = "bl33" ]; then
-    CFLAGS="$CFLAGS -DSHIM_MINIMAL_BL33=1"
+    # The deployed 32 KiB product is size-constrained: optimize every C
+    # translation unit for size and allow LTO across the common shim code.
+    # Bench/demo variants retain their normal debug-friendly optimization.
+    CFLAGS="$CFLAGS -Oz -flto -DSHIM_MINIMAL_BL33=1"
 fi
 INC="-I$ROOT/platform/h700 -I$ROOT/platform/h700/boot -I$ROOT/platform/h700/runtime -I$ROOT/platform/h700/arch"
 
