@@ -51,8 +51,6 @@ h700_shim_reset:
     /* Capture the earliest safe entry timestamp after installing our own
      * vectors. r4/r5 are callee-saved; subsequent diagnostics use r0-r3. */
     mrrc    p15, 0, r4, r5, c14
-    mov     r0, #77          /* 'M' */
-    bl      h700_shim_early_putc
     /* Best-effort inherited-UART entry marker; never gate the handoff on TX. */
     ldr     r1, =0x05000000
     movw    r3, #0xffff
@@ -67,6 +65,8 @@ h700_shim_reset:
     mov     r0, #69          /* 'E' */
     str     r0, [r1, #0x00]
 9:
+    mov     r0, #77          /* 'M' */
+    bl      h700_shim_early_putc
     mov     r0, #86          /* 'V' */
     bl      h700_shim_early_putc
     ldr     r0, =__bss_start
