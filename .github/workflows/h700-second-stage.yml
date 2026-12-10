@@ -11,6 +11,7 @@ on:
       - "platform/h700/boot/**"
       - "platform/h700/runtime/**"
       - "platform/h700/arch/**"
+      - "platform/h700/storage/mmc/**"
       - "scripts/build-h700-shim-image.sh"
       - "scripts/build-h700-second-stage.sh"
       - "scripts/test-h700-second-stage-manifest.py"
