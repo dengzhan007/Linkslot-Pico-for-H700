@@ -142,6 +142,14 @@ int h700_shim_deadline_expired(void)
     return sd_deadline_expired(0);
 }
 
+int h700_uart0_deadline_expired(void)
+{
+    /* Preserve pre-SD entry markers; once timer init has run, fail closed. */
+    if (g_time_mode == 0u)
+        return 0;
+    return sd_deadline_expired(0);
+}
+
 static uint64_t sd_cntpct(void)
 {
     uint32_t low;
