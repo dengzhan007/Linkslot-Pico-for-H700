@@ -2,7 +2,7 @@
 
 ## Status
 
-The global deadline is not yet implemented and no runtime qualification is claimed. The first source slice now captures CNTPCT after private stack/VBAR setup but before UART diagnostics and BSS clear, passes it through the A32 ABI, and emits a raw entry-to-platform-open tick delta. The current P4 source still has per-operation MMC timeouts, a hard-coded 24 MHz CNTFRQ assumption, an uncalibrated software delay fallback, and a load meter that starts after SD/FAT setup. The end-to-end shim latency is **not bounded**.
+The global deadline is not yet implemented and no runtime qualification is claimed. The first source slice now captures CNTPCT after private stack/VBAR setup but before UART diagnostics and BSS clear, passes it through the A32 ABI, and emits a raw entry-to-platform-open tick delta. The current P4 source still has per-operation MMC timeouts, an uncalibrated software delay fallback, and a load meter that starts after SD/FAT setup. CNTFRQ is now read and sanity-checked; the fallback still cannot authorize a jump. The end-to-end shim latency is **not bounded**.
 
 The direct-SPL handoff currently reloads the watchdog immediately before ERET. H616-family reference semantics and prior RG34XX P0 captures indicate a nominal 16-second whole-system watchdog window, but the exact H700 TRM semantics are still not available. The proposed software deadline is therefore a conservative abort policy, not proof that the silicon watchdog cannot expire earlier.
 
@@ -55,3 +55,8 @@ The direct-SPL handoff currently reloads the watchdog immediately before ERET. H
 ## Partial implementation record
 
 The entry timestamp handoff is implemented in `h700_shim_start.S`, `h700_shim_main.c` and `h700_shim_sd_backend.c`. The sample is taken only after a private stack and VBAR are installed, so it excludes those first prologue instructions but includes later diagnostics and BSS clear. The backend emits `SHIM_ENTRY_TO_OPEN_TICKS` as raw ticks; no conversion to seconds is valid until CNTFRQ is read and validated. The second-stage build-split workflow passed at commit `8aaabbc5b04a8face9d2da39031acaee6fec6a9e`, with 784 bytes of BL33 slot headroom. This validates compile/link and slot containment only. The remaining compile/Unicorn and host-regression workflows are separate; no global deadline or runtime qualification is claimed.
+
+
+## CNTFRQ implementation and size headroom update
+
+The P4 backend now reads CNTFRQ via AArch32 MRC, validates 1–100 MHz and counter advancement, and uses the read frequency for timeout-clock conversion. CNTPCT stall during delay latches `g_timer_valid=0`; that latch is not yet connected to a global fail-closed deadline. The BL33 build now applies `-Oz -flto` to its C units while compiling the freestanding ABI helper object with `-fno-lto` to preserve generated-call exports. Build-split #43 passed at `2ef674defd37c27baa2e1c3b7709cb6f36ed2517`: 30,976/32,768 B used, 1,792 B headroom. Compile/Unicorn entry checks and payload binding passed; storage host regression was still running at note time. No end-to-end deadline or hardware qualification is claimed.
