@@ -53,7 +53,7 @@ h700_shim_reset:
     /* The direct EL3 -> AArch32 handoff sets VBAR/SCR/SPSR/ELR but does not
      * program SCTLR_EL1 or install translation tables. Initial MMU/cache state
      * is inherited; do not assume it matches the former BL31 route. The 'E'
-     * marker above has already accessed UART0 under that inherited state.
+     * marker above was attempted under that inherited state; a full TX FIFO now skips the marker rather than blocking handoff.
      * Clear SCTLR.M and SCTLR.C here before subsequent physical-address MMIO.
      * This does not clean/invalidate caches or establish a memory permission
      * map; those properties remain separate handoff requirements. */
