@@ -37,6 +37,13 @@ static struct h700_shim_source g_source;
 static struct h700_shim_target g_target;
 static int g_jump_calls;
 static uint32_t g_jump_entry;
+static int g_deadline_expired;
+static int g_expire_after_payload_read;
+
+int h700_shim_deadline_expired(void)
+{
+    return g_deadline_expired;
+}
 
 /* Observation hook: records what the loader saw for each CRC verdict. */
 struct observation {
@@ -71,6 +78,8 @@ static int source_read(void *context, uint32_t offset, void *destination, uint32
     if (length > file->size || offset > file->size - length)
         return -1;
     memcpy(destination, file->bytes + offset, length);
+    if (g_expire_after_payload_read != 0 && offset >= H700_SHIM_HEADER_SIZE)
+        g_deadline_expired = 1;
     return 0;
 }
 
@@ -95,6 +104,8 @@ static void reset_harness(void)
     memset(g_file, 0, sizeof(g_file));
     g_jump_calls = 0;
     g_jump_entry = 0;
+    g_deadline_expired = 0;
+    g_expire_after_payload_read = 0;
     memset(g_obs, 0, sizeof(g_obs));
     g_mem.bytes = g_file;
     g_mem.size = 0;
@@ -399,6 +410,28 @@ static int test_read_failures(void)
     return 1;
 }
 
+static int test_deadline_expired_before_read(void)
+{
+    reset_harness();
+    build_valid_payload(256u, 0u);
+    g_deadline_expired = 1;
+    CHECK(expect(H700_SHIM_DEADLINE_EXPIRED, 0, "deadline before source read"),
+          "deadline before source read");
+    CHECK(g_mem.read_calls == 0u, "expired deadline performs no source reads");
+    return 1;
+}
+
+static int test_deadline_expired_after_payload_read(void)
+{
+    reset_harness();
+    build_valid_payload(256u, 0u);
+    g_expire_after_payload_read = 1;
+    CHECK(expect(H700_SHIM_DEADLINE_EXPIRED, 0, "deadline after payload read"),
+          "deadline after payload read");
+    CHECK(g_jump_calls == 0, "deadline after payload read prevents jump");
+    return 1;
+}
+
 static int test_result_names(void)
 {
     CHECK(strcmp(h700_shim_result_name(H700_SHIM_OK), "ok") == 0, "ok name");
@@ -425,6 +458,8 @@ int main(void)
         { "payload_crc_mismatch", test_payload_crc_mismatch },
         { "declared_size_beyond_file", test_declared_size_beyond_file },
         { "read_failures", test_read_failures },
+        { "deadline_before_read", test_deadline_expired_before_read },
+        { "deadline_after_payload_read", test_deadline_expired_after_payload_read },
         { "result_names", test_result_names },
     };
     size_t index;
