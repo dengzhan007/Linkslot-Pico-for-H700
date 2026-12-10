@@ -115,3 +115,7 @@ The current source has neither. The 3,912-byte demo artifact and loader-only met
 - H616 watchdog block in Linux DTS: [sun50i-h616.dtsi](https://github.com/torvalds/linux/blob/master/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi).
 - H616 User Manual v1.0, §§3.6.4.3, 3.6.5, 3.6.6.11–13, pp.141, 145–146: [PDF](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=146).
 - RG34XX silicon corroboration: reports/p0-wdt-heartbeat-20261202/, reports/p0-wdt-heartbeat-v2-20261202/, reports/p0-wdt-heartbeat-v3-20261202/ on the reports branch.
+
+### 6.6 Build validation of the bounded-wait source
+
+The second-stage workflow run [48439524280](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48439524280), checked out at source commit `b63de4195d13a6b9b9d6340ca113560d627df44a`, passed both `manifest-unit` and `build-split`. The exact BL33 build reported `_end=0x4a007c98`, slot use 31,896 / 32,768 bytes (872 bytes remaining); the second-stage payload linked separately at `0x50000000`. The combined manifest explicitly retains `memory_layout_approved=false`. This validates compilation/linking and slot containment for the bounded-wait source; it does not validate UART behavior, timer monotonicity, silicon execution, the 16-second watchdog margin, or memory ownership.
