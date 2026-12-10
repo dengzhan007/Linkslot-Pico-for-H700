@@ -28,10 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run payload deadline/no-jump regressions
-        run: scripts/test-h700-shim-payload.sh
+        run: sh scripts/test-h700-shim-payload.sh
       - name: Run MMC clock deadline regressions
-        run: scripts/test-h700-sunxi-mmc-clock.sh
+        run: sh scripts/test-h700-sunxi-mmc-clock.sh
       - name: Run SD identification deadline regressions
-        run: scripts/test-h700-sunxi-sd-card-init.sh
+        run: sh scripts/test-h700-sunxi-sd-card-init.sh
       - name: Run PIO deadline and recovery regressions
-        run: scripts/test-h700-sunxi-mmc-pio-read.sh
+        run: sh scripts/test-h700-sunxi-mmc-pio-read.sh
