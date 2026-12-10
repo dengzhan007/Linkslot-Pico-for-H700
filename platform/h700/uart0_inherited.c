@@ -22,6 +22,11 @@ extern void h700_uart0_test_write32(uintptr_t address, uint32_t value);
 #define H700_UART0_IO_BARRIER() __asm__ volatile("dmb sy" ::: "memory")
 #endif
 
+__attribute__((weak)) int h700_uart0_deadline_expired(void)
+{
+    return 0;
+}
+
 int h700_uart0_putc_inherited(uint8_t byte)
 {
 #if !H700_UART0_DEBUG_ENABLE
@@ -31,7 +36,13 @@ int h700_uart0_putc_inherited(uint8_t byte)
     uint32_t poll;
 
     for (poll = 0; poll < H700_UART0_POLL_LIMIT; ++poll) {
-        uint32_t status = H700_UART0_READ32(H700_UART0_BASE + H700_UART0_USR);
+        uint32_t status;
+
+        /* Amortize the global timer read; never spin to the local per-byte cap
+         * after the P4 boot deadline has expired. */
+        if ((poll & 0xffu) == 0u && h700_uart0_deadline_expired())
+            return -3;
+        status = H700_UART0_READ32(H700_UART0_BASE + H700_UART0_USR);
 
         if (status & H700_UART0_USR_TFNF) {
             H700_UART0_IO_BARRIER();
