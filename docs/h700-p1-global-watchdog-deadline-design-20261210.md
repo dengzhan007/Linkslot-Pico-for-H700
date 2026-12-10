@@ -1,0 +1,52 @@
+# P1 P4 global watchdog-deadline contract — 2026-12-10
+
+## Status
+
+Design/audit only. No source implementation or runtime qualification is claimed by this document. The current P4 source still has per-operation MMC timeouts, an uncalibrated software delay fallback, and a load meter that starts after SD/FAT setup. The end-to-end shim latency is **not bounded**.
+
+The direct-SPL handoff currently reloads the watchdog immediately before ERET. H616-family reference semantics and prior RG34XX P0 captures indicate a nominal 16-second whole-system watchdog window, but the exact H700 TRM semantics are still not available. The proposed software deadline is therefore a conservative abort policy, not proof that the silicon watchdog cannot expire earlier.
+
+## Required contract
+
+1. **Start at the earliest shim instruction.** Capture the 64-bit architectural counter at `h700_shim_reset` entry, before the first inherited-UART poll. Preserve it across the assembly prologue and pass it to `h700_shim_main(uint64_t entry_ticks)`. Do not start the budget in `h700_shim_platform_open()`.
+2. **Use a verified counter frequency.** Read CNTFRQ through the architectural register, validate it as non-zero and within a documented plausible range, and confirm that CNTPCT advances. The current hard-coded `H700_SHIM_CNTFRQ_HZ=24000000` is an assumption, not a runtime frequency readback. The 24 MHz HOSC used by the MMC clock tree is not by itself proof of CNTFRQ.
+3. **Fail closed on timer faults.** A zero/invalid frequency, inaccessible/stalled counter, or detected loss of monotonic progress must make the deadline predicate return expired. Do not let the NOP fallback authorize a payload jump. The existing fallback may remain solely to let legacy per-operation timeout code unwind, but a timer-fault latch must independently force abort.
+4. **One global elapsed-time budget.** Use unsigned counter subtraction so counter wrap is handled: `elapsed_ticks = now - entry_ticks`. A provisional 14-second software abort threshold leaves nominal 2 seconds against the H616-reference 16-second watchdog. Keep the threshold configurable and explicitly label it provisional until H700 watchdog semantics and current-image timing are independently corroborated. Do not claim 14 seconds is a proven worst-case bound.
+5. **Check every phase and wait loop.** The same deadline predicate must be checked:
+   - before and after UART diagnostic output (UART remains best-effort and bounded);
+   - during SD controller reset, command completion, OCR negotiation, card-busy waits and clock-update loops;
+   - during PIO FIFO drain, command/data completion and recovery;
+   - before/after CCU/pin setup and each SD/FAT operation;
+   - during FAT cluster/directory traversal and each block-read request;
+   - before/after every payload source read and between CRC/copy chunks;
+   - immediately before the final jump.
+6. **No jump after expiry.** Any phase expiry or timer fault returns a distinct timeout/fault result to the caller. The loader must not invoke `target->jump` if the deadline is expired, including the boundary between final CRC success and jump.
+7. **No watchdog-feed workaround.** Do not add a shim watchdog reload. The intended product payload V4 service loop remains the first feed owner. A future feed change requires a separate design/review because it changes the handoff contract.
+
+## Interface shape to implement
+
+- Extend `struct sunxi_mmc_io` with an optional `int (*deadline_expired)(void *context)` callback. Existing host fixtures with a NULL callback retain their current behavior; the P4 backend supplies the callback.
+- Check the callback inside every polling loop in `sunxi_sd_card_init.c`, `sunxi_mmc_clock.c`, and `sunxi_mmc_pio_read.c`. Map expiry to the existing timeout result (or add a distinct deadline result if callers need to distinguish it); do not spin until the local timeout after the global deadline.
+- Expose a small P4 deadline predicate to the payload loader. The pure host loader must keep a weak default returning “not expired”; the real shim backend overrides it. Check before and after `read_at`, on each 4 KiB payload chunk, after CRC, and immediately before `target->jump`.
+- The FAT/block adapter must check the deadline before starting a block transfer and after it returns. FAT traversal loops must either call the same predicate or be demonstrably bounded tightly enough that one iteration cannot consume the remaining budget. A bounded cluster count alone is not a time bound.
+- Keep diagnostics best-effort: diagnostic output cannot hold the deadline path indefinitely or convert a timer fault into permission to continue.
+
+## Required host validation
+
+1. MMC callback NULL preserves existing clock, SD identify and PIO tests.
+2. A callback that expires immediately aborts each MMC wait path without exhausting its local timeout.
+3. A callback that expires during FIFO drain/recovery returns failure and does not report a successful sector read.
+4. Loader expiry before header read, after header read, between payload chunks, after CRC and immediately before jump never calls the jump callback.
+5. Timer initialization rejects zero frequency and a non-advancing counter; timer-fault state always reports expired even if the legacy software delay accumulator advances.
+6. Entry timestamp is passed correctly through the A32 AAPCS boundary and is not clobbered by the early UART helpers; verify assembly/disassembly and a host/model ABI test where feasible.
+7. Build the exact BL33 + payload variants, inspect final slot usage and ensure the existing memory-layout manifest remains unapproved.
+
+## Measurement and evidence boundary
+
+- Instrument a single entry-to-jump elapsed counter, while retaining sub-phase counters for diagnosis. The existing `SHIM_LOAD_COUNTS` is not a substitute: it begins at the loader's first `read_at` and excludes SD identify, FAT mount/open, diagnostic opens/reads and earlier shim work.
+- Host tests prove callback propagation and fail-closed control flow, not H700 counter frequency, timer availability, real MMC latency, or the 16-second silicon margin.
+- A later authorized device capture is needed to measure current-image entry-to-payload-service time. Until then, the watchdog timing gate stays open.
+
+## Explicitly unchanged gates
+
+`H700_MEMORY_LAYOUT_APPROVED=false`; candidate remains ineligible, not hardware-qualified and not bootable/installable; payload execution remains unauthorized; DMA remains disabled; no SRAM-C paint/canary, allocator expansion, firmware write, TF write, new watchdog feed, or unapproved MMIO is authorized by this design.
