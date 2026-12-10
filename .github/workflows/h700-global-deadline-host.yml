@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - "platform/h700/boot/h700_shim_payload.*"
+      - "platform/h700/boot/shim/h700_shim_sd_backend.c"
       - "platform/h700/boot/tests/h700_shim_payload_test.c"
       - "platform/h700/storage/mmc/sunxi_mmc_clock.*"
       - "platform/h700/storage/mmc/sunxi_mmc_pio_read.*"
