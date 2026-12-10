@@ -44,6 +44,7 @@ struct fake_mmc {
     int omit_data_over;
     int hold_recovery;
     int data0_mask_seen;
+    int abort_now;
 };
 
 static uint32_t fake_read32(void *context, uint32_t offset)
@@ -154,6 +155,11 @@ static void fake_read_barrier(void *context)
     ++fake->barrier_count;
 }
 
+static int fake_abort_requested(void *context)
+{
+    return ((struct fake_mmc *)context)->abort_now;
+}
+
 static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
 {
     struct sunxi_mmc_io io;
@@ -163,7 +169,7 @@ static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
     io.time_ms = fake_time_ms;
     io.delay_us = fake_delay_us;
     io.read_barrier = fake_read_barrier;
-    io.abort_requested = NULL;
+    io.abort_requested = fake_abort_requested;
     return io;
 }
 
@@ -410,6 +416,25 @@ static int test_recovery_timeout_is_reported(void)
     return 1;
 }
 
+static int test_global_abort_prevents_pio_mmio(void)
+{
+    struct fake_mmc fake;
+    struct sunxi_mmc_io io;
+    struct sunxi_mmc_readonly_host host;
+    _Alignas(4) uint8_t buffer[512];
+
+    fake_init(&fake, 1);
+    fake.abort_now = 1;
+    io = make_io(&fake);
+    host = make_host(&io, TEST_SECTORS, 1);
+    CHECK(sunxi_mmc_read_sector(&host, 1u, buffer, sizeof(buffer), NULL) ==
+              SUNXI_MMC_READ_TIMEOUT,
+          "global abort returns timeout");
+    CHECK(fake.read_command_count == 0u && fake.recovery_command_count == 0u,
+          "global abort issues no data or recovery command");
+    return 1;
+}
+
 static int test_cmd18_multi_block(void)
 {
     struct fake_mmc fake;
@@ -492,6 +517,7 @@ int main(void)
         !test_card_r1_error_is_not_reported_as_success() ||
         !test_missing_data_over_times_out() ||
         !test_recovery_timeout_is_reported() ||
+        !test_global_abort_prevents_pio_mmio() ||
         !test_cmd18_multi_block())
         return EXIT_FAILURE;
 
