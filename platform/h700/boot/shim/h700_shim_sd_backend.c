@@ -601,6 +601,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                 mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CLKCR));
     }
 
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     if (h700_sunxi_mmc_block_device_init(&device, &reader, &mmc_io, &card,
                                          &timeouts) != 0) {
         sd_puts("H700_SHIM_BLOCK_INIT_FAIL\n");
@@ -625,6 +627,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                                                  H700_SHIM_BOOT_PARTITION_LBA,
                                                  H700_SHIM_BOOT_PARTITION_SECTORS);
     sd_emit(0, "SHIM_MOUNT_RESULT", (uint32_t)result);
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     if (result != 0) {
         sd_puts("H700_SHIM_MOUNT_FAIL\n");
         return -1;
@@ -646,6 +650,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_emit(0, "SHIM_DATA_START", g_volume.volume.data_start);
         sd_emit(0, "SHIM_ROOT_CLUS", g_volume.volume.root_cluster);
     }
+    if (sd_deadline_expired(0) != 0)
+        return -1;
 
     if (h700_shim_fat_source_open(&g_source, &g_volume,
                                   H700_SHIM_PAYLOAD_PATH) != 0) {
@@ -683,6 +689,9 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_puts("H700_SHIM_OPEN_FAIL\n");
         return -1;
     }
+
+    if (sd_deadline_expired(0) != 0)
+        return -1;
 
     /* Route the loader's reads through the instrumented wrapper. The open path
      * above is unchanged; only the loader's view is wrapped. */
@@ -726,6 +735,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     }
     sd_emit(0, "SHIM_STACK_LOW", stack_low_water());
 
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     window->base = H700_SHIM_WINDOW_BASE;
     window->size = H700_SHIM_WINDOW_BYTES;
     window->destination = (uint8_t *)(uintptr_t)H700_SHIM_WINDOW_BASE;
