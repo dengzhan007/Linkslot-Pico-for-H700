@@ -126,17 +126,30 @@ static volatile uint64_t g_fallback_us;
 static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
 static uint32_t g_cntfrq_hz;
 static uint32_t g_timer_valid;
+static uint64_t g_deadline_last_ticks;
+static uint32_t g_deadline_stagnant_reads;
 
 static uint64_t sd_cntpct(void);
 
 static int sd_deadline_expired(void *context)
 {
+    uint64_t now;
     uint64_t elapsed;
 
     (void)context;
     if (g_timer_valid == 0u || g_cntfrq_hz == 0u)
         return 1;
-    elapsed = sd_cntpct() - g_entry_ticks;
+    now = sd_cntpct();
+    if (now == g_deadline_last_ticks) {
+        if (++g_deadline_stagnant_reads >= H700_SHIM_CNTPCT_SPIN_LIMIT) {
+            g_timer_valid = 0u;
+            return 1;
+        }
+    } else {
+        g_deadline_last_ticks = now;
+        g_deadline_stagnant_reads = 0u;
+    }
+    elapsed = now - g_entry_ticks;
     return elapsed >= (uint64_t)H700_SHIM_BOOT_BUDGET_SECONDS *
                       (uint64_t)g_cntfrq_hz;
 }
@@ -191,6 +204,8 @@ static void sd_time_init(void)
     for (spin = 0u; spin < 200000u; ++spin)
         __asm__ volatile("nop");
     current = sd_cntpct();
+    g_deadline_last_ticks = current;
+    g_deadline_stagnant_reads = 0u;
     /* Reject zero, implausible and non-advancing architectural timer states.
      * The range is a sanity bound, not a substitute for H700 TRM evidence. */
     g_timer_valid = (g_cntfrq_hz >= 1000000u &&
