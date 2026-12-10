@@ -93,11 +93,11 @@ h700_shim_early_putc:
 1:
     ldr     r2, [r1, #0x07c]
     tst     r2, #0x02
-    bne     2f
+    bne     6f
     subs    r3, r3, #1
     bne     1b
     bx      lr
-2:
+6:
     str     r0, [r1, #0x00]
     bx      lr
 .size h700_shim_early_putc, . - h700_shim_early_putc
