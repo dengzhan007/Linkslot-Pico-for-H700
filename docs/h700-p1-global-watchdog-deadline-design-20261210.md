@@ -69,3 +69,8 @@ The implementation now includes the entry counter handoff, CNTFRQ sanity validat
 Host tests now cover immediate abort in MMC clock/SD/PIO paths and loader expiry before reads/after payload read, with no jump. Dedicated host workflow #7 passed; AArch32/AArch64 compile + Unicorn and full storage-host regression #1102 passed; second-stage #65 passed with 31,960/32,768 B BL33 use (808 B remaining), payload 7,840 B. Payload binding, minimal LK, MMC FAT and FAT32 4 MiB fixture workflows also passed.
 
 **Watchdog limitation:** the 14-second value is an abort threshold from the shim sample, not a guaranteed margin against the whole-system watchdog. The SPL reload occurs before ERET; the pre-shim interval is not measured. H700 watchdog semantics and current-image entry-to-payload time remain unqualified. No device timing test, watchdog feed, TF write, SRAM-C operation, DMA enablement or payload execution is authorized by this change.
+
+
+## Timer state-machine extraction and host tests
+
+The policy logic now lives in `h700_shim_deadline.h`, shared by the P4 backend and a native host test. It covers the CNTFRQ 1–100 MHz sanity range, non-advancing initialization, exact deadline boundary, 64-bit unsigned wrap, a 65,536-sample stagnant-counter latch and permanent fail-closed state. Dedicated workflow #13 / run `48451650947` passed timer-state tests plus payload, MMC clock, SD identify and PIO abort regressions. AArch32/AArch64 compile + Unicorn + full storage-host regression #1109 / run `48451650830`, second-stage #72 / run `48451650861`, payload binding #76 / run `48451650781` and minimal LK #283 / run `48451650784` passed. BL33 now uses 31,992/32,768 B (776 B remaining); payload 7,840 B. No hardware timing qualification follows.
