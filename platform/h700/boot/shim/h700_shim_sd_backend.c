@@ -453,14 +453,20 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         sd_puts("H700_SHIM_SD_PIO_CLOCK_FAIL\n");
         return -1;
     }
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     if (sunxi_h616_sdc0_enable_bus(&platform) != 0) {
         sd_puts("H700_SHIM_SD_BUS_FAIL\n");
         return -1;
     }
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     if (sunxi_h616_sdc0_configure_pins(&pio_io) != 0) {
         sd_puts("H700_SHIM_SD_PINS_FAIL\n");
         return -1;
     }
+    if (sd_deadline_expired(0) != 0)
+        return -1;
 
     host.io = &mmc_io;
     host.clock_context = &platform;
@@ -510,14 +516,14 @@ int h700_shim_platform_open(struct h700_shim_window *window,
                                              &module_clock) ==
                 SUNXI_MMC_MODULE_CLOCK_OK &&
             sunxi_mmc_set_output_clock(&mmc_io, false, true, 100u) ==
-                SUNXI_MMC_CLOCK_OK) {
+                SUNXI_MMC_CLOCK_OK && sd_deadline_expired(0) == 0) {
             ccu_io.write32(ccu_io.context, SUNXI_CCU_MMC0_CLK_CFG,
                            module_clock.register_value);
             clkcr = mmc_io.read32(mmc_io.context, SUNXI_MMC_REG_CLKCR);
             clkcr &= ~SUNXI_MMC_CLKCR_DIVIDER_MASK;
             mmc_io.write32(mmc_io.context, SUNXI_MMC_REG_CLKCR, clkcr);
             if (sunxi_mmc_set_output_clock(&mmc_io, true, true, 100u) ==
-                SUNXI_MMC_CLOCK_OK)
+                    SUNXI_MMC_CLOCK_OK && sd_deadline_expired(0) == 0)
                 clock_result = 0;
         }
         sd_emit(0, "SHIM_SD_DATA_CLOCK", (uint32_t)clock_result);
