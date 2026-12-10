@@ -6,8 +6,9 @@
 - Implemented the first source slice: after installing the shim's private VBAR (and before UART diagnostic output/BSS clear), assembly captures CNTPCT in r4/r5 and passes the 64-bit value to `h700_shim_main(uint64_t entry_ticks)`. The board hook stores it; `platform_open` emits raw `SHIM_ENTRY_TO_OPEN_TICKS`.
 - This is the earliest safe sample in the current prologue, not the first instruction: stack setup, SCTLR M/C clearing and VBAR installation precede it. It is also only a raw counter delta; CNTFRQ is still hard-coded at 24 MHz and no deadline callback/fail-closed timer-fault state has been implemented.
 - Second-stage workflow [#39](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48442294328) completed successfully: manifest-unit and BL33/payload build-split passed. BL33 use is 31,984 / 32,768 B (784 B remaining); payload use is 7,840 B. Manifest remains `memory_layout_approved=false`. Other triggered workflows are still being monitored separately.
+- First AArch32/Unicorn workflow #1066 found a test-only output-order regression (`MEVB` vs expected `EMVB`); the marker was moved after the entry sample but before V marker, restoring the established UART sequence without moving the timestamp. Corrected source is commit `90a48c700bd62f94a1c984ff1da75ab755133339`; its workflows are running.
 - No runtime/silicon timing qualification, watchdog feed, MMIO, TF write, SRAM-C operation, DMA enablement, or payload execution. All memory/security/eligibility gates remain unchanged.
-- **Next:** validate the A32 register/argument handoff with the compile/Unicorn workflows, then implement CNTFRQ validation and the fail-closed deadline callback across MMC, FAT and loader. Device timing remains a later separately authorized evidence task.
+- **Next:** confirm the corrected A32 register/argument handoff with compile/Unicorn workflows, then implement CNTFRQ validation and the fail-closed deadline callback across MMC, FAT and loader. Device timing remains a later separately authorized evidence task.
 
 ## 2026-12-10 P4 watchdog bounded-wait remediation
 
