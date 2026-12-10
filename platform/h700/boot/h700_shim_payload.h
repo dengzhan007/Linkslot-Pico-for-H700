@@ -86,7 +86,8 @@ enum h700_shim_result {
     H700_SHIM_HEADER_CRC_MISMATCH = -12,
     H700_SHIM_PAYLOAD_CRC_MISMATCH = -13,
     /* A/B: neither slot could even be opened. */
-    H700_SHIM_NO_SLOT = -14
+    H700_SHIM_NO_SLOT = -14,
+    H700_SHIM_DEADLINE_EXPIRED = -15
 };
 
 struct h700_shim_report {
@@ -126,6 +127,9 @@ enum {
     H700_SHIM_OBSERVE_PAYLOAD_CRC = 2
 };
 void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected);
+
+/* Nonzero means the platform timer is invalid or the global boot budget elapsed. */
+int h700_shim_deadline_expired(void);
 
 /* Stable diagnostic name; returns static storage and never allocates. */
 const char *h700_shim_result_name(enum h700_shim_result result);
