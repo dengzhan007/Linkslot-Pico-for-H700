@@ -93,6 +93,7 @@ static void fake_init(struct fake_platform *fake,
     mmc->time_ms = fake_time_ms;
     mmc->delay_us = fake_delay_us;
     mmc->read_barrier = NULL;
+    mmc->abort_requested = NULL;
 
     platform->mmc_io = mmc;
     platform->ccu.context = fake;
