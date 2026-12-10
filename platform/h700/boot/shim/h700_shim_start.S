@@ -30,25 +30,9 @@ h700_shim_vectors:
 .global h700_shim_reset
 .type h700_shim_reset, %function
 h700_shim_reset:
-    /* Earliest marker: one character on inherited UART0, before SP setup.
-     * This UART read/write happens before SCTLR.M/C are cleared below, so it
-     * proves entry only if UART0 is accessible under the inherited EL1 address
-     * regime; it does not prove the MMU/cache state. */
-    ldr     r1, =0x05000000
-    /* UART is diagnostic-only: never let a missing clock/FIFO block handoff.
-     * This is a finite instruction budget, not a calibrated time interval. */
-    movw    r3, #0xffff
-1:
-    ldr     r2, [r1, #0x07c]
-    tst     r2, #0x02
-    bne     4f
-    subs    r3, r3, #1
-    bne     1b
-    b       5f
-4:
-    mov     r0, #69          /* 'E' */
-    str     r0, [r1, #0x00]
-5:
+    /* Establish a private stack and exception vector before reading the
+     * architectural counter: a counter-access trap must not use an unknown
+     * inherited vector table. */
     ldr     sp, =h700_shim_stack_top
     /* The direct EL3 -> AArch32 handoff sets VBAR/SCR/SPSR/ELR but does not
      * program SCTLR_EL1 or install translation tables. Initial MMU/cache state
@@ -67,6 +51,23 @@ h700_shim_reset:
      * +0x1000, and nothing upstream guarantees the register still matches. */
     ldr     r3, =h700_shim_vectors
     mcr     p15, 0, r3, c12, c0, 0
+    /* Capture the earliest safe entry timestamp after installing our own
+     * vectors. r4/r5 are callee-saved; early_putc and the BSS loop use r0-r3. */
+    mrrc    p15, 0, r4, r5, c14
+    /* Best-effort inherited-UART entry marker; never gate the handoff on TX. */
+    ldr     r1, =0x05000000
+    movw    r3, #0xffff
+7:
+    ldr     r2, [r1, #0x07c]
+    tst     r2, #0x02
+    bne     8f
+    subs    r3, r3, #1
+    bne     7b
+    b       9f
+8:
+    mov     r0, #69          /* 'E' */
+    str     r0, [r1, #0x00]
+9:
     mov     r0, #86          /* 'V' */
     bl      h700_shim_early_putc
     ldr     r0, =__bss_start
@@ -78,6 +79,8 @@ h700_shim_reset:
     blo     2b
     mov     r0, #66          /* 'B' */
     bl      h700_shim_early_putc
+    mov     r0, r4
+    mov     r1, r5
     bl      h700_shim_main
 3:
     wfi
