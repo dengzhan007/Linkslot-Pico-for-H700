@@ -127,6 +127,8 @@ static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
 static uint32_t g_cntfrq_hz;
 static uint32_t g_timer_valid;
 
+static uint64_t sd_cntpct(void);
+
 static int sd_deadline_expired(void *context)
 {
     uint64_t elapsed;
@@ -322,6 +324,8 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
     uint32_t got;
     uint32_t t0;
 
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     ++g_ra_calls;
     t0 = sd_cntpct_low();
     if (g_load_started == 0u) {
@@ -330,6 +334,8 @@ static int shim_counted_read_at(void *context, uint32_t offset, void *destinatio
         h700_meter_begin(&g_meter, t0);
     }
     got = fat_read((fat_file *)context, offset, destination, length);
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     h700_meter_add_read(&g_meter, sd_cntpct_low() - t0);
     if (got == length) {
         g_load_bytes += got;
