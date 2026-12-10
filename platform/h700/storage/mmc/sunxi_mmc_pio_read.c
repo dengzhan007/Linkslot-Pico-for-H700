@@ -19,6 +19,11 @@
     (1u << 23) | (1u << 22) | (1u << 21) | (1u << 20) | \
     (1u << 19) | (1u << 16) | (1u << 15) | (1u << 7))
 
+static int io_aborted(const struct sunxi_mmc_io *io)
+{
+    return io->abort_requested != 0 && io->abort_requested(io->context) != 0;
+}
+
 static int host_valid(const struct sunxi_mmc_readonly_host *host)
 {
     const struct sunxi_mmc_io *io;
@@ -47,7 +52,11 @@ static enum sunxi_mmc_read_result wait_interrupt(
     uint64_t start_ms = io->time_ms(io->context);
 
     for (;;) {
-        uint32_t status = io->read32(io->context, SUNXI_MMC_REG_RINT);
+        uint32_t status;
+
+        if (io_aborted(io))
+            return SUNXI_MMC_READ_TIMEOUT;
+        status = io->read32(io->context, SUNXI_MMC_REG_RINT);
 
         if ((status & SUNXI_MMC_RINT_ERROR_MASK) != 0u)
             return SUNXI_MMC_READ_CONTROLLER_ERROR;
@@ -77,6 +86,8 @@ static enum sunxi_mmc_read_result drain_read_fifo(
         uint32_t i;
         uint32_t remaining;
 
+        if (io_aborted(io))
+            return SUNXI_MMC_READ_TIMEOUT;
         interrupt_status = io->read32(io->context, SUNXI_MMC_REG_RINT);
         if ((interrupt_status & SUNXI_MMC_RINT_ERROR_MASK) != 0u)
             return SUNXI_MMC_READ_CONTROLLER_ERROR;
@@ -154,6 +165,8 @@ static int recover_controller(const struct sunxi_mmc_io *io,
     start_ms = io->time_ms(io->context);
     while ((io->read32(io->context, SUNXI_MMC_REG_CMD) &
             SUNXI_MMC_CMD_START) != 0u) {
+        if (io_aborted(io))
+            return -1;
         if ((io->time_ms(io->context) - start_ms) >= timeout_ms) {
             io->write32(io->context, SUNXI_MMC_REG_CLKCR,
                         io->read32(io->context, SUNXI_MMC_REG_CLKCR) &
@@ -240,6 +253,8 @@ static enum sunxi_mmc_read_result read_blocks_common(
     }
 
     io = host->io;
+    if (io_aborted(io))
+        return SUNXI_MMC_READ_TIMEOUT;
 
     /* CPU PIO uses the AHB FIFO path; IDMA remains disabled. */
     io->write32(io->context, SUNXI_MMC_REG_RINT, 0xffffffffu);
