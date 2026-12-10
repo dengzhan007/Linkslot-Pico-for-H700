@@ -106,6 +106,9 @@ static enum sunxi_sd_init_result controller_prepare(
         io->delay_us(io->context, 10u);
     }
 
+    if (io_aborted(io))
+        return SUNXI_SD_INIT_CONTROLLER_TIMEOUT;
+
     /* CPU/AHB mode only: IDMA stays disabled throughout this read-only path. */
     io->write32(io->context, SUNXI_MMC_REG_GCTRL, SUNXI_MMC_GCTRL_ACCESS_AHB);
     io->write32(io->context, SUNXI_MMC_REG_TMOUT, 0xffffffffu);
@@ -145,6 +148,8 @@ static enum sunxi_sd_init_result send_command(
 
     if (command_index > 63u)
         return SUNXI_SD_INIT_INVALID;
+    if (io_aborted(host->io))
+        return SUNXI_SD_INIT_COMMAND_TIMEOUT;
 
     /*
      * Diagnostic-only state: the index of the most recently attempted
@@ -379,7 +384,8 @@ enum sunxi_sd_init_result sunxi_sd_card_identify(
             return result;
     }
 
-    return SUNXI_SD_INIT_OK;
+    return io_aborted(host->io) ? SUNXI_SD_INIT_BUSY_TIMEOUT :
+                                  SUNXI_SD_INIT_OK;
 }
 
 uint32_t sunxi_sd_card_last_command(void)
