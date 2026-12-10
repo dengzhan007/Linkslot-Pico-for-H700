@@ -36,8 +36,7 @@ h700_shim_reset:
     ldr     sp, =h700_shim_stack_top
     /* The direct EL3 -> AArch32 handoff sets VBAR/SCR/SPSR/ELR but does not
      * program SCTLR_EL1 or install translation tables. Initial MMU/cache state
-     * is inherited; do not assume it matches the former BL31 route. The 'E'
-     * marker above was attempted under that inherited state; a full TX FIFO now skips the marker rather than blocking handoff.
+     * is inherited; do not assume it matches the former BL31 route.
      * Clear SCTLR.M and SCTLR.C here before subsequent physical-address MMIO.
      * This does not clean/invalidate caches or establish a memory permission
      * map; those properties remain separate handoff requirements. */
@@ -45,15 +44,15 @@ h700_shim_reset:
     bic     r0, r0, #0x00000005   /* SCTLR.M | SCTLR.C */
     mcr     p15, 0, r0, c1, c0, 0
     isb
-    mov     r0, #77          /* 'M' */
-    bl      h700_shim_early_putc
     /* Point VBAR at this image's own table: the slot layout moves it to
      * +0x1000, and nothing upstream guarantees the register still matches. */
     ldr     r3, =h700_shim_vectors
     mcr     p15, 0, r3, c12, c0, 0
     /* Capture the earliest safe entry timestamp after installing our own
-     * vectors. r4/r5 are callee-saved; early_putc and the BSS loop use r0-r3. */
+     * vectors. r4/r5 are callee-saved; subsequent diagnostics use r0-r3. */
     mrrc    p15, 0, r4, r5, c14
+    mov     r0, #77          /* 'M' */
+    bl      h700_shim_early_putc
     /* Best-effort inherited-UART entry marker; never gate the handoff on TX. */
     ldr     r1, =0x05000000
     movw    r3, #0xffff
