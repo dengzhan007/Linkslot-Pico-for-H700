@@ -39,6 +39,14 @@
 static struct h700_shim_fat_volume g_volume;
 static struct h700_shim_fat_source g_source;
 
+/* Captured by the assembly entry before UART diagnostics and BSS clear. */
+static uint64_t g_entry_ticks;
+
+void h700_shim_platform_set_entry_ticks(uint64_t ticks)
+{
+    g_entry_ticks = ticks;
+}
+
 static void sd_puts(const char *text)
 {
     while (*text != '\0') {
@@ -333,6 +341,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     stack_paint();
     sd_time_init();
     sd_emit(0, "SHIM_TIME_MODE", g_time_mode);
+    sd_emit(0, "SHIM_ENTRY_TO_OPEN_TICKS",
+            (uint32_t)(sd_cntpct() - g_entry_ticks));
 
     mmc_io.context = &g_mmc_base;
     mmc_io.read32 = sd_block_read32;
