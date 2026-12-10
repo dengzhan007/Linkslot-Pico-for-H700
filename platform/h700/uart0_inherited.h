@@ -21,6 +21,9 @@
  */
 int h700_uart0_putc_inherited(uint8_t byte);
 
+/* Optional deadline hook; weakly defaults to no abort outside the P4 shim. */
+int h700_uart0_deadline_expired(void);
+
 /*
  * Non-blocking receive. Returns 1 and stores a byte when one is pending, 0
  * when the FIFO holds nothing, and -2 when the build has UART access disabled.
