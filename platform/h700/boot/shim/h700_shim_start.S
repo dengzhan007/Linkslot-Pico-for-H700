@@ -41,15 +41,14 @@ h700_shim_reset:
 1:
     ldr     r2, [r1, #0x07c]
     tst     r2, #0x02
-    bne     2f
+    bne     4f
     subs    r3, r3, #1
     bne     1b
-    b       3f
-2:
+    b       5f
+4:
     mov     r0, #69          /* 'E' */
     str     r0, [r1, #0x00]
-3:
-
+5:
     ldr     sp, =h700_shim_stack_top
     /* The direct EL3 -> AArch32 handoff sets VBAR/SCR/SPSR/ELR but does not
      * program SCTLR_EL1 or install translation tables. Initial MMU/cache state
