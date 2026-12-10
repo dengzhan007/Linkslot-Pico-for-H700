@@ -163,6 +163,7 @@ static struct sunxi_mmc_io make_io(struct fake_mmc *fake)
     io.time_ms = fake_time_ms;
     io.delay_us = fake_delay_us;
     io.read_barrier = fake_read_barrier;
+    io.abort_requested = NULL;
     return io;
 }
 
