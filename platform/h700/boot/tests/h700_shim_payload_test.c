@@ -39,6 +39,7 @@ static int g_jump_calls;
 static uint32_t g_jump_entry;
 static int g_deadline_expired;
 static int g_expire_after_payload_read;
+static int g_expire_at_payload_crc;
 
 int h700_shim_deadline_expired(void)
 {
@@ -60,6 +61,8 @@ void h700_shim_boot_observe(uint32_t kind, uint32_t computed, uint32_t expected)
         g_obs[kind].computed = computed;
         g_obs[kind].expected = expected;
     }
+    if (kind == H700_SHIM_OBSERVE_PAYLOAD_CRC && g_expire_at_payload_crc != 0)
+        g_deadline_expired = 1;
 }
 static uint8_t g_window[WINDOW_SIZE + GUARD_BYTES];
 static uint8_t g_file[MAX_FILE];
@@ -106,6 +109,7 @@ static void reset_harness(void)
     g_jump_entry = 0;
     g_deadline_expired = 0;
     g_expire_after_payload_read = 0;
+    g_expire_at_payload_crc = 0;
     memset(g_obs, 0, sizeof(g_obs));
     g_mem.bytes = g_file;
     g_mem.size = 0;
@@ -432,6 +436,19 @@ static int test_deadline_expired_after_payload_read(void)
     return 1;
 }
 
+static int test_deadline_expires_at_final_jump_boundary(void)
+{
+    reset_harness();
+    build_valid_payload(256u, 0u);
+    g_expire_at_payload_crc = 1;
+    CHECK(expect(H700_SHIM_DEADLINE_EXPIRED, 0, "deadline after payload CRC"),
+          "deadline after payload CRC");
+    CHECK(g_obs[H700_SHIM_OBSERVE_PAYLOAD_CRC].seen == 1u,
+          "payload CRC completed before final deadline check");
+    CHECK(g_jump_calls == 0, "final jump boundary rejects expired deadline");
+    return 1;
+}
+
 static int test_result_names(void)
 {
     CHECK(strcmp(h700_shim_result_name(H700_SHIM_OK), "ok") == 0, "ok name");
@@ -460,6 +477,7 @@ int main(void)
         { "read_failures", test_read_failures },
         { "deadline_before_read", test_deadline_expired_before_read },
         { "deadline_after_payload_read", test_deadline_expired_after_payload_read },
+        { "deadline_final_jump_boundary", test_deadline_expires_at_final_jump_boundary },
         { "result_names", test_result_names },
     };
     size_t index;
