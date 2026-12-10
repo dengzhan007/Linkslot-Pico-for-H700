@@ -35,12 +35,20 @@ h700_shim_reset:
      * proves entry only if UART0 is accessible under the inherited EL1 address
      * regime; it does not prove the MMU/cache state. */
     ldr     r1, =0x05000000
+    /* UART is diagnostic-only: never let a missing clock/FIFO block handoff.
+     * This is a finite instruction budget, not a calibrated time interval. */
+    movw    r3, #0xffff
 1:
     ldr     r2, [r1, #0x07c]
     tst     r2, #0x02
-    beq     1b
+    bne     2f
+    subs    r3, r3, #1
+    bne     1b
+    b       3f
+2:
     mov     r0, #69          /* 'E' */
     str     r0, [r1, #0x00]
+3:
 
     ldr     sp, =h700_shim_stack_top
     /* The direct EL3 -> AArch32 handoff sets VBAR/SCR/SPSR/ELR but does not
@@ -80,10 +88,16 @@ h700_shim_reset:
 .type h700_shim_early_putc, %function
 h700_shim_early_putc:
     ldr     r1, =0x05000000
+    /* Best-effort output only; skip a byte if UART never becomes ready. */
+    movw    r3, #0xffff
 1:
     ldr     r2, [r1, #0x07c]
     tst     r2, #0x02
-    beq     1b
+    bne     2f
+    subs    r3, r3, #1
+    bne     1b
+    bx      lr
+2:
     str     r0, [r1, #0x00]
     bx      lr
 .size h700_shim_early_putc, . - h700_shim_early_putc
