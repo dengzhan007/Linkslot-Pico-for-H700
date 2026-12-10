@@ -1,5 +1,14 @@
 # 当前状态（唯一事实源）
 
+## 2026-12-10 P4 watchdog bounded-wait remediation
+
+- P4 shim entry UART polling is now finite: the pre-stack TX-ready probe and h700_shim_early_putc each stop after 65,535 iterations; the initial marker is skipped and later bytes are dropped on timeout. The existing C UART writer has a 100,000-iteration limit. This removes the pre-C infinite UART wait but does not establish elapsed wall time.
+- The P4 CNTPCT delay loop now stops after 65,536 counter reads and switches to a software NOP-delay fallback. The fallback accumulator is seeded from CNTPCT/24 to preserve the time_ms epoch. The fallback remains uncalibrated; timer failure does not yet provide a hard real-time deadline.
+- Exact source state at commit b63de4195d13a6b9b9d6340ca113560d627df44a passed second-stage build workflow [#48439524280](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48439524280): manifest-unit and build-split both success. BL33 _end=0x4a007c98, 31,896/32,768 B used, 872 B remaining; payload links separately at 0x50000000. Manifest continues to state memory_layout_approved=false.
+- This is host build validation only. It does not prove UART or timer behavior on silicon, does not prove the P4 path reaches payload feed before the 16-second watchdog expiry, and does not close memory ownership/security attribution. No watchdog feed/write, MMIO, TF write, SRAM-C operation, DMA enablement, or payload execution was added.
+- **Next P1 host-only task:** define a single deadline from earliest shim entry through SD identify, FAT mount/open, sector reads, CRC and jump. Carry a trustworthy monotonic source/fail-closed timer-fault state across the entire path, then host-test deadline expiry at every phase. Do not add watchdog feeds as a workaround; no device action is currently required.
+
+
 ## 2026-12-09 production SPL stack-path update
 
 CI #170 / run `48211193150` exact production artifact has been rechecked. The early console chain is resolved through `printf → _vprintf → putc_normal → putc → serial_putc → _serial_putc → ns16550_putc`; LF reaches `schedule`, whose only early cyclic registration is `mmc_cyclic_cd_poll → mmc_getcd`. The exact MMC profile has `board_mmc_getcd=-1` and `sunxi_mmc_ops.getcd=NULL`, so the callback takes the constant-present path; scheduler re-entry is stopped before a second frame is allocated.
