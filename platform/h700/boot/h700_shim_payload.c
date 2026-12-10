@@ -24,6 +24,11 @@ __attribute__((weak)) void h700_shim_boot_observe(uint32_t kind, uint32_t comput
  * to time CRC separately from the card reads; every other link keeps the no-op
  * definition, so the loader stays testable on its own.
  */
+__attribute__((weak)) int h700_shim_deadline_expired(void)
+{
+    return 0;
+}
+
 __attribute__((weak)) void h700_shim_meter_crc_begin(void)
 {
 }
@@ -131,20 +136,30 @@ enum h700_shim_result h700_shim_load_and_jump(
         report->payload_crc32 = 0u;
     }
 
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
     if (target == 0 || target->jump == 0 || window == 0 || source == 0 ||
         source->size == 0 || source->read_at == 0)
         return H700_SHIM_INVALID_ARGUMENT;
     if (!h700_shim_window_valid(window))
         return H700_SHIM_WINDOW_INVALID;
 
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
     file_size = source->size(source->context);
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
     if (report != 0)
         report->file_size = file_size;
     if (file_size < H700_SHIM_HEADER_SIZE)
         return H700_SHIM_SOURCE_TOO_SMALL;
 
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
     if (source->read_at(source->context, 0u, raw, H700_SHIM_HEADER_SIZE) != 0)
-        return H700_SHIM_READ_FAILED;
+        return h700_shim_deadline_expired() ? H700_SHIM_DEADLINE_EXPIRED : H700_SHIM_READ_FAILED;
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
 
     header.magic = h700_shim_read_le32(raw + 0u);
     header.header_size = h700_shim_read_le32(raw + 4u);
@@ -166,6 +181,8 @@ enum h700_shim_result h700_shim_load_and_jump(
     h700_shim_meter_crc_begin();
     header_crc = h700_shim_crc32(0u, raw, H700_SHIM_HEADER_SIZE);
     h700_shim_meter_crc_end();
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
     if (report != 0)
         report->header_crc32 = header_crc;
     h700_shim_boot_observe(H700_SHIM_OBSERVE_HEADER_CRC, header_crc,
@@ -184,12 +201,18 @@ enum h700_shim_result h700_shim_load_and_jump(
         uint32_t chunk = header.payload_size - offset;
         if (chunk > H700_SHIM_COPY_CHUNK)
             chunk = H700_SHIM_COPY_CHUNK;
+        if (h700_shim_deadline_expired())
+            return H700_SHIM_DEADLINE_EXPIRED;
         if (source->read_at(source->context, H700_SHIM_HEADER_SIZE + offset,
                             window->destination + offset, chunk) != 0)
-            return H700_SHIM_READ_FAILED;
+            return h700_shim_deadline_expired() ? H700_SHIM_DEADLINE_EXPIRED : H700_SHIM_READ_FAILED;
+        if (h700_shim_deadline_expired())
+            return H700_SHIM_DEADLINE_EXPIRED;
         h700_shim_meter_crc_begin();
         crc = h700_shim_crc32(crc, window->destination + offset, chunk);
         h700_shim_meter_crc_end();
+        if (h700_shim_deadline_expired())
+            return H700_SHIM_DEADLINE_EXPIRED;
         offset += chunk;
     }
     if (report != 0) {
@@ -203,6 +226,8 @@ enum h700_shim_result h700_shim_load_and_jump(
     if (crc != header.payload_crc32)
         return H700_SHIM_PAYLOAD_CRC_MISMATCH;
 
+    if (h700_shim_deadline_expired())
+        return H700_SHIM_DEADLINE_EXPIRED;
     target->jump(target->context, header.entry_addr);
     return H700_SHIM_OK;
 }
@@ -238,6 +263,8 @@ const char *h700_shim_result_name(enum h700_shim_result result)
         return "header-crc-mismatch";
     case H700_SHIM_NO_SLOT:
         return "no-slot";
+    case H700_SHIM_DEADLINE_EXPIRED:
+        return "deadline-expired";
     case H700_SHIM_PAYLOAD_CRC_MISMATCH:
         return "payload-crc-mismatch";
     }
