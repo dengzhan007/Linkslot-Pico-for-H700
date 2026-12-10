@@ -32,6 +32,9 @@
 #define H700_SHIM_WINDOW_BYTES 0x00200000u
 #define H700_SHIM_PAYLOAD_PATH "lk-payload.bin"
 #define H700_SHIM_PAINT 0xA5A5A5A5u
+/* Finite CPU-iteration escape if CNTPCT stops after the initial probe.
+ * This is not a wall-clock calibration or a 16-second deadline. */
+#define H700_SHIM_CNTPCT_SPIN_LIMIT 65536u
 
 static struct h700_shim_fat_volume g_volume;
 static struct h700_shim_fat_source g_source;
@@ -152,10 +155,20 @@ static void sd_delay_us(void *context, uint32_t microseconds)
         uint64_t start = sd_cntpct();
         uint64_t ticks = (uint64_t)microseconds *
                          (uint64_t)(H700_SHIM_CNTFRQ_HZ / 1000000u);
+        uint32_t spins;
 
-        while ((sd_cntpct() - start) < ticks)
-            ;
-    } else {
+        for (spins = 0u; spins < H700_SHIM_CNTPCT_SPIN_LIMIT; ++spins) {
+            if ((sd_cntpct() - start) >= ticks)
+                break;
+        }
+        if (spins == H700_SHIM_CNTPCT_SPIN_LIMIT) {
+            /* CNTPCT worked during startup but has since stopped. Switch
+             * permanently to the finite software-delay fallback so MMC
+             * timeout loops can continue making progress. */
+            g_time_mode = 2u;
+        }
+    }
+    if (g_time_mode != 1u) {
         volatile uint32_t index;
         uint32_t loops = microseconds * 12u + 12u;
 
