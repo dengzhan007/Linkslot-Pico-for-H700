@@ -2,13 +2,13 @@
 
 ## Status
 
-Design/audit only. No source implementation or runtime qualification is claimed by this document. The current P4 source still has per-operation MMC timeouts, an uncalibrated software delay fallback, and a load meter that starts after SD/FAT setup. The end-to-end shim latency is **not bounded**.
+The global deadline is not yet implemented and no runtime qualification is claimed. The first source slice now captures CNTPCT after private stack/VBAR setup but before UART diagnostics and BSS clear, passes it through the A32 ABI, and emits a raw entry-to-platform-open tick delta. The current P4 source still has per-operation MMC timeouts, a hard-coded 24 MHz CNTFRQ assumption, an uncalibrated software delay fallback, and a load meter that starts after SD/FAT setup. The end-to-end shim latency is **not bounded**.
 
 The direct-SPL handoff currently reloads the watchdog immediately before ERET. H616-family reference semantics and prior RG34XX P0 captures indicate a nominal 16-second whole-system watchdog window, but the exact H700 TRM semantics are still not available. The proposed software deadline is therefore a conservative abort policy, not proof that the silicon watchdog cannot expire earlier.
 
 ## Required contract
 
-1. **Start at the earliest shim instruction.** Capture the 64-bit architectural counter at `h700_shim_reset` entry, before the first inherited-UART poll. Preserve it across the assembly prologue and pass it to `h700_shim_main(uint64_t entry_ticks)`. Do not start the budget in `h700_shim_platform_open()`.
+1. **Start at the earliest shim instruction.** Capture the 64-bit architectural counter at the earliest safe point in `h700_shim_reset`: after private stack setup, SCTLR M/C clearing and installation of the shim's own VBAR, but before the first diagnostic UART poll and BSS clear. Preserve it in r4/r5 and pass it to `h700_shim_main(uint64_t entry_ticks)`. The timestamp handoff is implemented; the deadline is not. Do not start the budget in `h700_shim_platform_open()`.
 2. **Use a verified counter frequency.** Read CNTFRQ through the architectural register, validate it as non-zero and within a documented plausible range, and confirm that CNTPCT advances. The current hard-coded `H700_SHIM_CNTFRQ_HZ=24000000` is an assumption, not a runtime frequency readback. The 24 MHz HOSC used by the MMC clock tree is not by itself proof of CNTFRQ.
 3. **Fail closed on timer faults.** A zero/invalid frequency, inaccessible/stalled counter, or detected loss of monotonic progress must make the deadline predicate return expired. Do not let the NOP fallback authorize a payload jump. The existing fallback may remain solely to let legacy per-operation timeout code unwind, but a timer-fault latch must independently force abort.
 4. **One global elapsed-time budget.** Use unsigned counter subtraction so counter wrap is handled: `elapsed_ticks = now - entry_ticks`. A provisional 14-second software abort threshold leaves nominal 2 seconds against the H616-reference 16-second watchdog. Keep the threshold configurable and explicitly label it provisional until H700 watchdog semantics and current-image timing are independently corroborated. Do not claim 14 seconds is a proven worst-case bound.
@@ -50,3 +50,8 @@ The direct-SPL handoff currently reloads the watchdog immediately before ERET. H
 ## Explicitly unchanged gates
 
 `H700_MEMORY_LAYOUT_APPROVED=false`; candidate remains ineligible, not hardware-qualified and not bootable/installable; payload execution remains unauthorized; DMA remains disabled; no SRAM-C paint/canary, allocator expansion, firmware write, TF write, new watchdog feed, or unapproved MMIO is authorized by this design.
+
+
+## Partial implementation record
+
+The entry timestamp handoff is implemented in `h700_shim_start.S`, `h700_shim_main.c` and `h700_shim_sd_backend.c`. The sample is taken only after a private stack and VBAR are installed, so it excludes those first prologue instructions but includes later diagnostics and BSS clear. The backend emits `SHIM_ENTRY_TO_OPEN_TICKS` as raw ticks; no conversion to seconds is valid until CNTFRQ is read and validated. The second-stage build-split workflow passed at commit `8aaabbc5b04a8face9d2da39031acaee6fec6a9e`, with 784 bytes of BL33 slot headroom. This validates compile/link and slot containment only. The remaining compile/Unicorn and host-regression workflows are separate; no global deadline or runtime qualification is claimed.
