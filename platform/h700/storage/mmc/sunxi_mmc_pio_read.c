@@ -149,6 +149,8 @@ static int recover_controller(const struct sunxi_mmc_io *io,
     uint32_t command;
     uint32_t interrupt_status;
 
+    if (io_aborted(io))
+        return -1;
     io->write32(io->context, SUNXI_MMC_REG_GCTRL,
                 SUNXI_MMC_GCTRL_RESET_MASK);
     io->delay_us(io->context, 1000u);
@@ -286,6 +288,8 @@ static enum sunxi_mmc_read_result read_blocks_common(
                                 host->data_timeout_ms);
 
     if (result != SUNXI_MMC_READ_OK) {
+        if (io_aborted(io))
+            return SUNXI_MMC_READ_TIMEOUT;
         if (recover_controller(io, host->recovery_timeout_ms) != 0)
             return SUNXI_MMC_READ_RECOVERY_FAILED;
         return result;
