@@ -8,6 +8,8 @@ on:
   push:
     paths:
       - "platform/h700/boot/h700_shim_payload.*"
+      - "platform/h700/boot/h700_shim_deadline.h"
+      - "platform/h700/boot/tests/h700_shim_deadline_test.c"
       - "platform/h700/boot/shim/h700_shim_sd_backend.c"
       - "platform/h700/boot/tests/h700_shim_payload_test.c"
       - "platform/h700/storage/mmc/sunxi_mmc_clock.*"
@@ -17,6 +19,7 @@ on:
       - "platform/h700/storage/mmc/tests/sunxi_mmc_pio_read_test.c"
       - "platform/h700/storage/mmc/tests/sunxi_sd_card_init_test.c"
       - "scripts/test-h700-shim-payload.sh"
+      - "scripts/test-h700-shim-deadline.sh"
       - "scripts/test-h700-sunxi-mmc-clock.sh"
       - "scripts/test-h700-sunxi-mmc-pio-read.sh"
       - "scripts/test-h700-sunxi-sd-card-init.sh"
@@ -28,6 +31,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Run timer-validity and deadline arithmetic regressions
+        run: sh scripts/test-h700-shim-deadline.sh
       - name: Run payload deadline/no-jump regressions
         run: sh scripts/test-h700-shim-payload.sh
       - name: Run MMC clock deadline regressions
