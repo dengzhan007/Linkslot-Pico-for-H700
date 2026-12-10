@@ -74,3 +74,10 @@ Host tests now cover immediate abort in MMC clock/SD/PIO paths and loader expiry
 ## Timer state-machine extraction and host tests
 
 The policy logic now lives in `h700_shim_deadline.h`, shared by the P4 backend and a native host test. It covers the CNTFRQ 1–100 MHz sanity range, non-advancing initialization, exact deadline boundary, 64-bit unsigned wrap, a 65,536-sample stagnant-counter latch and permanent fail-closed state. Dedicated workflow #13 / run `48451650947` passed timer-state tests plus payload, MMC clock, SD identify and PIO abort regressions. AArch32/AArch64 compile + Unicorn + full storage-host regression #1109 / run `48451650830`, second-stage #72 / run `48451650861`, payload binding #76 / run `48451650781` and minimal LK #283 / run `48451650784` passed. BL33 now uses 31,992/32,768 B (776 B remaining); payload 7,840 B. No hardware timing qualification follows.
+
+
+## FAT duplicate-open removal and final BL33 map
+
+The platform backend previously called `fat_open()` once for diagnostic status and then called `h700_shim_fat_source_open()`, which called `fat_open()` again. The redundant first directory walk is removed; the production adapter now performs the only open and existing raw-open diagnostics are populated from `fat_ro_open_rc` and the resulting file size. This reduces pre-loader work without changing the file path or block protocol.
+
+Second-stage #76 / run `48453128183` passed and produced the `h700-bl33-size-map` artifact. BL33 use is 31,920/32,768 B (848 B headroom); section sizes are .text 15,140 B, .rodata 1,696 B, .data 12 B, .bss 1,984 B, and stack 8,960 B. Largest relevant symbols: `h700_shim_main` 0x15e8, `fat_readdir` 0x5a8, `read_blocks_common` 0x494, `fat_read` 0x32c. The directory routines remain necessary for the production `fat_open()` path. Global deadline host #15 / run `48453599771` passes the final CRC-to-jump expiry test; no hardware timing qualification follows.
