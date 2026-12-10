@@ -27,7 +27,6 @@
 #define H700_SHIM_SDC0_BASE 0x04020000u
 #define H700_SHIM_CCU_BASE 0x03001000u
 #define H700_SHIM_PIO_BASE 0x0300b000u
-#define H700_SHIM_CNTFRQ_HZ 24000000u
 #define H700_SHIM_WINDOW_BASE 0x50000000u
 #define H700_SHIM_WINDOW_BYTES 0x00200000u
 #define H700_SHIM_PAYLOAD_PATH "lk-payload.bin"
@@ -123,6 +122,8 @@ static void sd_block_write32(void *context, uint32_t offset, uint32_t value)
  */
 static volatile uint64_t g_fallback_us;
 static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
+static uint32_t g_cntfrq_hz;
+static uint32_t g_timer_valid;
 
 static uint64_t sd_cntpct(void)
 {
@@ -138,21 +139,56 @@ static uint32_t sd_cntpct_low(void)
     return (uint32_t)sd_cntpct();
 }
 
+static uint32_t sd_cntfrq(void)
+{
+    uint32_t frequency;
+
+    __asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frequency));
+    return frequency;
+}
+
+static uint64_t sd_ticks_to_us(uint64_t ticks)
+{
+    uint64_t whole;
+    uint64_t remainder;
+
+    if (g_cntfrq_hz == 0u)
+        return 0u;
+    whole = ticks / g_cntfrq_hz;
+    remainder = ticks % g_cntfrq_hz;
+    return whole * 1000000u +
+           (remainder * 1000000u) / g_cntfrq_hz;
+}
+
 static void sd_time_init(void)
 {
     uint64_t start = sd_cntpct();
+    uint64_t current;
     volatile uint32_t spin;
 
+    g_cntfrq_hz = sd_cntfrq();
     for (spin = 0u; spin < 200000u; ++spin)
         __asm__ volatile("nop");
-    g_time_mode = (sd_cntpct() != start) ? 1u : 2u;
+    current = sd_cntpct();
+    /* Reject zero, implausible and non-advancing architectural timer states.
+     * The range is a sanity bound, not a substitute for H700 TRM evidence. */
+    g_timer_valid = (g_cntfrq_hz >= 1000000u &&
+                     g_cntfrq_hz <= 100000000u &&
+                     current != start &&
+                     current != g_entry_ticks) ? 1u : 0u;
+    g_time_mode = g_timer_valid != 0u ? 1u : 2u;
+    if (g_timer_valid == 0u)
+        g_fallback_us = 0u;
 }
 
 static uint64_t sd_time_ms(void *context)
 {
     (void)context;
-    if (g_time_mode == 1u)
-        return sd_cntpct() / (uint64_t)(H700_SHIM_CNTFRQ_HZ / 1000u);
+    if (g_time_mode == 1u) {
+        uint64_t ticks = sd_cntpct();
+        return (ticks / g_cntfrq_hz) * 1000u +
+               ((ticks % g_cntfrq_hz) * 1000u) / g_cntfrq_hz;
+    }
     return (uint64_t)(g_fallback_us / 1000u);
 }
 
@@ -161,8 +197,8 @@ static void sd_delay_us(void *context, uint32_t microseconds)
     (void)context;
     if (g_time_mode == 1u) {
         uint64_t start = sd_cntpct();
-        uint64_t ticks = (uint64_t)microseconds *
-                         (uint64_t)(H700_SHIM_CNTFRQ_HZ / 1000000u);
+        uint64_t ticks = ((uint64_t)microseconds * g_cntfrq_hz +
+                          999999u) / 1000000u;
         uint32_t spins;
 
         for (spins = 0u; spins < H700_SHIM_CNTPCT_SPIN_LIMIT; ++spins) {
@@ -173,7 +209,8 @@ static void sd_delay_us(void *context, uint32_t microseconds)
             /* Preserve the millisecond epoch when switching clocks. The
              * fallback is finite/progress-making, but not wall-clock
              * calibrated and cannot prove the 16-second watchdog budget. */
-            g_fallback_us = sd_cntpct() / 24u;
+            g_fallback_us = sd_ticks_to_us(sd_cntpct());
+            g_timer_valid = 0u;
             g_time_mode = 2u;
         }
     }
@@ -341,6 +378,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
     stack_paint();
     sd_time_init();
     sd_emit(0, "SHIM_TIME_MODE", g_time_mode);
+    sd_emit(0, "SHIM_CNTFRQ_HZ", g_cntfrq_hz);
+    sd_emit(0, "SHIM_TIMER_VALID", g_timer_valid);
     sd_emit(0, "SHIM_ENTRY_TO_OPEN_TICKS",
             (uint32_t)(sd_cntpct() - g_entry_ticks));
 
