@@ -10,6 +10,14 @@ static size_t read_count;
 static size_t write_count;
 static uintptr_t write_address;
 static uint32_t write_value;
+static size_t abort_checks;
+static size_t abort_after;
+
+int h700_uart0_deadline_expired(void)
+{
+    ++abort_checks;
+    return abort_after != 0u && abort_checks >= abort_after;
+}
 
 uint32_t h700_uart0_test_read32(uintptr_t address)
 {
@@ -38,6 +46,8 @@ static void reset_mock(const uint32_t *values, size_t count)
     write_count = 0;
     write_address = 0;
     write_value = 0;
+    abort_checks = 0u;
+    abort_after = 0u;
 }
 
 int main(void)
@@ -64,8 +74,16 @@ int main(void)
         const uint32_t never_ready[] = { 0, 0, 0 };
         reset_mock(never_ready, 3);
         assert(h700_uart0_putc_inherited('X') == -1);
-        assert(read_count == 3);
+        assert(read_count == H700_UART0_POLL_LIMIT);
         assert(write_count == 0);
+    }
+    {
+        reset_mock(NULL, 0);
+        abort_after = 2u;
+        assert(h700_uart0_putc_inherited('Y') == -3);
+        assert(abort_checks == 2u);
+        assert(read_count == 256u);
+        assert(write_count == 0u);
     }
 #else
     reset_mock(NULL, 0);
