@@ -51,7 +51,7 @@ static inline int h700_shim_deadline_init(
  * tolerated briefly (the architectural counter may tick slower than one
  * function call), but a sustained stall permanently invalidates the source.
  */
-static inline int h700_shim_deadline_expired(
+static inline int h700_shim_deadline_check(
     struct h700_shim_deadline *state,
     uint64_t now_ticks,
     uint32_t budget_seconds)
