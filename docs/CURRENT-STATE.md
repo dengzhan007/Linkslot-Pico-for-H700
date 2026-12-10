@@ -1,13 +1,13 @@
 # 当前状态（唯一事实源）
 
-## 2026-12-10 P4 global watchdog deadline design
+## 2026-12-10 P4 global watchdog deadline — entry timestamp handoff
 
-- Completed the next host-only design pass: the deadline must start at the first shim entry instruction, not at `platform_open`; it must span UART, SD identify/clock, FAT mount/open/traversal, PIO reads, payload copy/CRC and the final jump.
-- Current backend hard-codes CNTFRQ=24 MHz and has a NOP fallback. The 24 MHz MMC HOSC does not prove architectural CNTFRQ, and the fallback cannot authorize a jump. The implementation contract therefore requires reading/validating CNTFRQ, passing the entry CNTPCT sample through the A32 ABI, and making timer fault fail closed.
-- Specified a provisional 14 s abort threshold (nominal 2 s margin against the H616-reference 16 s watchdog), explicitly not a silicon guarantee. No watchdog feed is to be added.
-- Defined optional MMC deadline callback propagation and loader/FAT checks, plus host tests for immediate expiry, mid-FIFO expiry, CRC/chunk expiry and no-jump-at-boundary.
-- Design record: [P4 global watchdog deadline contract](h700-p1-global-watchdog-deadline-design-20261210.md). No source code or build configuration changed in this design pass; no device I/O or hardware action. Existing hardware/memory/payload gates are unchanged.
-- **Next implementation step:** add the entry counter handoff and fail-closed timer state, then wire the same callback through MMC and loader. Keep the branch unqualified until host tests and exact BL33/payload CI pass; device timing remains a later authorized evidence task.
+- The design contract is recorded in [P4 global watchdog deadline contract](h700-p1-global-watchdog-deadline-design-20261210.md). The deadline must span shim entry, UART, SD identify/clock, FAT mount/open/traversal, PIO reads, payload copy/CRC and final jump.
+- Implemented the first source slice: after installing the shim's private VBAR (and before UART diagnostic output/BSS clear), assembly captures CNTPCT in r4/r5 and passes the 64-bit value to `h700_shim_main(uint64_t entry_ticks)`. The board hook stores it; `platform_open` emits raw `SHIM_ENTRY_TO_OPEN_TICKS`.
+- This is the earliest safe sample in the current prologue, not the first instruction: stack setup, SCTLR M/C clearing and VBAR installation precede it. It is also only a raw counter delta; CNTFRQ is still hard-coded at 24 MHz and no deadline callback/fail-closed timer-fault state has been implemented.
+- Second-stage workflow [#39](https://github.com/dengzhan007/Linkslot-Pico-for-H700/actions/runs/48442294328) completed successfully: manifest-unit and BL33/payload build-split passed. BL33 use is 31,984 / 32,768 B (784 B remaining); payload use is 7,840 B. Manifest remains `memory_layout_approved=false`. Other triggered workflows are still being monitored separately.
+- No runtime/silicon timing qualification, watchdog feed, MMIO, TF write, SRAM-C operation, DMA enablement, or payload execution. All memory/security/eligibility gates remain unchanged.
+- **Next:** validate the A32 register/argument handoff with the compile/Unicorn workflows, then implement CNTFRQ validation and the fail-closed deadline callback across MMC, FAT and loader. Device timing remains a later separately authorized evidence task.
 
 ## 2026-12-10 P4 watchdog bounded-wait remediation
 
