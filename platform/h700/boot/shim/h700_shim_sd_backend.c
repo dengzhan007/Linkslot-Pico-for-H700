@@ -133,11 +133,11 @@ static uint64_t sd_cntpct(void);
 static int sd_deadline_expired(void *context)
 {
     (void)context;
-    return h700_shim_deadline_expired(&g_deadline, sd_cntpct(),
+    return h700_shim_deadline_check(&g_deadline, sd_cntpct(),
                                      H700_SHIM_BOOT_BUDGET_SECONDS);
 }
 
-int h700_shim_deadline_expired(void)
+int h700_shim_deadline_check(void)
 {
     return sd_deadline_expired(0);
 }
