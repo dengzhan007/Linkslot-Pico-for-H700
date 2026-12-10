@@ -1,0 +1,37 @@
+name: H700 global deadline host regressions
+
+# Host-only tests for the shared abort predicate. No hardware, TF writes,
+# watchdog servicing, memory painting, or payload execution is performed.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "platform/h700/boot/h700_shim_payload.*"
+      - "platform/h700/boot/tests/h700_shim_payload_test.c"
+      - "platform/h700/storage/mmc/sunxi_mmc_clock.*"
+      - "platform/h700/storage/mmc/sunxi_mmc_pio_read.*"
+      - "platform/h700/storage/mmc/sunxi_sd_card_init.*"
+      - "platform/h700/storage/mmc/tests/sunxi_mmc_clock_test.c"
+      - "platform/h700/storage/mmc/tests/sunxi_mmc_pio_read_test.c"
+      - "platform/h700/storage/mmc/tests/sunxi_sd_card_init_test.c"
+      - "scripts/test-h700-shim-payload.sh"
+      - "scripts/test-h700-sunxi-mmc-clock.sh"
+      - "scripts/test-h700-sunxi-mmc-pio-read.sh"
+      - "scripts/test-h700-sunxi-sd-card-init.sh"
+      - ".github/workflows/h700-global-deadline-host.yml"
+
+jobs:
+  deadline-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run payload deadline/no-jump regressions
+        run: scripts/test-h700-shim-payload.sh
+      - name: Run MMC clock deadline regressions
+        run: scripts/test-h700-sunxi-mmc-clock.sh
+      - name: Run SD identification deadline regressions
+        run: scripts/test-h700-sunxi-sd-card-init.sh
+      - name: Run PIO deadline and recovery regressions
+        run: scripts/test-h700-sunxi-mmc-pio-read.sh
