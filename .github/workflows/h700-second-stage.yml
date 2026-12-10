@@ -54,8 +54,8 @@ jobs:
           echo "--- largest BL33 symbols ---"
           llvm-nm -S --size-sort build/second-stage/bl33/shim.elf | tail -n 40
           echo "--- largest map object contributions ---"
-          grep -oE '0x[0-9a-f]{4,} +[A-Za-z0-9_.-]+\\.o' \
-            build/second-stage/bl33/shim.map | sort -k1 -r | head -n 20 || true
+          awk '$5 ~ /\\.o:/ {print $3, $5}' build/second-stage/bl33/shim.map \
+            | sort -k1,1nr | head -n 20 || true
       - uses: actions/upload-artifact@v4
         with:
           name: h700-bl33-size-map
