@@ -107,6 +107,7 @@ enum h700_p3_sd_stage h700_p3_sd_probe_run(const struct h700_p3_sd_probe *probe)
     mmc_io.time_ms = adapter_time_ms;
     mmc_io.delay_us = adapter_delay_us;
     mmc_io.read_barrier = adapter_barrier;
+    mmc_io.abort_requested = 0;
 
     ccu_io.context = &ccu;
     ccu_io.read32 = adapter_read;
