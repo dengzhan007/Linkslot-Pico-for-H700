@@ -1,5 +1,14 @@
 # 当前状态（唯一事实源）
 
+## 2026-12-10 P4 global watchdog deadline design
+
+- Completed the next host-only design pass: the deadline must start at the first shim entry instruction, not at `platform_open`; it must span UART, SD identify/clock, FAT mount/open/traversal, PIO reads, payload copy/CRC and the final jump.
+- Current backend hard-codes CNTFRQ=24 MHz and has a NOP fallback. The 24 MHz MMC HOSC does not prove architectural CNTFRQ, and the fallback cannot authorize a jump. The implementation contract therefore requires reading/validating CNTFRQ, passing the entry CNTPCT sample through the A32 ABI, and making timer fault fail closed.
+- Specified a provisional 14 s abort threshold (nominal 2 s margin against the H616-reference 16 s watchdog), explicitly not a silicon guarantee. No watchdog feed is to be added.
+- Defined optional MMC deadline callback propagation and loader/FAT checks, plus host tests for immediate expiry, mid-FIFO expiry, CRC/chunk expiry and no-jump-at-boundary.
+- Design record: [P4 global watchdog deadline contract](h700-p1-global-watchdog-deadline-design-20261210.md). No source code or build configuration changed in this design pass; no device I/O or hardware action. Existing hardware/memory/payload gates are unchanged.
+- **Next implementation step:** add the entry counter handoff and fail-closed timer state, then wire the same callback through MMC and loader. Keep the branch unqualified until host tests and exact BL33/payload CI pass; device timing remains a later authorized evidence task.
+
 ## 2026-12-10 P4 watchdog bounded-wait remediation
 
 - P4 shim entry UART polling is now finite: the pre-stack TX-ready probe and h700_shim_early_putc each stop after 65,535 iterations; the initial marker is skipped and later bytes are dropped on timeout. The existing C UART writer has a 100,000-iteration limit. This removes the pre-C infinite UART wait but does not establish elapsed wall time.
