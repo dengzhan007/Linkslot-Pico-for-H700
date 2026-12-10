@@ -37,6 +37,11 @@
 #define SD_THLDC_WRITE_ENABLE            (1u << 2)
 #define SD_THLDC_READ_THRESHOLD(value)   (((value) & 0x0fffu) << 16)
 
+static int io_aborted(const struct sunxi_mmc_io *io)
+{
+    return io->abort_requested != NULL && io->abort_requested(io->context) != 0;
+}
+
 static int host_valid(const struct sunxi_sd_init_host *host)
 {
     const struct sunxi_mmc_io *io;
@@ -64,7 +69,11 @@ static enum sunxi_sd_init_result wait_command_done(
     uint64_t start = io->time_ms(io->context);
 
     for (;;) {
-        uint32_t status = io->read32(io->context, SUNXI_MMC_REG_RINT);
+        uint32_t status;
+
+        if (io_aborted(io))
+            return SUNXI_SD_INIT_COMMAND_TIMEOUT;
+        status = io->read32(io->context, SUNXI_MMC_REG_RINT);
 
         if ((status & SUNXI_MMC_RINT_ERROR_MASK) != 0u)
             return SUNXI_SD_INIT_CONTROLLER_ERROR;
@@ -89,6 +98,8 @@ static enum sunxi_sd_init_result controller_prepare(
     start = io->time_ms(io->context);
     while ((io->read32(io->context, SUNXI_MMC_REG_GCTRL) &
             SUNXI_MMC_GCTRL_RESET_MASK) != 0u) {
+        if (io_aborted(io))
+            return SUNXI_SD_INIT_CONTROLLER_TIMEOUT;
         if ((io->time_ms(io->context) - start) >=
             host->controller_reset_timeout_ms)
             return SUNXI_SD_INIT_CONTROLLER_TIMEOUT;
@@ -212,6 +223,8 @@ static enum sunxi_sd_init_result negotiate_ocr(
         uint32_t ocr[4];
         enum sunxi_sd_init_result result;
 
+        if (io_aborted(host->io))
+            return SUNXI_SD_INIT_OCR_TIMEOUT;
         result = send_app_command(host, 0u, &app_response);
         if (result != SUNXI_SD_INIT_OK)
             return result;
@@ -245,6 +258,8 @@ static enum sunxi_sd_init_result wait_card_not_busy(
 
     while ((host->io->read32(host->io->context, SUNXI_MMC_REG_STATUS) &
             SUNXI_MMC_STATUS_CARD_DATA_BUSY) != 0u) {
+        if (io_aborted(host->io))
+            return SUNXI_SD_INIT_BUSY_TIMEOUT;
         if ((host->io->time_ms(host->io->context) - start) >=
             host->busy_timeout_ms)
             return SUNXI_SD_INIT_BUSY_TIMEOUT;
@@ -274,6 +289,8 @@ enum sunxi_sd_init_result sunxi_sd_card_identify(
         memset(card, 0, sizeof(*card));
     if (!host_valid(host) || card == NULL)
         return SUNXI_SD_INIT_INVALID;
+    if (io_aborted(host->io))
+        return SUNXI_SD_INIT_CONTROLLER_TIMEOUT;
 
     result = controller_prepare(host);
     if (result != SUNXI_SD_INIT_OK)
