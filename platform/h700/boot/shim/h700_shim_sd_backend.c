@@ -113,7 +113,7 @@ static void sd_block_write32(void *context, uint32_t offset, uint32_t value)
  * the counter does not advance, the fallback accumulates microseconds instead
  * of milliseconds.
  */
-static volatile uint32_t g_fallback_us;
+static volatile uint64_t g_fallback_us;
 static uint32_t g_time_mode;   /* 1 = CNTPCT, 2 = software microseconds */
 
 static uint64_t sd_cntpct(void)
@@ -162,9 +162,10 @@ static void sd_delay_us(void *context, uint32_t microseconds)
                 break;
         }
         if (spins == H700_SHIM_CNTPCT_SPIN_LIMIT) {
-            /* CNTPCT worked during startup but has since stopped. Switch
-             * permanently to the finite software-delay fallback so MMC
-             * timeout loops can continue making progress. */
+            /* Preserve the millisecond epoch when switching clocks. The
+             * fallback is finite/progress-making, but not wall-clock
+             * calibrated and cannot prove the 16-second watchdog budget. */
+            g_fallback_us = sd_cntpct() / 24u;
             g_time_mode = 2u;
         }
     }
