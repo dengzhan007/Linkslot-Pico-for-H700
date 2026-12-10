@@ -465,6 +465,8 @@ int h700_shim_platform_open(struct h700_shim_window *window,
         if (sd_cntpct_low() == before) { /* time base check, value not printed */ }
     }
     result = (int)sunxi_sd_card_identify(&host, &card);
+    if (sd_deadline_expired(0) != 0)
+        return -1;
     sd_emit(0, "SHIM_SD_IDENTIFY", (uint32_t)result);
     if (result != 0) {
         sd_puts("H700_SHIM_SD_IDENTIFY_FAIL\n");
