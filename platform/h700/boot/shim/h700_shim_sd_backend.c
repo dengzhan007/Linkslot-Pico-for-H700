@@ -137,7 +137,7 @@ static int sd_deadline_expired(void *context)
                                      H700_SHIM_BOOT_BUDGET_SECONDS);
 }
 
-int h700_shim_deadline_check(void)
+int h700_shim_deadline_expired(void)
 {
     return sd_deadline_expired(0);
 }
