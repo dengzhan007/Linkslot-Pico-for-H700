@@ -11,6 +11,9 @@ on:
       - "platform/h700/boot/h700_shim_deadline.h"
       - "platform/h700/boot/tests/h700_shim_deadline_test.c"
       - "platform/h700/boot/shim/h700_shim_sd_backend.c"
+      - "platform/h700/uart0_inherited.*"
+      - "tests/test_h700_uart0_inherited.c"
+      - "scripts/test-h700-uart0-inherited.py"
       - "platform/h700/boot/tests/h700_shim_payload_test.c"
       - "platform/h700/storage/mmc/sunxi_mmc_clock.*"
       - "platform/h700/storage/mmc/sunxi_mmc_pio_read.*"
@@ -33,6 +36,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run timer-validity and deadline arithmetic regressions
         run: sh scripts/test-h700-shim-deadline.sh
+      - name: Run UART global-deadline polling regression
+        run: python3 scripts/test-h700-uart0-inherited.py
       - name: Run payload deadline/no-jump regressions
         run: sh scripts/test-h700-shim-payload.sh
       - name: Run MMC clock deadline regressions
